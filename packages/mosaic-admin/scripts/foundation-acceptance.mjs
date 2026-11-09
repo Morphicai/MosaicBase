@@ -123,7 +123,7 @@ try {
     await check('deferred business apps are absent from the directory and English menu',async()=>{
       const tree=await (await page.request.get(origin+'/api/embed/entries')).json();
       const services=await (await page.request.get(origin+'/api/services')).json();
-      for(const key of ['partner-service','marketing-service','order-service']){
+      for(const key of ['marketing-service','order-service']){
         assert(!JSON.stringify(tree).includes(key));assert(!JSON.stringify(services).includes(key));
         assert.equal(await page.locator(`a[href="/embed/${key}"]`).count(),0);
         assert.equal((await page.request.post(origin+'/api/embed/'+key+'/session',{headers:{Origin:origin}})).status(),404);
@@ -133,7 +133,7 @@ try {
       }
     });
     await check('old business embed pages expose no iframe',async()=>{
-      for(const key of ['partner-service','marketing-service','order-service']){
+      for(const key of ['marketing-service','order-service']){
         await page.goto(origin+'/embed/'+key);
         await page.getByRole('heading',{name:JSON.parse(readFileSync(join(root,'packages/mosaic-admin/src/lib/messages/en-US.json'),'utf8')).forbidden,exact:true}).waitFor();
         assert.equal(await page.locator('iframe').count(),0);
@@ -162,7 +162,7 @@ try {
     await page.goto(origin+'/articles/editor/new');await page.getByLabel('Title',{exact:true}).fill('Draft preserved through language switch');
     await chooseLanguage(page,'zh-CN');await check('language switch keeps unsaved article data',async()=>{await page.getByLabel('标题',{exact:true}).waitFor();assert.equal(await page.getByLabel('标题',{exact:true}).inputValue(),'Draft preserved through language switch');});
     await check('deferred business apps stay absent after switching to Chinese',async()=>{
-      for(const key of ['partner-service','marketing-service','order-service'])assert.equal(await page.locator(`a[href="/embed/${key}"]`).count(),0);
+      for(const key of ['marketing-service','order-service'])assert.equal(await page.locator(`a[href="/embed/${key}"]`).count(),0);
     });
     for(const route of ['users','roles','site','media']){await page.goto(origin+'/'+route);await page.screenshot({path:join(artifacts,route+'-zh.png'),fullPage:true});}
     await page.goto(origin+'/users');await page.getByLabel('切换主题',{exact:true}).click();await page.screenshot({path:join(artifacts,'users-dark-zh.png'),fullPage:true});

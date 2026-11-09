@@ -74,11 +74,13 @@ function loadManifestCatalog(namespace, manifestPath) {
 function buildActionMap() {
     const map = new Map();
     for (const [k, v] of loadPlatformCatalog()) map.set(k, v);
-    for (const [k, v] of loadManifestCatalog(
-        "partner-service",
-        join(ROOT, "packages/partner-service/src/optimus-manifest.json"),
-    ))
-        map.set(k, v);
+    for (const svc of ["marketing-service", "order-service"]) {
+        for (const [k, v] of loadManifestCatalog(
+            svc,
+            join(ROOT, `packages/${svc}/src/optimus-manifest.json`),
+        ))
+            map.set(k, v);
+    }
     return map;
 }
 

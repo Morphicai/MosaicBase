@@ -4,7 +4,7 @@ import { ServiceTrustLevel } from "./service-trust.constants";
 /**
  * 服务目录专表。曾经复用字典集合行,但字典是通用业务数据的地盘——
  * 持 DataCollections 权限的人在数据集合页一个删除就能把整个服务目录端掉,
- * zone 路由/动态菜单/agent 工具发现全部失联。基础设施数据必须物理隔离:
+ * zone 路由/动态菜单全部失联。基础设施数据必须物理隔离:
  * 这张表只有 ServiceOps 门后的接口能碰,字典侧的任何操作都够不着它。
  * 字段列化而非 JSON 包:pathPattern 的唯一性下沉到 DB 兜底,应用层校验挂了也撞不进来。
  */
@@ -101,7 +101,7 @@ export class ServiceRegistryEntity {
     trustLevel: ServiceTrustLevel;
 
     /**
-     * 该服务被授予的平台能力,形如 `["user-profile:read-basic", "points:grant"]`。
+     * 该服务被授予的平台能力,形如 `["user-profile:read-basic", "cache:read"]`。
      * 这是**服务的**权限码,与用户权限码(perm_code + CASL)平行但体系独立:
      * 服务的授权不能通过转发一个高权限用户的 token 获得。
      */

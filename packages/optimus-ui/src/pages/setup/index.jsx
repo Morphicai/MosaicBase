@@ -27,7 +27,7 @@ const SetupPage = () => {
     // 初始化响应里的子应用(Builtin_Subapp)best-effort onboard 结果——
     // 后端 setup.service.ts 的 onboardBuiltinSubapps() 早就在返回体里带了
     // 这个字段(design.md 决策 8),这里之前一直被忽略,用户走完向导看不到
-    // partner-service/marketing-service 有没有装上
+    // 随附子应用有没有装上
     const [onboardResult, setOnboardResult] = useState(null);
     // 'idle'(未提交) -> 'syncing'(initialize 请求已发出,子应用同步正在进行,
     // 后端是同步跑完 onboardBuiltinSubapps() 才返回响应,这里的 syncing
@@ -136,7 +136,7 @@ const SetupPage = () => {
                 {onboardPhase === "syncing" && (
                     <Alert
                         message="正在同步子应用"
-                        description="正在为 partner-service / marketing-service 拉取声明并触发安装，请稍候……这一步完成后系统初始化即告完成。"
+                        description="正在为随平台交付的子应用拉取声明并触发安装，请稍候……这一步完成后系统初始化即告完成。"
                         type="info"
                         showIcon
                         icon={<LoadingOutlined />}
@@ -229,7 +229,7 @@ const SetupPage = () => {
                         style={{ marginBottom: "24px" }}
                     >
                         <Alert
-                            message="以下为随平台代码交付的子应用(partner-service/marketing-service)的自动接入结果"
+                            message="以下为随平台代码交付的子应用的自动接入结果"
                             description="失败不影响本次系统初始化成功。失败项会在平台后台每 60 秒自动重试，也可以在「服务状态」页手动重装。"
                             type="info"
                             showIcon

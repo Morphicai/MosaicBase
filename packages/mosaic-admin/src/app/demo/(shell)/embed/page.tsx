@@ -75,7 +75,7 @@ export default function DemoEmbed() {
         <CardHeader className="pb-3"><CardTitle className="text-base">嵌入宿主（/embed/:key）</CardTitle></CardHeader>
         <CardContent className="space-y-3">
           <p className="rounded-md border bg-muted/30 px-4 py-3 text-sm text-muted-foreground">
-            <span className="font-medium">打开 /demo/embed/partner 时</span>：
+            <span className="font-medium">打开 /demo/embed/marketing 时</span>：
             ①目录返回嵌入 URL 与信任级别；②宿主回调握手 token；③子应用通过 introspect 换取当前管理员；④
             页面在 iframe 中显示，权限码由子应用后端校验，宿主不决定。
           </p>

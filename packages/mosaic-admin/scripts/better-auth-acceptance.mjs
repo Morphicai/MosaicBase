@@ -611,7 +611,7 @@ export async function runBetterAuthAcceptance({
         const deferredRequests = [];
         user.on("request", (request) => {
             if (
-                /\/api\/(?:biz\/(?:partner|points)|partner|points)(?:\/|\?)/.test(
+                /\/api\/(?:biz\/(?:marketing|order)|marketing|order)(?:\/|\?)/.test(
                     request.url(),
                 )
             )

@@ -21,7 +21,7 @@ const operationId = randomUUID();
 const token = extractClientToken(req)!;
 const media = await platform.uploadFile(
     { buffer: file.buffer, mimetype: file.mimetype, originalname: file.originalname },
-    { token, uploadId: operationId, business: "external-task-proof" },
+    { token, uploadId: operationId, business: "activity-proof" },
 );
 
 // Private media keeps its session check — never treat contentUrl as an anonymous public link.

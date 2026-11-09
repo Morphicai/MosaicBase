@@ -1,10 +1,9 @@
 # marketing-service 独立镜像。
 #
-# 与 partner-service/Dockerfile 同一套模式(同为从 optimus-api 拆出的业务子服务、
-# 同样的 nest build + admin-app 双构建产物结构),真实 workspace 依赖同样是
-# database-config/platform-client/permission/server-sdk/service-auth-guard 五个(见 package.json
-# dependencies 字段),不是 common——照抄 partner-service 早期版本的错误会导致
-# 同样的 Cannot find module 崩溃,这里直接按正确依赖写。
+# 从 optimus-api 拆出的业务子服务:nest build + admin-app 双构建产物结构。
+# 真实 workspace 依赖是 database-config/platform-client/permission/server-sdk/
+# service-auth-guard 五个(见 package.json dependencies 字段),不是 common——
+# 漏写真实 workspace 依赖会导致 Cannot find module 崩溃,这里直接按正确依赖写。
 #
 # 构建上下文是【仓库根目录】(需要 pnpm-workspace.yaml 与 lockfile 才能装依赖):
 #   docker build -f packages/marketing-service/Dockerfile -t optimus/marketing-service .

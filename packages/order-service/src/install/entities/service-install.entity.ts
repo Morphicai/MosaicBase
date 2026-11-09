@@ -10,7 +10,7 @@ import { Entity, PrimaryColumn, Column, CreateDateColumn } from "typeorm";
  * (design 决策见 subapp-lifecycle-protocol requirements.md "已知不在本
  * spec 范围内"一节:子应用具体装什么内容属于各子应用自己的实现细节)。
  *
- * 与 packages/partner-service/marketing-service 的同名 entity 逐字节
+ * 与 packages/marketing-service 的同名 entity 逐字节
  * 相同(除表名不受影响、`key` 值在 install.controller.ts 里区分)。
  */
 @Entity("op_biz_service_install")

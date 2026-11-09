@@ -407,7 +407,7 @@ describe("失败不清现状", () => {
 
 describe("被忽略的平台裁决字段要留痕", () => {
     it("自称 trustLevel / grants → 不进 manifest，进历史的 ignoredFields", async () => {
-        stubFetch(() => jsonOk(validManifest({ trustLevel: "first-party", grants: ["points:grant"] })));
+        stubFetch(() => jsonOk(validManifest({ trustLevel: "first-party", grants: ["cache:read"] })));
         const row = mkRow();
         const repo = mkRepo([row]);
         const history = mkHistory();

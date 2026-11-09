@@ -68,12 +68,11 @@ export const COMPONENT_MAP = {
   // 短链管理组件
   ContentShortLink: React.lazy(() => import('../pages/content/short-link')), // 短链管理页面（内容管理）
   ShortToken: React.lazy(() => import('../pages/system/short-token')), // ShortToken管理页面（系统管理）
-  // 合伙人计划管理/合伙人数据管理/外部任务审核 三个静态路由已下线,改走
-  // partner-service 的动态 embed 入口(菜单里的"合伙人服务",见
-  // getDynamicServiceMenus)。原 pages/partner、pages/external-task-review、
-  // pages/system/views/PartnerDataManagement 三处组件文件仍保留在磁盘上未删,
-  // 是有意留到迁移收尾统一清理(openspec/changes/extract-partner-service
-  // 的第 6 组),不是遗漏
+  // 合伙人计划管理/合伙人数据管理/外部任务审核 三个静态路由曾下线改走
+  // partner-service 的动态 embed 入口;partner-service 已随 release 删减整体
+  // 移除,原 pages/partner、pages/external-task-review、pages/system/views/
+  // PartnerDataManagement 三处组件文件按迁移收尾计划(openspec/changes/
+  // extract-partner-service 第 6 组)一并清理
   // 动态表单组件
   FormManagement: React.lazy(() => import('../pages/form')), // 表单管理
   DataCollectionManagement: React.lazy(() => import('../pages/data-collection')), // 数据集合
@@ -490,9 +489,8 @@ export const SYSTEM_ROUTES = [
         exact: true,
         description: 'ShortToken管理，管理所有来源的短链',
       },
-      // 合伙人数据管理(刷新缓存/清空所有数据)已下线,这两个按钮和"合伙人
-      // 计划"页工具栏里的是同一份逻辑,现在合并到 partner-service 的 embed
-      // 页里(合伙人管理 tab 工具栏),不再单独占一个系统管理子页面
+      // 合伙人数据管理(刷新缓存/清空所有数据)已随 partner-service 移除,
+      // 不再单独占一个系统管理子页面
     ],
   },
 
@@ -690,7 +688,7 @@ export function getReactRoutes() {
  * **资源清单来自后端**(`GET /role/grantable-catalog`,`subapp-manifest-registration`
  * 9.1),不再从这个文件里的静态菜单树推导。旧实现只能看见当前管理端菜单
  * `requires` 里出现过的资源——子应用没有对应管理页的资源(如
- * `partner-service:cache`,只有一个 POST 接口,没有独立的 optimus-ui 路由)
+ * `marketing-service:activity`,只有接口,没有独立的 optimus-ui 路由)
  * 永远不会出现在授权界面,只能作为「不认识的孤儿码」原样带走。后端汇总了
  * `@mosaic-base/platform-permissions` + 各子应用 manifest,资源清单不再受"这个
  * 命名空间在管理端有没有页面"限制,`purpose` 也一并带来,不用再靠调用方
@@ -781,7 +779,7 @@ export function grantLevelOf(heldCodes = [], resource) {
  * 要根除的东西:库里存量 42 行授权 100% 是通配。
  *
  * **READ 只在该资源真的声明了 `read` 动作时才产生码。** 没有 `read` 动作的
- * 资源(如只有一个 POST 接口的 `partner-service:cache`,或只有 `write` 的
+ * 资源(如某个只有 POST 接口的子应用资源,或只有 `write` 的
  * `platform:permission`)选"只读"不产生任何码——不存在的能力没法被"只读"
  * 授予,这是诚实反映现实,不是遗漏。副作用:这类资源上"只读"与"不给"存下的
  * 结果相同(都是零码),UI 目前没有为此专门禁用"只读"选项,留作后续再议
@@ -965,7 +963,7 @@ export async function getFullMenuConfig() {
  * @param {Array<string>} requires 节点声明依赖的接口码
  */
 export function canAny(userPermissions = [], requires) {
-  // 判定本身委托给 @mosaic-base/permission —— 与 optimus-api 守卫、partner-service
+  // 判定本身委托给 @mosaic-base/permission —— 与 optimus-api 守卫、子服务
   // 守卫用的是同一份实现。这行判断此前在四处各存一份,必然漂移(菜单与路由
   // 的判据就已经漂过一次,一边 fail-open 一边 fail-closed)。
   return permCanAny({ type: 'admin', codes: userPermissions }, requires);

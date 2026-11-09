@@ -166,7 +166,7 @@ function scanController(file, pkg) {
             rows.push({
                 pkg,
                 // **端点标识必须带包名。** 各服务都暴露 `/health` 与 `/metrics-lite`,
-                // 不带包名时 optimus-api 与 partner-service 的这两条撞成同一个字符串,
+                // 不带包名时 optimus-api 与子服务暴露的同路径条目会撞成同一个字符串,
                 // 而 `--check` 是按集合比的——撞名即静默合并。今天只影响两个探活接口,
                 // 但两个服务哪天出现同路径不同码的管理端点,改动一边就会被掩盖。
                 endpoint: `${pkg} ${http[0]} /${[base, http[1]].filter(Boolean).join("/").replace(/\/+/g, "/").replace(/^\//, "")}`,

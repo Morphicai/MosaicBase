@@ -53,7 +53,6 @@ jobs:
           CHANGED=$(git diff --name-only --diff-filter=ACMR "$BASE...HEAD" -- \
             'packages/optimus-api/src/**/*.entity.ts' 'packages/optimus-api/src/migrations/**' \
             'packages/order-service/src/**/*.entity.ts' 'packages/order-service/src/migrations/**' \
-            'packages/partner-service/src/**/*.entity.ts' 'packages/partner-service/src/migrations/**' \
             'packages/marketing-service/src/**/*.entity.ts' 'packages/marketing-service/src/migrations/**' \
             || true)
           SERVICES="[]"
@@ -64,7 +63,6 @@ jobs:
           }
           add optimus-api
           add order-service
-          add partner-service
           add marketing-service
           echo "services=$SERVICES" >> "$GITHUB_OUTPUT"
           echo "检测到需要 schema 校验的服务：$SERVICES"

@@ -293,7 +293,7 @@ const PermissionModal = ({ open, onCancel, onOk, roleInfo }) => {
                       {/* purpose 来自后端目录(平台目录 + 各子应用 manifest),每条都有——
                           它解释"这个资源是什么";pages 是前端反查出的"能进哪些页面",
                           两者独立,都在就都显示。没有页面的资源(如 platform:permission、
-                          partner-service:cache)以前只能靠没有页面时退回一句手写说明,
+                          marketing-service:cache)以前只能靠没有页面时退回一句手写说明,
                           现在这句说明本身就来自目录,不再需要单独兜底 */}
                       {entry.purpose || (entry.pages.length === 0 ? '仅接口权限，不解锁页面' : null)}
                       {entry.pages.length > 0 && (

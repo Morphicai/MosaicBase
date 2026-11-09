@@ -10,7 +10,7 @@ import { defineCatalog } from "@mosaic-base/permission";
  * 共同的下游。
  *
  * 这是对「声明与实现同库同版本」的**有意例外，仅限本包**。
- * 子服务（`partner-service` 等）的目录必须留在它们自己的包里，
+ * 子服务（`marketing-service` 等）的目录必须留在它们自己的包里，
  * 因为它们的实现确实就在同一个库。**不要照抄这个包的位置。**
  *
  * ## 动作的来源

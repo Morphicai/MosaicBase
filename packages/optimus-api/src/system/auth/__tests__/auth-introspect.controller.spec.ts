@@ -92,7 +92,7 @@ describe("AuthIntrospectController", () => {
                 name: "营销服务",
                 enabled: true,
                 trustLevel: "first-party",
-                grants: ["points:grant"],
+                grants: ["cache:read"],
             }),
         });
         const res = await c.introspect({ token: "st", type: "service" }, mkReq());
@@ -103,7 +103,7 @@ describe("AuthIntrospectController", () => {
                 key: "marketing-service",
                 name: "营销服务",
                 trustLevel: "first-party",
-                grants: ["points:grant"],
+                grants: ["cache:read"],
             },
         });
     });

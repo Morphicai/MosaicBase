@@ -6,7 +6,7 @@ A real Cache integration script maintained by the platform developers — not a 
 
 Use a standalone temporary Core with its own data, built and started following the [development entry](../../zh-CN/README.md#%E5%BC%80%E5%8F%91%E5%85%A5%E5%8F%A3). The schema is managed by the normal migrations — no legacy SQL import. The script neither bootstraps the platform nor registers services.
 
-The temporary workspace must register the two test service identities `partner-service` and `marketing-service` with `cache:read`/`cache:write`, plus keep the script's unregistered identity. Starting or reviving the two deferred businesses is not required for those test identities. A default CMS install does not guarantee these registrations exist, so a fresh install cannot claim cache acceptance on the strength of this script alone.
+The temporary workspace must register the two test service identities `order-service` and `marketing-service` with `cache:read`/`cache:write`, plus keep the script's unregistered identity. Starting or reviving the two deferred businesses is not required for those test identities. A default CMS install does not guarantee these registrations exist, so a fresh install cannot claim cache acceptance on the strength of this script alone.
 
 The script needs the same `SERVICE_TOKEN_SECRET` as the temporary Core and an `OPTIMUS_API_URL` pointing at that Core. It holds platform-level signing capability, so it is for maintainers in an isolated acceptance environment only: a real sub-application receives only its own derived key and never shares the platform master key. Configuration is injected through a protected environment — never passed as command arguments or written into reports.
 

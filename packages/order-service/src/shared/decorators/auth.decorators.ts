@@ -1,26 +1,29 @@
 import { applyDecorators, SetMetadata } from "@nestjs/common";
 
 /**
- * partner-service 本地鉴权装饰器集合——照抄 optimus-api 对应装饰器的最小语义,
+ * 子服务本地鉴权装饰器集合——照抄 optimus-api 对应装饰器的最小语义,
  * 不引入包依赖(两边各自演进,不该被一个共享包锁死)。语义对照:
- *   optimus-api                          partner-service
+ *   optimus-api                          本服务
  *   @AllowAnonymous("external")                 →  @AllowAnonymous("external")   全放行,不经 introspect
  *   @ClientUserAuth()                 →  @ClientUserAuth()   走 introspect type=client
  *   (默认 ADMIN 模式) + @Perm(code)   →  @Perm(code)         走 introspect type=admin,校验 perms
  *   (默认 ADMIN 模式) + @AllowNoPerm  →  @AllowNoPerm()      走 introspect type=admin,不比对权限码
  *   @RequireSuperAdmin()              →  @RequireSuperAdmin() 走 introspect type=admin,要求超管
+ *
+ * 与另一子服务的同名文件逐字节相同(键名前缀统一为 business_service:,保持
+ * 可 diff);metadata 只在本服务进程内由同包 guard 读取,改前缀不影响跨服务契约。
  */
 
-export const ALLOW_ANONYMOUS_KEY = "partner_service:allow_anonymous";
-export const CLIENT_USER_AUTH_KEY = "partner_service:client_user_auth";
-export const PERM_CODE_KEY = "partner_service:perm_code";
-export const PERM_RESOURCE_KEY = "partner_service:perm_resource";
-export const ALLOW_NO_PERM_KEY = "partner_service:allow_no_perm";
-export const SUPER_ADMIN_KEY = "partner_service:require_super_admin";
+export const ALLOW_ANONYMOUS_KEY = "business_service:allow_anonymous";
+export const CLIENT_USER_AUTH_KEY = "business_service:client_user_auth";
+export const PERM_CODE_KEY = "business_service:perm_code";
+export const PERM_RESOURCE_KEY = "business_service:perm_resource";
+export const ALLOW_NO_PERM_KEY = "business_service:allow_no_perm";
+export const SUPER_ADMIN_KEY = "business_service:require_super_admin";
 export type AnonymousMode = "external" | "internal";
 export const ROUTE_CLASSIFICATION_KEY = "route_classification";
-export const SERVICE_AUTH_KEY = "partner_service:service_auth";
-export const REQUIRED_GRANT_KEY = "partner_service:required_grant";
+export const SERVICE_AUTH_KEY = "business_service:service_auth";
+export const REQUIRED_GRANT_KEY = "business_service:required_grant";
 
 /** 区分公网匿名与内部基础设施匿名，不能用一个 boolean 覆盖两种入口。 */
 export const AllowAnonymous = (mode: AnonymousMode) => applyDecorators(

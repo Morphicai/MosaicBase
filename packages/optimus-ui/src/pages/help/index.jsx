@@ -25,9 +25,7 @@ import {
   LinkOutlined,
   DatabaseOutlined,
   ShoppingCartOutlined,
-  FormOutlined,
   FileProtectOutlined,
-  PartitionOutlined,
   CrownOutlined,
   ThunderboltOutlined,
   HistoryOutlined,
@@ -458,17 +456,6 @@ export default function HelpPage() {
       ]
     },
     {
-      icon: <PartitionOutlined />,
-      title: '合作伙伴管理',
-      key: 'partner',
-      description: '管理合作伙伴和对接配置',
-      features: [
-        { name: '伙伴列表', desc: '查看所有合作伙伴信息' },
-        { name: '伙伴配置', desc: '配置合作伙伴参数、API密钥、回调地址' },
-        { name: '对接管理', desc: '管理合作伙伴对接状态和数据同步' }
-      ]
-    },
-    {
       icon: <FileProtectOutlined />,
       title: '文档中心',
       key: 'document',
@@ -488,17 +475,6 @@ export default function HelpPage() {
         { name: '数据备份', desc: '创建数据库备份，支持定时备份' },
         { name: '备份恢复', desc: '从备份文件恢复数据' },
         { name: '备份管理', desc: '查看备份历史，下载或删除备份文件' }
-      ]
-    },
-    {
-      icon: <FormOutlined />,
-      title: '外部任务审核',
-      key: 'external-task',
-      description: '审核外部提交的任务',
-      features: [
-        { name: '任务列表', desc: '查看待审核的外部任务' },
-        { name: '任务审核', desc: '审核任务内容，通过或驳回' },
-        { name: '审核记录', desc: '查看历史审核记录和结果' }
       ]
     },
     {

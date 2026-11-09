@@ -80,7 +80,6 @@ export const demoSiteCopy = {
 };
 
 export const demoEmbedServices = [
-  { key: "partner", name: "合伙人服务", type: "embed", health: "ok", note: "iframe 握手 · introspect" },
   { key: "marketing", name: "营销域", type: "embed", health: "ok", note: "iframe 握手 · introspect" },
   { key: "order", name: "订单域", type: "embed", health: "degraded", note: "manifest 拉取失败" },
 ];

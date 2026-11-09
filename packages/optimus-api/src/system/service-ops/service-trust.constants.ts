@@ -24,7 +24,6 @@ export const DEFAULT_TRUST_LEVEL: ServiceTrustLevel = "first-party";
 export const GRANT_CODES = [
     "user-profile:read-basic",
     "user-profile:read-full",
-    "points:grant",
     "oss:upload",
     "shortlink:create",
     "cache:read",

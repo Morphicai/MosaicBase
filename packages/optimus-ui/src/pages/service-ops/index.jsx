@@ -31,7 +31,6 @@ const TRUST_LEVEL_OPTIONS = [
 const GRANT_OPTIONS = [
   'user-profile:read-basic',
   'user-profile:read-full',
-  'points:grant',
   'oss:upload',
   'shortlink:create',
   'cache:read',
@@ -44,7 +43,7 @@ const GRANT_OPTIONS = [
  * manifest/install 流程,后端 upsert()/remove() 会直接 400 拒绝——这里
  * 提前拦截只是为了不让运维填完整张表单才收到失败,不是唯一的把关点。
  */
-const BUILTIN_CORE_SERVICE_KEYS = new Set(['optimus-api', 'agent-service', 'optimus-ui', 'optimus-next']);
+const BUILTIN_CORE_SERVICE_KEYS = new Set(['mosaic-admin', 'optimus-api', 'optimus-ui', 'optimus-next']);
 
 const fmtUptime = (sec) => {
   if (sec == null) return '-';
@@ -185,7 +184,7 @@ const RegistryModal = ({ open, initial, registry, onClose, onSaved }) => {
           <Form.Item name="key" label="key(小写 slug,即 /embed/:key)" rules={[
             { required: true, pattern: /^[a-z][a-z0-9-]{0,49}$/, message: '小写字母开头的 slug' },
           ]}>
-            <Input placeholder="如 partner-service" />
+            <Input placeholder="如 marketing-service" />
           </Form.Item>
         )}
         <Space.Compact block>
@@ -214,8 +213,8 @@ const RegistryModal = ({ open, initial, registry, onClose, onSaved }) => {
           <Form.Item name="metricsPath" label="指标路径" style={{ flex: 1, marginLeft: 8 }}>
             <Input placeholder="如 /metrics-lite,可空" />
           </Form.Item>
-          <Form.Item name="toolsPath" label="Agent 工具端点" style={{ flex: 1, marginLeft: 8 }}>
-            <Input placeholder="如 /system/agent/tools,可空" />
+          <Form.Item name="toolsPath" label="工具端点" style={{ flex: 1, marginLeft: 8 }}>
+            <Input placeholder="如 /tools,可空" />
           </Form.Item>
         </Space.Compact>
         <Space.Compact block>
@@ -406,7 +405,7 @@ const ServiceOps = () => {
             {
               // installStatus 等字段后端 list() 早就透出了(toGovernanceEntry()),
               // 之前这里没渲染——运维只能靠等 60s reconcile loop 或者去看后端日志,
-              // 看不到 partner-service/marketing-service 这类子应用的真实安装状态
+              // 看不到 marketing-service/order-service 这类子应用的真实安装状态
               title: '安装', width: 150,
               render: (_, row) => {
                 if (BUILTIN_CORE_SERVICE_KEYS.has(row.key)) return <Typography.Text type="secondary" style={{ fontSize: 12 }}>-</Typography.Text>;

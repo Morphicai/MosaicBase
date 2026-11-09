@@ -31,7 +31,7 @@ describe('lockedLevelsOf', () => {
   });
 
   it('非超管：普通业务资源不锁', () => {
-    for (const [r, actions] of [['platform:order', READ_ONLY], ['platform:content', RW], ['partner-service:partner', RW]]) {
+    for (const [r, actions] of [['platform:order', READ_ONLY], ['platform:content', RW], ['marketing-service:marketing', RW]]) {
       expect(lockedLevelsOf(r, actions, [], false).size).toBe(0);
     }
   });

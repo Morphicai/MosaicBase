@@ -8,7 +8,7 @@
  *
  * 记录数基准（roleMenus 长度）会随 seed-definitions.ts 的合法业务变更调整，
  * 不是一个永久不变的常量：
- *   - 当前基准是 72 条；它会随有意的权限目录变更调整。
+ *   - 当前基准是 58 条；它会随有意的权限目录变更调整。
  * 这个数字存在的意义是防止 `loadSeedRoles()` 误用一份窄范围快照
  * （例如改造前 23 条的旧格式），不是防止 seed-definitions.ts 本身的
  * 数据变更——后者应该同步更新这里的期望值，而不是被这个测试拦住。
@@ -44,10 +44,12 @@ function expectedRolesFromFixture() {
 }
 
 describe('loadSeedRoles() 回归快照', () => {
-    it('roles 快照本身覆盖预期的 72 条 roleMenus 记录（防止误用改造前 23 条的窄范围快照）', () => {
-        // 72 = 71（改造完成时基准） - 2（演示数据治理移除的 demo-activity 验收示例菜单权限码）
-        //      + 3（Gateway Scope Routing 迭代新增的 order-service:product:*/order:write）
-        expect(seedRoleMenu.roleMenus).toHaveLength(72);
+    it('roles 快照本身覆盖预期的 58 条 roleMenus 记录（防止误用改造前 23 条的窄范围快照）', () => {
+        // 58 = 72（改造完成时基准 71 - 2 演示数据治理 + 3 Gateway Scope Routing）
+        //      - 14（partner-service/platform:agent 相关菜单权限随 release 删减整体移除：
+        //            platform:agent:read/write ×2 角色、partner-service:partner:read/write ×2、
+        //            partner-service:cache:write ×2、partner-service:external-task:read/write ×2）
+        expect(seedRoleMenu.roleMenus).toHaveLength(58);
     });
 
     it('角色 id 集合排序后等于 [1, 2, 3]', () => {
@@ -76,7 +78,7 @@ describe('loadSeedRoles() 回归快照', () => {
         }
     });
 
-    it('权限码集合总数与快照一致（72 条 roleMenus 按 roleId 分组后不多不少）', () => {
+    it('权限码集合总数与快照一致（58 条 roleMenus 按 roleId 分组后不多不少）', () => {
         const actual = loadSeedRoles();
         const totalCodes = [...actual.values()].reduce((sum, s) => sum + s.size, 0);
 

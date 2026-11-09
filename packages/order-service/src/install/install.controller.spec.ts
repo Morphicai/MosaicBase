@@ -10,10 +10,10 @@ import { ServiceInstallEntity } from "./entities/service-install.entity";
  * 具体驱动的重复键 code 差异已经在真实环境验证过(better-sqlite3 是
  * SQLITE_CONSTRAINT_PRIMARYKEY,不是想当然的 SQLITE_CONSTRAINT)。
  *
- * 与 packages/partner-service/marketing-service 的同名测试文件逐字节
+ * 与 packages/marketing-service 的同名测试文件逐字节
  * 相同——install.controller.ts 本身除了 SELF_KEY 常量值外逐字节相同
- * (三个子应用遵循同一份最小协议实现,没有可断言的服务身份差异),这份
- * 测试同样没有分叉的理由。改这份测试时记得同步改另外两份，改到出现真实
+ * (两个子应用遵循同一份最小协议实现,没有可断言的服务身份差异),这份
+ * 测试同样没有分叉的理由。改这份测试时记得同步改另一份，改到出现真实
  * 差异那天再拆开各自维护。
  */
 describe("InstallController", () => {

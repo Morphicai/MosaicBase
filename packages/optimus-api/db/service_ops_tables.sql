@@ -105,7 +105,7 @@ CREATE TABLE IF NOT EXISTS `op_sys_service_manifest_history` (
 --
 -- Gateway 不依赖逐条 API 前缀。旧 api_path_prefixes 列仅为历史迁移保留，seed 统一置 NULL。
 SET @first_party_grants = JSON_ARRAY(
-  'user-profile:read-basic', 'user-profile:read-full', 'points:grant', 'oss:upload', 'shortlink:create',
+  'user-profile:read-basic', 'user-profile:read-full', 'oss:upload', 'shortlink:create',
   'cache:read', 'cache:write', 'order:create'
 );
 INSERT IGNORE INTO `op_sys_service_registry`

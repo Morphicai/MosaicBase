@@ -6,7 +6,7 @@
  *    partner-service 接入时还是自己重写了一份裸 fetch；`optimus-api-client.ts`
  *    是同一个故事。文档里写"要复用"不够，下一个新服务大概率还会再发明一次轮子
  * 2. **跨业务域 `@InjectRepository` 别人的 entity** —— 同一个服务里能跑，一旦分属
- *    不同仓库/进程，**编译期直接断**。partner 至今还在注入 points-engine 的
+ *    不同仓库/进程，**编译期直接断**。partner-service 当时还在注入 points-engine 的
  *    `TaskCompletionLogEntity`，它就是这条规则的样本
  *
  * 刻意只做正则 + 路径解析，不做 AST 分析（见 platform-client-sdk/design.md）：目标是让
@@ -223,7 +223,7 @@ function scanWholeTree() {
 
 /**
  * 增量扫描：只看 diff 里的**新增行**。
- * 存量违规（partner-service 的 optimus-api-client.ts、zone-content 的 activity-api.ts）
+ * 存量违规（zone-content 的 activity-api.ts）
  * 只要没被改动就不会出现在 diff 里——堵新增和清存量是两件事，混在一起会让
  * 规则上线当天就被整体关掉。
  */

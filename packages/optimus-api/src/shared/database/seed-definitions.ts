@@ -562,7 +562,6 @@ export interface ServiceRegistrySeedRow {
 const FIRST_PARTY_GRANTS = [
     "user-profile:read-basic",
     "user-profile:read-full",
-    "points:grant",
     "oss:upload",
     "shortlink:create",
     "cache:read",

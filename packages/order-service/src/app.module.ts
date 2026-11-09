@@ -33,7 +33,7 @@ import { ServiceInstallEntity } from "./install/entities/service-install.entity"
           migrations: [`${__dirname}/migrations/*{.ts,.js}`],
           synchronize: false,
           // 未配置任何数据库连接信息时零配置回退到内置 SQLite——专属路径，
-          // 避免和 optimus-api/partner-service/marketing-service 同时回退时
+          // 避免和 optimus-api/marketing-service 同时回退时
           // 抢占同一个文件
           fallbackSqlitePath: "./data/order-service.sqlite",
         }),

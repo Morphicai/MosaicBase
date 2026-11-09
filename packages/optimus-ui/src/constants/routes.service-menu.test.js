@@ -14,22 +14,22 @@ jest.mock('../apis/serviceOps', () => ({ serviceOpsApi: { entries: jest.fn() } }
 jest.mock('../apis/document', () => ({ getMenusFromDocument: jest.fn() }));
 jest.mock('../shared/utils/storage', () => ({ __esModule: true, default: jest.fn() }));
 
-/** 真实库里 partner-group + 两个子条目的形状 */
+/** 真实库里 marketing-group + 两个子条目的形状 */
 const GROUPED_TREE = [
   {
-    key: 'partner-service',
-    menuTitle: '合伙人服务',
+    key: 'marketing-service',
+    menuTitle: '营销服务',
     menuIcon: 'TeamOutlined',
-    permCode: 'partner-service:partner:read',
-    embedUrl: 'http://localhost:8084/admin/partner/',
+    permCode: 'marketing-service:marketing:read',
+    embedUrl: 'http://localhost:8084/admin/marketing/',
   },
   {
-    key: 'partner-group',
-    menuTitle: '合伙人体系',
+    key: 'marketing-group',
+    menuTitle: '营销体系',
     menuIcon: 'TeamOutlined',
     children: [
-      { key: 'partner-admin', menuTitle: '合伙人管理', menuIcon: 'UserOutlined', embedUrl: 'http://x/?view=partner', permCode: 'partner-service:partner:read' },
-      { key: 'partner-task', menuTitle: '外部任务审核', menuIcon: 'CheckSquareOutlined', embedUrl: 'http://x/?view=task', permCode: 'partner-service:external-task:read' },
+      { key: 'marketing-admin', menuTitle: '营销管理', menuIcon: 'UserOutlined', embedUrl: 'http://x/?view=marketing', permCode: 'marketing-service:marketing:read' },
+      { key: 'marketing-task', menuTitle: '营销任务', menuIcon: 'CheckSquareOutlined', embedUrl: 'http://x/?view=task', permCode: 'marketing-service:activity:read' },
     ],
   },
 ];
@@ -45,10 +45,10 @@ describe('getDynamicServiceMenus', () => {
     serviceOpsApi.entries.mockResolvedValue({ data: [GROUPED_TREE[0]] });
     const [item] = await getDynamicServiceMenus();
     expect(item).toMatchObject({
-      id: 'svc_partner-service',
-      name: '合伙人服务',
-      requires: ['partner-service:partner:read'],
-      path: '/embed/partner-service',
+      id: 'svc_marketing-service',
+      name: '营销服务',
+      requires: ['marketing-service:marketing:read'],
+      path: '/embed/marketing-service',
       parentId: null,
     });
     expect(item.children).toBeUndefined();
@@ -67,16 +67,16 @@ describe('getDynamicServiceMenus', () => {
   it('分组条目映射成带 children 的父节点，子项 parentId 指向父', async () => {
     serviceOpsApi.entries.mockResolvedValue({ data: GROUPED_TREE });
     const menus = await getDynamicServiceMenus();
-    const group = menus.find((m) => m.id === 'svc_partner-group');
-    expect(group.children.map((c) => c.id)).toEqual(['svc_partner-admin', 'svc_partner-task']);
-    expect(group.children.map((c) => c.parentId)).toEqual(['svc_partner-group', 'svc_partner-group']);
-    expect(group.children.map((c) => c.path)).toEqual(['/embed/partner-admin', '/embed/partner-task']);
+    const group = menus.find((m) => m.id === 'svc_marketing-group');
+    expect(group.children.map((c) => c.id)).toEqual(['svc_marketing-admin', 'svc_marketing-task']);
+    expect(group.children.map((c) => c.parentId)).toEqual(['svc_marketing-group', 'svc_marketing-group']);
+    expect(group.children.map((c) => c.path)).toEqual(['/embed/marketing-admin', '/embed/marketing-task']);
   });
 
   // 纯分组节点没有 embedUrl，给了 path 就会点进一个没有页面的 /embed/:key
   it('纯分组父节点不给 path，点它只展开', async () => {
     serviceOpsApi.entries.mockResolvedValue({ data: GROUPED_TREE });
-    const group = (await getDynamicServiceMenus()).find((m) => m.id === 'svc_partner-group');
+    const group = (await getDynamicServiceMenus()).find((m) => m.id === 'svc_marketing-group');
     expect(group.path).toBeUndefined();
     expect(group.children).toHaveLength(2);
   });
@@ -103,20 +103,20 @@ describe('getMenuTree 渲染分组菜单', () => {
 
   it('超管能看到父菜单与两个子菜单', async () => {
     const tree = await getMenuTree(['*']);
-    const group = tree.find((m) => m.id === 'svc_partner-group');
-    expect(group.children.map((c) => c.name)).toEqual(['合伙人管理', '外部任务审核']);
+    const group = tree.find((m) => m.id === 'svc_marketing-group');
+    expect(group.children.map((c) => c.name)).toEqual(['营销管理', '营销任务']);
   });
 
   it('只持有一个子项权限码时，另一个子项被过滤掉，父菜单仍在', async () => {
-    const tree = await getMenuTree(['partner-service:partner:read']);
-    const group = tree.find((m) => m.id === 'svc_partner-group');
-    expect(group.children.map((c) => c.id)).toEqual(['svc_partner-admin']);
+    const tree = await getMenuTree(['marketing-service:marketing:read']);
+    const group = tree.find((m) => m.id === 'svc_marketing-group');
+    expect(group.children.map((c) => c.id)).toEqual(['svc_marketing-admin']);
   });
 
   // 父节点没有 path，子项全被挡掉后不能留一个点不动的空壳
   it('所有子项都无权限时，父菜单自己消失', async () => {
     const tree = await getMenuTree(['platform:other:read']);
-    expect(tree.find((m) => m.id === 'svc_partner-group')).toBeUndefined();
+    expect(tree.find((m) => m.id === 'svc_marketing-group')).toBeUndefined();
   });
 });
 

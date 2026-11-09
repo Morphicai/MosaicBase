@@ -3,7 +3,7 @@
  * Migration 覆盖检查——第一层，零依赖、永远跑（文件级）。
  *
  * 背景（database-migration-mechanism 变更）：四个服务（optimus-api/
- * order-service/partner-service/marketing-service）已从 `synchronize:true`
+ * order-service/marketing-service）已从 `synchronize:true`
  * 切到 TypeORM migration 机制，`synchronize` 固定 `false`。这套机制靠人
  * 自觉：改了某个 `*.entity.ts` 却忘了配套写一份 migration 文件，本机大概率
  * 测不出来（本机常见走 SQLite 零配置回退，或者本机库里字段"看起来还在"），
@@ -41,7 +41,6 @@ const ROOT = new URL("..", import.meta.url).pathname.replace(/\/$/, "");
 const SERVICES = [
     { name: "optimus-api", root: "packages/optimus-api" },
     { name: "order-service", root: "packages/order-service" },
-    { name: "partner-service", root: "packages/partner-service" },
     { name: "marketing-service", root: "packages/marketing-service" },
 ];
 

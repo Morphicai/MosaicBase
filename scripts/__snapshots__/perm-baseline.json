@@ -1,6 +1,6 @@
 {
   "counts": {
-    "total": 377,
+    "total": 376,
     "admin": 202,
     "codes": 43
   },
@@ -1218,7 +1218,6 @@
       "order-service POST /create-with-auth"
     ],
     "服务身份:service token": [
-      "marketing-service GET /chain-check",
       "optimus-api GET /internal/shell/:appId/bootstrap",
       "optimus-api GET /service/user-profile/basic/:userId",
       "optimus-api GET /service/user-profile/full/:userId",

@@ -37,7 +37,7 @@ constants/routes.js
 ### 权限编码规则
 
 **三段码：`namespace:resource:action`**，全小写 slug，如 `platform:user:read`、
-`partner-service:partner:write`。三段的含义：
+`marketing-service:marketing:write`。三段的含义：
 
 - `namespace` — 谁声明的。平台自己的是 `platform`，业务子服务用服务目录里的 `key`
 - `resource` — 管哪一类东西（`user` / `content` / `order`）
@@ -272,11 +272,11 @@ getFullMenuConfig()
 
 ### 已经下线的静态路由
 
-合伙人计划管理、合伙人数据管理、外部任务审核这三个原本是静态路由，现在全部下线，
-改由 partner-service 通过上面这套 embed 入口提供（左侧菜单里的「合伙人服务」）。
-`COMPONENT_MAP` 顶部和 `SYSTEM_ROUTES` 里对应位置都留了注释说明。对应的
-`pages/partner`、`pages/external-task-review`、`pages/system/views/PartnerDataManagement`
-组件文件还留在磁盘上未删，是留到迁移收尾统一清理的，不是遗漏。
+合伙人计划管理、合伙人数据管理、外部任务审核这三个原本是静态路由，后随
+partner-service 拆分改走 embed 入口；partner-service 已整体从仓库移除（release 删减），
+对应的 `pages/partner`、`pages/external-task-review`、
+`pages/system/views/PartnerDataManagement` 组件文件与 services 死链按迁移收尾计划
+（openspec/changes/extract-partner-service 第 6 组）一并清理，不再保留在磁盘上。
 
 ## 维护指南
 

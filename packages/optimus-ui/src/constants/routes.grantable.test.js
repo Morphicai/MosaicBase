@@ -70,10 +70,10 @@ test('单位是资源(两段),不是完整的三段码', async () => {
 // 由下面"后端目录的 dynamic 是权威值"那条测
 test('包含动态子应用的资源,并标记出来(目录没有该条时的兜底)', async () => {
     serviceOpsApi.entries.mockResolvedValue({
-        data: [{ key: 'partner-admin', menuTitle: '合伙人管理', permCode: 'partner-service:partner:read', embedUrl: 'http://x' }],
+        data: [{ key: 'marketing-admin', menuTitle: '营销管理', permCode: 'marketing-service:marketing:read', embedUrl: 'http://x' }],
     });
-    const entry = find(await getGrantableCodes(), 'partner-service:partner');
-    expect(entry).toMatchObject({ pages: ['合伙人管理'], dynamic: true });
+    const entry = find(await getGrantableCodes(), 'marketing-service:marketing');
+    expect(entry).toMatchObject({ pages: ['营销管理'], dynamic: true });
 });
 
 test('目录接口挂掉时静态资源照常列出', async () => {
@@ -187,16 +187,16 @@ describe('三档语义', () => {
 });
 
 // 没有页面的资源也必须能授权。少一条就意味着那个资源在界面上**根本配不出来**——
-// `platform:permission`(配权限的能力本身)与 `partner-service:cache`(积分缓存
+// `platform:permission`(配权限的能力本身)与 `marketing-service:cache`(活动缓存
 // 刷新,只有一个 POST 接口)都是这样。以前 `platform:permission` 靠前端手写一份
 // `PAGELESS_RESOURCES` 硬编码兜底,权限管理员这个角色一度只能靠改库产生;
-// `partner-service:cache` 那种子应用资源连手写兜底都做不到,只能是「不认识的
+// `marketing-service:cache` 那种子应用资源连手写兜底都做不到,只能是「不认识的
 // 孤儿码」——这正是 9.1/9.2 要修的缺口,验的是后端目录能补上完全没有菜单
 // 引用过的资源,而不只是给已有菜单资源加一句说明
 test('目录里没有任何菜单引用过的资源(子应用无页面接口)也进清单,带用途', async () => {
     getGrantableCatalog.mockResolvedValue([
         { resource: 'platform:permission', purpose: '给角色配置权限（无页面，只管接口）', actions: ['write'], dynamic: false },
-        { resource: 'partner-service:cache', purpose: '积分缓存刷新。无页面,只有一个 POST 接口', actions: ['write'], dynamic: true },
+        { resource: 'marketing-service:cache', purpose: '活动缓存刷新。无页面,只有一个 POST 接口', actions: ['write'], dynamic: true },
     ]);
     const list = await getGrantableCodes();
 
@@ -205,9 +205,9 @@ test('目录里没有任何菜单引用过的资源(子应用无页面接口)也
     expect(permission.purpose).toBeTruthy(); // 没有页面,得靠用途告诉配置的人这是什么
     expect(permission.dynamic).toBe(false);
 
-    const cache = find(list, 'partner-service:cache');
+    const cache = find(list, 'marketing-service:cache');
     expect(cache.pages).toEqual([]);
-    expect(cache.purpose).toContain('积分缓存');
+    expect(cache.purpose).toContain('活动缓存');
     expect(cache.dynamic).toBe(true);
 });
 

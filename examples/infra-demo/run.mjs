@@ -5,8 +5,7 @@
  * configuration; see README.md. It does not bootstrap a default installation.
  */
 import assert from "node:assert/strict";
-import { createPartnerServiceCache } from "./partner-service-demo.mjs";
-import { createMarketingServiceCache } from "./marketing-service-demo.mjs";
+import { createServiceCache } from "./marketing-service-demo.mjs";
 import { createUnregisteredServiceCache } from "./unregistered-service-demo.mjs";
 
 // 凭据一律从环境变量来，不内置任何默认值——本脚本要签发 service token，
@@ -53,42 +52,42 @@ async function main() {
 async function runCacheScenarios() {
     console.log("## Cache 能力域\n");
 
-    const partnerCache = createPartnerServiceCache(BASE_URL);
-    const marketingCache = createMarketingServiceCache(BASE_URL);
+    const orderCache = createServiceCache(BASE_URL, "order-service");
+    const marketingCache = createServiceCache(BASE_URL, "marketing-service");
 
     console.log("1. 基本读写");
     await check("set 后 get 能读到写入的值", async () => {
-        await partnerCache.set("demo", "greeting", { hello: "partner-service" });
-        const result = await partnerCache.get("demo", "greeting");
+        await orderCache.set("demo", "greeting", { hello: "order-service" });
+        const result = await orderCache.get("demo", "greeting");
         assert.equal(result.hit, true);
-        assert.deepEqual(result.value, { hello: "partner-service" });
+        assert.deepEqual(result.value, { hello: "order-service" });
     });
 
     await check("has() 与 get() 命中语义一致", async () => {
-        assert.equal(await partnerCache.has("demo", "greeting"), true);
-        assert.equal(await partnerCache.has("demo", "never-written"), false);
+        assert.equal(await orderCache.has("demo", "greeting"), true);
+        assert.equal(await orderCache.has("demo", "never-written"), false);
     });
 
     await check("delete 后读不到", async () => {
-        await partnerCache.set("demo", "to-delete", "v");
-        await partnerCache.delete("demo", "to-delete");
-        assert.equal((await partnerCache.get("demo", "to-delete")).hit, false);
+        await orderCache.set("demo", "to-delete", "v");
+        await orderCache.delete("demo", "to-delete");
+        assert.equal((await orderCache.get("demo", "to-delete")).hit, false);
     });
 
     console.log("\n2. 隔离——两个服务用相同 namespace/key，互相看不到对方的数据");
-    await check("marketing-service 写入后，partner-service 读同名 key 读不到", async () => {
+    await check("marketing-service 写入后，order-service 读同名 key 读不到", async () => {
         await marketingCache.set("shared-namespace", "shared-key", "from-marketing");
-        const partnerRead = await partnerCache.get("shared-namespace", "shared-key");
-        assert.equal(partnerRead.hit, false);
+        const orderRead = await orderCache.get("shared-namespace", "shared-key");
+        assert.equal(orderRead.hit, false);
     });
 
-    await check("partner-service 写入后，marketing-service 读同名 key 读不到，partner 自己能读到", async () => {
-        await partnerCache.set("shared-namespace", "shared-key-2", "from-partner");
+    await check("order-service 写入后，marketing-service 读同名 key 读不到，order 自己能读到", async () => {
+        await orderCache.set("shared-namespace", "shared-key-2", "from-order");
         const marketingRead = await marketingCache.get("shared-namespace", "shared-key-2");
         assert.equal(marketingRead.hit, false);
-        const partnerRead = await partnerCache.get("shared-namespace", "shared-key-2");
-        assert.equal(partnerRead.hit, true);
-        assert.equal(partnerRead.value, "from-partner");
+        const orderRead = await orderCache.get("shared-namespace", "shared-key-2");
+        assert.equal(orderRead.hit, true);
+        assert.equal(orderRead.value, "from-order");
     });
 
     console.log("\n3. 未登记的服务身份必须被拒绝，且不产生任何缓存副作用");
@@ -105,7 +104,7 @@ async function runCacheScenarios() {
     await check("即使未登记服务尝试写入，真正登记过的服务也读不到那条数据（证明写入确实零效果）", async () => {
         const unregisteredCache = createUnregisteredServiceCache(BASE_URL);
         await unregisteredCache.set("demo", "should-not-write", "nope"); // RemoteCacheService 优雅退化，不抛异常
-        // 用 partner-service 的身份去读"unregistered 服务自己的隔离命名空间"当然读不到
+        // 用另一个已登记服务的身份去读"unregistered 服务自己的隔离命名空间"当然读不到
         // （不同 serviceKey 本来就有不同前缀）——这里改用直接查 unregistered 自己的
         // 命名空间是否真的被写入过，用它自己的身份读一次，必须仍是未命中。
         const readBack = await unregisteredCache.get("demo", "should-not-write");

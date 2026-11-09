@@ -21,7 +21,7 @@ test('optional business owns separate mappings and both Zone and controlled admi
 test('deployment identity delivery uses the existing service-specific protocol and never a shared master credential', () => {
     // Same published test vector as Core and ServerSDK; no build output required.
     const master = 'optimus-hkdf-test-vector-master-secret';
-    assert.equal(deriveIdentity(master, 'partner-service'), '7683fd0ed2185187a7620fd9209f03ebec2b1324872a08a32953bbdc9922a863');
+    assert.equal(deriveIdentity(master, 'marketing-service'), '68aa2907f47f533b4e4cad22bf63b1fbfb0cd7131a6f2774a21be8e7d9d1118a');
     assert.notEqual(deriveIdentity(master, 'mosaic-site'), deriveIdentity(master, 'mosaic-notes'));
     assert.throws(() => deriveIdentity(master, '../other'));
 });

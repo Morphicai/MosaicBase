@@ -2,7 +2,7 @@ import { copyFileSync } from "node:fs";
 import { resolve } from "node:path";
 
 // The UMD is a served asset, not a second implementation of the protocol.
-const services = ["partner-service", "order-service", "marketing-service"];
+const services = ["order-service", "marketing-service"];
 const selected = process.argv[2] ? [process.argv[2]] : services;
 if (selected.some(service => !services.includes(service))) throw new Error("Unknown embed consumer");
 const root = resolve(import.meta.dirname, "..");

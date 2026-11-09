@@ -8,9 +8,8 @@ node_modules/
 /build
 packages/*/dist
 packages/*/build
-# partner-service 的 embed 管理页是 admin-app/ 源码构建出来的静态产物,
+# 子服务的 embed 管理页是 admin-app/ 源码构建出来的静态产物,
 # 和其它包的 dist/build 一样不入库,`npm run build` 会重新生成
-packages/partner-service/public/admin/
 packages/marketing-service/public/admin/
 
 # Logs
@@ -36,7 +35,7 @@ pids
 *.pid.lock
 
 # database-resilience-abstraction: 零配置回退到内置 SQLite 时,
-# optimus-api/partner-service/marketing-service 各自在自己目录下的
+# optimus-api/marketing-service/order-service 各自在自己目录下的
 # data/ 生成的 sqlite 文件（含 better-sqlite3 WAL 模式产物 -shm/-wal），
 # 是运行时数据,不入库
 packages/*/data/*.sqlite*

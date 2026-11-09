@@ -18,9 +18,9 @@ const SELF_KEY = "order-service";
  * 当前只是最小标记实现——写一行"本服务已完成安装"的记录,不涉及真正的
  * 业务种子数据(角色/权限/初始配置),那是独立的产品决策,不在本次范围。
  *
- * 与 packages/partner-service/marketing-service 的同名 controller 逐字节
+ * 与 packages/marketing-service 的同名 controller 逐字节
  * 相同(除 SELF_KEY 常量值外)——两个子应用遵循同一份最小协议实现,没有
- * 可断言的服务身份差异。改这份文件时记得同步改另外两份,改到出现真实
+ * 可断言的服务身份差异。改这份文件时记得同步改另一份,改到出现真实
  * 差异那天再拆开各自维护。
  */
 @ApiTags("服务安装")

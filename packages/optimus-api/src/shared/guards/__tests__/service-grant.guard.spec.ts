@@ -36,14 +36,14 @@ describe("ServiceGrantGuard", () => {
     it("持有该 grant 时放行，并把服务身份挂到 request 上", async () => {
         const { ctx, request } = mkContext("Bearer st");
         const guard = mkGuard({
-            requiredGrant: "points:grant",
+            requiredGrant: "cache:read",
             verify: validToken,
             getByKey: jest.fn().mockResolvedValue({
                 key: "marketing-service",
                 name: "营销服务",
                 enabled: true,
                 trustLevel: "first-party",
-                grants: ["points:grant", "oss:upload"],
+                grants: ["cache:read", "oss:upload"],
             }),
         });
 
@@ -60,7 +60,7 @@ describe("ServiceGrantGuard", () => {
                 key: "marketing-service",
                 name: "营销服务",
                 enabled: true,
-                grants: ["points:grant"],
+                grants: ["cache:read"],
             }),
         });
 
@@ -70,7 +70,7 @@ describe("ServiceGrantGuard", () => {
     it("三方服务默认空 grants：什么都调不了", async () => {
         const { ctx } = mkContext("Bearer st");
         const guard = mkGuard({
-            requiredGrant: "points:grant",
+            requiredGrant: "cache:read",
             verify: jest.fn().mockReturnValue({ sub: "vendor-service", type: "service" }),
             getByKey: jest.fn().mockResolvedValue({
                 key: "vendor-service",
@@ -93,7 +93,7 @@ describe("ServiceGrantGuard", () => {
                 key: "marketing-service",
                 name: "营销服务",
                 enabled: true,
-                grants: ["points:grant", "oss:upload"],
+                grants: ["cache:read", "oss:upload"],
             }),
         });
 
@@ -104,13 +104,13 @@ describe("ServiceGrantGuard", () => {
     it("服务已下线时拒绝，即使 token 本身有效", async () => {
         const { ctx } = mkContext("Bearer st");
         const guard = mkGuard({
-            requiredGrant: "points:grant",
+            requiredGrant: "cache:read",
             verify: validToken,
             getByKey: jest.fn().mockResolvedValue({
                 key: "marketing-service",
                 name: "营销服务",
                 enabled: false,
-                grants: ["points:grant"],
+                grants: ["cache:read"],
             }),
         });
 
@@ -120,7 +120,7 @@ describe("ServiceGrantGuard", () => {
     it("未登记的服务拒绝", async () => {
         const { ctx } = mkContext("Bearer st");
         const guard = mkGuard({
-            requiredGrant: "points:grant",
+            requiredGrant: "cache:read",
             verify: validToken,
             getByKey: jest.fn().mockResolvedValue(null),
         });
@@ -131,17 +131,17 @@ describe("ServiceGrantGuard", () => {
     it("无 token、非 Bearer、token 无效都拒绝", async () => {
         const noToken = mkContext();
         await expect(
-            mkGuard({ requiredGrant: "points:grant" }).canActivate(noToken.ctx),
+            mkGuard({ requiredGrant: "cache:read" }).canActivate(noToken.ctx),
         ).rejects.toThrow(ForbiddenException);
 
         const wrongScheme = mkContext("Basic st");
         await expect(
-            mkGuard({ requiredGrant: "points:grant" }).canActivate(wrongScheme.ctx),
+            mkGuard({ requiredGrant: "cache:read" }).canActivate(wrongScheme.ctx),
         ).rejects.toThrow(ForbiddenException);
 
         const badToken = mkContext("Bearer st");
         await expect(
-            mkGuard({ requiredGrant: "points:grant", verify: jest.fn().mockReturnValue(null) }).canActivate(badToken.ctx),
+            mkGuard({ requiredGrant: "cache:read", verify: jest.fn().mockReturnValue(null) }).canActivate(badToken.ctx),
         ).rejects.toThrow(ForbiddenException);
     });
 
@@ -150,7 +150,7 @@ describe("ServiceGrantGuard", () => {
         // verify 认不出它是 service token,直接拒绝——不会因为"这个人权限很大"而放行
         const { ctx } = mkContext("Bearer admin-token-of-a-super-admin");
         const guard = mkGuard({
-            requiredGrant: "points:grant",
+            requiredGrant: "cache:read",
             verify: jest.fn().mockReturnValue(null),
             getByKey: jest.fn(),
         });

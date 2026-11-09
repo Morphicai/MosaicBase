@@ -89,8 +89,8 @@ test("配置 service identity 时 introspect 走受保护 internal 入口并携�
     };
     const sdk = new OptimusServerSdk({
         baseUrl: "http://api/api",
-        serviceKey: "partner-service",
-        serviceIdentitySecret: "partner-derived-secret",
+        serviceKey: "marketing-service",
+        serviceIdentitySecret: "marketing-derived-secret",
         cacheTtlMs: 0,
     });
     await sdk.introspect("client-token", "client");
@@ -113,7 +113,7 @@ test("hasPerm: 超管通配与普通码", async () => {
 test("getServiceToken: 生成带 service 身份且短期有效的 JWT", () => {
     const sdk = new OptimusServerSdk({
         baseUrl: "http://x/api",
-        serviceKey: "partner-service",
+        serviceKey: "marketing-service",
         serviceTokenSecret: "unit-test-service-secret",
         serviceTokenExpiresIn: "5m",
     });
@@ -122,7 +122,7 @@ test("getServiceToken: 生成带 service 身份且短期有效的 JWT", () => {
     const payload = JSON.parse(Buffer.from(encodedPayload, "base64url").toString("utf8"));
 
     assert.equal(payload.iss, "optimus");
-    assert.equal(payload.sub, "partner-service");
+    assert.equal(payload.sub, "marketing-service");
     assert.equal(payload.aud, "order-service");
     assert.equal(payload.type, "service");
     assert.match(payload.jti, /^[0-9a-f-]{36}$/);
@@ -130,12 +130,12 @@ test("getServiceToken: 生成带 service 身份且短期有效的 JWT", () => {
 });
 
 test("getServiceToken: 缺少密钥或非法 key 时拒绝签发", () => {
-    const withoutSecret = new OptimusServerSdk({ baseUrl: "http://x/api", serviceKey: "partner-service" });
+    const withoutSecret = new OptimusServerSdk({ baseUrl: "http://x/api", serviceKey: "marketing-service" });
     assert.throws(() => withoutSecret.getServiceToken(), /SERVICE_IDENTITY_SECRET/);
 
-    const sdk = new OptimusServerSdk({ baseUrl: "http://x/api", serviceKey: "partner-service", serviceTokenSecret: "secret" });
-    assert.throws(() => sdk.getServiceToken("Partner Service"), /audience/);
-    assert.throws(() => new OptimusServerSdk({ baseUrl: "http://x/api", serviceKey: "Partner Service", serviceTokenSecret: "secret" }).getServiceToken(), /current service/);
+    const sdk = new OptimusServerSdk({ baseUrl: "http://x/api", serviceKey: "marketing-service", serviceTokenSecret: "secret" });
+    assert.throws(() => sdk.getServiceToken("Marketing Service"), /audience/);
+    assert.throws(() => new OptimusServerSdk({ baseUrl: "http://x/api", serviceKey: "Marketing Service", serviceTokenSecret: "secret" }).getServiceToken(), /current service/);
 });
 
 /**
@@ -160,23 +160,23 @@ test("deriveServiceSecret: 与 optimus-api 共享的测试向量一致", () => {
 
 test("deriveServiceSecret: 不同服务派生出不同密钥，主密钥不等于任何派生密钥", () => {
     const master = "unit-test-service-secret";
-    const a = deriveServiceSecret(master, "partner-service");
+    const a = deriveServiceSecret(master, "marketing-service");
     const b = deriveServiceSecret(master, "order-service");
 
     assert.notEqual(a, b);
     assert.notEqual(a, master);
     // 确定性：同样输入必须得到同样输出，否则签发方和验签方对不上
-    assert.equal(a, deriveServiceSecret(master, "partner-service"));
+    assert.equal(a, deriveServiceSecret(master, "marketing-service"));
 });
 
 test("getServiceToken: 用派生密钥而非主密钥签名", () => {
     const master = "unit-test-service-secret";
-    const sdk = new OptimusServerSdk({ baseUrl: "http://x/api", serviceKey: "partner-service", serviceTokenSecret: master });
+    const sdk = new OptimusServerSdk({ baseUrl: "http://x/api", serviceKey: "marketing-service", serviceTokenSecret: master });
     const token = sdk.getServiceToken("order-service");
     const [header, encodedPayload, signature] = token.split(".");
     const unsigned = `${header}.${encodedPayload}`;
 
-    const withDerived = createHmac("sha256", deriveServiceSecret(master, "partner-service"))
+    const withDerived = createHmac("sha256", deriveServiceSecret(master, "marketing-service"))
         .update(unsigned)
         .digest("base64url");
     const withMaster = createHmac("sha256", master).update(unsigned).digest("base64url");
@@ -187,7 +187,7 @@ test("getServiceToken: 用派生密钥而非主密钥签名", () => {
 
 test("getServiceToken: 修改 sub 后签名不再匹配", () => {
     const master = "unit-test-service-secret";
-    const sdk = new OptimusServerSdk({ baseUrl: "http://x/api", serviceKey: "partner-service", serviceTokenSecret: master });
+    const sdk = new OptimusServerSdk({ baseUrl: "http://x/api", serviceKey: "marketing-service", serviceTokenSecret: master });
     const token = sdk.getServiceToken("order-service");
     const [header, encodedPayload, signature] = token.split(".");
     const payload = JSON.parse(Buffer.from(encodedPayload, "base64url").toString("utf8"));
@@ -195,7 +195,7 @@ test("getServiceToken: 修改 sub 后签名不再匹配", () => {
     const tamperedPayload = Buffer.from(JSON.stringify(payload), "utf8").toString("base64url");
 
     // 平台验签时会用 sub 所指服务（order-service）的派生密钥，
-    // 而签名是用 partner-service 的密钥算出来的，两者对不上——冒充失败。
+    // 而签名是用 marketing-service 的密钥算出来的，两者对不上——冒充失败。
     const expectedForVictim = createHmac("sha256", deriveServiceSecret(master, "order-service"))
         .update(`${header}.${tamperedPayload}`)
         .digest("base64url");
@@ -204,10 +204,10 @@ test("getServiceToken: 修改 sub 后签名不再匹配", () => {
 
 test("verifyServiceToken: 只接受 active 的 service 身份，并带回 trustLevel 与 grants", async () => {
     const identity = {
-        key: "partner-service",
-        name: "合伙人服务",
+        key: "marketing-service",
+        name: "营销服务",
         trustLevel: "first-party",
-        grants: ["points:grant"],
+        grants: ["cache:read"],
     };
     mockFetch(async () => okResponse({ active: true, type: "service", service: identity }));
     const sdk = new OptimusServerSdk({ baseUrl: "http://x/api", cacheTtlMs: 0 });
@@ -225,9 +225,9 @@ test("hasGrant: 按服务身份的 grants 判断，未授予即为 false", async
     mockFetch(async () => okResponse({
         active: true,
         type: "service",
-        service: { key: "partner-service", name: "合伙人服务", grants: ["points:grant"] },
+        service: { key: "marketing-service", name: "营销服务", grants: ["cache:read"] },
     }));
-    assert.equal(await sdk.hasGrant("t", "points:grant"), true);
+    assert.equal(await sdk.hasGrant("t", "cache:read"), true);
     assert.equal(await sdk.hasGrant("t", "user-profile:read-full"), false);
 
     // grants 为空的三方服务：什么都不能做
@@ -236,11 +236,11 @@ test("hasGrant: 按服务身份的 grants 判断，未授予即为 false", async
         type: "service",
         service: { key: "vendor-service", name: "外包服务", trustLevel: "third-party", grants: [] },
     }));
-    assert.equal(await sdk.hasGrant("t", "points:grant"), false);
+    assert.equal(await sdk.hasGrant("t", "cache:read"), false);
 
     // 高权限用户 token 不能替服务提权：它不是 service 类型，直接不成立
     mockFetch(async () => okResponse({ active: true, type: "admin", perms: ["*"] }));
-    assert.equal(await sdk.hasGrant("admin-token", "points:grant"), false);
+    assert.equal(await sdk.hasGrant("admin-token", "cache:read"), false);
 });
 
 test("ServiceClient 只通过 Internal Plane 调 Gateway，并把 target 放进 audience", async () => {

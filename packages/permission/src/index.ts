@@ -109,7 +109,7 @@ export function validateGrant(code: unknown): boolean {
  * 已授予的码是否覆盖被要求的码。
  *
  * required **不接受通配**:"要求"必须是具体的,否则一个接口声明
- * `@RequirePermission("partner:campaign:*")` 就等于要求"任意活动权限",
+ * `@RequirePermission("marketing:campaign:*")` 就等于要求"任意活动权限",
  * 语义含糊且容易被当成"任意一个就行"。
  */
 export function matches(granted: unknown, required: unknown): boolean {
@@ -253,10 +253,10 @@ export type DefinedPermissions<N extends string, S extends PermissionSpec> = {
  * 声明本服务的权限。放在服务自己的代码里,与实现同库同版本、过 code review。
  *
  * ```ts
- * export const P = definePermissions('partner', {
+ * export const P = definePermissions('marketing', {
  *   campaign: ['read', 'write', 'publish'],
  * });
- * P.campaign.write   // → "partner:campaign:write",带类型,拼错编译期就报
+ * P.campaign.write   // → "marketing:campaign:write",带类型,拼错编译期就报
  * P.$all             // → 上报给平台注册
  * ```
  *
@@ -266,18 +266,18 @@ export type DefinedPermissions<N extends string, S extends PermissionSpec> = {
  * ## 调用时必须带 `as const`
  *
  * ```ts
- * definePermissions('partner', { campaign: ['read', 'write'] } as const)
+ * definePermissions('marketing', { campaign: ['read', 'write'] } as const)
  * //                                                          ^^^^^^^^ 不能省
  * ```
  *
  * 没有它,`["read","write"]` 被推断成 `string[]`,产出类型退化成
- * `` `partner:campaign:${string}` `` —— `P.campaign.writ` 这种拼错**编译器不报**,
+ * `` `marketing:campaign:${string}` `` —— `P.campaign.writ` 这种拼错**编译器不报**,
  * 整个 DSL 的类型承诺就是空的。有测试钉住这一点。
  *
  * 本来用 TS 5.0 的 `const S` 修饰符可以免掉调用方这个 `as const`,但**不能用**:
- * 消费方(optimus-api / partner-service / optimus-ui)都还在 TS 4.9,
+ * 消费方(optimus-api / marketing-service / order-service / optimus-ui)都还在 TS 4.9,
  * `const` 类型参数会出现在 `.d.ts` 里,它们直接解析失败、整个包用不了。
- * 少写九个字符不值得为此卡住三个消费方。等消费方升到 5.x 再换回去。
+ * 少写九个字符不值得为此卡住所有消费方。等消费方升到 5.x 再换回去。
  */
 export function definePermissions<N extends string, S extends PermissionSpec>(
     namespace: N,

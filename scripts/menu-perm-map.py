@@ -43,11 +43,11 @@ if cur: nodes.append(cur)
 leaves = [n for n in nodes if "path" in n and "code" in n]
 
 MOD = {
- "ActivityService":["biz/activity"],"AdminPartnerService":["biz/partner"],"AppointmentService":["biz/appointment"],
+ "ActivityService":["biz/activity"],"AppointmentService":["biz/appointment"],
  "ArticleService":["article"],"BackupService":["backups"],"CategoryService":["category"],
- "DictionaryService":["system/dictionary"],"DocumentService":["document"],"ExternalTaskService":["admin/external-task"],
+ "DictionaryService":["system/dictionary"],"DocumentService":["document"],
  "FileService":["files"],"MenuService":["menu"],"OperationLogService":["operation-log"],
- "OrderService":["admin/order"],"PartnerService":["biz/partner"],
+ "OrderService":["admin/order"],
  "RewardClaimRecordService":["biz/reward-claim-record"],"RoleService":["role","user"],
  "ShortLinkService":["system/short-link"],"UserService":["user"],"VersionService":["article"],
  "ai":["ai/assist"],"article":["article"],"category":["category"],"contact":["m/contact"],
@@ -57,8 +57,8 @@ MOD = {
 }
 CTRL = {"system/dictionary":"DataCollections","system/short-link":"ContentShortLink","system/i18n":"I18nManagement",
  "system/services":"ServiceOps","biz/reward-claim-record":"RewardClaimRecord","biz/appointment":"Appointment",
- "biz/activity":"ActivityCenter","biz/partner":"PartnerManagement","admin/order":"OrderManagement",
- "admin/external-task":"ExternalTaskReview","operation-log":"OperationLog",
+ "biz/activity":"ActivityCenter","admin/order":"OrderManagement",
+ "operation-log":"OperationLog",
  "m/contact":"ConfigCenter","category":"ContentManagement","document":"DocumentManagement",
  "article":"ContentManagement","backups":"DatabaseBackup","files":"Files","oss":"Files","form":"FormManagement",
  "role":"PermRoles","perm":"PermissionManagement","user":"PermUsers","ai/assist":"ContentManagement",

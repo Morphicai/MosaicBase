@@ -24,7 +24,6 @@ import { AppointmentEntity } from "./business/appointment/entities/appointment.e
 import { RewardClaimRecordEntity } from "./business/reward-claim-record/entities/reward-claim-record.entity";
 import { InstallController } from "./install/install.controller";
 import { ServiceInstallEntity } from "./install/entities/service-install.entity";
-import { InternalGatewayChainController } from "./internal-gateway-chain.controller";
 
 @Module({
   imports: [
@@ -40,12 +39,12 @@ import { InternalGatewayChainController } from "./internal-gateway-chain.control
           migrations: [`${__dirname}/migrations/*{.ts,.js}`],
           synchronize: false,
           // 未配置任何数据库连接信息时零配置回退到内置 SQLite——专属路径，
-          // 避免和 optimus-api/partner-service 同时回退时抢占同一个文件
+          // 避免和 optimus-api/order-service 同时回退时抢占同一个文件
           fallbackSqlitePath: "./data/marketing-service.sqlite",
         }),
     }),
   ],
-  controllers: [HealthController, ManifestController, InstallController, InternalGatewayChainController],
+  controllers: [HealthController, ManifestController, InstallController],
   providers: [
     {
       provide: APP_GUARD,
