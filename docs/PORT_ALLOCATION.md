@@ -43,6 +43,8 @@
 | marketing-service | 8102 | 8103 | not exposed directly |
 | order-service | 8104 | 8105 | not exposed directly |
 | auth-provider-better-auth-service | 8106 | 8107 | not exposed directly |
+| zone-content (C-end pages, Next app) | 8108 | 8109 reserved | not exposed directly; served via Portal dispatch |
+| zone-marketing (C-end pages, Next app) | 8112 | 8113 reserved | not exposed directly; served via Portal dispatch |
 
 Further L2 services take the next free even slot.
 

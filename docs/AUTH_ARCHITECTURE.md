@@ -69,7 +69,7 @@ never imports an upper one.
 ```mermaid
 flowchart TD
     subgraph L2["Application layer (L2 · consumers)"]
-        Site["mosaic-site / Portal (built-in front end)"]
+        Site["default-site / Portal (built-in front end)"]
         Biz["Business apps (Mosaic users)<br/>SDK consumers · zero identity config"]
         Admin["mosaic-admin (console consumer + control plane)"]
     end
