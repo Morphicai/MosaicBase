@@ -4,7 +4,7 @@ import { initializeSiteHost, readRequestAuth } from '@mosaic-base/site-kit/serve
 import type { AuthState } from "@mosaic-base/auth-sdk";
 import "./globals.css";
 import { SiteRuntime } from '@mosaic-base/site-kit/browser';
-import { ThemeProvider } from '@mosaic-base/site-kit/ui';
+import { AppRootsProvider, ThemeProvider } from '@mosaic-base/site-kit/ui';
 import { getChromeSite, buildRootMetadata } from '@mosaic-base/site-kit/server';
 
 /**
@@ -50,7 +50,10 @@ export default async function RootLayout({
       <body className="antialiased min-h-screen flex flex-col bg-background text-foreground">
         <ThemeProvider defaultTheme="auto" storageKey="optimus-theme">
           <SiteRuntime bootstrap={bootstrap} realmKey={realmKey} initialState={initialState} defaultLanguage={site?.language}>
-            {children}
+            {/* 本应用服务的命名空间根:blog/docs/演示路由/活动页。AppLink 靠它区分软导航与整页加载。 */}
+            <AppRootsProvider roots={['blog', 'docs', 'preview', 'design-system-demo', 'examples', 'auth-modal-demo', 'debug-login', 'activity']}>
+              {children}
+            </AppRootsProvider>
           </SiteRuntime>
         </ThemeProvider>
       </body>

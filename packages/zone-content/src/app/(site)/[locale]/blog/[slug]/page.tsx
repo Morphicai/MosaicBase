@@ -1,7 +1,7 @@
 import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
 import { ArticleContent } from '@/components/article';
-import { LanguageAlternates } from '@mosaic-base/site-kit/ui';
+import { AppLink, LanguageAlternates } from '@mosaic-base/site-kit/ui';
 import { localHref, nativeLanguageName } from '@mosaic-base/site-kit';
 import { getArticle, getDefaultLanguage, getEnabledSite } from '@mosaic-base/site-kit/server';
 import { buildPageMetadata } from '@mosaic-base/site-kit/server';
@@ -72,7 +72,7 @@ export default async function BlogDetailPage({
             <nav aria-label={text.alsoAvailableIn} className="flex flex-wrap items-center gap-3 text-sm text-neutral-600">
               <span>{text.alsoAvailableIn}:</span>
               {article.translations.map((translation) => (
-                <a
+                <AppLink
                   key={translation.language}
                   href={localHref(`/blog/${encodeURIComponent(translation.slug)}`, translation.language)}
                   hrefLang={translation.language}
@@ -80,11 +80,11 @@ export default async function BlogDetailPage({
                   className="text-primary-600 hover:text-primary-700 font-medium"
                 >
                   {nativeLanguageName(translation.language)}
-                </a>
+                </AppLink>
               ))}
             </nav>
           )}
-          <a
+          <AppLink
             href={localHref('/blog', locale)}
             className="inline-flex items-center text-primary-600 hover:text-primary-700 font-medium transition-colors"
           >
@@ -92,7 +92,7 @@ export default async function BlogDetailPage({
               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M10 19l-7-7m0 0l7-7m-7 7h18" />
             </svg>
             {text.backToBlog}
-          </a>
+          </AppLink>
         </div>
       </div>
     </div>

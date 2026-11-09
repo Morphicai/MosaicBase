@@ -6,7 +6,9 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import Link from 'next/link';
+// 内容链接经 AppLink 分流:同应用目标走 next/link 软导航,跨应用目标整页加载
+// (链接目标是后台配置的任意页面命名空间,可能属于另一个独立应用)。
+import AppLink from '../AppLink';
 import { useSiteRuntime } from '../../platform/browser';
 
 export interface DynamicLinkProps {
@@ -16,7 +18,6 @@ export interface DynamicLinkProps {
   children: React.ReactNode;
   target?: '_self' | '_blank' | '_parent' | '_top';
   rel?: string;
-  prefetch?: boolean;
   onLoad?: (href: string) => void;
 }
 
@@ -27,7 +28,6 @@ export function DynamicLink({
   children,
   target,
   rel,
-  prefetch = true,
   onLoad,
 }: DynamicLinkProps) {
   const { getSdk, epoch } = useSiteRuntime();
@@ -82,15 +82,14 @@ export function DynamicLink({
   }
 
   return (
-    <Link
+    <AppLink
       href={href}
       className={className}
       target={target}
       rel={rel}
-      prefetch={prefetch}
     >
       {children}
-    </Link>
+    </AppLink>
   );
 }
 

@@ -1,6 +1,7 @@
-import Link from 'next/link';
+// 站点头尾的链接经 AppLink 分流(multi-zone 惯例):同应用目标走 next/link 软导航,跨应用目标整页加载。
 import type { ResolvedSiteConfig } from '@mosaic-base/site-contract';
 import { Logo } from '../Logo';
+import AppLink from '../AppLink';
 import { localHref } from '../../lib/locale';
 
 /**
@@ -14,7 +15,7 @@ export default function Footer({ site, language }: { site: ResolvedSiteConfig | 
   return (
     <footer className="bg-[#161616] text-gray-300">
       <div className="max-w-7xl mx-auto px-6 sm:px-8 lg:px-12 py-12">
-        <Link href={localHref('/', language ?? site.language)} className="mb-6 flex items-center space-x-3">
+        <AppLink href={localHref('/', language ?? site.language)} className="mb-6 flex items-center space-x-3">
           {site.logoUrl ? (
             // eslint-disable-next-line @next/next/no-img-element -- 站点配置给的是任意已登记媒体的地址
             <img src={site.logoUrl} alt="" width={32} height={32} className="h-8 w-8 object-contain" />
@@ -22,7 +23,7 @@ export default function Footer({ site, language }: { site: ResolvedSiteConfig | 
             <Logo size={32} />
           )}
           <span className="text-xl font-bold text-white">{site.name}</span>
-        </Link>
+        </AppLink>
         <div className="mt-10 border-t border-gray-800 pt-6 text-sm text-gray-500">
           <p>© {year} {site.name}</p>
         </div>

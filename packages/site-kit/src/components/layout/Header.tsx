@@ -3,11 +3,11 @@
 import { useSiteRuntime } from '../../platform/browser';
 import { BRAND_NAME } from "@mosaic-base/brand";
 
-import Link from 'next/link';
 import { useState } from 'react';
 import { useAuth } from '@mosaic-base/auth-ui';
 import type { ResolvedSiteConfig } from '@mosaic-base/site-contract';
 import { Logo } from '../Logo';
+import AppLink from '../AppLink';
 import { localHref } from '../../lib/locale';
 import type { NavItem } from '../../lib/nav';
 import { uiText } from '../../lib/ui-text';
@@ -19,6 +19,9 @@ import LanguageSwitch from './LanguageSwitch';
  * 随业务启停联动,不再编译固定。
  * 界面文案与内容链接使用页面语言,与缺少站点译文时的品牌回退语言独立。
  * `site` 为 null 时仅保留默认图形,导航与登录入口照常。
+ * 页内链接经 AppLink 分流(multi-zone 惯例):同应用目标走 next/link 客户端软导航,
+ * 跨应用目标原生 <a> 整页加载——导航目标是注册表分发的页面命名空间,可能是另一个
+ * 独立 Next 应用,next/link 的客户端路由跨应用无法提交。
  */
 export default function Header({ site, language, nav = [] }: { site: ResolvedSiteConfig | null; language: string | undefined; nav?: NavItem[] }) {
   const { enableAuth } = useSiteRuntime();
@@ -89,7 +92,7 @@ export default function Header({ site, language, nav = [] }: { site: ResolvedSit
       <div className="max-w-7xl mx-auto px-6 sm:px-8 lg:px-12">
         <div className="flex justify-between items-center h-20">
           {/* Platform mark; a configured site logo takes precedence. */}
-          <Link href={to('/')} aria-label={site?.name || BRAND_NAME} className="flex min-w-0 items-center gap-2 sm:gap-3 group">
+          <AppLink href={to('/')} aria-label={site?.name || BRAND_NAME} className="flex min-w-0 items-center gap-2 sm:gap-3 group">
             <div className="shrink-0 transition-transform group-hover:scale-105">
               {site?.logoUrl ? (
                 // eslint-disable-next-line @next/next/no-img-element -- 站点配置给的是任意已登记媒体的地址
@@ -103,18 +106,18 @@ export default function Header({ site, language, nav = [] }: { site: ResolvedSit
                 {site.name}
               </span>
             )}
-          </Link>
+          </AppLink>
 
           {/* Desktop Navigation - 简洁导航栏 */}
           <nav className="hidden lg:flex items-center space-x-8">
             {navigation.map((link) => (
-              <Link
+              <AppLink
                 key={`${link.href}|${link.label}`}
                 href={to(link.href)}
                 className="text-sm font-medium text-slate-700 dark:text-slate-300 hover:text-black dark:hover:text-white transition-colors"
               >
                 {link.label}
-              </Link>
+              </AppLink>
             ))}
           </nav>
 
@@ -162,21 +165,21 @@ export default function Header({ site, language, nav = [] }: { site: ResolvedSit
                           </div>
                         </div>
 
-                        <Link
+                        <AppLink
                           href="/profile"
                           className="block px-4 py-2 text-sm text-slate-700 dark:text-slate-200 hover:bg-gray-50 dark:hover:bg-slate-700/50 font-medium transition-colors"
                           onClick={() => setShowUserMenu(false)}
                         >
                           {text.profile}
-                        </Link>
-                        
-                        <Link
+                        </AppLink>
+
+                        <AppLink
                           href="/profile"
                           className="block px-4 py-2 text-sm text-slate-700 dark:text-slate-200 hover:bg-gray-50 dark:hover:bg-slate-700/50 font-medium transition-colors"
                           onClick={() => setShowUserMenu(false)}
                         >
                           {text.settings}
-                        </Link>
+                        </AppLink>
                         
                         <div className="border-t border-gray-200 dark:border-slate-700 mt-2 pt-2">
                           <button
@@ -228,14 +231,14 @@ export default function Header({ site, language, nav = [] }: { site: ResolvedSit
           <div className="lg:hidden py-6 border-t border-gray-200 dark:border-slate-700">
             <nav className="flex flex-col space-y-4">
               {navigation.map((link) => (
-                <Link
+                <AppLink
                   key={`${link.href}|${link.label}`}
                   href={to(link.href)}
                   className="text-base font-medium text-slate-700 dark:text-slate-300 hover:text-black dark:hover:text-white transition-colors"
                   onClick={() => setIsMenuOpen(false)}
                 >
                   {link.label}
-                </Link>
+                </AppLink>
               ))}
               <LanguageSwitch
                 languages={site?.enabledLanguages ?? []}
@@ -265,20 +268,20 @@ export default function Header({ site, language, nav = [] }: { site: ResolvedSit
                       )}
                     </div>
                   </div>
-                  <Link
+                  <AppLink
                     href="/profile"
                     className="block text-base font-medium text-slate-700 dark:text-slate-300 hover:text-black dark:hover:text-white transition-colors"
                     onClick={() => setIsMenuOpen(false)}
                   >
                     {text.profile}
-                  </Link>
-                  <Link
+                  </AppLink>
+                  <AppLink
                     href="/profile"
                     className="block text-base font-medium text-slate-700 dark:text-slate-300 hover:text-black dark:hover:text-white transition-colors"
                     onClick={() => setIsMenuOpen(false)}
                   >
                     {text.settings}
-                  </Link>
+                  </AppLink>
                   <button
                     onClick={() => {
                       handleLogout();

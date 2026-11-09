@@ -1,4 +1,4 @@
-import Link from 'next/link';
+import { AppLink } from '@mosaic-base/site-kit/ui';
 import type { Metadata } from 'next';
 import { Shield, Zap, BarChart3, Wrench } from 'lucide-react';
 import { Button } from '@mosaic-base/site-kit/ui';
@@ -44,16 +44,16 @@ export default function ProductsPage() {
             </p>
 
             <div className="flex flex-col sm:flex-row items-center justify-center gap-4">
-              <Link href="/docs/getting-started">
+              <AppLink href="/docs/getting-started">
                 <Button size="lg" className="min-w-[180px] bg-[#3576f6] hover:bg-[#2d6ef5] text-white rounded-full shadow-xl">
                   Get Started
                 </Button>
-              </Link>
-              <Link href="/contact">
+              </AppLink>
+              <AppLink href="/contact">
                 <Button variant="outline" size="lg" className="min-w-[180px] bg-white hover:bg-gray-50 text-black border border-gray-200 rounded-full">
                   Contact Sales
                 </Button>
-              </Link>
+              </AppLink>
             </div>
           </div>
         </div>
@@ -105,12 +105,12 @@ export default function ProductsPage() {
                     <span className="text-slate-700">Complete SDK support</span>
                   </li>
                 </ul>
-                <Link href="/api-examples" className="inline-flex items-center text-[#3576f6] hover:text-[#2d6ef5] font-semibold">
+                <AppLink href="/api-examples" className="inline-flex items-center text-[#3576f6] hover:text-[#2d6ef5] font-semibold">
                   Learn More
                   <svg className="w-5 h-5 ml-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                     <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5l7 7-7 7" />
                   </svg>
-                </Link>
+                </AppLink>
               </div>
             </Card>
 
@@ -147,12 +147,12 @@ export default function ProductsPage() {
                     <span className="text-slate-700">Workflow automation</span>
                   </li>
                 </ul>
-                <Link href="/business-demo" className="inline-flex items-center text-[#10b981] hover:text-[#059669] font-semibold">
+                <AppLink href="/business-demo" className="inline-flex items-center text-[#10b981] hover:text-[#059669] font-semibold">
                   Learn More
                   <svg className="w-5 h-5 ml-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                     <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5l7 7-7 7" />
                   </svg>
-                </Link>
+                </AppLink>
               </div>
             </Card>
           </div>
@@ -254,16 +254,16 @@ export default function ProductsPage() {
             Contact us now for professional technical consultation and solutions
           </p>
           <div className="flex flex-col sm:flex-row items-center justify-center gap-4">
-            <Link href="/contact">
+            <AppLink href="/contact">
               <Button size="lg" className="min-w-[180px] bg-white text-[#3576f6] hover:bg-gray-50 rounded-full shadow-xl">
                 Contact Us
               </Button>
-            </Link>
-            <Link href="/docs">
+            </AppLink>
+            <AppLink href="/docs">
               <Button variant="outline" size="lg" className="min-w-[180px] bg-transparent border-2 border-white text-white hover:bg-white/10 rounded-full">
                 View Documentation
               </Button>
-            </Link>
+            </AppLink>
           </div>
         </div>
       </section>

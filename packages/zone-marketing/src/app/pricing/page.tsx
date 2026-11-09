@@ -1,4 +1,4 @@
-import Link from 'next/link';
+import { AppLink } from '@mosaic-base/site-kit/ui';
 import { Button } from '@mosaic-base/site-kit/ui';
 import { Card } from '@mosaic-base/site-kit/ui';
 import { Container, Grid } from '@mosaic-base/site-kit/ui';
@@ -205,14 +205,14 @@ export default function PricingPage() {
                   )}
 
                   {/* CTA Button */}
-                  <Link href={plan.href}>
+                  <AppLink href={plan.href}>
                     <Button 
                       className="w-full" 
                       variant={plan.popular ? "primary" : "outline"}
                     >
                       {plan.cta}
                     </Button>
-                  </Link>
+                  </AppLink>
                 </div>
               </Card>
             ))}
@@ -227,12 +227,12 @@ export default function PricingPage() {
                   如果您有特殊需求或需要更大规模的解决方案，我们的销售团队将为您提供定制化的企业方案。
                 </p>
                 <div className="flex flex-col sm:flex-row gap-4 justify-center">
-                  <Link href="mailto:contact@morphixai.com">
+                  <AppLink href="mailto:contact@morphixai.com">
                     <Button>联系销售团队</Button>
-                  </Link>
-                  <Link href="/docs">
+                  </AppLink>
+                  <AppLink href="/docs">
                     <Button variant="outline">了解企业方案</Button>
-                  </Link>
+                  </AppLink>
                 </div>
               </div>
             </Card>
@@ -272,9 +272,9 @@ export default function PricingPage() {
               <p className="mb-4 text-muted-foreground">
                 还有其他问题？
               </p>
-              <Link href="mailto:contact@morphixai.com">
+              <AppLink href="mailto:contact@morphixai.com">
                 <Button variant="outline">联系我们</Button>
-              </Link>
+              </AppLink>
             </div>
           </div>
         </Container>

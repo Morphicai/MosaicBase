@@ -1,8 +1,9 @@
 'use client';
 
-import Link from 'next/link';
+// 语言切换链接经 AppLink 分流:同应用目标走 next/link 客户端软导航(切换语言不整页刷新)。
 import { usePathname } from 'next/navigation';
 import { useSyncExternalStore } from 'react';
+import AppLink from '../AppLink';
 import { alternatesForPath, getAlternates, subscribeAlternates, switchLinks } from '../../lib/language-alternates';
 import { languageFromPathname, nativeLanguageName as nativeName } from '../../lib/locale';
 
@@ -41,7 +42,7 @@ export default function LanguageSwitch({
             {nativeName(code)}
           </span>
         ) : (
-          <Link
+          <AppLink
             key={code}
             href={href}
             hrefLang={code}
@@ -50,7 +51,7 @@ export default function LanguageSwitch({
             className="text-slate-600 dark:text-slate-400 hover:text-black dark:hover:text-white transition-colors"
           >
             {nativeName(code)}
-          </Link>
+          </AppLink>
         ),
       )}
     </nav>

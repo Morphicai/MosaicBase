@@ -1,4 +1,4 @@
-import Link from 'next/link';
+import { AppLink } from '@mosaic-base/site-kit/ui';
 import { headers } from 'next/headers';
 import { Home } from 'lucide-react';
 import { localHref, pickServedLanguage } from '@mosaic-base/site-kit';
@@ -38,13 +38,13 @@ export default async function NotFound() {
         </p>
 
         {/* Back to Home Button */}
-        <Link 
+        <AppLink
           href={home}
           className="inline-flex items-center gap-2 px-6 py-3 bg-neutral-900 hover:bg-neutral-800 dark:bg-white dark:hover:bg-neutral-100 text-white dark:text-neutral-900 rounded-lg transition-colors"
         >
           <Home className="w-4 h-4" />
           {text.backToHome}
-        </Link>
+        </AppLink>
       </div>
     </div>
   );

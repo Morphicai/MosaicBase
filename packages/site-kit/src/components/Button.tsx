@@ -1,6 +1,7 @@
 import React, { forwardRef } from 'react';
-import Link from 'next/link';
+// 链接按钮经 AppLink 分流:同应用目标走 next/link 软导航,跨应用目标整页加载。
 import { cva, type VariantProps } from 'class-variance-authority';
+import AppLink from './AppLink';
 import { cn } from '../lib/utils';
 
 // 按钮变体配置 - 使用 CVA (Class Variance Authority) 进行类型安全的样式管理
@@ -127,16 +128,16 @@ const Button = forwardRef<HTMLButtonElement, ButtonProps>(
       </>
     );
 
-    // 如果提供了 href，渲染为 Link
+    // 如果提供了 href，渲染为应用内链接(同应用软导航/跨应用整页加载)
     if (href && !isDisabled) {
       return (
-        <Link
+        <AppLink
           href={href}
           target={target}
           className={buttonClasses}
         >
           {content}
-        </Link>
+        </AppLink>
       );
     }
 

@@ -4,7 +4,7 @@ import { initializeSiteHost, readRequestAuth } from '@mosaic-base/site-kit/serve
 import type { AuthState } from "@mosaic-base/auth-sdk";
 import "./globals.css";
 import { SiteRuntime } from '@mosaic-base/site-kit/browser';
-import { ThemeProvider } from '@mosaic-base/site-kit/ui';
+import { AppRootsProvider, ThemeProvider } from '@mosaic-base/site-kit/ui';
 import LayoutClient from './LayoutClient';
 import { getChromeSite, buildRootMetadata, fetchZoneNav } from '@mosaic-base/site-kit/server';
 import { uiText } from '@mosaic-base/site-kit';
@@ -54,9 +54,12 @@ export default async function RootLayout({
       <body className="antialiased min-h-screen flex flex-col bg-background text-foreground">
         <ThemeProvider defaultTheme="auto" storageKey="optimus-theme">
           <SiteRuntime bootstrap={bootstrap} realmKey={realmKey} initialState={initialState} defaultLanguage={site?.language}>
-            <LayoutClient site={site} nav={nav}>
-              {children}
-            </LayoutClient>
+            {/* 本应用服务的命名空间根:products/use-cases/pricing/components。AppLink 靠它区分软导航与整页加载。 */}
+            <AppRootsProvider roots={['products', 'use-cases', 'pricing', 'components']}>
+              <LayoutClient site={site} nav={nav}>
+                {children}
+              </LayoutClient>
+            </AppRootsProvider>
           </SiteRuntime>
         </ThemeProvider>
       </body>

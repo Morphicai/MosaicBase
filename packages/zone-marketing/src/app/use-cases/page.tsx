@@ -1,6 +1,6 @@
 'use client';
 
-import Link from 'next/link';
+import { AppLink } from '@mosaic-base/site-kit/ui';
 import { useState } from 'react';
 import { Rocket, Megaphone, Briefcase, Palette, Settings, Target, Hospital, Building2, ShoppingCart, GraduationCap, Home, Truck, Utensils, Plane } from 'lucide-react';
 import { Button } from '@mosaic-base/site-kit/ui';
@@ -198,16 +198,16 @@ export default function UseCasesPage() {
                         </div>
                       ))}
                     </div>
-                    
-                    <Link 
-                      href="/contact" 
+
+                    <AppLink
+                      href="/contact"
                       className="inline-flex items-center text-[#3576f6] hover:text-[#2d6ef5] font-semibold group-hover:translate-x-1 transition-transform"
                     >
                       Learn More
                       <svg className="w-5 h-5 ml-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                         <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5l7 7-7 7" />
                       </svg>
-                    </Link>
+                    </AppLink>
                   </div>
                 </Card>
               );
@@ -310,16 +310,16 @@ export default function UseCasesPage() {
             Let our expert team tailor the best solution for you
           </p>
           <div className="flex flex-col sm:flex-row items-center justify-center gap-4">
-            <Link href="/contact">
+            <AppLink href="/contact">
               <Button size="lg" className="min-w-[180px] bg-white text-[#3576f6] hover:bg-gray-50 rounded-full shadow-xl">
                 Book Consultation
               </Button>
-            </Link>
-            <Link href="/docs">
+            </AppLink>
+            <AppLink href="/docs">
               <Button variant="outline" size="lg" className="min-w-[180px] bg-transparent border-2 border-white text-white hover:bg-white/10 rounded-full">
                 View Documentation
               </Button>
-            </Link>
+            </AppLink>
           </div>
         </div>
       </section>

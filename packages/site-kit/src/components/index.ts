@@ -9,6 +9,7 @@ export * from './dynamic-content';
 export * from './oss';
 
 // 基础组件
+export { default as AppLink, AppRootsProvider, type AppLinkProps } from './AppLink';
 export { default as Button } from './Button';
 export { default as Card } from './Card';
 export { Logo } from './Logo';

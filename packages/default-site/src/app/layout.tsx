@@ -5,7 +5,7 @@ import type { AuthState } from "@mosaic-base/auth-sdk";
 import "./globals.css";
 import { HarnessScript } from '@harness-fe/next';
 import { SiteRuntime } from '@mosaic-base/site-kit/browser';
-import { ThemeProvider } from '@mosaic-base/site-kit/ui';
+import { AppRootsProvider, ThemeProvider } from '@mosaic-base/site-kit/ui';
 import LayoutClient from './LayoutClient';
 import { getChromeSite } from '@mosaic-base/site-kit/server';
 import { buildRootMetadata } from '@mosaic-base/site-kit/server';
@@ -63,9 +63,12 @@ export default async function RootLayout({
         />}
         <ThemeProvider defaultTheme="auto" storageKey="optimus-theme">
           <SiteRuntime bootstrap={bootstrap} realmKey={realmKey} initialState={initialState} initialConfig={publicConfig?.data || undefined} defaultLanguage={site?.language}>
-            <LayoutClient site={site} nav={nav}>
-              {children}
-            </LayoutClient>
+            {/* 本应用服务的命名空间根('' = 站点首页):AppLink 靠它区分软导航与整页加载。 */}
+            <AppRootsProvider roots={['', 'auth', 'profile']}>
+              <LayoutClient site={site} nav={nav}>
+                {children}
+              </LayoutClient>
+            </AppRootsProvider>
           </SiteRuntime>
         </ThemeProvider>
       </body>
