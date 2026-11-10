@@ -1,0 +1,14 @@
+# 部署闭环演示应用的部署声明(mosaic.app.yaml 是部署参数唯一事实源)。
+#
+# source.url 是实例相关的 SSH 克隆地址:默认值对应内置 forge sidecar 的
+# compose 默认(FORGE_SSH_DOMAIN=host.docker.internal、FORGE_SSH_PORT=2224)。
+# 换实例时按 Gitea 仓库页给出的 SSH 克隆地址改这一行(Deploy Key 走 SSH 形态)。
+name: demo
+domains:
+  prod: demo.in.nore.work
+services:
+  - key: web
+    source: { type: git, url: ssh://git@host.docker.internal:2224/forgeadmin/demo.git, branch: main }
+    build: { pack: dockerfile }
+    port: 3100
+    healthCheck: /healthz
