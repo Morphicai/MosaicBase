@@ -14,6 +14,7 @@ export function fakeCoolifyApi() {
     }
     const apps = new Map<string, StoredApp>();
     const privateKeys = new Map<string, string>();
+    const keyDescriptions = new Map<string, string>();
     const environments = new Map<string, { project: string; name: string }>();
     let seq = 0;
 
@@ -33,9 +34,19 @@ export function fakeCoolifyApi() {
         if (method === "GET" && pathname === "/api/v1/applications") {
             return json(200, [...apps.values()].map(({ uuid, name, domains, fqdn, status }) => ({ uuid, name, domains, fqdn, status })));
         }
+        if (pathname === "/api/v1/security/keys" && method === "GET") {
+            return json(200, [...keyDescriptions.entries()].map(([uuid, description]) => ({ uuid, description })));
+        }
         if (method === "POST" && pathname === "/api/v1/security/keys") {
+            const body = req.body as { private_key?: string; description?: string };
+            const description = String(body.description ?? "");
+            // 真实实例对重复描述判重拒绝(2026-11-10 实测)。
+            if ([...keyDescriptions.values()].includes(description)) {
+                return json(422, { message: "Key already exists with this description." });
+            }
             const uuid = `pk-${++seq}`;
-            privateKeys.set(uuid, String((req.body as { private_key?: string }).private_key ?? ""));
+            privateKeys.set(uuid, String(body.private_key ?? ""));
+            keyDescriptions.set(uuid, description);
             return json(201, { uuid });
         }
         // 真实实例:应用必须落在既有环境;按名补建(2026-11-06 实测对齐)。
@@ -117,7 +128,9 @@ export function fakeCoolifyApi() {
             app.logs = broken
                 ? ["Cloning repository...", "npm ERR! code ELIFECYCLE", "npm ERR! Failed at the install stage", "Build failed"]
                 : [];
-            return json(200, { deployment_uuid: `dep-${++seq}` });
+            // 真实形态(Coolify 4.7.3 DeployController::by_uuids):
+            // { deployments: [{ message, resource_uuid, deployment_uuid }] }
+            return json(200, { deployments: [{ message: "Deployment request queued.", resource_uuid: app.uuid, deployment_uuid: `dep-${++seq}` }] });
         }
 
         return json(404, { message: `unhandled ${method} ${pathname}` });

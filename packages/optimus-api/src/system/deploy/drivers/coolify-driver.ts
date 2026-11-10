@@ -53,6 +53,16 @@ function asRecord(value: unknown): Record<string, unknown> {
         : {};
 }
 
+/**
+ * 契约里域名是裸主机名(manifest 口径);Coolify 的 domains/fqdn 字段按
+ * 带 scheme 的 URL 校验(2026-11-10 真实实例实测:裸名 422 "Invalid URL")。
+ * 出口统一映射 http:// 形态:自托管/内网默认不强上 TLS,HTTPS 由运维代理层
+ * 终结;readUrl 回读时会剥掉 scheme,平台侧仍是裸主机名。
+ */
+function toCoolifyFqdn(domain: string): string {
+    return /^https?:\/\//i.test(domain) ? domain : `http://${domain}`;
+}
+
 export class CoolifyApiDriver implements DeploySupplierDriver {
     readonly driverKey = "coolify-api";
     readonly capabilities: SupplierCapabilities = COOLIFY_CAPABILITIES;
@@ -87,19 +97,35 @@ export class CoolifyApiDriver implements DeploySupplierDriver {
         await this.updateConfig(target, handle, input);
         const res = await this.call(target, "POST", `/api/v1/deploy?uuid=${encodeURIComponent(handle.supplierAppId)}`);
         this.assertOk(res, "DEPLOY_FAILED");
-        const body = asRecord(res.body);
-        const ref = typeof body.deployment_uuid === "string" ? body.deployment_uuid
-            : typeof body.uuid === "string" ? body.uuid : null;
+        const ref = this.deploymentRefFromResponse(res.body, handle.supplierAppId);
         if (!ref) throw new Error("DEPLOY_REF_MISSING");
         return { deploymentRef: ref };
+    }
+
+    /**
+     * 部署 ref 解析(2026-11-10 对照 Coolify 4.7.3 DeployController 源码):
+     * 真实形态是 { deployments: [{ message, resource_uuid, deployment_uuid }] }
+     * (by_uuids 逐资源入队;deployment_uuid 仅在成功入队时出现)。
+     * 顶层 deployment_uuid/uuid 为兼容旧假件/其它形态的兜底。
+     */
+    private deploymentRefFromResponse(body: unknown, appUuid: string): string | null {
+        const rec = asRecord(body);
+        if (typeof rec.deployment_uuid === "string") return rec.deployment_uuid;
+        if (typeof rec.uuid === "string") return rec.uuid;
+        const list = Array.isArray(rec.deployments) ? rec.deployments : [];
+        const entries = list.map(asRecord).filter((d) => typeof d.deployment_uuid === "string");
+        const matched = entries.find((d) => d.resource_uuid === appUuid);
+        const hit = matched ?? entries[0];
+        return hit ? String(hit.deployment_uuid) : null;
     }
 
     async readUrl(target: SupplierTargetConfig, handle: DeployHandle): Promise<string | null> {
         const app = await this.getApp(target, handle);
         const domains = this.domainList(app);
-        if (domains.length > 0) return domains[0];
-        const fqdn = typeof app.fqdn === "string" ? app.fqdn : null;
-        return fqdn ? fqdn.replace(/^https?:\/\//, "").replace(/\/$/, "") : null;
+        const raw = domains.length > 0 ? domains[0]
+            : (typeof app.fqdn === "string" ? app.fqdn : null);
+        // 平台侧口径是裸主机名:出口映射过 URL 形态(toCoolifyFqdn),回读统一剥掉 scheme。
+        return raw ? raw.replace(/^https?:\/\//i, "").replace(/\/$/, "") : null;
     }
 
     async readStatus(target: SupplierTargetConfig, handle: DeployHandle): Promise<StatusRead> {
@@ -123,14 +149,17 @@ export class CoolifyApiDriver implements DeploySupplierDriver {
     async updateConfig(target: SupplierTargetConfig, handle: DeployHandle, input: DeployInput): Promise<void> {
         // 域名(已批准集合)——只下发声明的域名。
         const res = await this.call(target, "PATCH", `/api/v1/applications/${encodeURIComponent(handle.supplierAppId)}`, {
-            domains: input.domains.join(","),
+            domains: input.domains.map(toCoolifyFqdn).join(","),
         });
         this.assertOk(res, "UPDATE_CONFIG_FAILED");
 
-        // env 注入(S7:注入不回读)。
+        // env 注入(S7:注入不回读)。空声明不打补丁(真实实例对空数组报
+        // 422,2026-11-10 实测;无 env 可同步时跳过也更符合「补差量」语义)。
         const envBody = Object.entries(input.envs).map(([key, value]) => ({ key, value, is_secret: true }));
-        const envRes = await this.call(target, "PATCH", `/api/v1/applications/${encodeURIComponent(handle.supplierAppId)}/envs`, envBody);
-        this.assertOk(envRes, "UPDATE_ENV_FAILED");
+        if (envBody.length > 0) {
+            const envRes = await this.call(target, "PATCH", `/api/v1/applications/${encodeURIComponent(handle.supplierAppId)}/envs`, envBody);
+            this.assertOk(envRes, "UPDATE_ENV_FAILED");
+        }
 
         // 持久卷(S19):补差量,不动供应商侧未纳管的卷。
         const storageRes = await this.call(target, "GET", `/api/v1/applications/${encodeURIComponent(handle.supplierAppId)}/storages`);
@@ -178,7 +207,7 @@ export class CoolifyApiDriver implements DeploySupplierDriver {
             name: input.appName,
             build_pack: input.build.pack,
             ports_exposes: String(input.port ?? 80),
-            domains: input.domains.join(","),
+            domains: input.domains.map(toCoolifyFqdn).join(","),
             is_static: input.build.pack === "static",
             // 真实实例默认自动补域名,必须显式关掉(只下发声明过的域名)。
             autogenerate_domain: false,
@@ -224,8 +253,17 @@ export class CoolifyApiDriver implements DeploySupplierDriver {
 
     private async registerDeployKey(target: SupplierTargetConfig, source: Extract<DeploySourceType, { type: "git-deploykey" }>, input: DeployInput): Promise<string> {
         // 真实实例的密钥端点是 /security/keys(2026-11-06 实测;/private-keys 不存在)。
+        const description = `mosaic-${input.appName}-${input.envName}`;
+        // 幂等:同描述的密钥已在供应商密钥库(上次部署中断残留/部署重试)→复用,
+        // 不重复创建(真实实例对重复描述判重拒绝,2026-11-10 实测)。
+        const list = await this.call(target, "GET", "/api/v1/security/keys");
+        if (list.status < 300) {
+            const items = Array.isArray(list.body) ? list.body as Array<{ uuid?: unknown; description?: unknown }> : [];
+            const hit = items.find((k) => k.description === description && typeof k.uuid === "string");
+            if (hit) return String(hit.uuid);
+        }
         const res = await this.call(target, "POST", "/api/v1/security/keys", {
-            description: `mosaic-${input.appName}-${input.envName}`,
+            description,
             private_key: source.privateKey ?? "",
         });
         this.assertOk(res, "REGISTER_DEPLOY_KEY_FAILED");

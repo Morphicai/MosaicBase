@@ -21,6 +21,12 @@ import { OperationLogService } from "../../../shared/services/operation-log.serv
 
 export interface GateActor { id: string; }
 
+/** 裸主机名 → 目录 URL 形态(已带 http(s) scheme 的原样透传)。 */
+function toCatalogUrl(raw: string | null): string | null {
+    if (!raw) return raw;
+    return /^https?:\/\//i.test(raw) ? raw : `http://${raw}`;
+}
+
 export interface DeliveryPlan {
     /** 下发供应商的域名:首部署 = 登记声明;之后 = 仅已批准集合(新增变更不下发)。 */
     deliverDomains: string[];
@@ -209,8 +215,13 @@ export class DeployIntegrationService {
         const existing = await this.services.getRawByKey(key);
         const entry = {
             name: `${app.name} (${envName})`,
-            baseUrl: input.baseUrl ?? existing?.baseUrl ?? "http://unwired.invalid",
-            scope,
+            // 目录的 baseUrl 必须是合法 http(s) URL(service-registry 校验,
+            // 2026-11-10 真实实例实测);部署域的 resolvedUrl 是裸主机名口径,
+            // 写回边界统一补 http:// scheme(自托管默认,TLS 由代理层终结)。
+            baseUrl: toCatalogUrl(input.baseUrl) ?? existing?.baseUrl ?? "http://unwired.invalid",
+            // ServiceEntry.scope 类型是 string|undefined(不接受 null,registry
+            // validate 会对 null 调 trim 崩溃);无 scope 时省略该键,语义等价。
+            ...(scope ? { scope } : {}),
             enabled: input.enabled,
             entryType: "none" as const,
             trustLevel: "third-party" as const,

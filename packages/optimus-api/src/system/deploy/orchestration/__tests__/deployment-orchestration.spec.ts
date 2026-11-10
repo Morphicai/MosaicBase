@@ -185,7 +185,8 @@ describe("DeploymentOrchestrationService(Gate-2 语义)", () => {
         const gateRow = catalog.rows.get("deploy-member-points-prod");
         expect(gateRow?.entry.enabled).toBe(false);
         expect(gateRow?.entry.grants).toEqual([]);
-        expect(gateRow?.entry.baseUrl).toBe("points.example.com");
+        // 目录回写边界归一为 URL 形态(目录 baseUrl 须为合法 http(s) URL)
+        expect(gateRow?.entry.baseUrl).toBe("http://points.example.com");
 
         // 批准 → 目录接线完成
         const appRow = await connection.getRepository(DeployableAppEntity).findOne({ where: { appId: app.appId } });
@@ -195,7 +196,8 @@ describe("DeploymentOrchestrationService(Gate-2 语义)", () => {
         const wired = catalog.rows.get("deploy-member-points-prod");
         expect(wired?.entry.enabled).toBe(true);
         expect(wired?.entry.grants).toEqual(["auth:introspect"]);
-        expect(wired?.entry.scope).toBeNull();
+        // 无 scope 时省略该键(ServiceEntry 契约为 string|undefined,null 会让 registry validate 崩溃)
+        expect(wired?.entry.scope ?? null).toBeNull();
         expect(wired?.entry.trustLevel).toBe("third-party");
     });
 
