@@ -18,6 +18,8 @@ WORKDIR /app
 # ── 依赖层 ──
 FROM base AS dependencies
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml .npmrc .pnpmfile.cjs ./
+# patchedDependencies(@harness-fe/next)需要补丁文件,缺它 frozen install 直接 ENOENT
+COPY patches/ patches/
 COPY packages/auth-sdk/package.json packages/auth-sdk/
 COPY packages/auth-ui/package.json packages/auth-ui/
 COPY packages/brand/package.json packages/brand/
@@ -31,7 +33,7 @@ COPY packages/site-kit/package.json packages/site-kit/
 COPY packages/zone-marketing/package.json packages/zone-marketing/
 
 RUN --mount=type=cache,id=pnpm-store,target=/pnpm/store \
-    pnpm install --frozen-lockfile --shamefully-hoist --store-dir=/pnpm/store \
+    pnpm install --frozen-lockfile --shamefully-hoist --store-dir=/pnpm/store --network-concurrency 8 --fetch-timeout 120000 --fetch-retries 5 \
     --filter @mosaic-base/zone-marketing...
 
 # ── 构建层 ──
@@ -65,4 +67,6 @@ EXPOSE 8112
 HEALTHCHECK --interval=15s --timeout=3s --start-period=30s --retries=3 \
   CMD nc -z localhost 8112 || exit 1
 
-CMD ["pnpm", "run", "start"]
+# 运行层没有 pnpm(只有 builder 有):与主镜像一致用裸 node 起 Next。
+# packageRuntime 已收拢 node_modules,直接调 next 的 bin。
+CMD ["node", "node_modules/next/dist/bin/next", "start", "-p", "8112"]

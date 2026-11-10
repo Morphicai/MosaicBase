@@ -14,6 +14,8 @@ FROM base AS dependencies
 RUN apk add --no-cache python3 make g++
 # 复制依赖清单与 workspace 配置（锁文件版本与 packageManager 对齐）
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml .pnpmfile.cjs .npmrc ./
+# patchedDependencies(@harness-fe/next)需要补丁文件,缺它 frozen install 直接 ENOENT
+COPY patches/ patches/
 COPY packages/auth-provider-contract/package.json packages/auth-provider-contract/
 COPY packages/auth-sdk/package.json packages/auth-sdk/
 COPY packages/auth-ui/package.json packages/auth-ui/
@@ -36,7 +38,7 @@ COPY examples/mosaic-notes/package.json examples/mosaic-notes/
 
 # 用 cache mount 安装依赖；workspace 链接指向构建产物，--frozen-lockfile 保证可复现
 RUN --mount=type=cache,id=pnpm-store,target=/pnpm/store \
-    pnpm install --frozen-lockfile --store-dir=/pnpm/store \
+    pnpm install --frozen-lockfile --store-dir=/pnpm/store --network-concurrency 8 --fetch-timeout 120000 --fetch-retries 5 \
     --filter @mosaic-base/core... --filter @mosaic-base/brand... --filter @mosaic-base/cache-contract... --filter @mosaic-base/cache-redis... --filter @mosaic-base/common... \
     --filter @mosaic-base/database-config... --filter @mosaic-base/permission... --filter @mosaic-base/platform-permissions... --filter @mosaic-base/site-contract... \
     --filter @mosaic-base/auth-sdk... --filter @mosaic-base/auth-ui... --filter @mosaic-base/client-sdk... \
