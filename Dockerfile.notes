@@ -34,6 +34,7 @@ COPY packages/server-sdk/package.json packages/server-sdk/
 COPY packages/permission/package.json packages/permission/
 COPY packages/platform-permissions/package.json packages/platform-permissions/
 COPY packages/site-contract/package.json packages/site-contract/
+COPY packages/site-kit/package.json packages/site-kit/
 COPY examples/mosaic-notes/package.json examples/mosaic-notes/
 
 # 用 cache mount 安装依赖；workspace 链接指向构建产物，--frozen-lockfile 保证可复现
@@ -42,7 +43,8 @@ RUN --mount=type=cache,id=pnpm-store,target=/pnpm/store \
     --filter @mosaic-base/core... --filter @mosaic-base/brand... --filter @mosaic-base/cache-contract... --filter @mosaic-base/cache-redis... --filter @mosaic-base/common... \
     --filter @mosaic-base/database-config... --filter @mosaic-base/permission... --filter @mosaic-base/platform-permissions... --filter @mosaic-base/site-contract... \
     --filter @mosaic-base/auth-sdk... --filter @mosaic-base/auth-ui... --filter @mosaic-base/client-sdk... \
-    --filter @mosaic-base/portal... --filter @mosaic-base/admin... --filter @mosaic-base/auth-provider-contract... --filter @mosaic-base/notes-example...
+    --filter @mosaic-base/portal... --filter @mosaic-base/admin... --filter @mosaic-base/auth-provider-contract... --filter @mosaic-base/notes-example... \
+    --filter @mosaic-base/default-site...
 
 # ── 构建层：编译各包（common 必须先构建，workspace 链接指向其产物） ──
 
@@ -63,6 +65,7 @@ RUN pnpm --filter @mosaic-base/common run build \
     && pnpm --filter @mosaic-base/auth-sdk run build:mf \
     && pnpm --filter @mosaic-base/auth-ui run build \
     && pnpm --filter @mosaic-base/client-sdk run build:mf \
+    && pnpm --filter @mosaic-base/site-kit run build \
     && pnpm --filter @mosaic-base/notes-example run build \
     && pnpm --filter @mosaic-base/core run build \
     && pnpm --filter @mosaic-base/default-site run build \
@@ -83,7 +86,7 @@ FROM node:22.23.3-alpine AS runtime-base
 ENV NODE_ENV=production NEXT_TELEMETRY_DISABLED=1
 WORKDIR /app
 RUN apk upgrade --no-cache \
-    && mkdir -p /data/sqlite /data/media /data/notes /data/identities/mosaic-site /data/identities/mosaic-notes /app/logs && chown -R node:node /data /app
+    && mkdir -p /data/sqlite /data/media /data/notes /data/identities/mosaic-site /data/identities/mosaic-notes /data/identities/zone-content /data/identities/zone-marketing /app/logs && chown -R node:node /data /app
 USER node
 
 # Keep the Redis 7.4 protocol and license, with patched Alpine packages.
