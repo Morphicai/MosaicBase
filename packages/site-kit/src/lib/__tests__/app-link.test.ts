@@ -28,11 +28,22 @@ describe('hrefAppRoot', () => {
 });
 
 describe('isAppLocal', () => {
-    it('same namespace root as the current page is always local (no config needed)', () => {
-        // 语言切换 / 译文链接:路径根不变 → 同应用,可软导航
-        expect(isAppLocal('/zh-CN/blog/a', [], '/en-US/blog/b')).toBe(true);
+    it('same namespace root and same language is always local (no config needed)', () => {
+        expect(isAppLocal('/en-US/blog/a', [], '/en-US/blog/b')).toBe(true);
         expect(isAppLocal('/docs?locale=zh-CN', [], '/docs/getting-started')).toBe(true);
         expect(isAppLocal('/en-US', [], '/en-US/blog')).toBe(false);
+    });
+
+    it('cross-language prefixes are never local: shared chrome lives in the root layout, which soft navigation cannot re-render', () => {
+        // 语言切换 / 译文链接:跨语言 = 跨文档边界,必须整页加载,否则铬停在旧语言
+        expect(isAppLocal('/zh-CN/blog/a', [], '/en-US/blog/b')).toBe(false);
+        expect(isAppLocal('/zh-CN', [], '/en-US')).toBe(false);
+        expect(isAppLocal('/en-US', [], '/zh-CN')).toBe(false);
+        // 同语言同根不受影响
+        expect(isAppLocal('/en-US/blog/a', [], '/en-US/blog/b')).toBe(true);
+        // 无前缀页面(文档、个人中心)与有前缀页面互链:语言门不拦,按根规则裁决
+        expect(isAppLocal('/docs/getting-started', ['docs'], '/en-US/blog')).toBe(true);
+        expect(isAppLocal('/profile', [], '/en-US/blog')).toBe(false);
     });
 
     it('declared app roots widen locality to cross-namespace links', () => {

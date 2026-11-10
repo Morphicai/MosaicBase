@@ -1,4 +1,4 @@
-import { stripLanguage } from './locale';
+import { languageFromPathname, stripLanguage } from './locale';
 
 /**
  * 站内链接的"命名空间根":去掉语言前缀后的第一段路径;首页(`/`、`/en-US`)是空串。
@@ -18,16 +18,22 @@ export function hrefAppRoot(href: string): string | null {
 /**
  * 目标是否可客户端软导航(属于本应用)。
  *
- * 两条判定:
- * 1. 与当前页同命名空间根——同一根只会注册给一个服务、由同一个应用服务,天然同应用
- *    (语言切换、译文链接、同栏目翻页都命中这条,不需要任何配置);
- * 2. 根在 `appRoots` 清单内——跨命名空间但同应用(如 zone-content 的 blog → docs)。
- *    清单由应用的根布局经 `AppRootsProvider` 声明;未声明时只剩规则 1,其余整页加载
+ * 判定(按序):
+ * 1. 跨语言前缀不算本应用——语言前缀页面的共享铬(导航/页脚/文案)由根布局按请求头
+ *    `x-mosaic-locale` 本地化,客户端软导航不重渲根布局,铬会停在旧语言。跨语言(语言
+ *    切换、译文链接)与跨应用同性质,是跨文档边界,必须整页加载;
+ * 2. 与当前页同命名空间根——同一根只会注册给一个服务、由同一个应用服务,天然同应用
+ *    (同语言的内容翻页、同栏目下钻命中这条,不需要任何配置);
+ * 3. 根在 `appRoots` 清单内——跨命名空间但同应用(如 zone-content 的 blog → docs)。
+ *    清单由应用的根布局经 `AppRootsProvider` 声明;未声明时只剩规则 2,其余整页加载
  *    (安全降级)。清单只写本应用**确实**服务的根:漏报只是退回整页加载,错报会把
  *    跨应用链接变成死点击,所以宁缺勿多。
  */
 export function isAppLocal(href: string, appRoots: readonly string[], currentPathname: string): boolean {
     const root = hrefAppRoot(href);
     if (root === null) return false;
+    const hrefLanguage = languageFromPathname(href);
+    const currentLanguage = languageFromPathname(currentPathname);
+    if (hrefLanguage && currentLanguage && hrefLanguage !== currentLanguage) return false;
     return root === hrefAppRoot(currentPathname) || appRoots.includes(root);
 }

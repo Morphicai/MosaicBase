@@ -48,7 +48,8 @@ async function buildIsolatedSite() {
   await mkdir(siteDirectory, { recursive: true, mode: 0o700 });
   const source = resolve(root, 'packages/default-site');
   // Next always reads env files in its app directory. Copy only known source files.
-  for (const name of ['src', 'test', 'public', 'package.json', 'tsconfig.json', 'next-env.d.ts', 'next.config.ts', 'postcss.config.mjs']) {
+  // tailwind.config.js 必拷:globals.css 的 Tailwind v4 @config 指向它,缺失即构建失败。
+  for (const name of ['src', 'test', 'public', 'package.json', 'tsconfig.json', 'next-env.d.ts', 'next.config.ts', 'postcss.config.mjs', 'tailwind.config.js']) {
     await cp(join(source, name), join(siteDirectory, name), { recursive: true });
   }
   await symlink(join(source, 'node_modules'), join(siteDirectory, 'node_modules'), 'dir');
@@ -267,7 +268,12 @@ try {
     const second = await context.newPage(); await second.goto(origin + '/profile'); await second.getByRole('heading', { name: 'site_visitor', exact: true }).waitFor();
     await page.getByRole('button', { name: 'Sign out', exact: true }).last().click();
     await second.waitForURL(url => url.pathname === '/auth'); assert(!(await second.locator('body').innerText()).includes('site_visitor'));
-    await page.goto(origin + '/auth?redirect=/profile'); await page.getByLabel('Username', { exact: true }).waitFor();
+    await page.goto(origin + '/auth?redirect=/profile');
+    // 标识优先面板(identity-source 2026-11-03 起):先过 Email 探查,非企业域名回落
+    // 方法列表,Username/Password 表单才会出现——旧断言直接等 Username 必超时。
+    await page.getByLabel('Email', { exact: true }).fill('visitor@example.com');
+    await page.getByRole('button', { name: 'Continue', exact: true }).click();
+    await page.getByLabel('Username', { exact: true }).waitFor();
     await page.getByRole('button', { name: 'Sign in with password' }).click({ trial: true });
     await page.screenshot({ path: resolve(artifacts, 'sign-in.png'), fullPage: true });
     await page.getByLabel('Username', { exact: true }).fill('site_visitor'); await page.getByLabel('Password', { exact: true }).fill(userPassword);

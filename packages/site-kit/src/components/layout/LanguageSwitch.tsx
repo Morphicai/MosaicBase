@@ -1,6 +1,7 @@
 'use client';
 
-// 语言切换链接经 AppLink 分流:同应用目标走 next/link 客户端软导航(切换语言不整页刷新)。
+// 语言切换链接整页加载:跨语言 = 跨文档边界(共享铬由根布局按请求头本地化,软导航
+// 不重渲根布局,铬会停在旧语言),AppLink 的跨语言规则会把它退回原生 <a>。
 import { usePathname } from 'next/navigation';
 import { useSyncExternalStore } from 'react';
 import AppLink from '../AppLink';
