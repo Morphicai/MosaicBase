@@ -14,6 +14,10 @@
  *   node deploy/probe.mjs --init --admin-account ... --admin-password ...
  *       # 系统未初始化时,用注入的管理员凭据完成 /setup/initialize,再验形态
  *   node deploy/probe.mjs --level p1 --admin-account ... --admin-password ...
+ *   node deploy/probe.mjs --level deploy --admin-account ... --admin-password ...
+ *       # 部署闭环判定(P0+P1 后):部署记录 → healthy 投影 → 域名暴露三段
+ *       # --app-name demo(默认)指定部署域应用;--domain 可覆盖判定域名
+ *       # --resolve demo.example.com=10.0.0.8  DNS 未铺时直连 IP 带 Host 头预验
  *
  * 形态判定:未初始化时,身份入口应答 SYSTEM_NOT_INITIALIZED 契约即为正确形态
  * (needsSetup=true);初始化后应答真实发现/方式清单形态。两种都是 PASS,摘要区分。
@@ -24,6 +28,8 @@
  * 不影响退出码;跳过项在 JSON 摘要的 skipped 计数与 cases 里可见。
  */
 import { parseArgs } from "node:util";
+import http from "node:http";
+import https from "node:https";
 
 const { values: args } = parseArgs({
     options: {
@@ -34,6 +40,9 @@ const { values: args } = parseArgs({
         init: { type: "boolean", default: false },
         "admin-account": { type: "string", default: process.env.MOSAIC_PROBE_ADMIN_ACCOUNT || "" },
         "admin-password": { type: "string", default: process.env.MOSAIC_PROBE_ADMIN_PASSWORD || "" },
+        "app-name": { type: "string", default: process.env.MOSAIC_PROBE_APP || "demo" },
+        domain: { type: "string", default: process.env.MOSAIC_PROBE_DOMAIN || "" },
+        resolve: { type: "string", default: process.env.MOSAIC_PROBE_RESOLVE || "" },
         json: { type: "boolean", default: false },
     },
     strict: false,
@@ -45,6 +54,8 @@ const ADMIN_URL = args.admin.replace(/\/+$/, "");
 const results = [];
 const quiet = args.json;
 let needsSetup = false;
+/** 管理员登录态(P1 登录成功后带上,deploy 判定复用)。 */
+let apiToken = "";
 
 function record(id, title, pass, detail = "", skip = false) {
     results.push({ id, title, pass: !!pass, detail, ...(skip ? { skip: true } : {}) });
@@ -55,7 +66,11 @@ function record(id, title, pass, detail = "", skip = false) {
 async function fetchJson(path, init = {}) {
     const response = await fetch(`${BASE}${path}`, {
         ...init,
-        headers: { "content-type": "application/json", ...(init.headers || {}) },
+        headers: {
+            "content-type": "application/json",
+            ...(apiToken ? { authorization: `Bearer ${apiToken}` } : {}),
+            ...(init.headers || {}),
+        },
         redirect: "manual",
     });
     let body = null;
@@ -171,8 +186,65 @@ async function probeP1() {
     }
     // 登录受验证码/登录保护约束时按 4xx 报告,不猜测绕过
     const login = await fetchJson("/login", { method: "POST", body: JSON.stringify({ account, password }) });
+    if (typeof login.body?.data?.accessToken === "string") apiToken = login.body.data.accessToken;
     record("P1.1", "管理员登录端点应答", [200, 201, 400, 401, 429].includes(login.status),
         `status=${login.status} hasAccessToken=${typeof login.body?.data?.accessToken === "string"}`);
+}
+
+/* ── Deploy:部署闭环判定(需管理员凭据) ───────────────────────── */
+async function probeDeploy() {
+    const appName = args["app-name"] || "demo";
+    if (!apiToken) {
+        record("D0", "deploy 判定登录态", false, "P1 登录未成,deploy 判定跳过", true);
+        return;
+    }
+    const appsRes = await fetchJson("/system/deploy/apps");
+    const app = (appsRes.body?.data ?? []).find((a) => a.name === appName);
+    record("D1", `部署域应用可查(${appName})`, !!app, `appId=${app?.appId ?? "缺"}`);
+    if (!app) return;
+
+    const depRes = await fetchJson(`/system/deploy/deployments?appId=${app.appId}`);
+    const rows = depRes.body?.data ?? [];
+    record("D2", "部署记录存在", rows.length > 0, `records=${rows.length}`);
+    if (rows.length === 0) return;
+    const latest = rows.reduce((a, b) => (String(a.createdAt) >= String(b.createdAt) ? a : b));
+    await fetchJson(`/system/deploy/deployments/${latest.deploymentId}/refresh`, { method: "POST" });
+    const cur = ((await fetchJson(`/system/deploy/deployments?appId=${app.appId}`)).body?.data ?? [])
+        .find((d) => d.deploymentId === latest.deploymentId) ?? latest;
+    record("D3", "部署 healthy 投影", cur.state === "healthy" && cur.isStale !== true,
+        `deploymentId=${cur.deploymentId} state=${cur.state} stale=${cur.isStale}`);
+
+    // 部署即暴露:域名对公网/内网直接可答(不经平台代理)。
+    const domain = (args["domain"] || cur.resolvedUrl || "").replace(/^https?:\/\//, "").replace(/\/$/, "");
+    if (!domain) {
+        record("D4", "域名暴露可答", false, "无 resolvedUrl 且未给 --domain", true);
+        return;
+    }
+    // DNS 未就绪时的预验通道:--resolve host=ip 直连 IP 并带 Host 头
+    // (等价 curl --resolve;通用能力,任何 DNS 未铺的环境都能先判定)。
+    // 注意:node fetch(undici)会静默丢弃 host 头,resolve 场景必须走
+    // node:http 原生请求(2026-11-10 实测)。
+    const resolveMap = Object.fromEntries(String(args["resolve"] || "").split(",").filter((s) => s.includes("=")).map((s) => s.split("=", 2)));
+    const connectHost = resolveMap[domain] || domain;
+    const httpGet = (url) => new Promise((resolvePromise, reject) => {
+        const mod = url.startsWith("https:") ? https : http;
+        const req = mod.request(url, { timeout: 8000, headers: { host: domain } }, (res) => {
+            res.resume();
+            res.on("end", () => resolvePromise({ status: res.statusCode }));
+        });
+        req.on("timeout", () => req.destroy(new Error("timeout")));
+        req.on("error", reject);
+        req.end();
+    });
+    for (const scheme of ["http", "https"]) {
+        try {
+            const r = await httpGet(`${scheme}://${connectHost}/healthz`);
+            const ok = r.status === 200;
+            record("D4", "域名暴露可答", ok, `url=${scheme}://${domain}/healthz status=${r.status}${connectHost !== domain ? ` (resolve→${connectHost})` : ""}`);
+            return;
+        } catch { /* 换下一个 scheme */ }
+    }
+    record("D4", "域名暴露可答", false, `url=${domain}/healthz 不可达(DNS/路由未就绪?)`);
 }
 
 /* ── P2:全链(需企业身份源与夹具) ─────────────────────────────── */
@@ -194,6 +266,7 @@ if (!quiet) console.log(`Mosaic CMS 探针 · base=${BASE} · level=${level}`);
 await probeP0();
 if (level !== "p0") await probeP1();
 if (level === "p2") await probeP2();
+if (level === "deploy") await probeDeploy();
 
 const passed = results.filter((r) => r.pass).length;
 const skipped = results.filter((r) => r.skip).length;
