@@ -11,7 +11,7 @@
 - [x] 2.1 zone-content 骨架:zone-blog `git mv` 为 `packages/zone-content`(包名/描述/端口 8108 不变);next.config assetPrefix 定为 `/blog-static`(验证:tsc 绿)
 - [x] 2.2 docs 页面集迁入:zone-docs 的 `app/docs/**`、`components/docs/**`、内容测试迁入,布局隔离(Header 无 Footer 语义保持,`(docs)` 路由组);zone-docs 包删除(验证:content.test 4/4,next build 32 路由绿)
 - [x] 2.3 演示收拢:默认站演示页迁入 `(site)` 组;zone-activity 页面+signup 迁 `activity/`(全路径路由,URL 不变);zone-activity 包删除、种子行移除(TS+SQL,revision 2026-11-08.1);默认站瘦身为纯默认站(验证:双侧 next build 绿、种子 4/4、deploy-files 19/19)
-- [ ] 2.4 注册与部署面(代码面已完成:13 行注册清单入 zone-businesses README、port-allocation 8108/8112、Dockerfile/manifest/MF 整合、provision 脚本改 9+4 行;**剩余**:provision 幂等重跑 + 双组合联测(URL 契约/导航/启停/浏览器水合/MF CORS)——依赖服务重启,服务按用户要求已停机)
+- [x] 2.4 注册与部署面(代码面:13 行注册清单入 zone-businesses README、port-allocation 8108/8112、Dockerfile/manifest/MF 整合、provision 脚本改 9+4 行;2026-11-10 收尾:配方落成 `examples/zone-businesses/provision.mjs` 幂等脚本,复跑零写入[revision 快照 diff 为空];双组合联测见 4.2 与 verification.md)
 - [x] 2.5 zone-marketing 不动确认 + agent-service 挂起标注(TASKS 遗留行)(验证:marketing 包零改动,仅 Dockerfile 注释对齐)
 
 ## 3. sitemap 与分工钉死(波 3)
@@ -26,5 +26,5 @@
 ## 4. 验证与收尾
 
 - [x] 4.1 严格校验:check-docs 304/1116、check:ports/licenses(37 包)/packages(40 包)、openspec validate 89 项、git diff --check 全绿;site-kit 171、default-site 47、zone-content 4、portal 5、gateway 13、seed 4、registry 55、deploy-files 19 全过;zone-content/default-site next build 双绿(32+10 路由)
-- [ ] 4.2 运行联测:双组合(最小+参考)复跑,含浏览器级验收(水合/横幅/导航);截图证据入 verification.md
-- [ ] 4.3 文档同步与归档:主 spec 同步、TASKS 更新、地图标注重绘,openspec archive
+- [x] 4.2 运行联测:双组合(最小+参考)复跑完成(2026-11-10,25 项检查全绿:分发矩阵 12 路由、bare 307、hreflang、sitemap 聚合、MF CORS×3、header 导航 6/6、双应用水合、启停联动、最小组合 404 落壳与导航清空、恢复回归);过程中修复 Portal Upgrade 隧道 Origin 转发导致 dev 水合卡死(ingress 7/7);截图证据入 [verification.md](verification.md) 与 evidence/
+- [x] 4.3 文档同步与归档(2026-11-10):主 spec 同步(portal-content-rendering 增 sitemap 聚合两条;新建 c-end-page-namespace 主 spec——拆分基础契约随 split-c-end-business 归档并入)、TASKS 移除本变更行、地图核对(c-end-app-map-detail 已带合并注记、frontend-app-map 无旧名,无需重绘)、openspec archive
