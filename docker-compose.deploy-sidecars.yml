@@ -1,0 +1,135 @@
+# 部署控制面可选供应商 sidecar:Coolify(开发/验证环境用,独立 compose 项目,不进默认安装)。
+#   bash scripts/coolify-sidecar-init.sh     # 引导:生成密钥/目录、拉起、等健康(幂等,先跑它)
+#   docker compose -f docker-compose.deploy-sidecars.yml \
+#     --env-file .deploy-sidecars/coolify/source/.env up -d
+#
+# 拓扑对齐 Coolify 官方安装(2026-11-10 以 coollabsio/coolify 4.7.3 的
+# docker-compose.yml + docker-compose.prod.yml 合并为单文件;密钥生成规则等价官方
+# install.sh),外加 ssh-target 构建机容器:宿主机无免密 sudo 时 Coolify 的部署落点
+# (root sshd + docker.sock,2026-11-06 真实实测方案)。proxy(traefik)与 sentinel 由
+# Coolify 应用启动后自建,不在本 compose 内。
+#
+# 注意:本栈沿用官方固定容器/卷/网络名(coolify / coolify-db / coolify-redis / coolify 网络),
+# 与官方 Coolify 安装不共存——同机已有官方安装时冲突会响亮失败,不会静默混用数据。
+name: mosaic-deploy-sidecars
+
+services:
+  coolify:
+    image: "${COOLIFY_IMAGE:-docker.io/coollabsio/coolify}:${COOLIFY_IMAGE_TAG:-4.7.3}"
+    container_name: coolify
+    restart: always
+    working_dir: /var/www/html
+    extra_hosts:
+      - host.docker.internal:host-gateway
+    ports:
+      - "${COOLIFY_BIND_HOST:-127.0.0.1}:${COOLIFY_PORT:-8000}:8080"
+      - "${COOLIFY_BIND_HOST:-127.0.0.1}:${COOLIFY_REVERB_PORT:-6001}:6001"
+      - "${COOLIFY_BIND_HOST:-127.0.0.1}:6002:6002"
+    expose:
+      - "6001"
+      - "6002"
+    volumes:
+      # 引导生成的 .env 只读挂入;存储目录持久化部署定义/密钥/产物。
+      # 用短语法而非官方 compose 的长语法 type: bind:实测(2026-11-10,Air
+      # docker 25.0.5/OrbStack)长语法文件挂载在容器创建期无限挂起(裸
+      # docker create --mount 同样复现),短语法 -v 语义等价且正常。
+      - ${COOLIFY_DATA_DIR:-./.deploy-sidecars/coolify}/source/.env:/var/www/html/.env:ro
+      - ${COOLIFY_DATA_DIR:-./.deploy-sidecars/coolify}/ssh:/var/www/html/storage/app/ssh
+      - ${COOLIFY_DATA_DIR:-./.deploy-sidecars/coolify}/applications:/var/www/html/storage/app/applications
+      - ${COOLIFY_DATA_DIR:-./.deploy-sidecars/coolify}/databases:/var/www/html/storage/app/databases
+      - ${COOLIFY_DATA_DIR:-./.deploy-sidecars/coolify}/services:/var/www/html/storage/app/services
+      - ${COOLIFY_DATA_DIR:-./.deploy-sidecars/coolify}/backups:/var/www/html/storage/app/backups
+      - ${COOLIFY_DATA_DIR:-./.deploy-sidecars/coolify}/images:/var/www/html/storage/app/images
+    environment:
+      - APP_ENV=${APP_ENV:-production}
+      - PHP_MEMORY_LIMIT=${PHP_MEMORY_LIMIT:-256M}
+      - PHP_FPM_PM_CONTROL=${PHP_FPM_PM_CONTROL:-dynamic}
+      - PHP_FPM_PM_START_SERVERS=${PHP_FPM_PM_START_SERVERS:-1}
+      - PHP_FPM_PM_MIN_SPARE_SERVERS=${PHP_FPM_PM_MIN_SPARE_SERVERS:-1}
+      - PHP_FPM_PM_MAX_SPARE_SERVERS=${PHP_FPM_PM_MAX_SPARE_SERVERS:-10}
+      - PUSHER_BACKEND_PORT=${PUSHER_BACKEND_PORT:-6001}
+    env_file:
+      - ${COOLIFY_DATA_DIR:-./.deploy-sidecars/coolify}/source/.env
+    healthcheck:
+      test: curl --fail http://127.0.0.1:8080/api/health && curl --fail http://127.0.0.1:${PUSHER_BACKEND_PORT:-6001}/up || exit 1
+      interval: 5s
+      retries: 24
+      start_period: 1m
+      timeout: 2s
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    networks:
+      coolify:
+        # 4.4 前 realtime 是独立容器;保留别名兼容既有 upstream 引用(官方 prod 覆盖同款)
+        aliases:
+          - coolify-realtime
+
+  postgres:
+    image: postgres:15-alpine
+    container_name: coolify-db
+    restart: always
+    volumes:
+      - coolify-db:/var/lib/postgresql/data
+    environment:
+      POSTGRES_USER: "${DB_USERNAME:-coolify}"
+      POSTGRES_PASSWORD: "${DB_PASSWORD:?run scripts/coolify-sidecar-init.sh first}"
+      POSTGRES_DB: "${DB_DATABASE:-coolify}"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${DB_USERNAME:-coolify} -d ${DB_DATABASE:-coolify}"]
+      interval: 5s
+      retries: 10
+      timeout: 2s
+    networks: [coolify]
+
+  redis:
+    image: redis:7-alpine
+    container_name: coolify-redis
+    restart: always
+    command: redis-server --save 20 1 --loglevel warning --requirepass ${REDIS_PASSWORD:?run scripts/coolify-sidecar-init.sh first}
+    environment:
+      REDIS_PASSWORD: "${REDIS_PASSWORD:-}"
+    volumes:
+      - coolify-redis:/data
+    healthcheck:
+      test: redis-cli ping
+      interval: 5s
+      retries: 10
+      timeout: 2s
+    networks: [coolify]
+
+  # 构建机:Coolify 经 SSH 在这里落部署(docker.sock 共享宿主 daemon)。
+  # 面板里服务器配置:host=ssh-target、port=22、user=root,私钥用引导生成的
+  # id.root@host.docker.internal(与官方 localhost 服务器同名同引用,PATCH 即可用)。
+  ssh-target:
+    build:
+      context: ./deploy/sidecars
+      dockerfile: ssh-target.Dockerfile
+      args:
+        # registry 直连不稳的网络可指向可达的镜像源(目标机自建,不经镜像传输)
+        BASE_IMAGE: ${SSH_TARGET_BASE_IMAGE:-alpine:3.21}
+    image: mosaic/coolify-ssh-target:latest
+    container_name: coolify-ssh-target
+    restart: unless-stopped
+    ports:
+      # 仅回环发布(运维调试用);Coolify 走 compose 网络内 ssh-target:22,不经此端口
+      - "${COOLIFY_BIND_HOST:-127.0.0.1}:${COOLIFY_SSH_TARGET_PORT:-2222}:22"
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+      - ${COOLIFY_DATA_DIR:-./.deploy-sidecars/coolify}/ssh-target/authorized_keys:/root/.ssh/authorized_keys:ro
+    extra_hosts:
+      # Linux 宿主无内置 host.docker.internal(OrbStack/Docker Desktop 自带);
+      # 统一带上映射,forge 的 SSH clone 默认走 host.docker.internal:2224。
+      - host.docker.internal:host-gateway
+    networks: [coolify]
+
+volumes:
+  coolify-db:
+  coolify-redis:
+
+networks:
+  coolify:
+    name: coolify
+    driver: bridge

@@ -146,12 +146,20 @@ services:
       # 无头安装:跳过安装向导,由初始化脚本建管理员
       - GITEA__security__INSTALL_LOCK=true
       - GITEA__server__ROOT_URL=${FORGE_ROOT_URL:-http://localhost:3000}/
+      # SSH clone 由同宿主的构建容器(ssh-target)消费:host.docker.internal 对宿主
+      # 回环发布端口可达(macOS/OrbStack 实测;Linux 侧 ssh-target 已带
+      # host-gateway 映射),clone URL 因此与宿主地址解耦——任何机器跑同一套
+      # sidecar 都成立,实例可按需覆盖 FORGE_SSH_DOMAIN/FORGE_SSH_PORT。
+      - GITEA__server__SSH_DOMAIN=${FORGE_SSH_DOMAIN:-host.docker.internal}
+      - GITEA__server__SSH_PORT=${FORGE_SSH_PORT:-2224}
       # 同信任域下 forge webhook 可自动注册(指向 Mosaic Core 的 webhook 目标)
       - GITEA__webhook__ALLOWED_HOST_LIST=private,loopback,link-local
     volumes:
       - gitea-data:/data
     ports:
-      - "${MOSAIC_BIND_HOST:-127.0.0.1}:${MOSAIC_FORGE_PORT:-3000}:3000"
+      # FORGE_BIND_HOST 独立于 MOSAIC_BIND_HOST:只暴露 forge,不动 CMS 主栈
+      - "${FORGE_BIND_HOST:-127.0.0.1}:${MOSAIC_FORGE_PORT:-3000}:3000"
+      - "${FORGE_BIND_HOST:-127.0.0.1}:${FORGE_SSH_PORT:-2224}:22"
     healthcheck:
       test: [CMD-SHELL, "wget -q -O /dev/null http://127.0.0.1:3000/api/healthz"]
       interval: 10s

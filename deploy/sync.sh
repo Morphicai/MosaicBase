@@ -31,7 +31,8 @@ DRY_FLAG=""
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 
 # 与 .dockerignore 同口径:只传构建上下文,顺带带上 deploy/ 与验收文档。
-rsync -az --delete $DRY_FLAG \
+# dry-run 加 -v 才能看到"将传什么"(rsync 无 -v 时静默)。
+rsync -az --delete $DRY_FLAG ${DRY_FLAG:+-v} \
   --exclude '.git/' \
   --exclude 'node_modules/' \
   --exclude 'dist/' \
@@ -49,6 +50,7 @@ rsync -az --delete $DRY_FLAG \
   --exclude '.env.*' \
   --exclude '.env-*' \
   --exclude '.mx-env' \
+  --exclude '.deploy-sidecars/' \
   --exclude '.auth/' \
   --exclude '*.pem' --exclude '*.key' --exclude '*.p12' --exclude '*.pfx' \
   --exclude 'tmp/' \

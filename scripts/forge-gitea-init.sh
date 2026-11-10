@@ -25,12 +25,25 @@ FORGE_ADMIN_EMAIL="${FORGE_ADMIN_EMAIL:?need FORGE_ADMIN_EMAIL}"
 
 say() { printf '[forge-init] %s\n' "$*"; }
 
-# 1. 管理员(容器内 CLI,幂等:已存在则跳过)
-if docker compose --profile forge exec -T gitea \
+# 0. 等 gitea 就绪(up -d 返回 ≠ 服务就绪;不等则建号/发 token 会连不上)
+say "waiting for gitea healthz at $FORGE_URL ..."
+i=0
+until curl -fsS -m 3 "$FORGE_URL/api/healthz" >/dev/null 2>&1; do
+  i=$((i + 2))
+  if [ "$i" -ge 60 ]; then say "gitea health timeout after 60s"; exit 1; fi
+  sleep 2
+done
+say "gitea ready"
+
+# 1. 管理员(容器内 CLI,幂等:已存在则跳过)。-f 显式指定 CMS compose——
+#    仓库根没有默认 compose 文件,裸 docker compose 会找不到配置。
+#    -u git:镜像入口以 root 起再降权,exec 默认 root 会被 gitea CLI 拒绝。
+COMPOSE="docker compose -f docker-compose.cms.yml --profile forge"
+if $COMPOSE exec -T -u git gitea \
     gitea admin user list --admin 2>/dev/null | grep -q "$FORGE_ADMIN_USER"; then
   say "admin user exists, skip create"
 else
-  docker compose --profile forge exec -T gitea \
+  $COMPOSE exec -T -u git gitea \
     gitea admin user create --admin \
       --username "$FORGE_ADMIN_USER" \
       --password "$FORGE_ADMIN_PASSWORD" \
@@ -39,11 +52,12 @@ else
   say "admin user created"
 fi
 
-# 2. API token(写入 git 忽略的本地 env 文件;不回显)
+# 2. API token(写入 git 忽略的本地 env 文件;不回显)。
+#    scopes 必填(Gitea 1.19+ 带域令牌,缺省 400 "access token must have a scope")。
 TOKEN_NAME="mosaic-init-$(date +%Y%m%d%H%M%S)"
 token_json=$(curl -fsS -u "$FORGE_ADMIN_USER:$FORGE_ADMIN_PASSWORD" \
   -X POST -H 'Content-Type: application/json' \
-  -d "{\"name\":\"$TOKEN_NAME\"}" \
+  -d "{\"name\":\"$TOKEN_NAME\",\"scopes\":[\"all\"]}" \
   "$FORGE_URL/api/v1/users/$FORGE_ADMIN_USER/tokens")
 token=$(printf '%s' "$token_json" | sed -n 's/.*"sha1":"\([^"]*\)".*/\1/p')
 if [ -z "$token" ]; then
