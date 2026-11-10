@@ -2,7 +2,9 @@
 
 `packages/zone-content`(内置内容与演示:blog/docs/演示/activity)与 `packages/zone-marketing`(营销页)是从 C 端默认站迁出的可选业务镜像。它们**不进默认种子**(`packages/optimus-api/db/service_ops_tables.sql` 不预置这些行):部署者按需取舍,启用 = 在管理台登记注册行并启用,停用 = 停用注册行——启停都是数据变更,零重编译。
 
-页面命名空间契约(具体度优先级、通配语义、壳保留路由清单)见 OpenSpec change `split-c-end-business` 的 c-end-page-namespace 规格。下表是两个镜像的全部注册行(演示与 activity 行 menuTitle 空 = 仅分发不进导航,随注册行启停下线);每行一次 `POST /system/services`(管理台"服务治理 → 服务目录"),`baseUrl` 都指向对应镜像实例(本地开发端口见各包 README)。幂等脚本入口:[provision.mjs](provision.mjs)(缺失创建/漂移更新/一致不动,可重复执行;凭据只从环境变量读)。
+页面命名空间契约(具体度优先级、通配语义、壳保留路由清单)见主规格 `c-end-page-namespace`。下表是两个镜像的全部注册行(演示与 activity 行 menuTitle 空 = 仅分发不进导航,随注册行启停下线);每行一次 `POST /system/services`(管理台"服务治理 → 服务目录"),`baseUrl` 都指向对应镜像实例(本地开发端口见各包 README)。**注册行单一来源是 [deploy/runtime/composition.mjs](../../deploy/runtime/composition.mjs) 的 `zoneRows()`**:幂等脚本 [provision.mjs](provision.mjs)(缺失创建/漂移更新/一致不动,可重复执行;凭据只从环境变量读)与 compose 组合声明都从这个函数取行,本表是同一内容的人读版。
+
+部署形态二选一(同一组注册行,互不冲突):开发态 Node 直启时跑 provision.mjs 登记;compose 部署时用 [docker-compose.zones.yml](../../docker-compose.zones.yml) overlay(设置 `MOSAIC_ZONE_*_BASE_URL` 后 Core 默认组合自动登记 13 行 + 每 zone 一套 federation 应用映射 + 派生服务身份,见 [SELF_HOSTING](../../docs/SELF_HOSTING.md)「Optional: the zone businesses」)。
 
 | key | pathPattern | scope | menuTitle | 镜像 | 说明 |
 | --- | --- | --- | --- | --- | --- |
@@ -38,6 +40,7 @@
   "pathPattern": "/:locale/blog/*",
   "scope": "content",
   "menuTitle": "Blog",
+  "trustLevel": "first-party",
   "gatewayTargets": { "page": { "serviceKey": "zone-content", "basePath": "" } },
   "enabled": true
 }

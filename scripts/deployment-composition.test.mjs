@@ -18,6 +18,42 @@ test('optional business owns separate mappings and both Zone and controlled admi
     assert.equal(config.services.find(service => service.key === 'mosaic-notes-admin').gatewayTargets.admin.serviceKey, app.ownerServiceKey);
     assert(config.modules.filter(module => module.target === 'browser' && module.key.startsWith('mosaic-notes-')).every(module => module.entry.startsWith('https://site.example/notes/mf/')));
 });
+test('optional zones register their 13 catalog rows and one application each when their base URLs are set', () => {
+    const config = defaultComposition({ ...env, MOSAIC_ZONE_CONTENT_BASE_URL: 'http://zone-content:8108', MOSAIC_ZONE_MARKETING_BASE_URL: 'http://zone-marketing:8112' });
+    const zoneServices = config.services.filter(service => service.key.startsWith('zone-'));
+    assert.equal(zoneServices.length, 13);
+    for (const service of zoneServices) {
+        assert.equal(service.entryType, 'zone'); assert.equal(service.trustLevel, 'first-party');
+        assert.equal(service.healthPath, '/api/health'); assert(service.pathPattern);
+    }
+    assert.equal(zoneServices.filter(service => service.baseUrl === 'http://zone-content:8108').length, 9);
+    assert.equal(zoneServices.filter(service => service.baseUrl === 'http://zone-marketing:8112').length, 4);
+    // 每个 zone 一套应用映射,owner=自身;浏览器 MF 走各自 assetPrefix 伴生路径,node MF 走 Core 内部源。
+    for (const [appId, assetPath, content] of [['zone-content', '/blog-static', true], ['zone-marketing', '/products-static', false]]) {
+        const app = config.applications.find(app => app.appId === appId);
+        assert(app); assert.equal(app.ownerServiceKey, appId);
+        assert.equal(Boolean(app.browser.bindings['content.articles']), content);
+        assert.equal(Boolean(app.node.bindings['content.articles']), content);
+        assert(config.modules.filter(module => module.target === 'browser' && module.key.startsWith(`${appId}-`))
+            .every(module => module.entry.startsWith(`https://site.example${assetPath}/mf/`)));
+        assert(config.modules.filter(module => module.target === 'node' && module.key.startsWith(`${appId}-`))
+            .every(module => module.entry.startsWith('http://core:8084/_mosaic/mf/node/')));
+    }
+    // 只设一个 baseUrl 时只注册对应 zone;默认(都不设)无 zone 行。
+    assert(!defaultComposition({ ...env, MOSAIC_ZONE_CONTENT_BASE_URL: 'http://zone-content:8108' }).services.some(service => service.key.startsWith('zone-marketing')));
+    assert(!defaultComposition(env).services.some(service => service.key.startsWith('zone-')));
+    assert(!JSON.stringify(config).includes('SECRET'));
+});
+test('zone registration rows come from the same source as the provision recipe', async () => {
+    const { zoneRows } = await import('../deploy/runtime/composition.mjs');
+    const rows = zoneRows('http://content:1', 'http://marketing:2');
+    assert.equal(rows.length, 13);
+    assert.equal(new Set(rows.map(row => row.key)).size, 13);
+    // menuTitle 缺省 = 仅分发不进导航;basePath = pattern 静态头。
+    assert.equal(rows.find(row => row.key === 'zone-content-blog-plain').menuTitle, undefined);
+    assert.equal(rows.find(row => row.key === 'zone-content-docs').gatewayTargets.page.basePath, '/docs');
+    assert.equal(rows.find(row => row.key === 'zone-content').gatewayTargets.page.basePath, '');
+});
 test('deployment identity delivery uses the existing service-specific protocol and never a shared master credential', () => {
     // Same published test vector as Core and ServerSDK; no build output required.
     const master = 'optimus-hkdf-test-vector-master-secret';

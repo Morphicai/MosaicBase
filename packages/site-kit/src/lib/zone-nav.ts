@@ -11,7 +11,11 @@ let cached: { rows: ZoneRouteRow[]; at: number } | undefined;
 
 async function readZoneRoutes(): Promise<ZoneRouteRow[]> {
     if (cached && Date.now() - cached.at < TTL_MS) return cached.rows;
+    // 内部匿名端点:生产部署(容器网络非回环)必须带内部调用密钥,与 Portal 的
+    // directoryHeaders 同一契约;开发态未配置时靠回环豁免放行。
+    const internalSecret = process.env.OPTIMUS_INTERNAL_CALL_SECRET;
     const response = await fetch(`${apiBaseUrl().replace(/\/$/, '')}/public/zone-routes`, {
+        ...(internalSecret ? { headers: { 'X-Optimus-Internal-Secret': internalSecret } } : {}),
         cache: 'no-store',
         signal: AbortSignal.timeout(3000),
     });

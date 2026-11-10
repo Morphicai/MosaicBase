@@ -1,0 +1,75 @@
+# Optional C-end zone businesses (blog/docs/demos + marketing pages). The default CMS
+# remains three application services; this overlay adds the two independent zone images.
+#   docker compose -f docker-compose.cms.yml -f docker-compose.zones.yml up -d --build
+#
+# How it wires in: setting MOSAIC_ZONE_*_BASE_URL makes Core's default composition
+# (deploy/runtime/composition.mjs) register the 13 catalog rows (zoneRows single source)
+# plus one application mapping per zone, and derive each zone's service identity into
+# MOSAIC_BOOTSTRAP_IDENTITY_DIR — the identity volumes below deliver those files to the
+# zone containers read-only, same protocol as the notes overlay. Page dispatch, nav and
+# enable/disable stay data-driven from the catalog; no Core code change per zone.
+services:
+  core:
+    environment:
+      MOSAIC_ZONE_CONTENT_BASE_URL: http://zone-content:8108
+      MOSAIC_ZONE_MARKETING_BASE_URL: http://zone-marketing:8112
+    volumes:
+      - zone-content-identity:/data/identities/zone-content
+      - zone-marketing-identity:/data/identities/zone-marketing
+
+  zone-content:
+    build:
+      context: .
+      dockerfile: packages/zone-content/Dockerfile
+    image: mosaic/zone-content:latest
+    restart: unless-stopped
+    networks: [cms]
+    depends_on:
+      core: { condition: service_healthy }
+    environment:
+      NODE_ENV: production
+      PORT: 8108
+      MOSAIC_API_URL: http://core:8084/api
+      MOSAIC_APP_ID: zone-content
+      MOSAIC_SERVICE_KEY: zone-content
+      MOSAIC_SERVICE_IDENTITY_SECRET_FILE: /run/mosaic-identity/secret
+      # SSR 导航/sitemap 读 Core 内部匿名的 zone 路由投影,生产必须带内部调用密钥(同 Portal)
+      OPTIMUS_INTERNAL_CALL_SECRET: ${OPTIMUS_INTERNAL_CALL_SECRET}
+    volumes:
+      - zone-content-identity:/run/mosaic-identity:ro
+    healthcheck:
+      test: [CMD, node, -e, "fetch('http://127.0.0.1:8108/api/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 30s
+
+  zone-marketing:
+    build:
+      context: .
+      dockerfile: packages/zone-marketing/Dockerfile
+    image: mosaic/zone-marketing:latest
+    restart: unless-stopped
+    networks: [cms]
+    depends_on:
+      core: { condition: service_healthy }
+    environment:
+      NODE_ENV: production
+      PORT: 8112
+      MOSAIC_API_URL: http://core:8084/api
+      MOSAIC_APP_ID: zone-marketing
+      MOSAIC_SERVICE_KEY: zone-marketing
+      MOSAIC_SERVICE_IDENTITY_SECRET_FILE: /run/mosaic-identity/secret
+      OPTIMUS_INTERNAL_CALL_SECRET: ${OPTIMUS_INTERNAL_CALL_SECRET}
+    volumes:
+      - zone-marketing-identity:/run/mosaic-identity:ro
+    healthcheck:
+      test: [CMD, node, -e, "fetch('http://127.0.0.1:8112/api/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 30s
+
+volumes:
+  zone-content-identity:
+  zone-marketing-identity:

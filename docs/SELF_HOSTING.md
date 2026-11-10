@@ -174,6 +174,27 @@ private notes and console-published records stay separate.
 Keep the same Compose file combination for later starts and rebuilds. Removing an optional service
 does not delete its volumes; disabling it is done through console service governance.
 
+## Optional: the zone businesses (blog, docs, marketing pages)
+
+The default site ships only the shell pages (home/auth/profile/404). The blog, docs and demos
+(`zone-content`) and the marketing pages (`zone-marketing`) are optional zone businesses with
+their own images. Add the [zones Compose overlay](../docker-compose.zones.yml):
+
+```sh
+docker compose -f docker-compose.cms.yml -f docker-compose.zones.yml up -d --build
+```
+
+Setting `MOSAIC_ZONE_CONTENT_BASE_URL`/`MOSAIC_ZONE_MARKETING_BASE_URL` on Core (the overlay does
+this) makes the default composition register the 13 zone catalog rows — the single source is
+`zoneRows()` in [deploy/runtime/composition.mjs](../deploy/runtime/composition.mjs), shared with
+the [zone provisioning recipe](../examples/zone-businesses/README.md) — plus one application
+mapping per zone. Core derives each zone's service identity into its bootstrap identity
+directory; the overlay's read-only `zone-*-identity` volumes deliver only each zone's own
+identity to its container, the same protocol as Notes. The zones listen on 8108/8112 inside the
+container only — Portal dispatches `/blog`, `/docs`, `/products` and the other registered
+patterns to them, and the navigation entries appear from catalog data. Disabling a row in
+console service governance removes both its dispatch and its menu entry; no redeploy is needed.
+
 ## Optional: Feishu as an admin identity source
 
 The console can use a Feishu enterprise self-built application as an identity source: a
