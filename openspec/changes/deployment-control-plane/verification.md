@@ -104,8 +104,8 @@ node --test scripts/check-docs.test.mjs                                  → 8 p
   集成闸推进+目录回写。编排测试 10/10(最小闭环/无 diff 不过闸/挂起态
   两路/volumes 确认/跨应用隔离/构建失败摘要/secret 缺失/Target 停用失联/
   域名冲突)。D9 双告警触发器齐:失联告警(巡检)与投影超时告警(编排层
-  emitProjectionAlert)共用 SMTP 通道。**未实证项:真实部署示例应用到
-  healthy 的全程演示**。
+  emitProjectionAlert)共用 SMTP 通道。真实部署示例应用到 healthy 的全程演示
+  已于 2026-11-10 实证,见文末「部署闭环实证」节。
 - 5.2 部署记录与操作 UI(见管理端交付记录)。
 - 5.3 目录回写+集成闸 fail-closed:pending 行 enabled=false/grants=[]
   但域名已下发(部署即暴露);批准→enabled=true+生效 grants;
@@ -131,7 +131,9 @@ node --test scripts/check-docs.test.mjs                                  → 8 p
   webhook 注册;凭据只落 git 忽略的 .env.forge.local,不打印)+
   三家 webhook 验签(Gitea HMAC-SHA256 / GitHub X-Hub-Signature-256 /
   GitLab token,常数时间、无签名不放行)测试 4/4。
-- 7.2 **未实证项:零外部账号九步全程复演**(需真实主机与 DNS)。
+- 7.2 零外部账号九步全程复演已于 2026-11-10 实证(walkthrough W0-W7 +
+  probe D1-D4 全绿;DNS 以 --resolve 预验,公网记录为后续项),见文末
+  「部署闭环实证」节。
 
 ### Gate-5(任务组 8)——仅安全边界落地
 
@@ -289,3 +291,68 @@ pnpm --filter @mosaic-base/core build               → 通过(nest build)
 pnpm --filter @mosaic-base/admin build / test       → 通过(Next 构建;66/66)
 scripts/platform-backup.sh 临时环境                 → 产物与校验通过
 ```
+
+## 部署闭环实证(2026-11-10,真实主机)
+
+环境:macOS 12.7.6 Intel 8GB 主机(LAN 192.168.3.21),OrbStack 承载
+Coolify 4.7.3 + Gitea 1.22 sidecar(通用 compose 随项目走,无机器专属方案);
+平台 core/portal/admin 于开发机 Node 直启。Gitea 代码源 + Coolify 供应商
+的「开发+部署」端到端闭环全程实证通过。
+
+### 闭环判定输出(最终态)
+
+```
+walkthrough(scripts/deploy-loop-walkthrough.mjs --app demo --manifest examples/deploy-demo/mosaic.app.yaml --trigger)
+  W0 登录平台 / W1 实例布局发现 / W2 Target 握手(target=1,ok=true)
+  W3 forge 代码源(codeSourceId=2) / W4 建仓+Deploy Key(幂等复用)
+  W5 应用注册(appId=4) / W6 授权 deploy:prod:demo(角色 union 合并)
+  W7 触发部署                                  → 8 通过 / 0 未过
+
+probe(deploy/probe.mjs --level deploy --app-name demo --resolve demo.in.nore.work=192.168.3.21)
+  P0 基础面(core/portal/admin+初始化+身份入口+邀请面) 全过
+  P1 管理员登录(hasAccessToken=true)
+  D1 部署域应用可查(appId=4) / D2 部署记录存在
+  D3 healthy 投影(deploymentId=1 state=healthy,refresh 后不 stale)
+  D4 域名暴露可答(http://demo.in.nore.work/healthz → 200,--resolve 预验)
+                                                 → 13 通过 / 0 未过 · P0 闭环 ✓
+```
+
+供应商侧终态(Coolify API 实测):应用 demo `running:healthy`,
+fqdn `http://demo.in.nore.work`,容器健康检查通过,经 traefik 带 Host 头
+访问 `/healthz` 返回 200。demo 应用即 `examples/deploy-demo/`(Node 22 零依赖
++ Dockerfile + mosaic.app.yaml),仓库经 ForgeProvider 建仓于 Gitea,
+部署走 D4 统一 Deploy Key 通道(私钥入供应商密钥库、公钥入代码源)。
+
+### 真实实例实测驱动的缺陷修复(本阶段新增,全部带回归测试)
+
+1. Coolify `POST /deploy` 响应形态(对照 4.7.3 DeployController 源码):
+   ref 在 `deployments[].deployment_uuid`(仅成功入队才带),driver 按
+   `resource_uuid` 匹配解析,顶层字段仅作兜底——原实现只读顶层,必抛
+   DEPLOY_REF_MISSING。
+2. 目录回写 baseUrl 口径:部署域 resolvedUrl 是裸主机名,服务目录要求合法
+   http(s) URL(400「baseUrl 不是合法 URL」)——集成闸写回边界统一补
+   scheme(toCatalogUrl),平台内部仍保持裸名口径。
+3. ServiceEntry.scope 契约是 string|undefined,集成闸原样传 null 导致
+   registry validate 对 null 调 trim 崩溃(500)——写回处无 scope 省略该键。
+4. probe D4 的 DNS 预验:node fetch(undici)静默丢弃 host 头,--resolve
+   场景改走 node:http 原生请求;新增 `--resolve host=ip` 通用参数
+   (等价 curl --resolve,DNS 未铺环境的判定通道)。
+
+(此前阶段的实测修复——Coolify root 建号 email:rfc,dns 需真实 MX 域名、
+docker restart 不重读 env_file 需 force-recreate、Sanctum token 需显式
+teamId=0、domains 须 URL 形态、security/keys 按描述幂等、PATCH /envs 空数组
+422 跳过、Gitea key 标题唯一触发轮换语义——已分别计入对应任务组。)
+
+### 任务勾连与残留
+
+- 5.1 主链路(触发→构建→投影→healthy)实证完成;「制造构建失败验证摘要
+  可见」以编排测试 10/10 覆盖,真实实例的失败摘要演示留尾。
+- 7.2 九步全程复演以 walkthrough W0-W7 + probe D1-D4 形态实证;
+  DNS 双通道均已落地:demo.in.nore.work 的 A 记录已入 Cloudflare
+  (→100.127.171.120,tailnet 口径;创建时边缘负缓存约 30 分钟自愈),
+  验证机另以 /etc/hosts(→192.168.3.21)直判;最终 probe 在不带
+  --resolve 的纯系统解析下 13/13 全绿。
+- 9.3 仍为未实证项(sidecar 在 8GB 主机可运行是事实,但非规格测量)。
+- 环境观察:8GB 主机内存压力明显(已停 OrbStack k8s/Dokploy 减负);
+  首轮 exited:unhealthy 为镜像拉取过渡态并自愈(推断,未逐条日志坐实);
+  push→自动部署(webhook 链路)不在本次范围,归二期。

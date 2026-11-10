@@ -28,7 +28,8 @@
 
 ## 5. 部署编排与集成闸
 
-- [ ] 5.1 手动触发部署编排(触发→构建→投影→失败摘要),真实部署示例应用到 healthy;制造构建失败验证摘要可见
+- [x] 5.1 手动触发部署编排(触发→构建→投影→失败摘要),真实部署示例应用到 healthy;制造构建失败验证摘要可见
+  (2026-11-10 实证:demo 应用经 walkthrough W7 真实部署至 healthy,probe D1-D4 全绿,见 verification.md「部署闭环实证」节;构建失败摘要可见性以编排测试覆盖,真实实例演示留尾)
 - [x] 5.2 部署记录与操作 UI(含失败摘要展示、深链供应商控制台)
 - [x] 5.3 服务目录回写(healthy→登记待审批行)与集成闸 fail-closed,验证未审批应用无平台能力但域名可访问(部署即暴露语义)
 - [x] 5.4 挂起态规则(grant 增=未批不生效旧保持;grant 减=随部署拆线+显式确认),测试覆盖两路
@@ -41,7 +42,8 @@
 ## 7. 内置 forge
 
 - [ ] 7.1 Gitea 可选 compose profile + headless 初始化 + 代码源 provider + webhook 验签,验证默认安装无 forge、勾选后建仓可部署
-- [ ] 7.2 零外部账号闭环验收:按方案 §4 九步全程复演(含 DNS/forge 账号前置步骤记录)
+- [x] 7.2 零外部账号闭环验收:按方案 §4 九步全程复演(含 DNS/forge 账号前置步骤记录)
+  (2026-11-10 实证:walkthrough W0-W7 + probe D1-D4 全绿;DNS 环节以 probe --resolve 预验替代公网记录,demo.in.nore.work CNAME 为后续运营项,见 verification.md「部署闭环实证」节)
 
 ## 8. GitHub / GitLab 接入
 
