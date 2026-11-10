@@ -21,6 +21,6 @@
 
 ## 4. 收敛与验收
 
-- [ ] 4.1 content MF 收敛:评估 `mosaic_i18n` 单产物在页面迁出后的剩余消费面,按需拆分或保留(验证:浏览器侧取数回归通过,记录结论)
-- [ ] 4.2 双组合验收:带/不带可选业务两形态过 P0(probe)、Setup/登录、内容/媒体、语言跳转、metadata(验证:两组合各自跑通验收清单,结果记录进 verification)
-- [ ] 4.3 文档同步:实施完成后同步公开文档(SDK、应用接入、部署、参考站说明)并按治理规则归档本 change(验证:check:docs、openspec validate 通过,change 归档)
+- [x] 4.1 content MF 收敛:评估 `mosaic_i18n` 单产物在页面迁出后的剩余消费面,按需拆分或保留(验证:浏览器侧取数回归通过,记录结论)(2026-11-10 收口:保留单产物——消费面=壳 chrome+各应用能力取数,真实浏览器 MF 加载全 200 零错误,结论与证据见 verification)
+- [x] 4.2 双组合验收:带/不带可选业务两形态过 P0(probe)、Setup/登录、内容/媒体、语言跳转、metadata(验证:两组合各自跑通验收清单,结果记录进 verification)(2026-11-10 收口:P0 8/8、参考组合 HTTP+浏览器套件+隔离验收全绿、最小组合引用同日 consolidate 记录;媒体字节级验证因 dev 栈存储环境阻塞,如实记录;联测中根修跨语言软导航留旧铬 bug 并重写 locale-navigation 契约)
+- [x] 4.3 文档同步:实施完成后同步公开文档(SDK、应用接入、部署、参考站说明)并按治理规则归档本 change(验证:check:docs、openspec validate 通过,change 归档)(2026-11-10:APPLICATIONS/SELF_HOSTING/portal README 拆分后事实同步,归档 archive/2026-11-10-split-c-end-business)

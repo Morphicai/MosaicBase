@@ -90,10 +90,10 @@ Full rules are in [ENVIRONMENT](ENVIRONMENT.md) and [AUTH_ARCHITECTURE](AUTH_ARC
 - Core's health check verifies database connectivity and API status, so a fresh, not-yet-installed
   instance is still healthy. Frontend health only means the page-serving process responds;
   business behaviour and permissions are verified separately.
-- Portal reads the public prefix list from an internal zone directory and still authenticates with
-  the `OPTIMUS_INTERNAL_CALL_SECRET` protocol. Selected Node MF configuration is checked against
-  the caller's own service identity, an explicit `shell-config:read` grant and the application
-  owner — the platform master key is never handed to Portal.
+- Portal reads the public path-pattern registry from an internal zone directory and still
+  authenticates with the `OPTIMUS_INTERNAL_CALL_SECRET` protocol. Selected Node MF configuration is
+  checked against the caller's own service identity, an explicit `shell-config:read` grant and the
+  application owner — the platform master key is never handed to Portal.
 - The environment is pinned to `production`; `TEST_MODE` and deferred backups stay off. Portal and
   Admin can report liveness before Setup. A site keeps the configuration it last read successfully;
   a failure before Setup is not cached as a permanent broken state.
@@ -141,9 +141,11 @@ deployment secrets if you want sessions to remain valid after a rebuild.
 
 Create a category and an article in the console, fill in title and body, pick the language, upload
 a real image and set it as cover or inline illustration. Save a draft and authorize a preview;
-after publishing, visitors reach it at `/{language}/blog/{slug}`. If only Chinese is published
-first, English should return 404; once both translations are published each is readable on its
-own.
+after publishing, visitors reach the article through the content SDK, and — with the optional
+`zone-content` business registered (see [optional businesses](../examples/zone-businesses/README.md);
+it is not part of the default CMS compose) — at `/{language}/blog/{slug}`. If only Chinese is
+published first, English should return 404; once both translations are published each is readable
+on its own.
 
 Saving a new draft of a published article must not change what visitors see. An authorized
 preview shows the current draft; the public version changes only on publish. Module-level and

@@ -1,6 +1,6 @@
 # Mosaic Portal
 
-Portal is the server-side web entry for the public site. It contains no site pages, React providers, default business SDK instances or database models. The default application lives in [mosaic-site](../default-site/README.md) and the headless host in [Shell](../shell/README.md). The package is `@mosaic-base/portal`; the source directory `optimus-next` stays as-is for now under the current repository layout (see [technical identifiers](../../docs/NAMING.md)).
+Portal is the server-side web entry for the public site. It contains no site pages, React providers, default business SDK instances or database models. The default application lives in the [default site](../default-site/README.md) and the headless host in [Shell](../shell/README.md). The package is `@mosaic-base/portal`; the source directory `optimus-next` stays as-is for now under the current repository layout (see [technical identifiers](../../docs/NAMING.md)).
 
 Portal hands `/api/*` and registered Zones to the Core Gateway, preserving binary requests, compressed/streaming responses, status codes, response headers and multiple `Set-Cookie` headers. Zones come from the current service catalog — routes are not written per business feature. Auth renewal happens at the writable response boundary: the refreshed cookie goes both to the current page render and to the browser, while actual verification and issuance stay in Core.
 
