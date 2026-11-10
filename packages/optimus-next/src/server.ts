@@ -50,6 +50,12 @@ export function proxyUpgrade(req: IncomingMessage, socket: Duplex, head: Buffer,
   const target = new URL(origin);
   // Upgrade 头(Connection/Upgrade/Sec-WebSocket-*)必须原样带给上游,不做 HOP 剥离。
   const headers: OutgoingHttpHeaders = { ...req.headers, host: target.host };
+  // Origin 是外部来源,与 host 一样属于逐跳信息:上游 dev 服务器(Next HMR)按
+  // allowlist 校验 Origin,127.0.0.1 字面量即被拒绝(握手前关闭连接,dev 水合卡死);
+  // 改写为上游自来源也会在 127.0.0.1/localhost 混用时再踩同一 allowlist。
+  // 隧道对内剥掉 Origin(与 HOP 头同语义),外部来源由 x-forwarded-host 保留。
+  delete headers.origin;
+  headers['x-forwarded-host'] = req.headers.host || '';
   const outgoing = (target.protocol === 'https:' ? httpsRequest : httpRequest)({
     hostname: target.hostname,
     port: target.port || (target.protocol === 'https:' ? 443 : 80),

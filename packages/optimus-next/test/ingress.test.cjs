@@ -103,11 +103,11 @@ test('writable Cookie handoff reaches the same renderer response, and SSE reache
   } finally { finish?.(); await close(portal); await close(upstream); }
 });
 
-function upgradeHandshake(port, path) {
+function upgradeHandshake(port, path, extraHeaders = '') {
   return new Promise((resolve, reject) => {
     const net = require('node:net');
     const socket = net.connect(port, '127.0.0.1', () => {
-      socket.write(`GET ${path} HTTP/1.1\r\nHost: 127.0.0.1:${port}\r\nConnection: Upgrade\r\nUpgrade: websocket\r\nSec-WebSocket-Key: Zml4dHVyZQ==\r\nSec-WebSocket-Version: 13\r\n\r\n`);
+      socket.write(`GET ${path} HTTP/1.1\r\nHost: 127.0.0.1:${port}\r\nConnection: Upgrade\r\nUpgrade: websocket\r\nSec-WebSocket-Key: Zml4dHVyZQ==\r\nSec-WebSocket-Version: 13\r\n${extraHeaders}\r\n`);
     });
     let buf = Buffer.alloc(0), settled = false;
     socket.on('data', (chunk) => {
@@ -144,5 +144,29 @@ test('WebSocket upgrades tunnel to the site upstream and reach the embedded hand
   } finally {
     for (const socket of held) socket.destroy();
     await close(portal); await close(embedded); await close(upstream);
+  }
+});
+
+test('Upgrade tunnel strips the external Origin (Next dev HMR rejects non-localhost origins)', async () => {
+  const held = [];
+  let seenOrigin = 'unset', seenForwardedHost;
+  const upstream = createServer();
+  upstream.on('upgrade', (req, socket) => {
+    held.push(socket);
+    seenOrigin = req.headers.origin; seenForwardedHost = req.headers['x-forwarded-host'];
+    socket.write('HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n\r\n');
+  });
+  const base = await listen(upstream);
+  const portal = createPortal({ apiBaseUrl: base + '/api', siteUrl: base });
+  const origin = await listen(portal);
+  try {
+    const handshake = await upgradeHandshake(new URL(origin).port, '/_next/hmr?id=3', 'Origin: http://127.0.0.1:8086\r\n');
+    held.push(handshake.socket);
+    assert.match(handshake.head, /101 Switching Protocols/);
+    assert.equal(seenOrigin, undefined);
+    assert.equal(seenForwardedHost, `127.0.0.1:${new URL(origin).port}`);
+  } finally {
+    for (const socket of held) socket.destroy();
+    await close(portal); await close(upstream);
   }
 });
