@@ -77,6 +77,7 @@
 **P0**:`deploy/probe.mjs` 8/8(needsSetup=false)。**参考组合 HTTP**(driver:临时脚本,凭据经环境注入):SDK 双语已发布 6/6(标题/状态/译文对全对);SSR HTML 双语经 Portal 200 + canonical + `lang`;hreflang 集合 {en-US, zh-CN, x-default};sitemap 聚合含 blog 双语 URL、无 preview/debug 泄漏。**浏览器套件**:locale-navigation 3/3(按新语言切换契约重写,见下)、documentation 6/6(21 文档 × 双语 = 42 次真实读取,SSR/CSR 一致、键盘/TOC/移动/暗色全过)。**隔离验收**(P4,独立 Core+库+构建):16 检查 = 7 PASS + 9 SKIP(可选业务检查按设计归本联测,见前表)。**最小组合**(13 行停用 → 404 落壳/导航清空/恢复 13/13):引用同日 consolidate 归档记录(同库同日执行,证据 [2026-11-10-consolidate-c-end-apps/verification](../2026-11-10-consolidate-c-end-apps/verification.md)),不重复启停。
 
 **媒体(环境阻塞,如实记录)**:dev 栈上传 503 `STORAGE_SETUP_REQUIRED`(存储连接未提交配置,storage-cloud 变更遗留环境状态);`op_media_object` 空表而文章正文仍引用旧 URL、文件实体在 `data/media/e2e/mosaic-editorial/` 盘上(12/12 URL 404,Core 直打同 404)——属开发库陈旧数据,非拆分回归。字节级媒体经 Portal 的验证由隔离验收的可选检查承担(需组合内注册 zone-content,本隔离形态不含);mosaic-blog 全量验收同样被此环境阻塞。处置建议(不在本 change 内执行):dev 栈提交 local 存储连接后重发布博客媒体,或重跑带 zone 注册的隔离形态。
+> 2026-11-10 追记:上述环境阻塞当日已由部署者流程解除——dev 栈提交 local-default 连接为默认,16 行 unbound 旧媒体经 `storage-inventory.cjs` 映射(字节校验 16/16),博客 12 URL 恢复 200;ref driver 媒体段(上传→经 Portal sha256 一致→私有拒绝→删除复核)与 mosaic-blog 全量验收("All twelve diagram/cover URLs anonymously return exact source PNG bytes")当日全绿,4.2 媒体缺口就此闭合。
 
 ### 联测中发现并修复的真实缺口(本次提交)
 
