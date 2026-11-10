@@ -6,6 +6,7 @@ import { ServiceOpsModule } from "../service-ops/service-ops.module";
 import { DeployController } from "./deploy.controller";
 import { DeployTargetService } from "./targets/deploy-target.service";
 import { CodeSourceService } from "./codesource/code-source.service";
+import { ForgeProvider } from "./codesource/forge-provider";
 import { AppRegistrationService } from "./apps/app-registration.service";
 import { DeploymentOrchestrationService } from "./orchestration/deployment-orchestration.service";
 import { DeployIntegrationService } from "./orchestration/integration-gate.service";
@@ -65,6 +66,9 @@ const driverRegistryProvider = {
     providers: [
         driverRegistryProvider,
         DeployTargetService,
+        // forge provider:默认 fetchTransport 实例(真实 Gitea/Forgejo v1 API);
+        // 测试构造 CodeSourceService 时可注入内存传输的实例。
+        { provide: ForgeProvider, useValue: new ForgeProvider() },
         CodeSourceService,
         AppRegistrationService,
         DeploymentProjectionService,

@@ -30,6 +30,15 @@ class CreateCodeSourceDto {
 class IssueDeployKeyDto {
     @IsString() @Matches(/^[a-z0-9][a-z0-9-]{0,62}$/) label: string;
 }
+class PrepareForgeRepoDto {
+    @IsString() @MaxLength(255) repoRef: string;
+    /** authorized_keys 行格式的 Deploy Key 公钥(可选;不传只建仓)。 */
+    @IsOptional() @IsString() @MaxLength(8192) deployKeyPublic?: string;
+    @IsOptional() @IsString() @MaxLength(128) deployKeyTitle?: string;
+    @IsOptional() @IsString() @MaxLength(255) webhookUrl?: string;
+    /** write-only:落密钥管理后不回显。 */
+    @IsOptional() @IsString() @MaxLength(255) webhookSecret?: string;
+}
 class ManifestDto {
     @IsString() manifestYaml: string;
 }
@@ -142,6 +151,18 @@ export class DeployController {
     @Post("code-sources/deploy-keys")
     async issueDeployKey(@Req() req: any, @Body() dto: IssueDeployKeyDto) {
         return ResultData.ok(await this.codeSources.issueDeployKey(req.user, dto.label));
+    }
+
+    /** forge 仓库准备(任务 7.1):建仓 + Deploy Key 公钥注册 + 可选 webhook,幂等。 */
+    @Post("code-sources/:id/prepare-repo")
+    async prepareForgeRepo(@Req() req: any, @Param("id") id: string, @Body() dto: PrepareForgeRepoDto) {
+        return ResultData.ok(await this.codeSources.prepareForgeRepo(req.user, id, {
+            repoRef: dto.repoRef,
+            deployKeyPublic: dto.deployKeyPublic,
+            deployKeyTitle: dto.deployKeyTitle,
+            webhookUrl: dto.webhookUrl,
+            webhookSecret: dto.webhookSecret,
+        }));
     }
 
     @Delete("code-sources/:id")

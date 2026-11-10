@@ -1,10 +1,12 @@
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from "@nestjs/common";
 import { InjectRepository } from "@nestjs/typeorm";
-import { generateKeyPairSync } from "crypto";
+import { generateKeyPairSync, randomBytes } from "crypto";
 import { Repository } from "typeorm";
 import { CodeSourceEntity, CodeSourceKind } from "../entities/code-source.entity";
 import { SecretsService } from "../../secrets/secrets.service";
 import { OperationLogService } from "../../../shared/services/operation-log.service";
+import { ForgeProvider, ForgeRepoView } from "./forge-provider";
+import { toAuthorizedKeyLine } from "./ssh-public-key";
 
 /**
  * 代码源接入(openspec code-source-integration)。
@@ -27,6 +29,25 @@ export interface CreateCodeSourceInput {
     credential?: Record<string, string>;
 }
 
+export interface PrepareForgeRepoInput {
+    /** owner/repo 或裸 repo 名(owner 缺省 = token 所属用户)。 */
+    repoRef: string;
+    /** 注册到仓库的 Deploy Key 公钥(authorized_keys 行;不传则只建仓)。 */
+    deployKeyPublic?: string | null;
+    /** Deploy Key 标题(默认 mosaic-{repo})。 */
+    deployKeyTitle?: string | null;
+    /** 同信任域 push webhook 目标(可选;二期 push 自动部署的入站)。 */
+    webhookUrl?: string | null;
+    /** webhook 验签密钥(write-only;缺省复用已存值,没有则生成并入库)。 */
+    webhookSecret?: string | null;
+}
+
+export interface PrepareForgeRepoResult {
+    repo: ForgeRepoView;
+    deployKey: { registered: boolean; keyId?: number; created?: boolean };
+    webhook: { registered: boolean; hookId?: number; created?: boolean; secretRef?: string };
+}
+
 const NAME_RE = /^[a-z0-9][a-z0-9-]{0,62}$/;
 const KINDS: CodeSourceKind[] = ["git-url", "git-deploykey", "github-app", "gitlab", "forge"];
 
@@ -37,6 +58,7 @@ export class CodeSourceService {
         private readonly sources: Repository<CodeSourceEntity>,
         private readonly secrets: SecretsService,
         private readonly operationLogs: OperationLogService,
+        private readonly forge: ForgeProvider = new ForgeProvider(),
     ) {}
 
     async list() {
@@ -88,6 +110,9 @@ export class CodeSourceService {
      * 签发 Deploy Key(4.1 通用兜底):平台生成 ed25519 密钥对,私钥入密钥管理,
      * 公钥一次性返回给操作者注册到任意代码宿主;部署时私钥经 git-deploykey
      * 形态注入供应商。publicKey 同时挂在 DeployableApp 上。
+     * 公钥输出 authorized_keys 行格式(ssh-ed25519 ...):Deploy Key 注册的
+     * 通用形态(GitHub 等宿主只收行格式;Gitea 收 PEM 但归一化,2026-11-10
+     * 真实实例实测)——统一行格式,四形态宿主行为一致。
      */
     async issueDeployKey(actor: CodeSourceActor, label: string): Promise<{ publicKey: string; privateKeyRef: string }> {
         if (!/^[a-z0-9][a-z0-9-]{0,62}$/.test(label)) throw new BadRequestException("INVALID_KEY_LABEL");
@@ -103,7 +128,83 @@ export class CodeSourceService {
             userId: actor.id, afterData: { target: label, privateKeyRef }, status: "success",
         });
         // 公钥可回显(注册到代码宿主必需);私钥只有引用。
-        return { publicKey: publicKey.trim(), privateKeyRef };
+        return { publicKey: toAuthorizedKeyLine(publicKey, label), privateKeyRef };
+    }
+
+    /**
+     * forge 代码源仓库准备(任务 7.1「勾选后建仓可部署」):建仓 + Deploy Key
+     * 公钥注册 + 可选同信任域 webhook,全部幂等可重复。token 从密钥管理解析,
+     * 只经连接对象进传输层;响应与操作日志不出现任何秘密(webhook secret 只回
+     * 引用)。当前仅 kind=forge,其它 kind 明确拒绝(通用兜底是手动贴公钥)。
+     */
+    async prepareForgeRepo(actor: CodeSourceActor, codeSourceId: string, input: PrepareForgeRepoInput): Promise<PrepareForgeRepoResult> {
+        const source = await this.get(codeSourceId);
+        if (source.kind !== "forge") throw new BadRequestException("CODE_SOURCE_NOT_FORGE");
+        const config = JSON.parse(source.configJson) as { baseUrl?: unknown };
+        const baseUrl = typeof config.baseUrl === "string" ? config.baseUrl.trim() : "";
+        if (!baseUrl) throw new BadRequestException("FORGE_BASE_URL_MISSING");
+        const conn = { baseUrl, token: await this.resolveForgeToken(source) };
+
+        const ref = this.forge.parseRepoRef(input.repoRef);
+        const repo = await this.forge.ensureRepo(conn, ref, { private: true });
+
+        let deployKey: PrepareForgeRepoResult["deployKey"] = { registered: false };
+        if (input.deployKeyPublic && input.deployKeyPublic.trim().length > 0) {
+            const r = await this.forge.ensureDeployKey(conn, ref, {
+                title: (input.deployKeyTitle ?? "").trim() || `mosaic-${repo.name}`,
+                publicKey: input.deployKeyPublic.trim(),
+            });
+            deployKey = { registered: true, keyId: r.keyId, created: r.created };
+        }
+
+        let webhook: PrepareForgeRepoResult["webhook"] = { registered: false };
+        if (input.webhookUrl && input.webhookUrl.trim().length > 0) {
+            const secretRef = `${source.credentialRef ?? this.credentialRefFor(source.name)}_WEBHOOK_SECRET`;
+            let secret = (input.webhookSecret ?? "").trim();
+            if (!secret) {
+                try {
+                    secret = await this.secrets.resolve(secretRef, "default", `forge-webhook-secret-use:${source.name}`);
+                } catch {
+                    secret = randomBytes(24).toString("hex");
+                    await this.secrets.writeInternal(secretRef, "default", secret, `forge-webhook-secret:${source.name}`);
+                }
+            } else {
+                await this.secrets.writeInternal(secretRef, "default", secret, `forge-webhook-secret:${source.name}`);
+            }
+            const r = await this.forge.ensureWebhook(conn, ref, { url: input.webhookUrl.trim(), secret });
+            webhook = { registered: true, hookId: r.hookId, created: r.created, secretRef };
+        }
+
+        await this.operationLogs.createLog({
+            module: "deploy-code-source", action: "forge-prepare-repo",
+            description: `Forge repo ${repo.owner}/${repo.name} prepared for ${source.name}`,
+            userId: actor.id,
+            afterData: {
+                target: `${repo.owner}/${repo.name}`,
+                repoCreated: repo.created,
+                deployKeyRegistered: deployKey.registered,
+                webhookRegistered: webhook.registered,
+            },
+            status: "success",
+        });
+        return { repo, deployKey, webhook };
+    }
+
+    /**
+     * forge token 解析:建源时单键 {token} 落 base 引用,多键落 _TOKEN 后缀
+     * (credentialRefFor 的分存规则),两种布局都认;都没有 = 未配凭据。
+     */
+    private async resolveForgeToken(source: CodeSourceEntity): Promise<string> {
+        const base = source.credentialRef;
+        if (!base) throw new BadRequestException("FORGE_TOKEN_MISSING");
+        for (const ref of [`${base}_TOKEN`, base]) {
+            try {
+                return await this.secrets.resolve(ref, "default", `forge-token-use:${source.name}`);
+            } catch {
+                // 尝试另一种布局
+            }
+        }
+        throw new BadRequestException("FORGE_TOKEN_MISSING");
     }
 
     async remove(actor: CodeSourceActor, codeSourceId: string) {
