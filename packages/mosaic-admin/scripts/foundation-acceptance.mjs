@@ -15,6 +15,7 @@ import { runSiteAcceptance } from './site-acceptance.mjs';
 import { runI18nAcceptance } from './i18n-acceptance.mjs';
 import { runAuthManagementAcceptance } from './auth-acceptance.mjs';
 import { runServiceGovernanceAcceptance } from './service-governance-acceptance.mjs';
+import { runDeploymentAcceptance } from './deployment-acceptance.mjs';
 import { exerciseEmbedBootstrapRecovery, exerciseEmbedRefreshRecovery } from './embed-recovery-acceptance.mjs';
 const root = resolve(import.meta.dirname, '../../..');
 const requireApi = createRequire(join(root, 'packages/optimus-api/package.json'));
@@ -82,7 +83,7 @@ try {
   admin = spawn(process.execPath,[requireAdmin.resolve('next/dist/bin/next'),production?'start':'dev','-p',String(adminPort),'-H','127.0.0.1'],{cwd:join(root,'packages/mosaic-admin'),env:adminEnv,stdio:['ignore','pipe','pipe']});
   admin.stdout.on('data',data=>writeFileSync(join(artifacts,'admin-runtime.log'),data,{flag:'a',mode:0o600}));admin.stderr.on('data',data=>writeFileSync(join(artifacts,'admin-runtime.log'),data,{flag:'a',mode:0o600}));
   for(let i=0;i<120;i++){try{const r=await fetch(origin+'/setup',{signal:AbortSignal.timeout(2000)});if(r.ok)break;}catch{}await new Promise(r=>setTimeout(r,500));}
-  browser=await chromium.launch({headless:true});
+  browser=await chromium.launch({headless:true,...(process.env.MOSAIC_ACCEPTANCE_PHASE==='deploy'?{channel:'msedge'}:{})});
   const context=await browser.newContext({viewport:{width:1440,height:1000}});const page=await context.newPage();page.setDefaultTimeout(60000);
   const errors=[];page.on('pageerror',e=>errors.push(e.message));page.on('console',message=>{if(message.type()==='error')console.error('Browser error: '+message.text());if(/hydrated|Hydration failed/.test(message.text()))errors.push(message.text());});
   const password=requireApi(process.env.MOSAIC_ACCEPTANCE_COMPILED==='true'?'./dist/src/shared/testing/credentials.js':'./src/shared/testing/credentials.ts').TEST_ADMIN_PASSWORD;
@@ -94,7 +95,12 @@ try {
   await page.locator('input[name="account"]').fill('admin');await page.locator('input[name="password"]').fill(password);
   await page.getByRole('button',{name:'登录',exact:true}).click();await page.waitForURL(origin+'/');
   if(contentPortalOrigin) await startSiteFixture(contentPortalOrigin,apiPort,context);
-  if(process.env.MOSAIC_ACCEPTANCE_PHASE==='ui-baseline') {
+  if(process.env.MOSAIC_ACCEPTANCE_PHASE==='deploy') {
+    await runDeploymentAcceptance({ page, browser, origin, apiPort, password, command, check, artifacts });
+    assert.deepEqual(errors,[]);
+    writeFileSync(join(artifacts,'result.json'),JSON.stringify({checks,artifacts},null,2));
+    console.log('Artifacts: '+artifacts);
+  } else if(process.env.MOSAIC_ACCEPTANCE_PHASE==='ui-baseline') {
     await page.goto(origin+'/users');await page.getByRole('button',{name:'新建账号',exact:true}).waitFor();
     await page.screenshot({path:join(artifacts,'users-before.png'),fullPage:true});
     console.log('Baseline header height: '+await page.locator('th').first().evaluate(el=>el.getBoundingClientRect().height));

@@ -15,7 +15,7 @@ Project and interface rules live in this guide. The documentation entry point is
 
 The default production install is [CMS Compose](docker-compose.cms.yml): Core, Portal and Admin with SQLite/local persistence — no Redis required. The default cache is in-memory and auth state is database-backed with atomic updates; Redis is an optional combination, and when the auth-state store is unavailable the system must not silently degrade. MySQL and cloud storage are optional combinations; PostgreSQL is outside the current support commitment.
 
-The legacy optimus-ui codebase and the partner/marketing/order sources are retained, but they are not part of the minimal development or default deployment combination. Do not bring up every deferred service with dev:all. Follow the [root development entry](zh-CN/README.md#开发入口) and the [environment guide](docs/ENVIRONMENT.md) to prepare configuration and build the shared packages, and start only the services the current task needs. There is no pre-seeded universal admin and no guaranteed passwordless login.
+The partner/marketing/order sources are retained, but they are not part of the minimal development or default deployment combination. Do not bring up every deferred service with dev:all. Follow the [root development entry](zh-CN/README.md#开发入口) and the [environment guide](docs/ENVIRONMENT.md) to prepare configuration and build the shared packages, and start only the services the current task needs. There is no pre-seeded universal admin and no guaranteed passwordless login.
 
 ## Implementation boundaries
 

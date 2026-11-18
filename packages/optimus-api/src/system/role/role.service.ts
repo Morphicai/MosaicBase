@@ -293,7 +293,18 @@ export class RoleService {
             })),
         );
 
-        return [...platform, ...subApps].sort((a, b) => a.resource.localeCompare(b.resource));
+        const deployGroups = new Map<string, string[]>();
+        for (const app of await this.roleRepo.manager.getRepository(DeployableAppEntity).find()) {
+            const manifest = JSON.parse(app.manifestJson) as { domains?: Record<string, unknown> };
+            for (const env of Object.keys(manifest.domains ?? {})) {
+                const resource = `deploy:${env}`;
+                deployGroups.set(resource, [...(deployGroups.get(resource) ?? []), app.name]);
+            }
+        }
+        const deployments = [...deployGroups].map(([resource, actions]) => ({
+            resource, actions: actions.sort(), purpose: resource, dynamic: true,
+        }));
+        return [...platform, ...subApps, ...deployments].sort((a, b) => a.resource.localeCompare(b.resource));
     }
 
     async delete(id: string): Promise<ResultData> {

@@ -43,7 +43,7 @@ describe("site management baseline and actual language impact with real SQLite",
         await fixture.db.getRepository(ArticleEntity).save({ language: "en-US", translationGroup: randomUUID(), slug: "not-public", status: "published", categoryId, userId: "operator" });
         const config = disableEnglish(stored.config), input = { config, expectedRevision: stored.revision };
         const preview = await site.previewLanguageImpact(input, "operator");
-        expect(preview.impact.affectedArticles).toBe(1); expect(preview.impact.affectedLanguages[0]).toMatchObject({ language: "en-US", publishedArticles: 1, pathPrefix: "/en-US/" });
+        expect(preview.impact.affectedArticles).toBe(1); expect(preview.impact.affectedLanguages[0]).toEqual({ language: "en-US", publishedArticles: 1 });
         expect(preview.impact.removedCopyLanguages).toEqual(["en-US"]);
         await expect(site.update(input, "operator")).rejects.toThrow("SITE_LANGUAGE_CONFIRMATION_REQUIRED");
         await publish();

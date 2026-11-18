@@ -134,7 +134,7 @@ describe("DeploymentOrchestrationService(Gate-2 语义)", () => {
 
         targetService = new DeployTargetService(targetRepo as never, deploymentRepo as never, registry, secrets.service, logService);
         const projection = new DeploymentProjectionService(deploymentRepo, { pollTimeoutMs: 1000 });
-        gate = new DeployIntegrationService(integrationRepo as never, deploymentRepo as never, catalog.service, logService);
+        gate = new DeployIntegrationService(integrationRepo, catalog.service, logService);
         registration = new AppRegistrationService(appRepo as never, logService);
         orchestration = new DeploymentOrchestrationService(
             appRepo as never, targetRepo as never, deploymentRepo as never,
@@ -165,6 +165,11 @@ describe("DeploymentOrchestrationService(Gate-2 语义)", () => {
         await orchestration.setSecretEnvValue(actor, appId, "prod", "DATABASE_URL", "sqlite:////app/data/app.db");
     }
 
+    async function approveCandidate(app: DeployableAppEntity) {
+        const row = await gate.find(app.appId, "prod");
+        return gate.approve(actor, app, "prod", String(row!.deployedAttemptId));
+    }
+
     it("最小闭环:触发→healthy→待审批→批准→目录接线;fail-closed 但域名可访问", async () => {
         const app = await registerApp();
         perms.state.codes = ["deploy:prod:member-points"];
@@ -190,7 +195,7 @@ describe("DeploymentOrchestrationService(Gate-2 语义)", () => {
 
         // 批准 → 目录接线完成
         const appRow = await connection.getRepository(DeployableAppEntity).findOne({ where: { appId: app.appId } });
-        const approved = await gate.approve(actor, appRow!, "prod");
+        const approved = await approveCandidate(appRow!);
         expect(approved.state).toBe("approved");
         expect(approved.effectiveGrants).toEqual(["auth:introspect"]);
         const wired = catalog.rows.get("deploy-member-points-prod");
@@ -207,7 +212,7 @@ describe("DeploymentOrchestrationService(Gate-2 语义)", () => {
         await fillSecret(app.appId);
         await orchestration.triggerDeploy(actor, { appId: app.appId, envName: "prod", targetId });
         const appRow = await connection.getRepository(DeployableAppEntity).findOne({ where: { appId: app.appId } });
-        await gate.approve(actor, appRow!, "prod");
+        await approveCandidate(appRow!);
 
         const again = await orchestration.triggerDeploy(actor, { appId: app.appId, envName: "prod", targetId });
         expect(again.integration.state).toBe("approved");
@@ -219,7 +224,7 @@ describe("DeploymentOrchestrationService(Gate-2 语义)", () => {
         await fillSecret(app.appId);
         await orchestration.triggerDeploy(actor, { appId: app.appId, envName: "prod", targetId });
         const appRow = () => connection.getRepository(DeployableAppEntity).findOne({ where: { appId: app.appId } });
-        await gate.approve(actor, (await appRow())!, "prod");
+        await approveCandidate((await appRow())!);
 
         const withNewGrant = MANIFEST.replace(
             '  - code: auth:introspect\n    reason: "识别登录顾客身份"',
@@ -229,11 +234,12 @@ describe("DeploymentOrchestrationService(Gate-2 语义)", () => {
         const result = await orchestration.triggerDeploy(actor, { appId: app.appId, envName: "prod", targetId });
         expect(result.integration.state).toBe("pending");
         expect(result.integration.pendingReason.grantsAdded).toEqual(["oss:upload"]);
+        expect(catalog.rows.get("deploy-member-points-prod")?.entry.enabled).toBe(true);
         // 挂起态:已批保持、新增不生效
         expect(result.effectiveGrants).toEqual(["auth:introspect"]);
         expect(catalog.rows.get("deploy-member-points-prod")?.entry.grants).toEqual(["auth:introspect"]);
 
-        const approved = await gate.approve(actor, (await appRow())!, "prod");
+        const approved = await approveCandidate((await appRow())!);
         expect(approved.effectiveGrants.sort()).toEqual(["auth:introspect", "oss:upload"]);
     });
 
@@ -248,7 +254,7 @@ describe("DeploymentOrchestrationService(Gate-2 语义)", () => {
         await registration.syncManifest(actor, app.appId, twoGrants);
         await orchestration.triggerDeploy(actor, { appId: app.appId, envName: "prod", targetId });
         const appRow = await connection.getRepository(DeployableAppEntity).findOne({ where: { appId: app.appId } });
-        await gate.approve(actor, appRow!, "prod");
+        await approveCandidate(appRow!);
 
         await registration.syncManifest(actor, app.appId, MANIFEST);
         // 未确认 → 拦截(载荷带稳定失败码 + 待确认清单,供确认框展示)
@@ -311,6 +317,54 @@ describe("DeploymentOrchestrationService(Gate-2 语义)", () => {
         expect(result.deployment.state).toBe("failed");
         expect(result.failureSummary).not.toBeNull();
         expect(result.failureSummary!.tail.length).toBeGreaterThan(0);
+    });
+
+    it("does not promote a queued or failed attempt when the previous version is healthy", async () => {
+        const app = await registerApp();
+        perms.state.codes = ["deploy:prod:member-points"];
+        await fillSecret(app.appId);
+        const input = { appId: app.appId, envName: "prod", targetId };
+        const first = await orchestration.triggerDeploy(actor, input);
+        const appRow = await registration.get(app.appId);
+        await approveCandidate(appRow);
+        await registration.syncManifest(actor, app.appId, MANIFEST.replace(
+            "  OPENAI_API_KEY:", '  FAKE_FAIL_BUILD:  { kind: value, default: "1" }\n  OPENAI_API_KEY:',
+        ));
+        const driver = registry.get("fake")!;
+        const runtime = jest.spyOn(driver, "readStatus").mockResolvedValue({ state: "healthy", checkedAt: new Date() });
+        jest.spyOn(driver, "readDeployment").mockResolvedValueOnce({ state: "queued" }).mockResolvedValueOnce({ state: "failed" });
+        const second = await orchestration.triggerDeploy(actor, input);
+        expect(second.deployment).toMatchObject({ attemptPhase: "queued", state: "unknown" });
+        expect(second.deployment.deploymentId).not.toBe(first.deployment.deploymentId);
+        expect(runtime).not.toHaveBeenCalled();
+        await expect(orchestration.triggerDeploy(actor, input)).rejects.toMatchObject({ response: { message: "DEPLOYMENT_IN_PROGRESS" } });
+        await orchestration.pollActiveDeployments();
+        const rows = await orchestration.history(app.appId);
+        expect(rows.map(d => d.attemptPhase)).toEqual(["failed", "healthy"]);
+        expect(rows[0].failureSummary.tail.length).toBeGreaterThan(0);
+        expect(runtime).not.toHaveBeenCalled();
+        expect(String((await gate.find(app.appId, "prod"))?.deployedAttemptId)).toBe(String(first.deployment.deploymentId));
+        expect(catalog.rows.get("deploy-member-points-prod")?.entry).toMatchObject({ enabled: true, grants: ["auth:introspect"] });
+    });
+
+    it("approves the healthy snapshot and rejects decisions once a newer candidate replaces it", async () => {
+        const app = await registerApp();
+        perms.state.codes = ["deploy:prod:member-points"];
+        await fillSecret(app.appId);
+        const input = { appId: app.appId, envName: "prod", targetId };
+        const first = await orchestration.triggerDeploy(actor, input);
+        const changed = MANIFEST.replace("识别登录顾客身份", "更新后的授权用途")
+            .concat('  - code: oss:upload\n    reason: "上传用户图片"\n');
+        await registration.syncManifest(actor, app.appId, changed);
+        const newRegistration = await registration.get(app.appId);
+        const approved = await gate.approve(actor, newRegistration, "prod", String(first.deployment.deploymentId));
+        expect(approved.effectiveGrants).toEqual(["auth:introspect"]);
+        expect(approved.requestedGrants[0].reason).toBe("识别登录顾客身份");
+        const second = await orchestration.triggerDeploy(actor, input);
+        expect(second.integration.pendingReason).toMatchObject({ grantReasonsChanged: ["auth:introspect"], grantsAdded: ["oss:upload"] });
+        await expect(gate.approve(actor, newRegistration, "prod", String(first.deployment.deploymentId)))
+            .rejects.toMatchObject({ response: { message: "STALE_DEPLOYMENT_APPROVAL" } });
+        expect((await approveCandidate(newRegistration)).effectiveGrants).toEqual(["auth:introspect", "oss:upload"]);
     });
 
     it("secret 未填值:部署前明确报错,不发供应商", async () => {

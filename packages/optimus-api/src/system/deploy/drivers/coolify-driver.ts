@@ -1,9 +1,10 @@
 import {
     DeployHandle, DeployInput, DeploySourceType, DeploySupplierDriver, FailureSummary, HandshakeReport,
-    StatusRead, SupplierCapabilities, SupplierTargetConfig,
+    StatusRead, SupplierCapabilities, SupplierDeploymentRead, SupplierTargetConfig,
 } from "../contract/supplier-contract";
 import { HttpTransport, SupplierHttpRequest, SupplierHttpResponse } from "./http-transport";
 import { fetchTransport } from "./http-transport";
+import { createHash } from "node:crypto";
 
 /**
  * Coolify REST v1 Driver(方案选型首发,openspec deploy-supplier-contract)。
@@ -34,6 +35,7 @@ export function normalizeCoolifyStatus(raw: string | null | undefined): StatusRe
     if (s.includes("exited") || s.includes("stopped") || s.includes("stopping")) return "stopped";
     if (s.includes("degraded") || s.includes("unhealthy")) return "unhealthy";
     if (s.includes("error") || s.includes("failed") || s.includes("crash")) return "failed";
+    if (s.includes("unknown") || s.includes("starting")) return "unknown";
     if (s.includes("running") || s.includes("healthy")) return "healthy";
     return "unknown";
 }
@@ -85,8 +87,9 @@ export class CoolifyApiDriver implements DeploySupplierDriver {
         }
     }
 
-    async ensureApp(target: SupplierTargetConfig, input: DeployInput): Promise<DeployHandle> {
-        const existing = await this.findByName(target, input.appName);
+    async ensureApp(target: SupplierTargetConfig, input: DeployInput, knownHandle?: DeployHandle): Promise<DeployHandle> {
+        if (knownHandle) return this.toHandle(await this.getApp(target, knownHandle));
+        const existing = await this.findByName(target, this.resourceName(input));
         if (existing) return this.toHandle(existing);
         const created = await this.createApp(target, input);
         return this.toHandle(created);
@@ -110,22 +113,18 @@ export class CoolifyApiDriver implements DeploySupplierDriver {
      */
     private deploymentRefFromResponse(body: unknown, appUuid: string): string | null {
         const rec = asRecord(body);
-        if (typeof rec.deployment_uuid === "string") return rec.deployment_uuid;
-        if (typeof rec.uuid === "string") return rec.uuid;
-        const list = Array.isArray(rec.deployments) ? rec.deployments : [];
-        const entries = list.map(asRecord).filter((d) => typeof d.deployment_uuid === "string");
-        const matched = entries.find((d) => d.resource_uuid === appUuid);
-        const hit = matched ?? entries[0];
-        return hit ? String(hit.deployment_uuid) : null;
+        if (Array.isArray(rec.deployments)) {
+            const matched = rec.deployments.map(asRecord).find(d => d.resource_uuid === appUuid);
+            return typeof matched?.deployment_uuid === "string" ? matched.deployment_uuid : null;
+        }
+        if (rec.resource_uuid != null && rec.resource_uuid !== appUuid) return null;
+        return typeof rec.deployment_uuid === "string" ? rec.deployment_uuid : typeof rec.uuid === "string" ? rec.uuid : null;
     }
 
     async readUrl(target: SupplierTargetConfig, handle: DeployHandle): Promise<string | null> {
         const app = await this.getApp(target, handle);
         const domains = this.domainList(app);
-        const raw = domains.length > 0 ? domains[0]
-            : (typeof app.fqdn === "string" ? app.fqdn : null);
-        // 平台侧口径是裸主机名:出口映射过 URL 形态(toCoolifyFqdn),回读统一剥掉 scheme。
-        return raw ? raw.replace(/^https?:\/\//i, "").replace(/\/$/, "") : null;
+        return (typeof app.fqdn === "string" ? app.fqdn.split(",")[0].trim() : null) || domains[0] || null;
     }
 
     async readStatus(target: SupplierTargetConfig, handle: DeployHandle): Promise<StatusRead> {
@@ -134,16 +133,50 @@ export class CoolifyApiDriver implements DeploySupplierDriver {
         return { state: normalizeCoolifyStatus(raw), rawState: raw ?? undefined, checkedAt: new Date() };
     }
 
-    async readFailureSummary(target: SupplierTargetConfig, handle: DeployHandle, _deploymentRef: string): Promise<FailureSummary | null> {
-        const res = await this.call(target, "GET", `/api/v1/applications/${encodeURIComponent(handle.supplierAppId)}/logs?lines=50`);
-        if (res.status === 404) throw new Error("APP_NOT_FOUND");
-        this.assertOk(res, "FAILURE_SUMMARY_UNAVAILABLE");
-        const body = asRecord(res.body);
-        const raw = typeof body.logs === "string" ? body.logs
-            : Array.isArray(body.lines) ? body.lines.join("\n") : "";
-        const tail = raw.split("\n").map((l) => l.trimEnd()).filter((l) => l.length > 0).slice(-20);
+    async readDeployment(target: SupplierTargetConfig, _handle: DeployHandle, deploymentRef: string): Promise<SupplierDeploymentRead> {
+        const row = await this.getDeployment(target, deploymentRef);
+        const states = new Map<string, SupplierDeploymentRead["state"]>([
+            ["queued", "queued"], ["in_progress", "building"], ["finished", "succeeded"],
+            ["failed", "failed"], ["cancelled-by-user", "cancelled"],
+        ]);
+        let consoleUrl: string | undefined;
+        try {
+            const base = new URL(target.baseUrl);
+            const url = new URL(String(row.deployment_url ?? ""), base);
+            if (url.origin === base.origin && !url.username && !url.password && url.pathname !== "/" &&
+                url.pathname.split("/").includes(deploymentRef)) consoleUrl = url.origin + url.pathname;
+        } catch { /* A malformed supplier URL is never sent to the browser. */ }
+        return {
+            state: states.get(String(row.status)) ?? "unknown",
+            ...(typeof row.commit === "string" && /^[a-f0-9]{7,64}$/i.test(row.commit) ? { sourceRevision: row.commit } : {}),
+            ...(consoleUrl ? { consoleUrl } : {}),
+        };
+    }
+
+    async readFailureSummary(target: SupplierTargetConfig, _handle: DeployHandle, deploymentRef: string): Promise<FailureSummary | null> {
+        const { logs } = await this.getDeployment(target, deploymentRef);
+        let decoded: unknown = logs;
+        if (typeof logs === "string" && logs.trimStart().startsWith("[")) {
+            try { decoded = JSON.parse(logs); } catch { /* Plain text is also supported. */ }
+        }
+        const messages = Array.isArray(decoded)
+            ? decoded.map(line => typeof line === "string" ? line : asRecord(line).output).filter((line): line is string => typeof line === "string")
+            : typeof decoded === "string" ? [decoded] : [];
+        const tail = messages.join("\n").split("\n")
+            .map(line => line.replaceAll(target.token || "\0", "[redacted]")
+                .replace(/\b(authorization|cookie|password|passphrase|client_secret|[a-z0-9_]*(?:token|api_key|secret|database_url))\s*[:=]\s*[^\n]+/gi, "$1=[redacted]")
+                .replace(/\b([a-z][a-z0-9+.-]*:\/\/)[^\s/]+@/gi, "$1[redacted]@").trimEnd())
+            .filter(Boolean).slice(-20).map(line => line.slice(0, 1024));
         if (tail.length === 0) return null;
-        return { tail, fetchedAt: new Date() };
+        return { stage: "build", tail, fetchedAt: new Date() };
+    }
+
+    private async getDeployment(target: SupplierTargetConfig, deploymentRef: string) {
+        const res = await this.call(target, "GET", `/api/v1/deployments/${encodeURIComponent(deploymentRef)}`);
+        this.assertOk(res, "DEPLOYMENT_STATUS_UNAVAILABLE");
+        const row = asRecord(res.body);
+        if (row.deployment_uuid !== deploymentRef) throw new Error("DEPLOYMENT_REF_MISMATCH");
+        return row;
     }
 
     async updateConfig(target: SupplierTargetConfig, handle: DeployHandle, input: DeployInput): Promise<void> {
@@ -153,26 +186,25 @@ export class CoolifyApiDriver implements DeploySupplierDriver {
         });
         this.assertOk(res, "UPDATE_CONFIG_FAILED");
 
-        // env 注入(S7:注入不回读)。空声明不打补丁(真实实例对空数组报
-        // 422,2026-11-10 实测;无 env 可同步时跳过也更符合「补差量」语义)。
-        const envBody = Object.entries(input.envs).map(([key, value]) => ({ key, value, is_secret: true }));
+        // Coolify 4.7.3 upserts by key on /envs/bulk, with a data envelope.
+        const envBody = Object.entries(input.envs).map(([key, value]) => ({ key, value, is_literal: true, is_shown_once: true }));
         if (envBody.length > 0) {
-            const envRes = await this.call(target, "PATCH", `/api/v1/applications/${encodeURIComponent(handle.supplierAppId)}/envs`, envBody);
+            const envRes = await this.call(target, "PATCH", `/api/v1/applications/${encodeURIComponent(handle.supplierAppId)}/envs/bulk`, { data: envBody });
             this.assertOk(envRes, "UPDATE_ENV_FAILED");
         }
 
         // 持久卷(S19):补差量,不动供应商侧未纳管的卷。
-        const storageRes = await this.call(target, "GET", `/api/v1/applications/${encodeURIComponent(handle.supplierAppId)}/storages`);
-        if (storageRes.status < 300) {
-            const list = Array.isArray(storageRes.body) ? storageRes.body : [];
-            const existing = new Map<string, string>();
-            for (const item of list) {
-                const rec = asRecord(item);
-                if (typeof rec.name === "string" && typeof rec.uuid === "string") existing.set(rec.name, rec.uuid);
-            }
+        if (input.volumes.length > 0) {
+            const storagePath = `/api/v1/applications/${encodeURIComponent(handle.supplierAppId)}/storages`;
+            const storageRes = await this.call(target, "GET", storagePath);
+            this.assertOk(storageRes, "READ_STORAGE_FAILED");
+            const persistent = asRecord(storageRes.body).persistent_storages;
+            const list = Array.isArray(persistent) ? persistent : Array.isArray(storageRes.body) ? storageRes.body : [];
+            const existing = new Set(list.map(item => asRecord(item).name));
             for (const volume of input.volumes) {
-                if (!existing.has(volume.name)) {
-                    const created = await this.call(target, "POST", `/api/v1/applications/${encodeURIComponent(handle.supplierAppId)}/storages`, {
+                if (!existing.has(volume.name) && !existing.has(`${handle.supplierAppId}-${volume.name}`)) {
+                    const created = await this.call(target, "POST", storagePath, {
+                        type: "persistent",
                         name: volume.name,
                         mount_path: volume.mount,
                     });
@@ -204,7 +236,7 @@ export class CoolifyApiDriver implements DeploySupplierDriver {
             project_uuid: layout.projectUuid,
             server_uuid: layout.serverUuid,
             environment_name: await this.ensureEnvironment(target, layout.projectUuid, input.envName),
-            name: input.appName,
+            name: this.resourceName(input),
             build_pack: input.build.pack,
             ports_exposes: String(input.port ?? 80),
             domains: input.domains.map(toCoolifyFqdn).join(","),
@@ -242,9 +274,9 @@ export class CoolifyApiDriver implements DeploySupplierDriver {
 
         const res = await this.call(target, "POST", path, base);
         if (res.status >= 200 && res.status < 300) return asRecord(res.body) as CoolifyApplication;
-        if (res.status === 422 && await this.findByName(target, input.appName)) {
+        if (res.status === 422) {
             // 并发创建幂等兜底。
-            const again = await this.findByName(target, input.appName);
+            const again = await this.findByName(target, this.resourceName(input));
             if (again) return again;
         }
         this.assertOk(res, "CREATE_APP_FAILED");
@@ -313,8 +345,14 @@ export class CoolifyApiDriver implements DeploySupplierDriver {
 
     private toHandle(app: CoolifyApplication): DeployHandle {
         const domains = this.domainList(app);
-        const fqdn = typeof app.fqdn === "string" ? app.fqdn.replace(/^https?:\/\//, "").replace(/\/$/, "") : null;
-        return { supplierAppId: app.uuid, url: domains[0] ?? fqdn };
+        const fqdn = typeof app.fqdn === "string" ? app.fqdn.split(",")[0].trim() : null;
+        return { supplierAppId: app.uuid, url: fqdn || domains[0] || null };
+    }
+
+    private resourceName(input: DeployInput) {
+        // The digest makes the app/environment boundary unambiguous even for slugs containing hyphens.
+        const suffix = createHash("sha256").update(JSON.stringify([input.appName, input.envName])).digest("hex").slice(0, 16);
+        return `${input.appName}-${input.envName}-${suffix}`;
     }
 
     private layout(target: SupplierTargetConfig): { projectUuid: string; serverUuid: string } {

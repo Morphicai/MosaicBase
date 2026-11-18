@@ -1,4 +1,5 @@
 import { Column, CreateDateColumn, Entity, Index, PrimaryGeneratedColumn } from "typeorm";
+import type { DeploymentPhase } from "../contract/supplier-contract";
 
 const PRIMARY_TYPE = process.env.DATABASE_PROVIDER === "sqlite" || (!process.env.DATABASE_PROVIDER && !process.env.DATABASE_HOST) ? "integer" : "bigint";
 
@@ -8,7 +9,8 @@ const PRIMARY_TYPE = process.env.DATABASE_PROVIDER === "sqlite" || (!process.env
  * projection.service(openspec deployment-orchestration)。
  */
 @Entity("op_deployment")
-@Index(["appId", "targetId", "envName"], { unique: true })
+@Index(["appId", "targetId", "envName"])
+@Index(["activeKey"], { unique: true })
 export class DeploymentEntity {
     @PrimaryGeneratedColumn({ type: PRIMARY_TYPE, name: "deployment_id" })
     deploymentId: string;
@@ -30,6 +32,25 @@ export class DeploymentEntity {
 
     @Column({ type: "varchar", length: 255, nullable: true, name: "supplier_deployment_ref" })
     supplierDeploymentRef: string | null;
+
+    @Column({ type: "varchar", length: 16, name: "attempt_phase", default: "legacy" })
+    attemptPhase: DeploymentPhase;
+
+    /** Non-null only while this attempt owns the application/environment release slot. */
+    @Column({ type: "varchar", length: 128, nullable: true, name: "active_key" })
+    activeKey: string | null;
+
+    @Column({ type: "varchar", length: 64, nullable: true, name: "manifest_digest" })
+    manifestDigest: string | null;
+
+    @Column({ type: "text", nullable: true, name: "manifest_snapshot_json" })
+    manifestSnapshotJson: string | null;
+
+    @Column({ type: "varchar", length: 128, nullable: true, name: "source_revision" })
+    sourceRevision: string | null;
+
+    @Column({ type: "varchar", length: 2048, nullable: true, name: "supplier_console_url" })
+    supplierConsoleUrl: string | null;
 
     /** 供应商产出 URL(域名产出可见 S5)。 */
     @Column({ type: "varchar", length: 255, nullable: true, name: "resolved_url" })

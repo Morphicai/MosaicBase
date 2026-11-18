@@ -207,12 +207,13 @@ async function probeDeploy() {
     const rows = depRes.body?.data ?? [];
     record("D2", "部署记录存在", rows.length > 0, `records=${rows.length}`);
     if (rows.length === 0) return;
-    const latest = rows.reduce((a, b) => (String(a.createdAt) >= String(b.createdAt) ? a : b));
+    // The API orders attempts by ID descending, including repeated releases in the same second.
+    const latest = rows[0];
     await fetchJson(`/system/deploy/deployments/${latest.deploymentId}/refresh`, { method: "POST" });
     const cur = ((await fetchJson(`/system/deploy/deployments?appId=${app.appId}`)).body?.data ?? [])
         .find((d) => d.deploymentId === latest.deploymentId) ?? latest;
-    record("D3", "部署 healthy 投影", cur.state === "healthy" && cur.isStale !== true,
-        `deploymentId=${cur.deploymentId} state=${cur.state} stale=${cur.isStale}`);
+    record("D3", "本次部署 healthy", cur.attemptPhase === "healthy" && cur.state === "healthy" && cur.isStale !== true,
+        `deploymentId=${cur.deploymentId} phase=${cur.attemptPhase ?? "legacy"} state=${cur.state} stale=${cur.isStale}`);
 
     // 部署即暴露:域名对公网/内网直接可答(不经平台代理)。
     const domain = (args["domain"] || cur.resolvedUrl || "").replace(/^https?:\/\//, "").replace(/\/$/, "");

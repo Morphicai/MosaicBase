@@ -3,7 +3,7 @@ import { useEffect, useLayoutEffect, useRef, type ReactNode } from "react";
 import { usePathname } from "next/navigation";
 
 /** Harness 4.5 captures request bodies and has no per-route redaction option in HarnessScript. */
-const sensitive = (path: string) => /^\/(?:storage|auth-providers|users|personal|login|setup|recover)(?:\/|$)/.test(path);
+const sensitive = (path: string) => /^\/(?:storage|auth-providers|users|personal|login|setup|recover|deploy-targets|deployments)(?:\/|$)/.test(path);
 export function DevelopmentObservationBoundary({ children }: { children: ReactNode }) {
   const pathname = usePathname(), previous = useRef(pathname);
   const excluded = sensitive(pathname);

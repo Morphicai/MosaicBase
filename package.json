@@ -29,7 +29,6 @@
     "test:auth-integration": "pnpm --filter @mosaic-base/core exec jest --config jest.unit.config.js --runInBand --runTestsByPath src/system/client-auth/__tests__/auth-provider.http.sqlite.spec.ts src/system/client-auth/__tests__/client-identity-directory.sqlite.spec.ts src/system/client-auth/providers/__tests__/provider-runtime.fixture.e2e.spec.ts src/shared/guards/__tests__/client-resource-policy.http.spec.ts",
     "test:auth-provider-e2e": "node scripts/auth-provider-real-e2e.mjs",
     "test:auth-local-password-e2e": "node scripts/auth-local-password-e2e.mjs",
-    "test:auth-project-publication-e2e": "node scripts/auth-project-publication-e2e.mjs",
     "test:auth-form-schema-e2e": "node scripts/auth-form-schema-e2e.mjs",
     "lint": "pnpm -r run lint",
     "check:sdk-usage": "node scripts/check-sdk-usage.mjs",

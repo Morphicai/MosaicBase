@@ -66,6 +66,7 @@ services:
       ADMIN_INVITATION_TTL_HOURS: ${ADMIN_INVITATION_TTL_HOURS:-}
       SITE_DOMAIN: ${SITE_DOMAIN:-http://localhost:8090}
       SITE_PUBLIC_URL: ${SITE_PUBLIC_URL:-http://localhost:8086}
+      MOSAIC_PORTAL_PUBLIC_URL: ${MOSAIC_PORTAL_PUBLIC_URL:-${SITE_PUBLIC_URL:-http://localhost:8086}}
       AUTH_PUBLIC_ORIGIN: ${MOSAIC_AUTH_PUBLIC_ORIGIN:-http://localhost:8086}
       GATEWAY_PUBLIC_ORIGIN: http://core:8084
       OPTIMUS_API_URL: http://core:8084/api
@@ -93,6 +94,7 @@ services:
     environment:
       NODE_ENV: production
       MOSAIC_API_URL: http://core:8084/api
+      MOSAIC_PORTAL_PUBLIC_URL: ${MOSAIC_PORTAL_PUBLIC_URL:-${SITE_PUBLIC_URL:-http://localhost:8086}}
       OPTIMUS_INTERNAL_CALL_SECRET: ${OPTIMUS_INTERNAL_CALL_SECRET}
       MOSAIC_APP_ID: ${MOSAIC_SITE_APP_ID:-mosaic-site}
       MOSAIC_SERVICE_KEY: ${MOSAIC_SITE_SERVICE_KEY:-mosaic-site}

@@ -29,7 +29,10 @@ pnpm --filter @mosaic-base/portal start
 | `MOSAIC_SERVICE_IDENTITY_SECRET` / `MOSAIC_SERVICE_IDENTITY_SECRET_FILE` | The service's own derived secret or a dedicated read-only file; Compose uses the latter automatically, Zeabur provides the former through a protected environment |
 | `OPTIMUS_INTERNAL_CALL_SECRET` | Existing credential reserved for the internal Zone directory requests only; must match Core |
 | `MOSAIC_SITE_URL` | Optional origin of an external page renderer; without it the composition bundles the default site |
+| `MOSAIC_PORTAL_PUBLIC_URL` | Optional public origin. For a local HTTP origin, page visits to the other loopback spelling (`localhost` or `127.0.0.1`) on the same port redirect to this URL. API requests, writes and browser asset loads are not redirected. |
 | `PORT` / `MOSAIC_LISTEN_HOST` | Defaults 8086 / `0.0.0.0` |
+
+For local interactive testing, use the same public origin in the Portal, browser MF addresses, Auth settings and application write policies. Browser sessions are specific to the host; after a redirect from the other loopback host, sign in on the configured origin.
 
 Never use a platform master secret as a service identity. `/api/health` only reports that Portal is alive — site and Core functionality are verified separately. Configuration is read during real use after installation; a pre-install health check does not need domain SDKs. After its first successful load, Node keeps the process configuration, so a mapping change in the admin console takes effect when you restart the corresponding host.
 

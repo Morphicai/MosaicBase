@@ -13,7 +13,7 @@ export interface ConsistencyResult {
     passed: boolean;
 }
 
-const suiteInput: DeployInput = {
+const defaultInput: DeployInput = {
     appName: "member-points", envName: "prod",
     source: { type: "git", url: "https://git.example.com/team/member-points.git", branch: "main" },
     build: { pack: "dockerfile" },
@@ -36,6 +36,16 @@ function assert(condition: unknown, message: string): void {
     if (!condition) throw new Error(message);
 }
 
+async function requireEventually(check: () => Promise<boolean>, timeoutMs: number, message: string): Promise<void> {
+    const deadline = Date.now() + timeoutMs;
+    for (;;) {
+        if (await check()) return;
+        const remaining = deadline - Date.now();
+        if (remaining <= 0) throw new Error(message);
+        await new Promise(resolve => setTimeout(resolve, Math.min(1_000, remaining)));
+    }
+}
+
 /**
  * 契约全集用例。`failingDeployment` 由 Driver 作者提供:部署一个真实会失败
  * 的应用并返回其部署引用——S18 是 MUST,必须用真失败证明,不能用约定 env。
@@ -45,14 +55,20 @@ export async function runConsistencySuite(
     opts: {
         target?: SupplierTargetConfig;
         unreachableTarget?: SupplierTargetConfig;
+        input?: DeployInput;
+        /** A real provider can accept deployment, stop and removal asynchronously. */
+        settleTimeoutMs?: number;
         /** 在被测 Driver 上部署必败应用,返回 { handle, deploymentRef }。 */
         failingDeployment: (driver: DeploySupplierDriver) => Promise<{ handle: DeployHandle; deploymentRef: string }>;
     },
 ): Promise<ConsistencyResult> {
     const target = opts.target ?? defaultTarget;
     const unreachable = opts.unreachableTarget ?? defaultUnreachable;
+    const suiteInput = opts.input ?? defaultInput;
+    const settleTimeoutMs = opts.settleTimeoutMs ?? 0;
     const result: ConsistencyResult = { driverKey: driver.driverKey, cases: [], passed: false };
     let handle: DeployHandle | null = null;
+    let deployRef: string | undefined;
 
     await runCase(result, "S4:握手成功并产出能力快照", async () => {
         const report = await driver.handshake(target);
@@ -77,30 +93,43 @@ export async function runConsistencySuite(
         assert(handle, "previous case failed");
         const { deploymentRef: ref } = await driver.deploy(target, handle!, suiteInput);
         assert(typeof ref === "string" && ref.length > 0, "deploymentRef missing");
+        deployRef = ref;
     });
 
     await runCase(result, "S5:部署后 URL 可查", async () => {
         assert(handle, "previous case failed");
         const url = await driver.readUrl(target, handle!);
-        assert(url === suiteInput.domains[0], `url mismatch: ${url}`);
+        assert(typeof url === "string" && url.length > 0, "url missing");
+        const parsed = new URL(/^https?:\/\//i.test(url!) ? url! : `http://${url}`);
+        assert(parsed.hostname === suiteInput.domains[0], `url mismatch: ${url}`);
     });
 
     await runCase(result, "S3:状态可读且归一化", async () => {
         assert(handle, "previous case failed");
-        const status = await driver.readStatus(target, handle!);
-        assert(["healthy", "unhealthy", "stopped", "sleeping", "failed"].includes(status.state), `unmapped state: ${status.state}`);
-        assert(status.checkedAt instanceof Date, "checkedAt missing");
+        await requireEventually(async () => {
+            if (settleTimeoutMs && deployRef) {
+                const attempt = await driver.readDeployment(target, handle!, deployRef);
+                if (attempt.state === "failed" || attempt.state === "cancelled") throw new Error(`Deploy ended in ${attempt.state}`);
+                if (attempt.state !== "succeeded") return false;
+            }
+            const status = await driver.readStatus(target, handle!);
+            return ["healthy", "unhealthy", "stopped", "sleeping", "failed"].includes(status.state) && status.checkedAt instanceof Date;
+        }, settleTimeoutMs, "No normalized status was observed");
     });
 
     await runCase(result, "S3:停止 ≠ 失败", async () => {
         assert(handle, "previous case failed");
         await driver.stop(target, handle!);
-        const status = await driver.readStatus(target, handle!);
-        assert(status.state === "stopped" || status.state === "sleeping", `stopped app must not read failed/unhealthy: ${status.state}`);
+        await requireEventually(async () => {
+            const status = await driver.readStatus(target, handle!);
+            return status.state === "stopped" || status.state === "sleeping";
+        }, settleTimeoutMs, "Provider did not report stopped or sleeping");
     });
 
     await runCase(result, "S18:失败摘要拉取(MUST)", async () => {
         const { handle: failHandle, deploymentRef } = await opts.failingDeployment(driver);
+        const attempt = await driver.readDeployment(target, failHandle, deploymentRef);
+        if (attempt.state !== "failed") throw new Error("Attempt result is not failed");
         const summary = await driver.readFailureSummary(target, failHandle, deploymentRef);
         assert(summary !== null, "failure summary must be readable for failed deployment");
         assert(Array.isArray(summary!.tail) && summary!.tail.length > 0, "tail summary empty");
@@ -117,12 +146,13 @@ export async function runConsistencySuite(
     await runCase(result, "S6:remove 后资源收尾", async () => {
         assert(handle, "previous case failed");
         await driver.remove(target, handle!);
-        try {
-            await driver.readStatus(target, handle!);
-            throw new Error("removed app still readable");
-        } catch (expected) {
-            assert(expected instanceof Error && expected.message !== "removed app still readable", "removed app still readable");
-        }
+        await requireEventually(async () => {
+            try { await driver.readStatus(target, handle!); return false; }
+            catch (error) {
+                if (error instanceof Error && error.message === "APP_NOT_FOUND") return true;
+                throw error;
+            }
+        }, settleTimeoutMs, "removed app still readable");
     });
 
     result.passed = result.cases.every((c) => c.passed);

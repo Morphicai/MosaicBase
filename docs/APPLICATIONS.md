@@ -4,6 +4,7 @@ Mosaic Base carries independent applications through SDK/HTTP contracts and the 
 
 - [Default site](../packages/default-site/README.md) — an existing site consuming platform capabilities.
 - [Notes example](../examples/mosaic-notes/README.md) — an application that owns its data, its migrations and a controlled admin surface.
+- [Deployed blog example](../examples/deploy-platform-blog/README.md) — an independent Coolify deployment connected to Portal navigation, using Mosaic Admin and the published articles SDK.
 - [App-development skill](../.agents/skills/mosaic-app-development/SKILL.md) — how an agent creates an extension that follows the rules on this page.
 
 Mosaic Shell is the MF provider/compositor and the single SDK entry point; the [architecture](../openspec/changes/archive/2026-10-17-headless-capability-foundation/architecture.md) and [design](../openspec/changes/archive/2026-10-17-headless-capability-foundation/design.md) records define that boundary. The standalone [minimal host](../examples/shell-consumer/README.md), the [default site](../packages/default-site/README.md) and Notes already consume the shipped per-surface configuration and MF. The standard deployment combination is described in [self-hosting](SELF_HOSTING.md); Notes joins it as an optional compose overlay.

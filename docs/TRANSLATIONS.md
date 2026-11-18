@@ -102,6 +102,13 @@ const latest = await reader.refresh('portal', locale);
 // Use reader.clearCache() only when you intentionally drop every loaded scope.
 ```
 
+When a public application follows the Portal preference, resolve the language through the separate
+[`platform.locale` capability](SDK.md#public-language-preference) and pass its `getLocale()` result
+to `load`, `t` or `refresh`. An application can instead explicitly use the article or route language.
+Keep `en-US` enabled if English should also be available for localized business data. English is
+the preference fallback when a browser language cannot be matched; missing individual translation
+keys still follow the source-text rule above.
+
 The default cache is isolated per namespace/locale with a 60-second TTL and merges identical
 in-flight reads; `cacheTtlMs` overrides it. `refresh(namespace, locale)` reloads only that scope,
 bypassing both the stale cache and any stale in-flight reuse, and leaves other scopes alone. Older

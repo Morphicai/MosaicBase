@@ -6,7 +6,7 @@ import { ServiceRegistryEntity } from "./service-registry.entity";
  * install 流程,字段永不由平台运行时写回。随代码走,不占用
  * op_sys_service_registry 数据库行(Requirement 6)。
  *
- * baseUrl 允许环境变量覆盖——部署拓扑决定实际地址,这是这四个服务与
+ * baseUrl 允许环境变量覆盖——部署拓扑决定实际地址,这是这些服务与
  * db/service_ops_tables.sql 种子数据里硬编码 localhost 端口的现状问题
  * 的直接修复:种子数据从未支持按环境变量区分部署环境,配置声明用
  * `${VAR:default}` 式写法(与现有 shared/config/*.yml 的占位符约定一致)。
@@ -30,23 +30,7 @@ export function builtinCoreServices(): BuiltinCoreServiceConfig[] {
             baseUrl: process.env.OPTIMUS_API_BASE_URL || "http://localhost:8084/api",
             healthPath: "/health",
             metricsPath: "/metrics-lite",
-            toolsPath: "/system/agent/tools",
             sortOrder: 0,
-        },
-        {
-            key: "agent-service",
-            name: "Agent service (agent-service)",
-            baseUrl: process.env.AGENT_SERVICE_BASE_URL || "http://localhost:8088",
-            healthPath: "/health",
-            metricsPath: "/metrics-lite",
-            sortOrder: 10,
-        },
-        {
-            key: "optimus-ui",
-            name: "Legacy administration (optimus-ui)",
-            baseUrl: process.env.OPTIMUS_UI_BASE_URL || "http://localhost:8082",
-            healthPath: "/",
-            sortOrder: 20,
         },
         {
             key: "optimus-next",

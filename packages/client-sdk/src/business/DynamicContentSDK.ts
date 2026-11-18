@@ -74,6 +74,8 @@ export class DynamicContentSDK {
       }
       return content;
     } catch (error) {
+      // 新站点可以没有集合，已配置的集合也可以缺少某个可选词条。
+      if ((error as { status?: number })?.status === 404) return null;
       console.error(`Failed to get dynamic content: ${key}`, error);
       return null;
     }
@@ -111,6 +113,7 @@ export class DynamicContentSDK {
       items.forEach((c) => this.setToCache(c.key, c));
       return items;
     } catch (error) {
+      if ((error as { status?: number })?.status === 404) return [];
       console.error('Failed to query dynamic content:', error);
       return [];
     }

@@ -27,7 +27,7 @@ async function main() {
     const app = next({ dir: directory, dev: process.argv.includes('--dev'), hostname, port, webpack: true });
     await app.prepare(); render = app.getRequestHandler(); upgrade = app.getUpgradeHandler(); close = () => app.close();
   }
-  const server = createPortal({ apiBaseUrl, siteUrl: process.env.MOSAIC_SITE_URL, render, upgrade,
+  const server = createPortal({ apiBaseUrl, publicUrl: process.env.MOSAIC_PORTAL_PUBLIC_URL, siteUrl: process.env.MOSAIC_SITE_URL, render, upgrade,
     directoryHeaders: process.env.OPTIMUS_INTERNAL_CALL_SECRET ? { 'X-Optimus-Internal-Secret': process.env.OPTIMUS_INTERNAL_CALL_SECRET } : undefined,
     ...(sdk ? { renew: async (requestHeaders: Headers) => {
       const config = await nodeConfig();

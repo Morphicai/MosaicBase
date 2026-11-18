@@ -40,7 +40,7 @@ export function zoneRows(contentBase, marketingBase) {
 }
 
 export function defaultComposition(env) {
-    const publicOrigin = new URL(env.SITE_PUBLIC_URL).origin;
+    const publicOrigin = new URL(env.MOSAIC_PORTAL_PUBLIC_URL || env.SITE_PUBLIC_URL).origin;
     const api = new URL(env.OPTIMUS_API_URL || env.OPTIMUS_API_BASE_URL);
     const nodeOrigin = `${api.origin}/_mosaic/mf/node`;
     const services = [], modules = [], applications = [];
@@ -57,6 +57,7 @@ export function defaultComposition(env) {
             const bindings = {};
             const capabilities = [
                 ["shell", "shell", "./runtime"], ["http", "shell", "./http", "platform.http"],
+                ...(!personal ? [["locale", "shell", "./locale", "platform.locale"]] : []),
                 ...(target === "browser" ? [["storage", "shell", "./storage", "platform.storage"]] : []),
                 ["auth", "auth", "./sdk", "auth.client"], ["site", "content", "./site", "site.config"],
                 ["i18n", "content", "./sdk", "i18n.messages"],

@@ -150,7 +150,7 @@ export interface RoleMenuSeedRow {
  * 不影响本 spec Requirement 1 的写入实现），但它们的授权结果是生产环境
  * 里角色真实持有的权限码集合的一部分。`optimus-ui` 的
  * `routes.perm-consistency.test.js` 断言的是"角色权限 × 菜单可达性"的
- * 完整一致性，必须看到角色的完整持码集合，否则会把 `platform:agent:*`/
+ * 完整一致性，必须看到角色的完整持码集合，否则会把
  * `platform:backup:*`/`platform:form:*`/`platform:short-link:*` 等真实
  * 存在、真实被授权的码误判为"无人可用"（Requirement 5.2 的回归要求：
  * 改造后 `loadSeedRoles()` 解析结果必须与改造前对全部 `db/*.sql` 解析
@@ -189,10 +189,6 @@ export const roleMenuSeed: SeedTableDefinition<RoleMenuSeedRow> = {
         { id: 61, roleId: 2, permissionCode: "platform:dictionary:read" },
         { id: 1014, roleId: 2, permissionCode: "platform:dictionary:write" },
         // agent_seed.sql：智能助理控制台权限码
-        { id: 66, roleId: 1, permissionCode: "platform:agent:read" },
-        { id: 1000, roleId: 1, permissionCode: "platform:agent:write" },
-        { id: 67, roleId: 2, permissionCode: "platform:agent:read" },
-        { id: 1001, roleId: 2, permissionCode: "platform:agent:write" },
         // i18n_tables.sql：多语言管理菜单权限码
         { id: 64, roleId: 1, permissionCode: "platform:i18n:read" },
         { id: 1003, roleId: 1, permissionCode: "platform:i18n:write" },
@@ -600,7 +596,7 @@ export const serviceRegistrySeed: SeedTableDefinition<ServiceRegistrySeedRow> = 
             baseUrl: "http://localhost:8084/api",
             healthPath: "/health",
             metricsPath: "/metrics-lite",
-            toolsPath: "/system/agent/tools",
+            toolsPath: null,
             enabled: true,
             entryType: "none",
             embedUrl: null,
@@ -616,48 +612,6 @@ export const serviceRegistrySeed: SeedTableDefinition<ServiceRegistrySeedRow> = 
         },
         // Deferred partner/marketing/order applications are not registered by setup or startup.
         // Keep their business code and grants for later acceptance; only the five platform/zone rows ship here.
-        {
-            key: "agent-service",
-            scope: null,
-            name: "Agent service (agent-service)",
-            baseUrl: "http://localhost:8088",
-            healthPath: "/health",
-            metricsPath: "/metrics-lite",
-            toolsPath: null,
-            enabled: true,
-            entryType: "none",
-            embedUrl: null,
-            menuTitle: null,
-            menuIcon: null,
-            permCode: null,
-            permCodes: null,
-            pathPattern: null,
-            gatewayTargets: null,
-            trustLevel: "first-party",
-            grants: FIRST_PARTY_GRANTS,
-            sortOrder: 10,
-        },
-        {
-            key: "optimus-ui",
-            scope: null,
-            name: "Legacy administration (optimus-ui)",
-            baseUrl: "http://localhost:8082",
-            healthPath: "/",
-            metricsPath: null,
-            toolsPath: null,
-            enabled: true,
-            entryType: "none",
-            embedUrl: null,
-            menuTitle: null,
-            menuIcon: null,
-            permCode: null,
-            permCodes: null,
-            pathPattern: null,
-            gatewayTargets: null,
-            trustLevel: "first-party",
-            grants: FIRST_PARTY_GRANTS,
-            sortOrder: 20,
-        },
         {
             key: "optimus-next",
             scope: null,

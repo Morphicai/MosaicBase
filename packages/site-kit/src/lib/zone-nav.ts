@@ -1,6 +1,6 @@
 import { cache } from 'react';
 import { apiBaseUrl } from '../platform/server';
-import { navItemsFromZoneRoutes, namespaceRoot, type NavItem, type ZoneRouteRow } from './nav';
+import { concreteZoneEntryPath, navItemsFromZoneRoutes, type NavItem, type ZoneRouteRow } from './nav';
 
 /**
  * 从 Core 的 zone 路由投影读取导航数据(与 Portal 分发同一数据源)。
@@ -27,15 +27,10 @@ async function readZoneRoutes(): Promise<ZoneRouteRow[]> {
 
 /** 取当前注册的全局导航项;目录不可用时抛错由调用方决定降级。 */
 export const fetchZoneNav = cache(async (text: Parameters<typeof navItemsFromZoneRoutes>[1]): Promise<NavItem[]> =>
-    navItemsFromZoneRoutes(await readZoneRoutes(), text),
+    navItemsFromZoneRoutes(await readZoneRoutes(), text, true),
 );
 
-/** sitemap 聚合用:启用注册的命名空间根(与 Portal 分发同一投影);目录不可用时抛错由调用方决定降级。 */
-export const fetchZoneRoots = cache(async (): Promise<string[]> => {
-    const roots = new Set<string>();
-    for (const row of await readZoneRoutes()) {
-        const root = namespaceRoot(row.pathPattern);
-        if (root) roots.add(`/${root}`);
-    }
-    return [...roots];
-});
+/** Sitemap lists concrete registered entry paths, without inventing locale or article URLs. */
+export const fetchZoneEntryPaths = cache(async (): Promise<string[]> =>
+    [...new Set((await readZoneRoutes()).flatMap(row => concreteZoneEntryPath(row.pathPattern) ?? []))],
+);

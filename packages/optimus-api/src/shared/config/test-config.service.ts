@@ -48,7 +48,7 @@ export class TestConfigService {
             apiTest: {
                 timeout: parseInt(process.env.API_TEST_TIMEOUT || "30000", 10),
                 retries: parseInt(process.env.API_TEST_RETRIES || "3", 10),
-                baseUrl: process.env.API_TEST_BASE_URL || "http://localhost:8082",
+                baseUrl: process.env.API_TEST_BASE_URL || "http://localhost:8084",
             },
         };
     }

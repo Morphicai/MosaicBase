@@ -61,7 +61,7 @@ function testTypes() {
     const config = {
         command: "npm",
         args: ["run", "start:test"],
-        port: 8082,
+        port: 8084,
     };
 
     console.log("✅ All types are valid");

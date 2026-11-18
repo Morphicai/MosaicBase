@@ -12,7 +12,7 @@ import { DeploymentOrchestrationService } from "./orchestration/deployment-orche
 import { DeployIntegrationService } from "./orchestration/integration-gate.service";
 import { DeploymentProjectionService } from "./projection/projection.service";
 import { DeployHealthService } from "./health/deploy-health.service";
-import { SmtpDeployAlertSender } from "./health/deploy-alert.sender";
+import { DeployHealthEvents } from "./health/deploy-health.events";
 import { DeployDriverRegistry } from "./contract/driver-registry";
 import { runConsistencySuite } from "./contract/consistency-suite";
 import { CoolifyApiDriver } from "./drivers/coolify-driver";
@@ -74,7 +74,7 @@ const driverRegistryProvider = {
         DeploymentProjectionService,
         DeployIntegrationService,
         DeploymentOrchestrationService,
-        { provide: "DEPLOY_ALERT_SENDER", useClass: SmtpDeployAlertSender },
+        DeployHealthEvents,
         DeployHealthService,
     ],
     controllers: [DeployController],

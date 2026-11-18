@@ -29,10 +29,8 @@
 | Application | Main port | Reserved port | Exposure in the default CMS Compose |
 | --- | ---: | ---: | --- |
 | Caddy admin entry | 8080 | 8081 | not in the default CMS stack |
-| optimus-ui | 8082 | 8083 | not exposed directly |
 | optimus-api / Gateway | 8084 | 8085 | not exposed directly (loopback, probes and same-host consumers) |
 | optimus-next | 8086 | 8087 | 8086 |
-| agent-service | 8088 | 8089 | not exposed directly |
 | mosaic-admin | 8090 | 8091 | 8090, loopback by default |
 
 ### L2 business services: 8100–8179
@@ -71,7 +69,6 @@ The repository does not track `.env`, so local overrides are yours to manage. Se
 to the values in their `.env.example` and to the code defaults when no override is set:
 
 ```dotenv
-AGENT_SERVICE_PORT=8088
 PARTNER_SERVICE_BASE_URL=http://localhost:8100
 MARKETING_SERVICE_BASE_URL=http://localhost:8102
 ORDER_SERVICE_BASE_URL=http://localhost:8104

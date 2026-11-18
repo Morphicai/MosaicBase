@@ -1,6 +1,7 @@
 import "reflect-metadata";
 import { Connection, createConnection } from "typeorm";
 import { DeployControlPlane1793300000000 } from "../1793300000000-DeployControlPlane";
+import { DeploymentAttempts1793400000000 } from "../1793400000000-DeploymentAttempts";
 
 describe("DeployControlPlane1793300000000", () => {
     let connection: Connection;
@@ -57,6 +58,23 @@ describe("DeployControlPlane1793300000000", () => {
         }
         await migration.up(runner);
         expect(await runner.hasTable("op_deployment")).toBe(true);
+        await runner.release();
+    });
+
+    it("preserves legacy projections and serializes active attempts across targets", async () => {
+        const runner = connection.createQueryRunner();
+        await new DeployControlPlane1793300000000().up(runner);
+        await runner.query("INSERT INTO op_deployment (app_id, target_id, env_name, state) VALUES (1, 1, 'prod', 'healthy')");
+        const migration = new DeploymentAttempts1793400000000();
+        await migration.up(runner);
+        await migration.up(runner);
+        expect(await runner.query("SELECT attempt_phase, state, manifest_digest FROM op_deployment"))
+            .toEqual([{ attempt_phase: "legacy", state: "healthy", manifest_digest: null }]);
+        await runner.query("INSERT INTO op_deployment (app_id, target_id, env_name, attempt_phase, active_key) VALUES (1, 1, 'prod', 'queued', '1:prod')");
+        await expect(runner.query("INSERT INTO op_deployment (app_id, target_id, env_name, attempt_phase, active_key) VALUES (1, 2, 'prod', 'queued', '1:prod')")).rejects.toThrow();
+        await runner.query("UPDATE op_deployment SET active_key = NULL WHERE active_key = '1:prod'");
+        await runner.query("INSERT INTO op_deployment (app_id, target_id, env_name, attempt_phase, active_key) VALUES (1, 1, 'prod', 'queued', '1:prod')");
+        await expect(migration.down(runner)).rejects.toThrow("after recording new deployments");
         await runner.release();
     });
 });

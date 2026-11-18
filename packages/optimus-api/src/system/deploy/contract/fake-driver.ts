@@ -1,6 +1,6 @@
 import {
     DeployHandle, DeployInput, DeploySupplierDriver, FailureSummary, HandshakeReport,
-    StatusRead, SupplierCapabilities, SupplierTargetConfig,
+    StatusRead, SupplierCapabilities, SupplierDeploymentRead, SupplierTargetConfig,
 } from "./supplier-contract";
 
 /**
@@ -72,6 +72,12 @@ export class FakeDeployDriver implements DeploySupplierDriver {
         const state = app.stopped ? "stopped" : (app.fail ? "failed" : "healthy");
         const rawState = app.stopped ? "exited" : (app.fail ? "build-error" : "running");
         return Promise.resolve({ state, rawState, checkedAt: new Date() });
+    }
+
+    async readDeployment(target: SupplierTargetConfig, _handle: DeployHandle, deploymentRef: string): Promise<SupplierDeploymentRead> {
+        this.assertLive(target);
+        const deployment = this.deployments.get(deploymentRef);
+        return { state: !deployment ? "unknown" : deployment.fail ? "failed" : "succeeded" };
     }
 
     readFailureSummary(_target: SupplierTargetConfig, _handle: DeployHandle, deploymentRef: string): Promise<FailureSummary | null> {

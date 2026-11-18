@@ -26,7 +26,7 @@ export function parseSiteImpact(value: unknown): SiteLanguageImpactPreview {
   if (![data.inputDigest, data.impactDigest].every(value => typeof value === "string" && /^[a-f0-9]{64}$/.test(value)) || typeof data.confirmation !== "string" || !data.confirmation || data.confirmation.length > 2048 ||
     !strings(impact.disabledLanguages) || !strings(impact.removedCopyLanguages) || typeof language.before !== "string" || typeof language.after !== "string" ||
     typeof impact.requiresConfirmation !== "boolean" || !count(impact.affectedArticles) || !Array.isArray(impact.affectedLanguages) || impact.affectedLanguages.some(item => {
-      const row = record(item); return typeof row.language !== "string" || !count(row.publishedArticles) || typeof row.pathPrefix !== "string";
+      const row = record(item); return typeof row.language !== "string" || !count(row.publishedArticles);
     })) throw new Error("Invalid site language impact");
   return { expectedRevision: revision(data.expectedRevision), inputDigest: data.inputDigest as string, impactDigest: data.impactDigest as string, confirmation: data.confirmation, impact: impact as unknown as SiteLanguageImpactPreview["impact"] };
 }

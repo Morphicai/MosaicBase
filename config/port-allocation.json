@@ -16,13 +16,6 @@
       "productionPublished": true
     },
     {
-      "key": "optimus-ui",
-      "class": "platform",
-      "runtimePort": 8082,
-      "reservedPort": 8083,
-      "productionPublished": false
-    },
-    {
       "key": "optimus-api",
       "class": "platform",
       "runtimePort": 8084,
@@ -35,13 +28,6 @@
       "runtimePort": 8086,
       "reservedPort": 8087,
       "productionPublished": true
-    },
-    {
-      "key": "agent-service",
-      "class": "platform",
-      "runtimePort": 8088,
-      "reservedPort": 8089,
-      "productionPublished": false
     },
     {
       "key": "mosaic-admin",

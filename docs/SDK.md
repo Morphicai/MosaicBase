@@ -58,4 +58,21 @@ Domain SDKs must take an injected HTTP contract — base HTTP has no built-in au
 
 The standalone [Notes reference](../examples/mosaic-notes/README.md#select-the-shell-and-mf-capabilities) ships its own `notes.personal` MF, type declarations and user CRUD consumption: the browser explicitly sends same-origin credentials, Node forwards the access cookie per request, and the backend independently verifies project/user ownership. Adding a new domain capability never requires changing Shell or Core business routes.
 
+### Public language preference
+
+Select the Shell producer's `./locale` export as `platform.locale` in the application mapping. On Node, call `readRequestLocale({ apiBaseUrl, headers })` from `@mosaic-base/shell/bootstrap` once per incoming request (the base ends in `/api`). Pass that snapshot via `host.capabilityOptions['platform.locale']` and serialize the snapshot for browser hydration. The Node capability has only `getLocale()` and `getSupportedLocales()`. The read adapter forwards only the language Cookie and browser language hint; it never forwards session credentials.
+
+On the browser, create `createBrowserLocaleHost(initialSnapshot)` once per document and pass the same host to each mounted Shell with `host.capabilityOptions['platform.locale']`. The adapter uses the same-origin `/api/public/locale` endpoint, loads the initial language for browser-only apps, and keeps the state across Auth Shell rebuilds. Use the mapped SDK from application code:
+
+```ts
+const preference = await shell.getSdk('platform.locale') as BrowserLocale
+const stop = preference.subscribe(locale => updateMyView(locale))
+await preference.setLocale('zh-CN') // writes only when explicitly called
+stop() // or dispose the owning Shell
+```
+
+Type `BrowserLocale` is exported by `@mosaic-base/shell`. A successful save does not navigate. React descendants of `SiteRuntime` can read the reactive preference with `useLocale()` from `@mosaic-base/site-kit/browser`; use the mapped SDK to write. `useSiteLanguage()` gives the application's display language, so a route with its own language can remain fixed while the preference changes. Apps update their server content separately: the default site uses an App Router refresh and the standalone blog requests a page fragment.
+
+Default resolution is saved preference, then the browser's first supported match, then `en-US`. The current preference remains distinct from the language of a particular brand string, entry or article. See [translation entries](TRANSLATIONS.md) for the explicit read pattern.
+
 Administrator login/recovery differs from the customer AuthSDK realm session. The admin's primary identity has its own server-side `sid`; an embed's short-lived delegation is bound to the parent session, and Core introspection rejects a stale delegation after the parent signs out or the credential version changes. Business SDKs never receive the admin's primary cookie or token, and a restricted recovery identity cannot obtain a delegation either. Third-party SDK introspection caches honor their TTL when revoking — see the [admin session guide](ADMIN_LOGIN.md).

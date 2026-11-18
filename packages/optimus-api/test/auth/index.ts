@@ -58,7 +58,7 @@ export function cleanupAllClients(): void {
  * ```typescript
  * import { createAuthenticatedClient } from './auth';
  *
- * const client = createAuthenticatedClient('http://localhost:8082');
+ * const client = createAuthenticatedClient('http://localhost:8084');
  *
  * // 直接发送请求 - 自动检测登录状态并登录
  * const response = await client.get('/api/users');

@@ -99,6 +99,14 @@ export interface HandshakeReport {
 }
 
 /** 供应商 Driver 契约。实现先过一致性套件再注册(DeployDriverRegistry)。 */
+export type DeploymentPhase = "legacy" | "submitting" | "queued" | "building" | "verifying" | "healthy" | "failed" | "cancelled" | "unknown";
+
+export interface SupplierDeploymentRead {
+    state: "queued" | "building" | "succeeded" | "failed" | "cancelled" | "unknown";
+    sourceRevision?: string;
+    consoleUrl?: string;
+}
+
 export interface DeploySupplierDriver {
     readonly driverKey: string;
     readonly capabilities: SupplierCapabilities;
@@ -107,10 +115,11 @@ export interface DeploySupplierDriver {
     handshake(target: SupplierTargetConfig): Promise<HandshakeReport>;
 
     /** S1+S6:创建应用资源(不存在时)并返回句柄。 */
-    ensureApp(target: SupplierTargetConfig, input: DeployInput): Promise<DeployHandle>;
+    ensureApp(target: SupplierTargetConfig, input: DeployInput, knownHandle?: DeployHandle): Promise<DeployHandle>;
 
     /** S1:触发一次部署,返回供应商侧部署引用。 */
     deploy(target: SupplierTargetConfig, handle: DeployHandle, input: DeployInput): Promise<{ deploymentRef: string }>;
+    readDeployment(target: SupplierTargetConfig, handle: DeployHandle, deploymentRef: string): Promise<SupplierDeploymentRead>;
 
     /** S5:部署后应用 URL 可查。 */
   readUrl(target: SupplierTargetConfig, handle: DeployHandle): Promise<string | null>;

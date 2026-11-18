@@ -2,11 +2,10 @@
 /** Actual React supplier component in the dev Portal; API is an explicitly labelled fixture. */
 import assert from 'node:assert/strict';
 import { randomUUID, randomBytes } from 'node:crypto';
-import { createRequire } from 'node:module';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { chromium } from 'playwright';
-const require = createRequire(new URL('../packages/optimus-ui/package.json', import.meta.url));
-const expect = require('@playwright/test').expect.configure({ timeout: 15000 });
+import { expect as playwrightExpect } from 'playwright/test';
+const expect = playwrightExpect.configure({ timeout: 15000 });
 const origin = process.env.AUTH_E2E_PORTAL_ORIGIN || 'http://localhost:8086';
 assert.ok(['localhost', '127.0.0.1'].includes(new URL(origin).hostname));
 const artifacts = '.dev/auth-acceptance/login-modes-ui'; await mkdir(artifacts, { recursive: true });

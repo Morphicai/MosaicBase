@@ -110,9 +110,7 @@ SET @first_party_grants = JSON_ARRAY(
 );
 INSERT IGNORE INTO `op_sys_service_registry`
   (`key`, `scope`, `name`, `base_url`, `health_path`, `metrics_path`, `tools_path`, `enabled`, `entry_type`, `embed_url`, `menu_title`, `menu_icon`, `perm_code`, `perm_codes`, `path_pattern`, `api_path_prefixes`, `gateway_targets`, `trust_level`, `grants`, `sort_order`) VALUES
-  ('optimus-api', NULL, 'Platform API (optimus-api)', 'http://localhost:8084/api', '/health', '/metrics-lite', '/system/agent/tools', 1, 'none', NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, 'first-party', @first_party_grants, 0),
-  ('agent-service', NULL, 'Agent service (agent-service)', 'http://localhost:8088', '/health', '/metrics-lite', NULL, 1, 'none', NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, 'first-party', @first_party_grants, 10),
-  ('optimus-ui', NULL, 'Legacy administration (optimus-ui)', 'http://localhost:8082', '/', NULL, NULL, 1, 'none', NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, 'first-party', @first_party_grants, 20),
+  ('optimus-api', NULL, 'Platform API (optimus-api)', 'http://localhost:8084/api', '/health', '/metrics-lite', NULL, 1, 'none', NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, 'first-party', @first_party_grants, 0),
   ('optimus-next', NULL, 'Portal (optimus-next)', 'http://localhost:8086', '/', NULL, NULL, 1, 'none', NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, 'first-party', @first_party_grants, 30);
 COMMIT;
 

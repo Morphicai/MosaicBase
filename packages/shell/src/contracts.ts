@@ -76,9 +76,24 @@ export interface FactoryContext {
 export interface Disposable { dispose?(): void | Promise<void> }
 export interface CapabilityModule { createSdk(context: FactoryContext): object | Promise<object> }
 export type LoadModule = (definition: ModuleDefinition) => Promise<unknown>;
+export interface LocaleSnapshot {
+  locale: string;
+  fallbackLocale: 'en-US';
+  supportedLocales: readonly string[];
+  source: 'preference' | 'browser' | 'fallback';
+}
+export interface LocaleReader {
+  getLocale(): string;
+  getSupportedLocales(): readonly string[];
+}
+export interface BrowserLocale extends LocaleReader {
+  setLocale(locale: string): Promise<void>;
+  subscribe(listener: (locale: string) => void): () => void;
+}
 export interface SdkRegistry {
   'platform.http': HttpService;
   'platform.storage': StorageService;
+  'platform.locale': LocaleReader | BrowserLocale;
 }
 export interface Shell {
   readonly appId: string;

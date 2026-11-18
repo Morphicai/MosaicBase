@@ -59,7 +59,7 @@ const RULES = [
  *
  * 判据是"这段代码是不是平台自己"，不是分层：
  * - optimus-api 定义这些路由，platform-client/server-sdk 是被认可的那份实现
- * - client-sdk / optimus-ui / optimus-next 是平台自己交付的接入层，浏览器侧
+ * - client-sdk / mosaic-admin / optimus-next 是平台自己交付的接入层，浏览器侧
  *   本来就要发 HTTP，且与平台同属一个团队，不存在跨团队契约问题
  *
  * **反过来说，没列在这里的包一律在范围内**——新拆的业务服务自动被覆盖，
@@ -70,7 +70,7 @@ const OUT_OF_SCOPE = [
     "packages/platform-client/",
     "packages/server-sdk/",
     "packages/client-sdk/",
-    "packages/optimus-ui/",
+    "packages/mosaic-admin/",
     "packages/optimus-next/",
     "scripts/check-sdk-usage.mjs",
 ];

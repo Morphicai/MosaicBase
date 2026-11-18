@@ -1,8 +1,8 @@
 {
   "counts": {
-    "total": 388,
-    "admin": 190,
-    "codes": 45
+    "total": 385,
+    "admin": 187,
+    "codes": 43
   },
   "endpoints": [
     {
@@ -278,10 +278,6 @@
       "code": "platform:document:read"
     },
     {
-      "endpoint": "optimus-api GET /system/agent/tools",
-      "code": "platform:agent:read"
-    },
-    {
       "endpoint": "optimus-api GET /system/dictionary-collection/:name",
       "code": "platform:dictionary:read"
     },
@@ -356,10 +352,6 @@
     {
       "endpoint": "optimus-api GET /system/services/status",
       "code": "platform:service:read"
-    },
-    {
-      "endpoint": "optimus-api GET /system/services/tool-providers",
-      "code": "platform:agent:read"
     },
     {
       "endpoint": "optimus-api GET /system/services",
@@ -496,10 +488,6 @@
     {
       "endpoint": "optimus-api POST /system/dictionary",
       "code": "platform:dictionary:write"
-    },
-    {
-      "endpoint": "optimus-api POST /system/events",
-      "code": "platform:agent:write"
     },
     {
       "endpoint": "optimus-api POST /system/federation/modules",
@@ -833,7 +821,6 @@
       "optimus-api GET /role/list",
       "optimus-api GET /role/one/:id/perms",
       "optimus-api GET /site",
-      "optimus-api GET /system/agent/tools",
       "optimus-api GET /system/dictionary",
       "optimus-api GET /system/dictionary-collection",
       "optimus-api GET /system/dictionary-collection/:name",
@@ -854,7 +841,6 @@
       "optimus-api GET /system/services/:key/impact",
       "optimus-api GET /system/services/manifests",
       "optimus-api GET /system/services/status",
-      "optimus-api GET /system/services/tool-providers",
       "optimus-api GET /system/short-link",
       "optimus-api GET /system/short-link/:id",
       "optimus-api GET /system/short-link/raw",
@@ -886,7 +872,6 @@
       "optimus-api POST /site/language-impact/preview",
       "optimus-api POST /system/dictionary",
       "optimus-api POST /system/dictionary-collection",
-      "optimus-api POST /system/events",
       "optimus-api POST /system/federation/modules",
       "optimus-api POST /system/i18n/entries",
       "optimus-api POST /system/i18n/import",
@@ -1005,7 +990,6 @@
       "optimus-api GET /operation-log/statistics",
       "optimus-api GET /operation-log/user/:userId",
       "optimus-api GET /site",
-      "optimus-api GET /system/agent/tools",
       "optimus-api GET /system/dictionary",
       "optimus-api GET /system/dictionary-collection",
       "optimus-api GET /system/dictionary-collection/:name",
@@ -1026,7 +1010,6 @@
       "optimus-api GET /system/services/:key/impact",
       "optimus-api GET /system/services/manifests",
       "optimus-api GET /system/services/status",
-      "optimus-api GET /system/services/tool-providers",
       "optimus-api GET /system/short-link",
       "optimus-api GET /system/short-link/:id",
       "optimus-api GET /system/short-link/raw",
@@ -1049,7 +1032,6 @@
       "optimus-api POST /site/language-impact/preview",
       "optimus-api POST /system/dictionary",
       "optimus-api POST /system/dictionary-collection",
-      "optimus-api POST /system/events",
       "optimus-api POST /system/federation/modules",
       "optimus-api POST /system/i18n/entries",
       "optimus-api POST /system/i18n/import",

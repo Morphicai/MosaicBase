@@ -1,12 +1,13 @@
-import { Injectable, NotFoundException } from "@nestjs/common";
+import { ConflictException, Injectable } from "@nestjs/common";
 import { InjectRepository } from "@nestjs/typeorm";
-import { Repository } from "typeorm";
+import { EntityManager, Repository } from "typeorm";
 import { DeployIntegrationEntity } from "../entities/deploy-integration.entity";
 import { DeployableAppEntity } from "../entities/deployable-app.entity";
 import { DeploymentEntity } from "../entities/deployment.entity";
 import { AppManifest } from "../manifest/manifest";
 import { ServiceRegistryService } from "../../service-ops/service-registry.service";
 import { OperationLogService } from "../../../shared/services/operation-log.service";
+import { databaseTransaction } from "../../../shared/database/transaction";
 
 /**
  * 集成闸(openspec deployment-orchestration,设计 D6):
@@ -45,8 +46,6 @@ export class DeployIntegrationService {
     constructor(
         @InjectRepository(DeployIntegrationEntity)
         private readonly integrations: Repository<DeployIntegrationEntity>,
-        @InjectRepository(DeploymentEntity)
-        private readonly deployments: Repository<DeploymentEntity>,
         private readonly services: ServiceRegistryService,
         private readonly operationLogs: OperationLogService,
     ) {}
@@ -54,11 +53,17 @@ export class DeployIntegrationService {
     async getOrCreate(appId: string, envName: string, createdBy?: string): Promise<DeployIntegrationEntity> {
         const existing = await this.integrations.findOne({ where: { appId, envName } });
         if (existing) return existing;
-        return this.integrations.save(this.integrations.create({
-            appId, envName, state: "pending",
-            grantsApproved: "[]", domainsApproved: "{}",
-            createdBy: createdBy ?? null,
-        }));
+        try {
+            return await this.integrations.save(this.integrations.create({
+                appId, envName, state: "pending",
+                grantsApproved: "[]", domainsApproved: "{}",
+                createdBy: createdBy ?? null,
+            }));
+        } catch (error) {
+            const row = await this.find(appId, envName);
+            if (row) return row;
+            throw error;
+        }
     }
 
     async find(appId: string, envName: string): Promise<DeployIntegrationEntity | null> {
@@ -94,98 +99,105 @@ export class DeployIntegrationService {
         return { deliverDomains, pendingDomains, grantsAdded, grantsReduced, effectiveGrants };
     }
 
-    /**
-     * 部署成功后的状态推进:diff 新增/变化 → 待审批(挂起态);
-     * 删减落地到已批准集合;写 deployedDigest 基准。
-     */
-    async afterDeploy(
-        app: DeployableAppEntity,
-        row: DeployIntegrationEntity,
-        manifest: AppManifest,
-        deployedDigest: string,
-        resolvedUrl: string | null,
-        by: string,
-    ): Promise<{ state: DeployIntegrationEntity["state"]; effectiveGrants: string[] }> {
-        const plan = this.planDelivery(row, manifest);
-        const declaredGrants = (manifest.grants ?? []).map((g) => g.code);
-        const declaredDomains = this.domainsForEnv(row, manifest);
+    async afterDeploy(app: DeployableAppEntity, prior: DeployIntegrationEntity, manifest: AppManifest,
+        deployedDigest: string, resolvedUrl: string | null, by: string, deploymentId: string) {
+        return this.withGate(app.appId, prior.envName, async (row, manager) => {
+            if (row.deployedAttemptId != null && BigInt(row.deployedAttemptId) >= BigInt(deploymentId))
+                return this.view(row, manifest);
+            const plan = this.planDelivery(row, manifest);
+            const priorReasons = this.approvedReasons(row);
+            const declaredGrants = manifest.grants ?? [];
+            const grantReasonsChanged = declaredGrants
+                .filter(grant => plan.effectiveGrants.includes(grant.code) && priorReasons.get(grant.code) !== grant.reason)
+                .map(grant => grant.code);
+            const approvedDomains = this.parseDomains(row);
+            const declaredDomains = this.domainsForEnv(row, manifest);
+            approvedDomains[row.envName] = row.deployedDigest === null ? declaredDomains
+                : (approvedDomains[row.envName] ?? []).filter(d => declaredDomains.includes(d));
+            const hasLiveApproval = row.approvedAt != null || row.state === "approved";
+            const needsApproval = !hasLiveApproval || plan.grantsAdded.length > 0 ||
+                grantReasonsChanged.length > 0 || plan.pendingDomains.length > 0;
+            row.state = needsApproval ? "pending" : "approved";
+            row.pendingReasonJson = needsApproval ? JSON.stringify({
+                grantsAdded: plan.grantsAdded, grantReasonsChanged, domainsAdded: plan.pendingDomains,
+            }) : null;
+            row.grantsApproved = JSON.stringify(plan.effectiveGrants);
+            row.approvedGrantReasonsJson = JSON.stringify(Object.fromEntries([...priorReasons].filter(([code]) => plan.effectiveGrants.includes(code))));
+            row.domainsApproved = JSON.stringify(approvedDomains);
+            row.deployedDigest = deployedDigest;
+            row.deployedManifestJson = JSON.stringify(manifest);
+            row.deployedAttemptId = deploymentId;
+            await this.catalogWriteback(app, row.envName, {
+                baseUrl: resolvedUrl, grants: plan.effectiveGrants, enabled: hasLiveApproval && !!resolvedUrl,
+            }, manager);
+            await manager.getRepository(DeployIntegrationEntity).save(row);
+            return this.view(row, manifest);
+        });
+    }
 
-        let approvedGrants = this.parseGrants(row).filter((c) => declaredGrants.includes(c));
-        const approvedDomains = this.parseDomains(row);
-        if (row.deployedDigest === null) {
-            approvedDomains[row.envName] = declaredDomains;
-        } else {
-            approvedDomains[row.envName] = (approvedDomains[row.envName] ?? []).filter((d) => declaredDomains.includes(d));
-        }
+    approve(actor: GateActor, app: DeployableAppEntity, envName: string, deploymentId: string) {
+        return this.decide(actor, app, envName, deploymentId, true);
+    }
 
-        // 再审批只由新增/变化触发;删减已在上面落到已批准集合(拆线)。
-        const reApproval = plan.grantsAdded.length > 0 || plan.pendingDomains.length > 0;
-        if (reApproval) {
-            row.state = "pending";
-            row.pendingReasonJson = JSON.stringify({ grantsAdded: plan.grantsAdded, domainsAdded: plan.pendingDomains });
-        } else if (row.state === "approved") {
+    reject(actor: GateActor, app: DeployableAppEntity, envName: string, deploymentId: string) {
+        return this.decide(actor, app, envName, deploymentId, false);
+    }
+
+    private async decide(actor: GateActor, app: DeployableAppEntity, envName: string, deploymentId: string, approve: boolean) {
+        const result = await this.withGate(app.appId, envName, async (row, manager) => {
+            if (row.state !== "pending" || String(row.deployedAttemptId) !== deploymentId)
+                throw new ConflictException("STALE_DEPLOYMENT_APPROVAL");
+            const attempt = await manager.getRepository(DeploymentEntity).findOne({
+                where: { deploymentId, appId: app.appId, envName, attemptPhase: "healthy" },
+            });
+            if (!attempt?.manifestSnapshotJson || attempt.manifestDigest !== row.deployedDigest)
+                throw new ConflictException("DEPLOYMENT_NOT_READY_FOR_APPROVAL");
+            const manifest = JSON.parse(attempt.manifestSnapshotJson) as AppManifest;
+            const hadLiveApproval = row.approvedAt != null;
+            if (approve) {
+                const grants = manifest.grants ?? [];
+                row.grantsApproved = JSON.stringify(grants.map(g => g.code));
+                row.approvedGrantReasonsJson = JSON.stringify(Object.fromEntries(grants.map(g => [g.code, g.reason])));
+                row.domainsApproved = JSON.stringify({ ...this.parseDomains(row), [envName]: this.domainsForEnv(row, manifest) });
+                row.approvedBy = actor.id;
+                row.approvedAt = new Date();
+            }
+            row.state = approve ? "approved" : "rejected";
             row.pendingReasonJson = null;
-            approvedGrants = declaredGrants;
-        }
-        row.grantsApproved = JSON.stringify(approvedGrants);
-        row.domainsApproved = JSON.stringify(approvedDomains);
-        row.deployedDigest = deployedDigest;
-        row.deployedManifestJson = JSON.stringify(manifest);
-        await this.integrations.save(row);
-
-        const effectiveGrants = approvedGrants.filter((c) => declaredGrants.includes(c));
-        await this.catalogWriteback(app, row.envName, {
-            baseUrl: resolvedUrl,
-            grants: effectiveGrants,
-            enabled: row.state === "approved",
-        });
-        return { state: row.state, effectiveGrants };
-    }
-
-    /** 批准:批准即持久(当前声明全集成为已批基线),目录接线完成。 */
-    async approve(actor: GateActor, app: DeployableAppEntity, envName: string) {
-        const row = await this.getOrCreate(app.appId, envName, actor.id);
-        const manifest = JSON.parse(app.manifestJson) as AppManifest;
-        row.state = "approved";
-        row.grantsApproved = JSON.stringify((manifest.grants ?? []).map((g) => g.code));
-        row.domainsApproved = JSON.stringify(this.domainsByEnv(manifest));
-        row.pendingReasonJson = null;
-        row.approvedBy = actor.id;
-        row.approvedAt = new Date();
-        await this.integrations.save(row);
-
-        const latest = await this.deployments.findOne({ where: { appId: app.appId, envName }, order: { createdAt: "DESC" } });
-        await this.catalogWriteback(app, envName, {
-            baseUrl: latest?.resolvedUrl ?? null,
-            grants: (manifest.grants ?? []).map((g) => g.code),
-            enabled: true,
+            await this.catalogWriteback(app, envName, {
+                baseUrl: attempt.resolvedUrl, grants: this.parseGrants(row),
+                enabled: (approve || hadLiveApproval) && !!attempt.resolvedUrl,
+            }, manager);
+            await manager.getRepository(DeployIntegrationEntity).save(row);
+            return this.view(row, manifest);
         });
         await this.operationLogs.createLog({
-            module: "deploy-integration", action: "integration-approve",
-            description: `Integration approved for ${app.name}/${envName}`,
-            userId: actor.id, afterData: { target: `${app.name}/${envName}` }, status: "success",
+            module: "deploy-integration", action: approve ? "integration-approve" : "integration-reject",
+            description: `Integration decision for ${app.name}/${envName} (deployment ${deploymentId})`,
+            userId: actor.id, status: "success",
         });
-        return this.view(row, manifest);
+        return result;
     }
 
-    /** 拒绝:平台能力收回(fail-closed),暴露面不由此闸控制。 */
-    async reject(actor: GateActor, app: DeployableAppEntity, envName: string) {
-        const row = await this.getOrCreate(app.appId, envName, actor.id);
-        const manifest = JSON.parse(app.manifestJson) as AppManifest;
-        row.state = "rejected";
-        row.grantsApproved = "[]";
-        row.pendingReasonJson = null;
-        await this.integrations.save(row);
-        await this.catalogWriteback(app, envName, { baseUrl: null, grants: [], enabled: false });
-        await this.operationLogs.createLog({
-            module: "deploy-integration", action: "integration-reject",
-            description: `Integration rejected for ${app.name}/${envName}`,
-            userId: actor.id, afterData: { target: `${app.name}/${envName}` }, status: "success",
+    private withGate<T>(appId: string, envName: string, work: (row: DeployIntegrationEntity, manager: EntityManager) => Promise<T>): Promise<T> {
+        return databaseTransaction(this.integrations.manager, async manager => {
+            const row = await manager.getRepository(DeployIntegrationEntity).findOne({
+                where: { appId, envName },
+                ...(manager.connection.options.type === "mysql" ? { lock: { mode: "pessimistic_write" as const } } : {}),
+            });
+            if (!row) throw new ConflictException("DEPLOYMENT_NOT_READY_FOR_APPROVAL");
+            return work(row, manager);
         });
-        return this.view(row, manifest);
+    }
+
+    private approvedReasons(row: DeployIntegrationEntity): Map<string, string> {
+        if (row.approvedGrantReasonsJson)
+            return new Map(Object.entries(JSON.parse(row.approvedGrantReasonsJson) as Record<string, string>));
+        return new Map();
     }
 
     view(row: DeployIntegrationEntity, manifest: AppManifest) {
+        if (row.deployedManifestJson) manifest = JSON.parse(row.deployedManifestJson) as AppManifest;
         const declaredGrants = (manifest.grants ?? []).map((g) => g.code);
         const approvedGrants = this.parseGrants(row);
         return {
@@ -194,6 +206,8 @@ export class DeployIntegrationService {
             state: row.state,
             grantsApproved: approvedGrants,
             declaredGrants,
+            requestedGrants: manifest.grants ?? [],
+            approvalDeploymentId: row.state === "pending" && row.deployedAttemptId != null ? String(row.deployedAttemptId) : null,
             effectiveGrants: approvedGrants.filter((c) => declaredGrants.includes(c)),
             domainsApproved: this.parseDomains(row),
             declaredDomains: this.domainsByEnv(manifest),
@@ -209,10 +223,11 @@ export class DeployIntegrationService {
         app: DeployableAppEntity,
         envName: string,
         input: { baseUrl: string | null; grants: string[]; enabled: boolean },
+        manager?: EntityManager,
     ): Promise<void> {
         const key = catalogKey(app.name, envName);
         const scope = app.serviceScope ? (envName === "prod" ? app.serviceScope : `${app.serviceScope}-${envName}`) : null;
-        const existing = await this.services.getRawByKey(key);
+        const existing = await this.services.getRawByKey(key, manager);
         const entry = {
             name: `${app.name} (${envName})`,
             // 目录的 baseUrl 必须是合法 http(s) URL(service-registry 校验,
@@ -230,7 +245,7 @@ export class DeployIntegrationService {
         await this.services.upsert(key, entry, "deployment", {
             expectedRevision: existing ? existing.configurationRevision : 0,
             ...(existing ? { expectedServiceId: existing.id } : {}),
-        });
+        }, manager);
     }
 
     private domainsByEnv(manifest: AppManifest): Record<string, string[]> {

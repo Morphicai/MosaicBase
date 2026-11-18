@@ -8,7 +8,7 @@ app:
     file:
         # 分片文件存储路径（用于 WebSocket 大文件分片上传）
         tempUpload: ${UPLOAD_TEMP_PATH:../netdisk-cache-e2e}
-        domain: ${SITE_DOMAIN:http://localhost:8082}
+        domain: ${SITE_DOMAIN:http://localhost:8084}
 
 # E2E测试数据库配置 - 使用和开发环境相同的MySQL，但数据库名加e2e后缀
 db:
@@ -68,7 +68,7 @@ test:
     api:
         timeout: ${API_TEST_TIMEOUT:30000}
         retries: ${API_TEST_RETRIES:3}
-        baseUrl: ${API_TEST_BASE_URL:http://localhost:8082}
+        baseUrl: ${API_TEST_BASE_URL:http://localhost:8084}
 
 # 存储配置 - 测试环境使用本地存储
 storage:

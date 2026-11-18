@@ -1,4 +1,6 @@
 import type { UiText } from './ui-text';
+import { parseRoutePattern } from '@mosaic-base/common';
+import { isPrivatePath } from './private-paths';
 
 /**
  * 全局导航 = 注册数据驱动(spec: c-end-page-namespace / portal-content-rendering)。
@@ -40,20 +42,29 @@ export function namespaceRoot(pathPattern: string): string | null {
     return null;
 }
 
-export function navItemsFromZoneRoutes(rows: ReadonlyArray<ZoneRouteRow>, text: UiText): NavItem[] {
+/** Use only paths that the registered pattern can serve without supplying parameters. */
+export function concreteZoneEntryPath(raw: string): string | null {
+    const pattern = parseRoutePattern(raw);
+    if (!pattern || pattern.segments.some(segment => segment.kind === 'param')) return null;
+    const path = '/' + pattern.segments.flatMap(segment => segment.kind === 'static' ? [segment.value] : []).join('/');
+    return isPrivatePath(path) ? null : path;
+}
+
+export function navItemsFromZoneRoutes(rows: ReadonlyArray<ZoneRouteRow>, text: UiText, concrete = false): NavItem[] {
     const seen = new Set<string>();
     const items: Array<{ item: NavItem; order: number; root: string }> = [];
     for (const row of rows) {
         const root = namespaceRoot(row.pathPattern);
-        if (!root || seen.has(root)) continue;
+        const href = concrete ? concreteZoneEntryPath(row.pathPattern) : root && `/${root}`;
+        if (!root || !href || seen.has(href)) continue;
         const key = LABEL_BY_ROOT[root];
         const translated = key ? text[key] : undefined;
         const custom = row.menuTitle?.trim();
         // 导航意愿 = menuTitle 声明或已知命名空间根;两者皆无 = 仅分发不进导航(如 preview 内部路由)
         if (typeof translated !== 'string' && !custom) continue;
-        seen.add(root);
+        seen.add(href);
         items.push({
-            item: { href: `/${root}`, label: (typeof translated === 'string' && translated) || custom! },
+            item: { href, label: (typeof translated === 'string' && translated) || custom! },
             order: row.sortOrder ?? 100,
             root,
         });

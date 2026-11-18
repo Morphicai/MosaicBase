@@ -1,6 +1,6 @@
 "use client";
 import { useRef, useState } from "react";
-import { Activity, Loader2, RefreshCw, Server, TriangleAlert } from "lucide-react";
+import { Activity, Loader2, RefreshCw, Server } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Alert, AlertDescription } from "@/components/ui/alert";
@@ -88,10 +88,6 @@ export function DeployHealthManager({ initial, canWrite, locale }: { initial: He
                 <Badge variant={item.ok ? "default" : "destructive"}>{item.ok ? t.health.probedOk : t.health.probedFailed}</Badge>
                 <span className="font-medium">{item.name}</span>
                 {!item.ok && item.reason && <span className="text-xs text-muted-foreground">{item.reason}</span>}
-                {item.alerted && <Badge variant="secondary">{t.health.alerted}</Badge>}
-                {item.alertError && (
-                  <span className="inline-flex items-center gap-1 text-xs text-destructive"><TriangleAlert className="size-3.5" />{t.health.alertError}: {item.alertError}</span>
-                )}
               </div>
             ))}
           </CardContent>
@@ -128,7 +124,6 @@ export function DeployHealthManager({ initial, canWrite, locale }: { initial: He
                           {stateLabel(deployment.state)}
                         </Badge>
                       )}
-                      {deployment.state === "unknown" && !deployment.isStale && <Badge variant="outline">{t.states.unknown}</Badge>}
                       {deployment.isDeploying && <Badge variant="secondary">{t.deployments.isDeploying}</Badge>}
                       <span className="text-xs text-muted-foreground">{t.deployments.checkedAt}: {date(deployment.checkedAt)}</span>
                       {deployment.resolvedUrl && (

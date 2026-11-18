@@ -73,7 +73,7 @@ const ENV_NAME_RE = /^[A-Za-z_][A-Za-z0-9_]{0,63}$/;
 const ENV_KEY_RE = /^[a-z0-9][a-z0-9-]{0,63}$/;
 const DOMAIN_RE = /^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+$/i;
 const REF_RE = /^[A-Za-z0-9][A-Za-z0-9_-]{0,63}\/[A-Za-z0-9][A-Za-z0-9_-]{0,63}$/;
-const GRANT_CODE_RE = /^[a-z0-9_]+(:[a-z0-9_]+)+$/;
+const GRANT_CODE_RE = /^[a-z0-9_]+(?:-[a-z0-9_]+)*(?::[a-z0-9_]+(?:-[a-z0-9_]+)*)+$/;
 const BUILD_PACKS = ["nixpacks", "railpack", "dockerfile", "dockercompose", "static"];
 const SOURCE_TYPES = ["git", "git-deploykey", "image"];
 

@@ -21,6 +21,8 @@
   --color-accent: var(--accent);
   --color-accent-foreground: var(--accent-foreground);
   --color-ring: var(--primary);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
 }
 
 /* 设计系统基础样式 - 现代化配色方案 */
@@ -36,9 +38,10 @@
   --card-foreground: #1a1a1a;
   --popover: #ffffff;
   --popover-foreground: #1a1a1a;
+  --site-wash: #eeebff;
   
   /* 语义化颜色 - 主题配色 */
-  --primary: #3576f6;
+  --primary: #5542c6;
   --primary-dark: #2d6ef5;
   --primary-foreground: #ffffff;
   --secondary: #10b981;
@@ -80,10 +83,11 @@
   --card-foreground: #f1f5f9;
   --popover: #262640;
   --popover-foreground: #f1f5f9;
+  --site-wash: #292145;
   
-  --primary: #5c8df7;
+  --primary: #a89afa;
   --primary-dark: #3576f6;
-  --primary-foreground: #ffffff;
+  --primary-foreground: #141022;
   --secondary: #10b981;
   --secondary-dark: #059669;
   --secondary-foreground: #ffffff;
@@ -108,10 +112,6 @@
 /* 基础样式 */
 * {
   box-sizing: border-box;
-}
-
-html {
-  scroll-behavior: smooth;
 }
 
 body {
@@ -314,11 +314,4 @@ body {
     padding-left: 5rem;
     padding-right: 5rem;
   }
-}
-
-/* 跨文档 View Transitions 选择加入:整页切换时旧页→新页交叉淡入,配合根布局的
-   rel=expect(等流式内容全部到达才放行首绘/快照)——快照里是完整内容而不是空白,
-   见各根布局的 <link rel="expect"> 注释。不支持的浏览器忽略本规则,退回普通整页加载。 */
-@view-transition {
-  navigation: auto;
 }

@@ -6,6 +6,7 @@
  * 只能作为「不认识的孤儿码」原样带走。这里测的是新数据源本身——
  * 平台目录 + 各子应用 manifest 汇总——而不是前端怎么消费它。
  */
+import { DeployableAppEntity } from "../../deploy/entities/deployable-app.entity";
 import { RoleService } from "../role.service";
 
 jest.mock("@mosaic-base/platform-permissions", () => ({
@@ -15,10 +16,14 @@ jest.mock("@mosaic-base/platform-permissions", () => ({
     },
 }));
 
-const mkService = (manifestResources: any[] = []) => {
+const mkService = (manifestResources: any[] = [], deployableApps: Array<Pick<DeployableAppEntity, "name" | "manifestJson">> = []) => {
     const serviceManifest = { listStatus: jest.fn().mockResolvedValue(manifestResources) } as any;
+    const roleRepo = { manager: { getRepository: (entity: typeof DeployableAppEntity) => {
+        expect(entity).toBe(DeployableAppEntity);
+        return { find: async () => deployableApps };
+    } } };
     // 本测试只用到 grantableCatalog,其余依赖用不到的构造参数留空
-    return new RoleService({} as any, {} as any, {} as any, {} as any, {} as any, serviceManifest);
+    return new RoleService(roleRepo as any, {} as any, {} as any, {} as any, {} as any, serviceManifest);
 };
 
 describe("grantableCatalog", () => {
@@ -92,5 +97,17 @@ describe("grantableCatalog", () => {
         expect(result.map((r) => r.resource)).toEqual(
             expect.arrayContaining(["svc1:a", "svc2:b"]),
         );
+    });
+
+    it("只在应用声明的环境里列出其部署权限", async () => {
+        const svc = mkService([], [
+            { name: "journal", manifestJson: '{"domains":{"prod":"journal.example.test","preview":"preview.example.test"}}' },
+            { name: "blog", manifestJson: '{"domains":{"prod":"blog.example.test"}}' },
+        ]);
+        const result = await svc.grantableCatalog();
+        expect(result.filter((item) => item.resource.startsWith("deploy:"))).toMatchObject([
+            { resource: "deploy:preview", actions: ["journal"], dynamic: true },
+            { resource: "deploy:prod", actions: ["blog", "journal"], dynamic: true },
+        ]);
     });
 });

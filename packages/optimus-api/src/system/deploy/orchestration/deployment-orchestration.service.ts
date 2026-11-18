@@ -1,7 +1,8 @@
-import { BadRequestException, ForbiddenException, Inject, Injectable, NotFoundException, Optional } from "@nestjs/common";
+import { BadRequestException, ConflictException, ForbiddenException, Injectable, Logger, NotFoundException, Optional } from "@nestjs/common";
+import { Interval } from "@nestjs/schedule";
 import { InjectRepository } from "@nestjs/typeorm";
 import { randomBytes } from "crypto";
-import { Repository } from "typeorm";
+import { IsNull, Not, Repository } from "typeorm";
 import { matches } from "@mosaic-base/permission";
 import { DeployableAppEntity } from "../entities/deployable-app.entity";
 import { DeployTargetEntity } from "../entities/deploy-target.entity";
@@ -9,10 +10,10 @@ import { DeploymentEntity } from "../entities/deployment.entity";
 import { AppManifest, EnvEntry, ManifestService } from "../manifest/manifest";
 import { DeployInput, DeploySourceType, FailureSummary, SupplierTargetConfig } from "../contract/supplier-contract";
 import { DeployDriverRegistry } from "../contract/driver-registry";
-import { DeploymentProjectionService } from "../projection/projection.service";
+import { DeploymentProjectionService, ProjectionAlert } from "../projection/projection.service";
 import { DeployIntegrationService } from "./integration-gate.service";
 import { DeployTargetService } from "../targets/deploy-target.service";
-import { DeployAlertSender } from "../health/deploy-health.service";
+import { DeployHealthEvents } from "../health/deploy-health.events";
 import { SecretsService } from "../../secrets/secrets.service";
 import { PermService } from "../../perm/perm.service";
 import { OperationLogService } from "../../../shared/services/operation-log.service";
@@ -41,6 +42,9 @@ export interface TriggerDeployInput {
 
 @Injectable()
 export class DeploymentOrchestrationService {
+    private readonly logger = new Logger(DeploymentOrchestrationService.name);
+    private readonly refreshing = new Map<string, Promise<Awaited<ReturnType<DeploymentOrchestrationService["pollAttempt"]>>>>();
+    private sweepInProgress = false;
     constructor(
         @InjectRepository(DeployableAppEntity)
         private readonly apps: Repository<DeployableAppEntity>,
@@ -55,9 +59,7 @@ export class DeploymentOrchestrationService {
         private readonly targetService: DeployTargetService,
         private readonly permService: PermService,
         private readonly operationLogs: OperationLogService,
-        /** D9 告警触发器二:投影超时(与失联告警共用 SMTP 通道)。 */
-        @Optional() @Inject("DEPLOY_ALERT_SENDER")
-        private readonly alertSender?: DeployAlertSender,
+        @Optional() private readonly healthEvents?: DeployHealthEvents,
     ) {}
 
     async triggerDeploy(actor: DeployActor, input: TriggerDeployInput) {
@@ -67,6 +69,8 @@ export class DeploymentOrchestrationService {
 
         // 部署权限码 deploy:{env}:{app}(通配匹配,不手写 includes)。
         await this.assertDeployPerm(actor, input.envName, app.name);
+        if (!Object.hasOwn(manifest.domains, input.envName))
+            throw new BadRequestException("DEPLOY_ENV_NOT_DECLARED");
 
         const target = await this.targets.findOne({ where: { targetId: input.targetId } });
         if (!target) throw new NotFoundException("TARGET_NOT_FOUND");
@@ -107,43 +111,41 @@ export class DeploymentOrchestrationService {
         const token = await this.secrets.resolve(target.credentialRef, "default", `deploy:${app.name}:${input.envName}`);
         const targetConfig = this.targetService.targetConfig(target, token);
 
-        const handle = await driver.ensureApp(targetConfig, deployInput);
-        const { deploymentRef } = await driver.deploy(targetConfig, handle, deployInput);
-
-        let deployment = await this.deployments.findOne({ where: { appId: app.appId, targetId: target.targetId, envName: input.envName } });
-        if (!deployment) {
-            deployment = this.deployments.create({ appId: app.appId, targetId: target.targetId, envName: input.envName });
-        }
-        deployment.supplierAppId = handle.supplierAppId;
-        deployment.supplierDeploymentRef = deploymentRef;
-        deployment.resolvedUrl = handle.url ?? plan.deliverDomains[0] ?? null;
-        deployment.isDeploying = true;
-        deployment.startedBy = actor.id;
-        await this.deployments.save(deployment);
-
-        // 状态投影(D3):超时转 unknown 不悬停 deploying,失联标 stale。
-        const outcome = await this.projection.pollOnce(deployment, driver, targetConfig, {
-            supplierAppId: handle.supplierAppId,
-            url: deployment.resolvedUrl,
+        const deployment = this.deployments.create({
+            appId: app.appId, targetId: target.targetId, envName: input.envName,
+            activeKey: `${app.appId}:${input.envName}`, attemptPhase: "submitting",
+            manifestDigest: app.manifestDigest, manifestSnapshotJson: app.manifestJson,
+            isDeploying: true, startedBy: actor.id,
         });
-        await this.emitProjectionAlert(outcome.alert, app.name, input.envName, target.name);
-
-        let failureSummary: FailureSummary | null = null;
-        if (outcome.record.state === "failed") {
-            try {
-                failureSummary = await driver.readFailureSummary(targetConfig, { supplierAppId: handle.supplierAppId, url: deployment.resolvedUrl }, deploymentRef);
-            } catch {
-                failureSummary = null;
-            }
+        try {
+            await this.deployments.save(deployment);
+        } catch (error) {
+            if (await this.deployments.findOne({ where: { activeKey: deployment.activeKey! } }))
+                throw new ConflictException("DEPLOYMENT_IN_PROGRESS");
+            throw error;
         }
-        // 失败摘要落记录(S18 展示不随会话丢失);成功部署清空旧摘要。
-        outcome.record.failureSummaryJson = failureSummary ? JSON.stringify(failureSummary) : null;
-        await this.deployments.save(outcome.record);
-
-        // 集成闸推进:diff 新增/变化 → 待审批;目录回写 fail-closed。
-        const gateResult = await this.gate.afterDeploy(
-            app, gateRow, manifest, app.manifestDigest, outcome.record.resolvedUrl, actor.id,
-        );
+        try {
+            const previous = await this.deployments.findOne({
+                where: { appId: app.appId, targetId: target.targetId, envName: input.envName, supplierAppId: Not(IsNull()) },
+                order: { deploymentId: "DESC" },
+            });
+            const knownHandle = previous?.supplierAppId ? { supplierAppId: previous.supplierAppId, url: previous.resolvedUrl } : undefined;
+            const handle = await driver.ensureApp(targetConfig, deployInput, knownHandle);
+            deployment.supplierAppId = handle.supplierAppId;
+            deployment.resolvedUrl = handle.url ?? plan.deliverDomains[0] ?? null;
+            const { deploymentRef } = await driver.deploy(targetConfig, handle, deployInput);
+            deployment.supplierDeploymentRef = deploymentRef;
+            deployment.attemptPhase = "queued";
+        } catch {
+            // The provider may have accepted the action before the response was lost. Do not retry it.
+            deployment.attemptPhase = "unknown";
+            deployment.activeKey = null;
+            deployment.isDeploying = false;
+        }
+        await this.deployments.save(deployment);
+        const outcome = await this.refreshProjection(actor, deployment.deploymentId);
+        const integration = await this.gate.find(app.appId, input.envName) ?? gateRow;
+        const integrationView = this.gate.view(integration, manifest);
 
         await this.operationLogs.createLog({
             module: "deploy-orchestration", action: "deploy-trigger",
@@ -151,46 +153,158 @@ export class DeploymentOrchestrationService {
             userId: actor.id,
             afterData: {
                 target: `${app.name}/${input.envName}`,
-                deploymentRef,
-                state: outcome.record.state,
-                integration: gateResult.state,
+                deploymentRef: deployment.supplierDeploymentRef,
+                state: outcome.deployment.attemptPhase,
+                integration: integrationView.state,
             },
-            status: outcome.record.state === "failed" ? "failed" : "success",
+            status: ["failed", "unknown"].includes(outcome.deployment.attemptPhase) ? "failed" : "success",
         });
 
         return {
-            deployment: this.sanitize(outcome.record),
-            fresh: outcome.fresh,
-            alert: outcome.alert,
-            failureSummary,
-            integration: this.gate.view(await this.gate.find(app.appId, input.envName) ?? gateRow, manifest),
-            effectiveGrants: gateResult.effectiveGrants,
+            ...outcome,
+            failureSummary: outcome.deployment.failureSummary as FailureSummary | null,
+            integration: integrationView,
+            effectiveGrants: integrationView.effectiveGrants,
         };
     }
 
     async history(appId?: string) {
         const rows = appId
-            ? await this.deployments.find({ where: { appId }, order: { createdAt: "DESC" } })
-            : await this.deployments.find({ order: { createdAt: "DESC" } });
+            ? await this.deployments.find({ where: { appId }, order: { deploymentId: "DESC" } })
+            : await this.deployments.find({ order: { deploymentId: "DESC" } });
         return rows.map((r) => this.sanitize(r));
     }
 
-    /** 手动刷新一条投影(管理端「刷新状态」;轮询由健康巡检承担)。 */
-    async refreshProjection(actor: DeployActor, deploymentId: string) {
+    refreshProjection(_actor: DeployActor, deploymentId: string) {
+        const key = String(deploymentId);
+        const existing = this.refreshing.get(key);
+        if (existing) return existing;
+        const running = this.pollAttempt(deploymentId).finally(() => this.refreshing.delete(key));
+        this.refreshing.set(key, running);
+        return running;
+    }
+
+    /** Recheck runtime health without modifying the result or approval of a settled release. */
+    async refreshSettledRuntime(deployment: DeploymentEntity, target: DeployTargetEntity): Promise<void> {
+        const driver = this.registry.get(target.driverKey);
+        if (!driver || !deployment.supplierAppId) return;
+        const token = await this.secrets.resolve(target.credentialRef, "default", `deploy-health:${target.name}`);
+        const wasUnknown = deployment.state === "unknown";
+        const outcome = await this.projection.pollOnce(deployment, driver, this.targetService.targetConfig(target, token), {
+            supplierAppId: deployment.supplierAppId,
+            url: deployment.resolvedUrl,
+        });
+        if (outcome.alert === "PROJECTION_TIMEOUT" && !wasUnknown) {
+            this.publishProjectionTimeout(deployment);
+        }
+    }
+
+    @Interval(10_000)
+    async pollActiveDeployments() {
+        if (this.sweepInProgress) return;
+        this.sweepInProgress = true;
+        try {
+            const rows = await this.deployments.find({ where: { activeKey: Not(IsNull()) }, order: { checkedAt: "ASC", deploymentId: "ASC" }, take: 20 });
+            await Promise.allSettled(rows.map(row => this.refreshProjection({ id: row.startedBy ?? "system" }, row.deploymentId)));
+        } catch {
+            this.logger.warn("Could not poll active deployments");
+        } finally {
+            this.sweepInProgress = false;
+        }
+    }
+
+    private async pollAttempt(deploymentId: string): Promise<{ deployment: ReturnType<DeploymentOrchestrationService["sanitize"]>; fresh: boolean; alert: ProjectionAlert | null }> {
         const deployment = await this.deployments.findOne({ where: { deploymentId } });
         if (!deployment) throw new NotFoundException("DEPLOYMENT_NOT_FOUND");
+        const expired = Date.now() - deployment.createdAt.getTime() > 20 * 60_000;
+        const timeoutAlreadyReported = deployment.attemptPhase === "unknown" && !deployment.isDeploying;
+        if (deployment.attemptPhase !== "legacy" && !deployment.activeKey)
+            return { deployment: this.sanitize(deployment), fresh: !deployment.isStale && deployment.checkedAt != null, alert: null };
+        if (!deployment.supplierDeploymentRef && deployment.attemptPhase !== "legacy") {
+            if (expired) {
+                deployment.attemptPhase = "unknown";
+                deployment.activeKey = null;
+                deployment.isDeploying = false;
+                await this.deployments.save(deployment);
+            }
+            return { deployment: this.sanitize(deployment), fresh: false, alert: null };
+        }
         const target = await this.targets.findOne({ where: { targetId: deployment.targetId } });
         if (!target) throw new NotFoundException("TARGET_NOT_FOUND");
         const driver = this.registry.get(target.driverKey);
         if (!driver || !deployment.supplierAppId) throw new BadRequestException("PROJECTION_UNAVAILABLE");
         const token = await this.secrets.resolve(target.credentialRef, "default", `deploy-refresh:${deploymentId}`);
         const targetConfig = this.targetService.targetConfig(target, token);
-        const outcome = await this.projection.pollOnce(deployment, driver, targetConfig, {
+        const handle = {
             supplierAppId: deployment.supplierAppId,
             url: deployment.resolvedUrl,
-        });
-        await this.emitProjectionAlert(outcome.alert, `deployment:${deploymentId}`, deployment.envName, target.name);
-        return { deployment: this.sanitize(outcome.record), fresh: outcome.fresh, alert: outcome.alert };
+        };
+        if (deployment.attemptPhase === "legacy") {
+            const wasUnknown = deployment.state === "unknown";
+            const outcome = await this.projection.pollOnce(deployment, driver, targetConfig, handle);
+            if (outcome.alert === "PROJECTION_TIMEOUT" && !wasUnknown) this.publishProjectionTimeout(deployment);
+            return { deployment: this.sanitize(outcome.record), fresh: outcome.fresh, alert: outcome.alert };
+        }
+        const deploymentRef = deployment.supplierDeploymentRef!;
+        let firstError: ProjectionAlert | null = null;
+        let fresh = false;
+        try {
+            const report = await driver.readDeployment(targetConfig, handle, deploymentRef);
+            fresh = report.state !== "unknown";
+            deployment.isStale = !fresh;
+            deployment.checkedAt = new Date();
+            deployment.sourceRevision = report.sourceRevision ?? deployment.sourceRevision;
+            deployment.supplierConsoleUrl = report.consoleUrl ?? deployment.supplierConsoleUrl;
+            deployment.attemptPhase = report.state === "succeeded" ? "verifying" : report.state;
+            if (report.state === "failed") {
+                deployment.state = "failed";
+                try {
+                    const summary = await driver.readFailureSummary(targetConfig, handle, deploymentRef);
+                    if (summary) deployment.failureSummaryJson = JSON.stringify(summary);
+                } catch { /* Keep the failure result even if the provider cannot disclose build logs. */ }
+            } else if (report.state === "succeeded") {
+                const outcome = await this.projection.pollOnce(deployment, driver, targetConfig, handle);
+                fresh = outcome.fresh;
+                firstError = outcome.alert;
+                deployment.isDeploying = true;
+                if (fresh && deployment.state === "healthy") {
+                    deployment.resolvedUrl = await driver.readUrl(targetConfig, handle);
+                    const app = await this.apps.findOne({ where: { appId: deployment.appId } });
+                    if (app && deployment.manifestSnapshotJson && deployment.manifestDigest) {
+                        const actor = deployment.startedBy ?? "system";
+                        const gate = await this.gate.getOrCreate(app.appId, deployment.envName, actor);
+                        try {
+                            await this.gate.afterDeploy(app, gate, JSON.parse(deployment.manifestSnapshotJson), deployment.manifestDigest,
+                                deployment.resolvedUrl, actor, deployment.deploymentId);
+                            deployment.attemptPhase = "healthy";
+                        } catch {
+                            this.logger.warn(`Could not update integration for deployment ${deploymentId}; will retry`);
+                        }
+                    }
+                }
+            }
+        } catch {
+            // Keep the pending slot when a read/write temporarily fails. Never infer success.
+            if (!deployment.isStale) firstError = "SUPPLIER_UNREACHABLE";
+            deployment.isStale = true;
+            fresh = false;
+        }
+        const terminal = ["healthy", "failed", "cancelled"].includes(deployment.attemptPhase);
+        if (terminal) {
+            deployment.activeKey = null;
+            deployment.isDeploying = false;
+        } else if (expired) {
+            if (!timeoutAlreadyReported) firstError = "PROJECTION_TIMEOUT";
+            deployment.attemptPhase = "unknown";
+            deployment.state = "unknown";
+            deployment.stateRaw = null;
+            fresh = false;
+            deployment.isDeploying = false;
+            // A known supplier ref can still finish. Track it and preserve its exclusive slot.
+        }
+        await this.deployments.save(deployment);
+        if (firstError === "PROJECTION_TIMEOUT") this.publishProjectionTimeout(deployment);
+        return { deployment: this.sanitize(deployment), fresh, alert: firstError };
     }
 
     // ── env 四态解析 ─────────────────────────────────────────────
@@ -292,22 +406,13 @@ export class DeploymentOrchestrationService {
         if (!held.some((h) => matches(h, required))) throw new ForbiddenException("PERMISSION_DENIED");
     }
 
-    /** D9:告警触发器仅失联与投影超时;投递失败不阻塞部署(响应已带 alert 码)。 */
-    private async emitProjectionAlert(
-        alert: "SUPPLIER_UNREACHABLE" | "PROJECTION_TIMEOUT" | null,
-        appName: string, envName: string, targetName: string,
-    ): Promise<void> {
-        if (!alert || !this.alertSender) return;
-        const label = alert === "PROJECTION_TIMEOUT" ? "投影超时" : "供应商失联";
-        try {
-            await this.alertSender.send({
-                subject: `[Mosaic Deploy] ${label}:${appName}/${envName}`,
-                text: `部署投影触发告警(${label}):应用 ${appName} 环境 ${envName} 目标 ${targetName}。\n`
-                    + `投影已按规则降级(stale 保留最后已知状态 / 超时转 unknown),不误报 healthy。`,
-            });
-        } catch {
-            // 投递失败:响应与健康总览可见 alert 码;不吞掉部署结果。
-        }
+    private publishProjectionTimeout(deployment: DeploymentEntity): void {
+        this.healthEvents?.publish({
+            type: "deployment.projection-timeout",
+            deploymentId: String(deployment.deploymentId),
+            targetId: String(deployment.targetId),
+            observedAt: new Date().toISOString(),
+        });
     }
 
     sanitize(row: DeploymentEntity) {
@@ -318,6 +423,11 @@ export class DeploymentOrchestrationService {
             envName: row.envName,
             supplierAppId: row.supplierAppId,
             supplierDeploymentRef: row.supplierDeploymentRef,
+            attemptPhase: row.attemptPhase,
+            isPending: row.activeKey != null,
+            sourceRevision: row.sourceRevision,
+            manifestDigest: row.manifestDigest,
+            supplierConsoleUrl: row.supplierConsoleUrl,
             resolvedUrl: row.resolvedUrl,
             state: row.state,
             stateRaw: row.stateRaw,

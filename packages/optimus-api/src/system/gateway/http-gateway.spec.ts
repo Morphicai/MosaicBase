@@ -12,6 +12,7 @@ describe("Gateway HTTP credential forwarding", () => {
                 "clientAccessToken=upstream; Path=/",
                 "clientRefreshToken=upstream; Path=/",
                 "authPendingLink=upstream; Path=/",
+                "mosaic_locale=zh-CN; Path=/",
                 "application_session=own; Path=/fixture",
             ]);
             response
@@ -55,7 +56,7 @@ describe("Gateway HTTP credential forwarding", () => {
         await new Promise<void>((resolve) => upstream.close(() => resolve()));
     });
     const cookies =
-        "mosaic_admin_session=admin-marker; mosaic_embed_fixture=embed-marker; clientAccessToken=client-marker; clientRefreshToken=refresh-marker; application_session=own-marker";
+        "mosaic_admin_session=admin-marker; mosaic_embed_fixture=embed-marker; clientAccessToken=client-marker; clientRefreshToken=refresh-marker; application_session=own-marker; mosaic_locale=en-US";
     it('consumes the platform Internal Plane credential without forwarding it to the business backend', async () => {
         const response = await require('supertest')(origin).get('/internal/fixture/echo').set('X-Optimus-Internal-Secret', 'owned-internal-fixture');
         expect(response.status).toBe(200);
@@ -80,7 +81,7 @@ describe("Gateway HTTP credential forwarding", () => {
                 .get("/" + path)
                 .set("Cookie", cookies);
             expect(response.status).toBe(200);
-            expect(response.body.cookie).toBe("clientAccessToken=client-marker; application_session=own-marker");
+            expect(response.body.cookie).toBe("clientAccessToken=client-marker; application_session=own-marker; mosaic_locale=en-US");
             expect(response.headers["set-cookie"]).toEqual(["application_session=own; Path=/fixture"]);
         },
     );

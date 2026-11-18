@@ -12,7 +12,7 @@ export interface ManagedSiteConfig { config: SiteConfig; revision: number; }
 export interface SiteLanguageImpact {
     disabledLanguages: string[];
     defaultLanguage: { before: string; after: string };
-    affectedLanguages: { language: string; publishedArticles: number; pathPrefix: string }[];
+    affectedLanguages: { language: string; publishedArticles: number }[];
     removedCopyLanguages: string[];
     affectedArticles: number;
     requiresConfirmation: boolean;
@@ -58,7 +58,7 @@ export class SiteService {
             const counts = await manager.getRepository(ArticleEntity).createQueryBuilder("article").select("article.language", "language").addSelect("COUNT(*)", "count")
                 .where("article.status = :status", { status: "published" }).andWhere("article.isDeleted = :deleted", { deleted: false }).andWhere("article.publishedVersionId IS NOT NULL").groupBy("article.language").getRawMany();
             const disabled = new Set(disabledLanguages);
-            affectedLanguages = counts.filter(row => disabled.has(row.language)).map(row => ({ language: row.language, publishedArticles: Number(row.count), pathPrefix: `/${row.language}/` })).sort((a, b) => a.language < b.language ? -1 : a.language > b.language ? 1 : 0);
+            affectedLanguages = counts.filter(row => disabled.has(row.language)).map(row => ({ language: row.language, publishedArticles: Number(row.count) })).sort((a, b) => a.language < b.language ? -1 : a.language > b.language ? 1 : 0);
         }
         const affectedArticles = affectedLanguages.reduce((sum, language) => sum + language.publishedArticles, 0);
         const removedCopyLanguages = disabledLanguages.filter(language => !!current.copy[language]);

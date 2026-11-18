@@ -67,14 +67,62 @@ describe("CoolifyApiDriver", () => {
         expect(JSON.stringify(appCreate?.body)).not.toContain("PRIVATE-KEY-PEM");
     });
 
+    it("upserts hidden values and reuses a provider-prefixed persistent volume on redeploy", async () => {
+        const wire = fakeCoolifyApi();
+        const calls: SupplierHttpRequest[] = [];
+        const driver = new CoolifyApiDriver((base, request) => {
+            calls.push(request);
+            return wire(base, request);
+        });
+        const input = { ...brokenInput(), envs: { CONFIG_VALUE: "$literal" }, volumes: [{ name: "keep", mount: "/data" }] };
+        const handle = await driver.ensureApp(TARGET, input);
+        await driver.updateConfig(TARGET, handle, input);
+        await driver.updateConfig(TARGET, handle, { ...input, envs: { CONFIG_VALUE: "new" } });
+        expect(calls.filter(x => x.path.endsWith("/envs/bulk")).map(x => x.body)).toEqual([
+            { data: [{ key: "CONFIG_VALUE", value: "$literal", is_literal: true, is_shown_once: true }] },
+            { data: [{ key: "CONFIG_VALUE", value: "new", is_literal: true, is_shown_once: true }] },
+        ]);
+        expect(calls.filter(x => x.method === "POST" && x.path.endsWith("/storages"))).toHaveLength(1);
+    });
+
     it("供应商原始状态归一化:停止/休眠 ≠ 失败", async () => {
         expect(normalizeCoolifyStatus("running:healthy")).toBe("healthy");
         expect(normalizeCoolifyStatus("running:unhealthy")).toBe("unhealthy");
+        expect(normalizeCoolifyStatus("running:starting")).toBe("unknown");
         expect(normalizeCoolifyStatus("exited:stopped")).toBe("stopped");
         expect(normalizeCoolifyStatus("degraded")).toBe("unhealthy");
         expect(normalizeCoolifyStatus("error")).toBe("failed");
         expect(normalizeCoolifyStatus("sleeping")).toBe("sleeping");
         expect(normalizeCoolifyStatus("weird")).toBe("unknown");
+    });
+
+    it("reads diagnostics from the matching attempt and strips credentials from its console link and summary", async () => {
+        const handle = { supplierAppId: "app-1", url: null };
+        const ref = "deployment-1";
+        const wire: HttpTransport = async (_, request) => {
+            expect(request.path).toBe("/api/v1/deployments/" + ref);
+            return { status: 200, body: {
+                deployment_uuid: ref, status: "failed", commit: "abc1234",
+                deployment_url: "/project/p/environment/e/application/app-1/deployment/deployment-1?token=do-not-return",
+                logs: JSON.stringify([{ output: "DATABASE_URL=never-return-this" }, { output: "Build command failed" }]),
+            } };
+        };
+        const driver = new CoolifyApiDriver(wire);
+        await expect(driver.readDeployment(TARGET, handle, ref)).resolves.toMatchObject({
+            state: "failed", sourceRevision: "abc1234",
+            consoleUrl: "http://coolify.test/project/p/environment/e/application/app-1/deployment/deployment-1",
+        });
+        await expect(driver.readFailureSummary(TARGET, handle, ref)).resolves.toMatchObject({
+            tail: ["DATABASE_URL=[redacted]", "Build command failed"],
+        });
+    });
+
+    it("isolates deployments of the same application in different environments", async () => {
+        const driver = new CoolifyApiDriver(fakeCoolifyApi());
+        const prod = await driver.ensureApp(TARGET, brokenInput());
+        const staging = await driver.ensureApp(TARGET, { ...brokenInput(), envName: "staging" });
+        expect(staging.supplierAppId).not.toBe(prod.supplierAppId);
+        await expect(driver.ensureApp(TARGET, brokenInput(), prod)).resolves.toEqual(prod);
     });
 
     it("deploy ref 解析:真实形态 deployments[] 按 resource_uuid 匹配,顶层字段兜底", async () => {

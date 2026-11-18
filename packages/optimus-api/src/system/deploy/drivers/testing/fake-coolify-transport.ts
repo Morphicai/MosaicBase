@@ -13,6 +13,7 @@ export function fakeCoolifyApi() {
         logs: string[]; git_repository?: string;
     }
     const apps = new Map<string, StoredApp>();
+    const deployments = new Map<string, { deployment_uuid: string; status: string; logs: string }>();
     const privateKeys = new Map<string, string>();
     const keyDescriptions = new Map<string, string>();
     const environments = new Map<string, { project: string; name: string }>();
@@ -30,6 +31,10 @@ export function fakeCoolifyApi() {
         const params = new URLSearchParams(query ?? "");
 
         if (method === "GET" && pathname === "/api/v1/teams/current") return json(200, { id: 1 });
+        if (method === "GET" && pathname.startsWith("/api/v1/deployments/")) {
+            const deployment = deployments.get(decodeURIComponent(pathname.slice("/api/v1/deployments/".length)));
+            return deployment ? json(200, deployment) : json(404, { message: "Deployment not found." });
+        }
 
         if (method === "GET" && pathname === "/api/v1/applications") {
             return json(200, [...apps.values()].map(({ uuid, name, domains, fqdn, status }) => ({ uuid, name, domains, fqdn, status })));
@@ -94,17 +99,20 @@ export function fakeCoolifyApi() {
                 }
                 return json(200, { uuid: app.uuid });
             }
-            if (method === "PATCH" && sub === "/envs") {
-                for (const item of req.body as { key: string; value: string }[]) app.envs[item.key] = item.value;
-                return json(200, { count: (req.body as unknown[]).length });
+            if (method === "PATCH" && sub === "/envs/bulk") {
+                const { data } = req.body as { data: { key: string; value: string; is_literal?: boolean; is_shown_once?: boolean }[] };
+                if (!Array.isArray(data) || !data.length) return json(400, { message: "Bulk data is required." });
+                for (const item of data) app.envs[item.key] = item.value;
+                return json(201, data.map(({ key }) => ({ key })));
             }
             if (method === "GET" && sub === "/storages") {
-                return json(200, [...app.storages.values()].map(({ uuid, name, mount }) => ({ uuid, name, mount_path: mount })));
+                return json(200, { persistent_storages: [...app.storages.values()].map(({ uuid, name, mount }) => ({ uuid, name, mount_path: mount })), file_storages: [] });
             }
             if (method === "POST" && sub === "/storages") {
-                const body = req.body as { name: string; mount_path: string };
+                const body = req.body as { type: string; name: string; mount_path: string };
+                if (body.type !== "persistent") return json(422, { message: "Missing persistent storage type." });
                 const uuid = `st-${++seq}`;
-                app.storages.set(uuid, { uuid, name: body.name, mount: body.mount_path });
+                app.storages.set(uuid, { uuid, name: `${app.uuid}-${body.name}`, mount: body.mount_path });
                 return json(201, { uuid });
             }
             if (method === "GET" && sub === "/logs") {
@@ -130,7 +138,9 @@ export function fakeCoolifyApi() {
                 : [];
             // 真实形态(Coolify 4.7.3 DeployController::by_uuids):
             // { deployments: [{ message, resource_uuid, deployment_uuid }] }
-            return json(200, { deployments: [{ message: "Deployment request queued.", resource_uuid: app.uuid, deployment_uuid: `dep-${++seq}` }] });
+            const deployment_uuid = `dep-${++seq}`;
+            deployments.set(deployment_uuid, { deployment_uuid, status: broken ? "failed" : "finished", logs: JSON.stringify(app.logs.map(output => ({ output }))) });
+            return json(200, { deployments: [{ message: "Deployment request queued.", resource_uuid: app.uuid, deployment_uuid }] });
         }
 
         return json(404, { message: `unhandled ${method} ${pathname}` });

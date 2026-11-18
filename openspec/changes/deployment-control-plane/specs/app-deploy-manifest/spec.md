@@ -10,6 +10,11 @@
 
 应用仓库根目录的 `mosaic.app.yaml` SHALL 声明:应用名、按环境的域名(domains)、服务数组(services:MVP SHALL 校验恰好 1 个元素)、每服务的来源/构建/端口/健康检查/持久卷(volumes)、env 条目(四态:`secret` / `generate` / `value` / `ref`)与 grants(每项 SHALL 带非空用途说明 reason)。解析 SHALL 按不可信输入严格校验,非法声明 SHALL 以稳定错误拒绝并指明字段。
 
+#### Scenario: 现有平台能力码含连字符
+
+- **WHEN** 部署声明申请 `shell-config:read` 并提供用途说明
+- **THEN** SHALL 接受该能力码并交由集成审批；通配或空分段仍 SHALL 被拒绝
+
 #### Scenario: 合法声明解析成功
 
 - **WHEN** 仓库含结构完整的 `mosaic.app.yaml`(含 domains.prod、一个 service、volumes、grants 带 reason)

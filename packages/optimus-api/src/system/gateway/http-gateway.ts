@@ -5,6 +5,7 @@ import { request as httpsRequest } from "node:https";
 import type { Duplex } from "node:stream";
 import { GatewayService } from "./gateway.service";
 import { Logger } from "../../shared/libs/log4js/log4j.util";
+import { LOCALE_COOKIE } from "../site/public-locale";
 function headerValue(value: string | string[] | undefined) {
     return Array.isArray(value) ? value[0] : value;
 }
@@ -17,6 +18,11 @@ const privatePlatformCookie = (name: string) =>
     name === "clientRefreshToken" ||
     name === "authPendingLink";
 const cookieName = (value: string) => value.split("=", 1)[0].trim();
+const allowResponseCookie = (plane: string, value: string) => {
+    const name = cookieName(value);
+    return (plane === "page" || plane === "publicApi") &&
+        !privatePlatformCookie(name) && name !== "clientAccessToken" && name !== LOCALE_COOKIE;
+};
 function filterRequestCookies(plane: string, value?: string) {
     if (plane !== "page" && plane !== "publicApi") return "";
     return (value || "")
@@ -71,7 +77,13 @@ function proxyUpgrade(req: IncomingMessage, socket: Duplex, head: Buffer, route:
         socket.on("error", () => upSocket.destroy());
         const lines = [`HTTP/1.1 ${upRes.statusCode || 101} ${upRes.statusMessage || "Switching Protocols"}`];
         for (const [key, value] of Object.entries(upRes.headers)) {
-            if (value !== undefined) lines.push(`${key}: ${Array.isArray(value) ? value.join(", ") : value}`);
+            if (key === "set-cookie") {
+                for (const cookie of Array.isArray(value) ? value : value ? [value] : []) {
+                    if (allowResponseCookie(route.plane, cookie)) lines.push(`Set-Cookie: ${cookie}`);
+                }
+            } else if (value !== undefined) {
+                lines.push(`${key}: ${Array.isArray(value) ? value.join(", ") : value}`);
+            }
         }
         socket.write(`${lines.join("\r\n")}\r\n\r\n`);
         if (upHead?.length) socket.write(upHead);
@@ -162,14 +174,7 @@ export function mountGateway(expressApp: Express, gatewayService: GatewayService
             const route = (req as any).__optimusGatewayRoute;
             const cookies = proxyRes.headers["set-cookie"];
             if (cookies) {
-                const allowed =
-                    route && ["page", "publicApi"].includes(route.plane)
-                        ? cookies.filter(
-                              (value) =>
-                                  !privatePlatformCookie(cookieName(value)) &&
-                                  cookieName(value) !== "clientAccessToken",
-                          )
-                        : [];
+                const allowed = route ? cookies.filter(value => allowResponseCookie(route.plane, value)) : [];
                 if (allowed.length) proxyRes.headers["set-cookie"] = allowed;
                 else delete proxyRes.headers["set-cookie"];
             }

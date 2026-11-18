@@ -1,7 +1,7 @@
 import 'server-only';
-import { startShell } from '@mosaic-base/shell/bootstrap';
+import { fallbackLocale, readRequestLocale, startShell } from '@mosaic-base/shell/bootstrap';
 import { createNodeModuleLoader } from '@mosaic-base/shell/node';
-import type { Bootstrap } from '@mosaic-base/shell';
+import type { Bootstrap, LocaleSnapshot } from '@mosaic-base/shell';
 import { OptimusServerSdk } from '@mosaic-base/server-sdk';
 import type { NodeCapabilities, SiteCapabilities } from './contracts';
 import type { AuthResult, AuthPublicConfig, AuthUser } from '@mosaic-base/auth-sdk';
@@ -32,6 +32,21 @@ export async function withPublicSdk<K extends keyof SiteCapabilities, T>(key: K,
   const shell = await startShell({ bootstrap: node, loader, host: { apiBaseUrl: apiBaseUrl(), capabilityOptions: { 'i18n.messages': { cacheTtlMs: 0 } } } });
   try { return await read(await (shell.getSdk as (key: string) => Promise<SiteCapabilities[K]>)(key)); }
   finally { await shell.dispose(); }
+}
+
+export async function readSiteLocale(headers: Pick<Headers, 'get'>): Promise<LocaleSnapshot> {
+  try {
+    const initial = await readRequestLocale({ apiBaseUrl: apiBaseUrl(), headers });
+    const { node } = await initializeSiteHost();
+    if (!node.bindings['platform.locale']) return initial;
+    const shell = await startShell({ bootstrap: node, loader, host: { apiBaseUrl: apiBaseUrl(), capabilityOptions: { 'platform.locale': initial } } });
+    try {
+      const sdk = await shell.getSdk('platform.locale');
+      return { ...initial, locale: sdk.getLocale(), supportedLocales: sdk.getSupportedLocales() };
+    } finally { await shell.dispose(); }
+  } catch {
+    return fallbackLocale();
+  }
 }
 
 export async function readRequestAuth(headers: Headers, config = false): Promise<{

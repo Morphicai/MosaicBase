@@ -10,13 +10,11 @@ export const metadata: Metadata = { title: "系统" };
 const probeServices = [
   { key: "core", name: "Core", baseUrl: "http://localhost:8084", ok: true, latencyMs: 12, memoryMB: 180, uptime: "4d", loopP50Ms: 2 },
   { key: "portal", name: "Portal", baseUrl: "http://localhost:8086", ok: true, latencyMs: 9, memoryMB: 96, uptime: "4d", loopP50Ms: 2 },
-  { key: "agent", name: "Agent", baseUrl: "http://localhost:8088", ok: true, latencyMs: 21, memoryMB: 140, uptime: "2d", loopP50Ms: 3 },
   { key: "partner", name: "合伙人服务", baseUrl: "http://localhost:8100", ok: false, latencyMs: null, memoryMB: null, uptime: null, loopP50Ms: null },
 ];
 
 const registry = [
   { key: "optimus-api", name: "Core", scope: "-", gw: 1, base: "http://localhost:8084/api", entry: "-", perm: "-", trust: "一方", grants: 0, tools: 1, install: "-", enabled: true, builtin: true },
-  { key: "agent-service", name: "Agent", scope: "-", gw: 1, base: "http://localhost:8088/api", entry: "-", perm: "-", trust: "一方", grants: 0, tools: 1, install: "-", enabled: true, builtin: true },
   { key: "partner-service", name: "合伙人服务", scope: "partner", gw: 1, base: "http://partner:8100/api", entry: "embed", perm: "partner-service:partner:read", trust: "三方", grants: 3, tools: 0, install: "已安装", enabled: true, builtin: false },
   { key: "marketing-service", name: "营销域", scope: "marketing", gw: 1, base: "http://marketing:8102/api", entry: "embed", perm: "marketing-service:marketing:read", trust: "二方", grants: 2, tools: 0, install: "已安装", enabled: true, builtin: false },
   { key: "order-service", name: "订单域", scope: "order", gw: 1, base: "http://order:8104/api", entry: "embed", perm: "order-service:order:read", trust: "三方", grants: 2, tools: 0, install: "失败", enabled: true, builtin: false },
@@ -48,7 +46,7 @@ export default function DemoSystem() {
         <Button size="sm" variant="outline"><RefreshCw className="size-3.5" />探测1 轮</Button>
       </div>
       <p className="text-sm text-muted-foreground">服务感知、目录登记、子应用 manifest、安装重装与操作日志。</p>
-      <LegacyNote from="/service-ops + /sys/operation-log + /agent" coverage="感知卡/登记表/manifest 合成单页；重装属于子应用操作但与服务状态同源" />
+      <LegacyNote from="/service-ops + /sys/operation-log" coverage="感知卡/登记表/manifest 合成单页；重装属于子应用操作但与服务状态同源" />
 
       {/* 1. 按服务的感知卡（老后台 ServiceCard） */}
       <section className="space-y-3" aria-label="服务感知">
@@ -175,24 +173,7 @@ export default function DemoSystem() {
         <p className="text-xs text-muted-foreground">每 60s 拉一轮；当前状态拉不到只更新时间戳与原因，不清空上一版声明（避免把半年前的版本当成现状）。</p>
       </section>
 
-      {/* 4. 智能助理控制台 */}
-      <section className="space-y-3" aria-label="智能助理">
-        <h3 className="text-lg font-semibold">智能助理（agent-service）</h3>
-        <Card>
-          <CardHeader className="pb-3"><CardTitle className="text-base">目标 → 执行 → 结果</CardTitle></CardHeader>
-          <CardContent className="space-y-3">
-            <p className="rounded-md border bg-muted/30 px-3 py-2 text-sm text-muted-foreground">输入：发布一篇介绍内容修改的文章到博客</p>
-            <div className="space-y-2 text-sm">
-              {[["content:article create", "草稿 be-501"], ["oss:upload", "cover.png"], ["content:article publish", "12 秒后"], ["agent:run finished", "耗时 8.2s"]].map(([cmd, out], i) => (
-                <div key={i} className="flex items-start justify-between rounded-md bg-muted/20 px-3 py-2 font-mono text-xs">
-                  <code>{cmd}</code><span className="text-muted-foreground">{out}</span>
-                </div>
-              ))}
-            </div>
-            <p className="text-xs text-muted-foreground">工具只能由业务服务在代码里注册；Agent 不持有业务功能代码，只能调用已注册的工具端点。</p>
-          </CardContent>
-        </Card>
-      </section>
+
 
       {/* 5. 操作日志 */}
       <section className="space-y-3" aria-label="操作日志">

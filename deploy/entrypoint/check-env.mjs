@@ -127,6 +127,7 @@ export function configurationIssues(role, env, storage = { bootstrap: true, mana
     for (const key of ['MOSAIC_ADMIN_BASE_URL', 'OPTIMUS_NEXT_BASE_URL', 'GATEWAY_PUBLIC_ORIGIN']) url(key, false, !key.includes('API'));
     aliasedUrl('MOSAIC_API_URL', false, false);
     for (const key of ['SITE_PUBLIC_URL', 'SITE_DOMAIN', 'AUTH_PUBLIC_ORIGIN']) url(key, true, true);
+    if (env.MOSAIC_PORTAL_PUBLIC_URL) url('MOSAIC_PORTAL_PUBLIC_URL', true, true);
   } else if (role === 'portal') {
     secret('MOSAIC_SERVICE_IDENTITY_SECRET'); secret('OPTIMUS_INTERNAL_CALL_SECRET'); aliasedUrl('MOSAIC_API_URL', false, false); required('MOSAIC_APP_ID'); required('MOSAIC_SERVICE_KEY');
   } else if (role === 'notes') {

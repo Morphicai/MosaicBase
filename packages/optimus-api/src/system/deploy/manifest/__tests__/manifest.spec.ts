@@ -54,6 +54,15 @@ describe("parseAppManifest", () => {
         expect(errors).toContainEqual(expect.objectContaining({ field: "grants[0].reason" }));
     });
 
+    it("accepts the platform Shell grant without allowing empty or wildcard segments", () => {
+        const yaml = VALID.replace("auth:introspect", "shell-config:read");
+        expect(manifestOf(parseAppManifest(yaml)).grants[0].code).toBe("shell-config:read");
+        for (const code of ["-shell-config:read", "shell-config::read", "shell-config:*"]) {
+            expect(errorsOf(parseAppManifest(yaml.replace("shell-config:read", `"${code}"`))))
+                .toContainEqual(expect.objectContaining({ field: "grants[0].code" }));
+        }
+    });
+
     it("多服务声明以「MVP 仅支持单服务」稳定错误拒绝", () => {
         const two = VALID.replace(
             "    volumes:\n      - { name: data, mount: /app/data }\n",

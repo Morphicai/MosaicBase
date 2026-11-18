@@ -127,6 +127,7 @@ module.exports = {
         "**/setup/__tests__/*.spec.ts",
         "**/setup/setup.sqlite-integration.spec.ts",
         "**/site/site-configuration.sqlite.spec.ts",
+        "**/site/public-locale.spec.ts",
         "**/site/site-contract.spec.ts",
         "**/site/site.sqlite-integration.spec.ts",
         "**/workbench/**/*.spec.ts",

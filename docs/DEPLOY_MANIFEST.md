@@ -2,9 +2,10 @@
 
 `mosaic.app.yaml` at the root of an application repository is the in-repo deployment contract
 shared by humans, code agents and the control plane. It declares deployment parameters, domain
-governance and integration re-approval. The declaration deployed is the one stored with the
-commit — traceable and diffable. It does not hold runtime configuration values, does not store
-secrets and is not CI configuration.
+governance and integration re-approval. Keep the declaration with the application code and submit
+it when registering or updating the app. The control plane deploys the registered snapshot;
+pushing a change to the repository does not synchronize it. The file can provide non-secret
+defaults and secret references.
 
 The parser lives in `packages/optimus-api/src/system/deploy/manifest/`. It treats the file as
 untrusted input: validation is strict, and an invalid declaration is rejected with stable errors
@@ -43,7 +44,7 @@ grants:
 | Field | Required | Meaning |
 | --- | --- | --- |
 | `name` | yes | Application identifier: lowercase letters/digits/hyphen slug, ≤ 64 chars |
-| `domains` | yes | Environment → domain map. One domain or an array of domains per environment; environment names and domains are strictly validated. Deployment exposes: only approved domain declarations are sent to the provider — an unapproved change is never sent |
+| `domains` | yes | Environment → domain map. One domain or an array of domains per environment. The first deployment uses the registered domains; later additions wait for approval, and removals take effect on deployment |
 | `services` | yes | Service array. **The MVP validates exactly 1 element**; two or more are rejected with "single service only" |
 | `env` | no | Variable name → entry map; the four `env` kinds are below |
 | `grants` | no | Array of requested platform capabilities; every entry needs a non-empty `reason` |
@@ -55,7 +56,7 @@ Unknown fields are always rejected — the validation is strict because the file
 | Field | Required | Meaning |
 | --- | --- | --- |
 | `key` | yes | Service identifier slug |
-| `source` | yes | Origin: `{ type: git, url?, branch? }`, `{ type: git-deploykey, url?, branch? }` or `{ type: image, image }`. After a GitHub/GitLab integration you pick a repository and the URL is generated; for the generic form paste a git URL or an image address. The deploy key is generated and issued by the platform and never appears in the declaration |
+| `source` | yes | Origin: `{ type: git, url?, branch? }`, `{ type: git-deploykey, url?, branch? }` or `{ type: image, image }`. Supply the repository URL or image address. The platform-generated deploy key never appears in the declaration. Native GitHub/GitLab repository pickers are pending |
 | `build` | yes | `{ pack }`, pack ∈ nixpacks / railpack / dockerfile / dockercompose / static |
 | `port` | no | Integer 1–65535 |
 | `healthCheck` | no | Health-check path starting with `/` |
@@ -72,26 +73,25 @@ Unknown fields are always rejected — the validation is strict because the file
 
 **The declaration never contains a plaintext secret.** Secret values are maintained per
 environment in the platform's secret management; a plaintext value field in the file is rejected
-by strict validation. MVP secret rotation semantics: changing a value triggers a redeploy of the
-referencing application.
+by strict validation. After changing a value, manually redeploy its consumers to apply the change.
 
 ### `grants[i]`
 
 | Field | Required | Meaning |
 | --- | --- | --- |
-| `code` | yes | Colon-separated capability code (for example `auth:introspect`) |
+| `code` | yes | Colon-separated capability code (for example `auth:introspect` or `shell-config:read`); hyphens within a segment are allowed |
 | `reason` | yes | Non-empty statement of purpose — the basis for integration approval; without it the whole declaration is rejected |
 
 ## Declaration diff and integration re-approval
 
-The control plane computes a declaration diff between adjacent deployments. **Only changes to
-`grants` or `domains`** put the application × environment back into pending approval; changes to
-build, `env`, `volumes` and other fields do not.
+The gate tracks approval per application and environment. New grant codes and new domains after
+the first deployment enter pending approval. Changes to build, `env` or `volumes` alone do not
+reopen approval.
 
-- A grant's identity is the full `(code, reason)` text. Editing the purpose statement counts as a
-  declaration change (fail-closed: the approval basis changed, so a human looks again).
-- Domains are compared as the full set of `environment:domain` pairs; additions and removals both
-  trigger.
-- While pending: adding a grant means the new part has no effect until approved while already
-  approved grants keep working; removing a grant takes effect with the next deployment, behind an
-  explicit confirmation.
+- Removing a grant takes effect on the next deployment after explicit confirmation. A domain
+  removal takes effect on deployment.
+- The first healthy deployment waits for integration approval before the Gateway and platform
+  grants are enabled. On an already approved app, pending additions do not disable existing
+  grants. Changing a grant's `reason` also requests re-approval.
+- Approvers review the manifest snapshot for a specific healthy deployment. Editing the registered
+  manifest does not change that snapshot. A decision for a superseded deployment is rejected.

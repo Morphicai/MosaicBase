@@ -13,6 +13,10 @@ export interface AuthProviderProps {
   realmKey: string;
   initialState?: AuthState;
   initialConfig?: AuthPublicConfig;
+  /** Preserve a server-verified projection only during the host's first browser verification. */
+  preserveInitialState?: boolean;
+  /** Hosts which attach only a verified client can skip an extra session read. */
+  verifyOnAttach?: boolean;
 }
 
 export interface AuthContextValue {
@@ -27,7 +31,7 @@ export interface AuthContextValue {
 
 const AuthContext = createContext<AuthContextValue | null>(null);
 
-export function AuthProvider({ children, client, loginUi, realmKey, initialState, initialConfig }: AuthProviderProps) {
+export function AuthProvider({ children, client, loginUi, realmKey, initialState, initialConfig, preserveInitialState, verifyOnAttach = true }: AuthProviderProps) {
   const active = useRef(0);
   const [boundClient, setBoundClient] = useState(client);
   const [state, setState] = useState<Readonly<AuthState>>(() => client?.getState() ?? initialState ?? { status: "initializing", user: null, realmKey });
@@ -38,8 +42,8 @@ export function AuthProvider({ children, client, loginUi, realmKey, initialState
   useEffect(() => {
     const generation = ++active.current;
     if (!client) {
-      // SSR may project a verified user; do not keep private UI after browser ownership starts without a client.
-      if (boundClient || initialState?.status === 'authenticated') setState({ status: 'initializing', user: null, realmKey });
+      // Hosts keep the projection only while first verification is pending. Once ownership changes, retire it.
+      if (boundClient || (!preserveInitialState && initialState?.status === 'authenticated')) setState({ status: 'initializing', user: null, realmKey });
       if (boundClient) {
         setConfig(null); setConfigError(null); setBoundClient(null);
       }
@@ -57,9 +61,9 @@ export function AuthProvider({ children, client, loginUi, realmKey, initialState
       if (result.error) { setConfigError(result.error); setConfig(null); }
       else { setConfig(result.data); setConfigError(null); }
     });
-    void instance.getUser();
+    if (verifyOnAttach) void instance.getUser();
     return () => { active.current++; unsubscribe(); };
-  }, [client, realmKey]);
+  }, [client, realmKey, preserveInitialState, verifyOnAttach]);
 
   const reloadConfig = async () => {
     if (!client) return;
@@ -73,8 +77,12 @@ export function AuthProvider({ children, client, loginUi, realmKey, initialState
   };
 
   const matched = boundClient === client;
+  const initializing: AuthState = { status: 'initializing', user: null, realmKey };
+  const visibleState = matched
+    ? !client && preserveInitialState === false && state.status === 'authenticated' ? initializing : state
+    : client?.getState() ?? initializing;
   const value: AuthContextValue = { client, loginUi,
-    state: matched ? state : { status: 'initializing', user: null, realmKey },
+    state: visibleState,
     config: matched ? config : null, configError: matched ? configError : null,
     loadingConfig: matched ? loadingConfig : true, reloadConfig };
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

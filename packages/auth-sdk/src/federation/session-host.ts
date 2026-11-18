@@ -4,9 +4,11 @@ import type { AuthState } from '../types';
 
 export interface AuthShellHostOptions {
   realmKey: string;
+  /** The host's server-verified subject, used only as the initial scope. The browser still verifies it. */
+  initialUserId?: string;
   start(subject: Subject): Promise<Shell>;
   onReady(shell: Shell, auth: AuthClient): void;
-  onPending(): void;
+  onPending(reason?: 'identity-changed'): void;
   onError(error: unknown): void;
 }
 
@@ -14,7 +16,7 @@ export interface AuthShellHostOptions {
 export function createAuthShellHost(options: AuthShellHostOptions) {
   let current: { shell: Shell; auth: AuthClient; subject: Subject } | undefined;
   let stop: (() => void) | undefined;
-  let desired: Subject = { realmKey: options.realmKey, userId: null };
+  let desired: Subject = { realmKey: options.realmKey, userId: options.initialUserId ?? null };
   let closed = false, revision = 0;
   let job: Promise<void> = Promise.resolve();
   const same = (a: Subject, b: Subject) => a.realmKey === b.realmKey && a.userId === b.userId;
@@ -32,12 +34,12 @@ export function createAuthShellHost(options: AuthShellHostOptions) {
       return;
     }
     desired = next;
-    schedule();
+    schedule('identity-changed');
   }
 
-  function schedule() {
+  function schedule(reason?: 'identity-changed') {
     const attempt = ++revision;
-    options.onPending();
+    options.onPending(reason);
     job = job.then(async () => {
       if (closed || attempt !== revision) return;
       const subject = { ...desired }, previous = current;

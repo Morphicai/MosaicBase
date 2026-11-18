@@ -14,7 +14,7 @@ export default async function DeploymentsPage() {
   if (!entry.user.perms.some(held => matches(held, "platform:deploy:read"))) return <StatusPanel t={t} kind="forbidden" />;
   try {
     const workspace = await deployWorkspace((await sessionToken())!);
-    return <DeploymentsManager initial={workspace} locale={locale} canWrite={entry.user.perms.some(held => matches(held, "platform:deploy:write"))} />;
+    return <DeploymentsManager initial={workspace} locale={locale} permissions={entry.user.perms} />;
   }
   catch (error) { if (error instanceof CoreError && error.kind === "unauthenticated") redirect("/login"); return <StatusPanel t={t} kind={error instanceof CoreError && error.kind === "forbidden" ? "forbidden" : "unavailable"} retry="/deployments" />; }
 }

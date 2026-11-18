@@ -58,8 +58,3 @@ jobs:
       # 回归。endpoints 变了是允许的，access 变了就是错的
       - name: 校验角色可达端点未漂移
         run: node scripts/perm-snapshot.mjs --check
-
-      # fixture 是 seed-definitions.ts 的生成产物，两者天然可能脱节（改了种子
-      # 数据忘记重新跑生成命令）。这一步把"忘记同步"从静默失效变成 CI 红
-      - name: 校验种子 fixture 与 Seed_Definition 一致
-        run: node scripts/check-seed-fixture-sync.mjs

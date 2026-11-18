@@ -4,7 +4,6 @@ import "./instrument";
 import rateLimit from "express-rate-limit";
 import helmet from "helmet";
 import cookieParser from "cookie-parser";
-import { createProxyMiddleware } from "http-proxy-middleware";
 import * as Sentry from "@sentry/nestjs";
 
 import express from "express";
@@ -96,38 +95,8 @@ async function bootstrap() {
     // 生产环境使用 nginx 可以将当前文档地址 屏蔽外部访问
     SwaggerModule.setup("/api/docs", app, document);
 
-    // 配置UI代理：将非 /api/* 请求代理到UI服务器
-    const uiPort = process.env.PORT || 8082;
-    const uiProxy = createProxyMiddleware({
-        target: `http://localhost:${uiPort}`,
-        changeOrigin: true,
-        // WebSocket/HTTP Upgrade 一律由 Gateway 的 upgrade 隧道按注册表接管(http-gateway.ts)。
-        // 这里绝不能开 ws:true:HPM 会懒挂全局 upgrade 监听,把所有升级请求拖进 http-proxy
-        // 的 ws 通道代理到 UI 端口,握手失败时还会 end 掉客户端 socket,表现为 HMR 水合被卡死。
-        ws: false,
-        logLevel: "info",
-        onProxyReq: (proxyReq, req, res) => {
-            // 只在开发环境记录静态资源代理日志，生产环境隐藏以减少日志噪音
-            if (process.env.NODE_ENV === "development") {
-                Logger.log(`Proxying ${req.method} ${req.url} -> http://localhost:${uiPort}${req.url}`, "UI Proxy");
-            }
-        },
-        onError: (err, req, res) => {
-            // 错误日志始终记录
-            Logger.error(`Proxy error: ${err.message}`, "UI Proxy Error");
-        },
-    });
+    mountGateway(app.getHttpAdapter().getInstance(), app.get(GatewayService), app.getHttpServer());
 
-    // 获取Express实例并添加代理中间件
-    const expressApp = app.getHttpAdapter().getInstance();
-
-    mountGateway(expressApp, app.get(GatewayService), app.getHttpServer());
-
-    // web 安全，防常见漏洞。生产中的管理页与 Gateway 都经 Caddy 同源，
-    // 继续使用 SAMEORIGIN；本地开发的管理台(:8082)需要 iframe Gateway
-    // (:8084)，所以仅 development 移除 X-Frame-Options，避免浏览器把
-    // `/admin/{scope}/` 直接替换成 chrome-error:// 页面。
-    //
     // 必须注册在 mountGateway 之后:被 Gateway 代理转发的页面响应由上游应用
     // 自己持有安全头(Next 页面需要内联 flight 脚本,平台 CSP 的 script-src 'self'
     // 会把代理页的水合整个拦死——白屏)。helmet 只覆盖平台自产响应(Nest 路由/回退)。
@@ -145,16 +114,6 @@ async function bootstrap() {
             },
         }),
     );
-
-    // 匹配所有剩余的非 Gateway 请求并代理到管理基座 UI
-    expressApp.use((req, res, next) => {
-        // Gateway 已处理的请求不会走到这里；平台 API 和 health 交给 Nest。
-        if (req.path.startsWith("/api") || req.path === "/health") {
-            return next();
-        }
-        // 其他请求代理到UI服务器
-        return uiProxy(req, res, next);
-    });
 
     // 全局验证
     app.useGlobalPipes(

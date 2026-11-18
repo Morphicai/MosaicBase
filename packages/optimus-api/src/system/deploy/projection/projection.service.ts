@@ -14,7 +14,7 @@ import {
  * - 供应商失联 → 标 stale 并保留「最后已知状态」,绝不改写为 healthy,告警 SUPPLIER_UNREACHABLE;
  * - 轮询超时 → 投影转 unknown 且清 deploying(不允许卡在 deploying),告警 PROJECTION_TIMEOUT。
  *
- * 告警只在此二触发(D9);通道接线在健康巡检任务,这里只产出告警信号。
+ * 此处只记录状态并返回降级原因，通知扩展边界见设计 D9。
  * stopped/sleeping 是静默态而非失败(isQuiescent),不产生告警。
  */
 
@@ -77,6 +77,8 @@ export class DeploymentProjectionService {
         } else if (alert === "PROJECTION_TIMEOUT") {
             // 超时:不悬停 deploying,投影转 unknown。
             deployment.state = "unknown" satisfies RuntimeState;
+            deployment.stateRaw = null;
+            deployment.isStale = false;
             deployment.isDeploying = false;
         } else {
             // 失联:保留最后已知状态(含 checkedAt),只标 stale。

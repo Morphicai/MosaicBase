@@ -23,6 +23,8 @@ export type HttpTransport = (baseUrl: string, req: SupplierHttpRequest) => Promi
 export const fetchTransport: HttpTransport = async (baseUrl, req) => {
     const response = await fetch(`${baseUrl.replace(/\/$/, "")}${req.path}`, {
         method: req.method,
+        // Bound health checks even if a supplier accepts TCP and never responds.
+        ...(req.method === "GET" ? { signal: AbortSignal.timeout(15_000) } : {}),
         headers: {
             "Authorization": `Bearer ${req.token}`,
             "Content-Type": "application/json",

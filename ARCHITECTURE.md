@@ -63,8 +63,7 @@ boundaries defined here.
 
 The default CMS composition is Core + Portal + mosaic-admin, with database, auth state and media on
 persistent volumes; Redis is optional; business services are separate processes started on demand.
-The legacy `optimus-ui` and the Caddy deployment shape still exist for history/development use and
-are not the current default console. Order/marketing/partner call examples in this document describe
+Order/marketing/partner call examples in this document describe
 the integration contract; they do not mean those deferred businesses are open by default. Public
 documentation and package entry points: the [SDK guide](docs/SDK.md).
 
@@ -94,7 +93,7 @@ Google sites. The path from configuration to a usable setup:
 
 Members: `default-site` (the platform default site), `shell` (headless MF host),
 `optimus-next` (server-side Portal only), `mosaic-admin`, Zone apps and controlled admin iframes;
-the legacy `optimus-ui` keeps the historical business it alone covers. Module/wujie/native runtime
+Module/wujie/native runtime
 shapes are delivered by their own changes — the existence of a protocol never means it is
 implemented.
 

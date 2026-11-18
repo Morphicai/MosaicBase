@@ -1,6 +1,6 @@
 import { Body, Controller, Delete, Get, Param, Post, Put, Query, Req } from "@nestjs/common";
 import { IsArray, IsBoolean, IsObject, IsOptional, IsString, Matches, MaxLength } from "class-validator";
-import { AllowNoPerm, PermResource } from "../../shared/decorators/perm.decorator";
+import { AllowNoPerm, Perm, PermResource } from "../../shared/decorators/perm.decorator";
 import { ResultData } from "../../shared/utils/result";
 import { DeployTargetService } from "./targets/deploy-target.service";
 import { CodeSourceService } from "./codesource/code-source.service";
@@ -64,6 +64,10 @@ class TriggerDeployDto {
     @IsOptional() @IsBoolean() confirmGrantsReduced?: boolean;
     @IsOptional() @IsBoolean() confirmVolumesRemoved?: boolean;
 }
+class IntegrationDecisionDto {
+    @IsString() @Matches(/^[a-z][a-z0-9-]{0,62}$/) envName: string;
+    @IsString() @Matches(/^[1-9][0-9]{0,19}$/) deploymentId: string;
+}
 
 /**
  * 部署控制面 HTTP 面(管理端 BFF 消费)。
@@ -112,7 +116,7 @@ export class DeployController {
 
     @Post("targets/:id/probe")
     async probeTarget(@Param("id") id: string) {
-        return ResultData.ok(await this.targets.probe(id));
+        return ResultData.ok(await this.health.probeTarget(id));
     }
 
     @Post("targets/:id/disable")
@@ -256,15 +260,17 @@ export class DeployController {
     }
 
     @Post("apps/:id/integration/approve")
-    async approveIntegration(@Req() req: any, @Param("id") id: string, @Body() dto: { envName: string }) {
+    @Perm("platform:deploy:approve")
+    async approveIntegration(@Req() req: any, @Param("id") id: string, @Body() dto: IntegrationDecisionDto) {
         const app = await this.apps.get(id);
-        return ResultData.ok(await this.gate.approve(req.user, app, dto.envName));
+        return ResultData.ok(await this.gate.approve(req.user, app, dto.envName, dto.deploymentId));
     }
 
     @Post("apps/:id/integration/reject")
-    async rejectIntegration(@Req() req: any, @Param("id") id: string, @Body() dto: { envName: string }) {
+    @Perm("platform:deploy:approve")
+    async rejectIntegration(@Req() req: any, @Param("id") id: string, @Body() dto: IntegrationDecisionDto) {
         const app = await this.apps.get(id);
-        return ResultData.ok(await this.gate.reject(req.user, app, dto.envName));
+        return ResultData.ok(await this.gate.reject(req.user, app, dto.envName, dto.deploymentId));
     }
 
     // ── 健康 ───────────────────────────────────────────────────

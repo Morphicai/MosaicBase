@@ -41,7 +41,7 @@ const { UserRoleEntity } = requireCore("system/user/user-role.entity");
 const { UserService } = requireCore("system/user/user.service");
 const { RoleService } = requireCore("system/role/role.service");
 const { TEST_ADMIN_ACCOUNT, TEST_ADMIN_PASSWORD } = requireCore("shared/testing/credentials");
-let app, editor, editorRole, originalStatus, authReviewFixture;
+let app, editor, editorRole, originalStatus, authReviewFixture, restoreSiteReads;
 async function close() {
     if (app) { await app.close(); app = undefined; }
     if (retainedDirectory) return; // Only the owning parent removes retained crash-test data.
@@ -94,6 +94,16 @@ async function start(port = 0) {
                 await app.close(); app = undefined;
                 await start(port);
                 data = { port };
+            } else if (message.action === "site-read-unavailable") {
+                restoreSiteReads?.();
+                restoreSiteReads = undefined;
+                if (message.unavailable) {
+                    const site = app.get(requireCore("system/site/site.service").SiteService);
+                    const getResolved = site.getResolved, enabledLanguages = site.enabledLanguages;
+                    const unavailable = async () => { throw Error("Fixture site configuration unavailable"); };
+                    site.getResolved = site.enabledLanguages = unavailable;
+                    restoreSiteReads = () => { site.getResolved = getResolved; site.enabledLanguages = enabledLanguages; };
+                }
             } else if (message.action === "auth-review-fixture") {
                 if (authReviewFixture) throw Error("Review fixture already exists");
                 const { AuthRealmEntity } = requireCore("system/client-auth/entities/auth-realm.entity");
@@ -171,6 +181,15 @@ async function start(port = 0) {
                 const { MediaObject } = requireCore("system/oss/storage.entity");
                 const objects = await connection.getRepository(MediaObject).find();
                 data = { provider: "LocalStorageService", root: mediaRoot, files, objects: objects.map(({ fileId, variant, fileKey, objectKey }) => ({ fileId, variant, fileKey, objectKey })) };
+            } else if (message.action === "deploy-fixture-url") {
+                const url = new URL(message.url);
+                if (url.protocol !== "http:" || url.hostname !== "127.0.0.1" || !url.port) throw Error("Deployment fixture requires a loopback app");
+                const registry = app.get(requireCore("system/deploy/contract/driver-registry").DeployDriverRegistry);
+                const fake = registry.get("fake");
+                fake.readUrl = async () => url.origin;
+            } else if (message.action === "deploy-fixture-service-token") {
+                const { ServiceTokenService } = requireCore("system/auth/service-token.service");
+                data = { token: app.get(ServiceTokenService).issue("deploy-release-demo-prod") };
             } else if (message.action === "service-identity") {
                 data = {
                     secret: requireCore("system/auth/service-token.service").deriveServiceSecret(

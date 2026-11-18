@@ -6,6 +6,7 @@ import { findBestRouteMatch, parseRoutePattern, type RouteEntryLike } from '@mos
 type Handler = (req: IncomingMessage, res: ServerResponse) => void | Promise<void>;
 export interface PortalOptions {
   apiBaseUrl: string;
+  publicUrl?: string;
   render?: Handler;
   siteUrl?: string;
   renew?: (headers: Headers) => Promise<{ requestHeaders: Headers; setCookies: string[] }>;
@@ -16,6 +17,15 @@ export interface PortalOptions {
   upgrade?: (req: IncomingMessage, socket: Duplex, head: Buffer) => void;
 }
 const HOP_HEADERS = ['connection', 'keep-alive', 'proxy-authenticate', 'proxy-authorization', 'te', 'trailer', 'transfer-encoding', 'upgrade'];
+
+function localNavigationAlias(publicUrl?: string) {
+  if (!publicUrl) return;
+  const origin = new URL(publicUrl);
+  if (origin.protocol !== 'http:' || !['localhost', '127.0.0.1'].includes(origin.hostname)) return;
+  const alternate = new URL(origin.origin);
+  alternate.hostname = origin.hostname === 'localhost' ? '127.0.0.1' : 'localhost';
+  return { host: alternate.host, origin: origin.origin };
+}
 
 /** Opaque streaming: binary, compression, SSE, status and multiple Set-Cookie stay intact. */
 export function proxyHttp(req: IncomingMessage, res: ServerResponse, origin: string) {
@@ -94,6 +104,7 @@ export function proxyUpgrade(req: IncomingMessage, socket: Duplex, head: Buffer,
 /** No pages, locale rules, layout or React dependency in the ingress. */
 export function createPortal(options: PortalOptions) {
   const api = new URL(options.apiBaseUrl), fetcher = options.fetch || fetch;
+  const localAlias = localNavigationAlias(options.publicUrl);
   let zones: RouteEntryLike[] = [], checkedAt = 0, pending: Promise<void> | undefined;
   async function routes() {
     if (Date.now() - checkedAt < (options.zoneTtlMs ?? 60_000)) return zones;
@@ -111,12 +122,17 @@ export function createPortal(options: PortalOptions) {
   }
   const server = createServer(async (req, res) => {
     try {
-      const path = new URL(req.url || '/', 'http://portal.local').pathname;
+      const { pathname: path, search } = new URL(req.url || '/', 'http://portal.local');
       if (path === '/api/health') { res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }); res.end(JSON.stringify({ status: 'ok', role: 'portal' })); return; }
       if (path === '/api' || path.startsWith('/api/')) { proxyHttp(req, res, api.origin); return; }
       const asset = path.startsWith('/_next/') || path.startsWith('/mf/') || path === '/favicon.ico';
       const destination = req.headers['sec-fetch-dest'];
       const documentRequest = !destination || destination === 'document' || destination === 'iframe';
+      if (localAlias && !asset && (!destination || destination === 'document')
+          && (req.method === 'GET' || req.method === 'HEAD') && req.headers.host?.toLowerCase() === localAlias.host) {
+        res.writeHead(307, { Location: localAlias.origin + path + search, 'Cache-Control': 'no-store' }).end();
+        return;
+      }
       if (!asset && documentRequest && ['GET', 'HEAD'].includes(req.method || '') && /(?:^|;\s*)clientRefreshToken=/.test(req.headers.cookie || '') && options.renew) {
         try {
           const handoff = await options.renew(new Headers({ cookie: req.headers.cookie || '' }));

@@ -70,24 +70,20 @@ the same cipher family as identity credentials. Known differences, stated explic
   provider's key vault, the public key registered on the code host). GitHub App private keys,
   GitLab tokens and other code-source credentials live only in write-only secret management and
   are absent from provider-side configuration.
-- **GitHub permission detail:** automatic deploy-key issuance requires the GitHub App to hold
-  **Administration:write** (repository management keys); webhook registration needs the matching
-  admin permission. The App private key and webhook secret are handed back into secret management
-  at App creation and never echoed in the UI or logs.
-- **gitlab.com free-tier limits:** project/group access tokens require Premium; the free-tier main
-  path is an OAuth application, with a PAT as fallback. A PAT is bound to a personal account
-  (leave the person, lose the access), so organizations should use OAuth — see the
-  [deployment manifest contract](DEPLOY_MANIFEST.md).
-- **MVP secret rotation semantics (as in key management):** rotating a target token, deploy key or
-  code-source credential means appending a version in secret management plus a manual redeploy of
-  referencing consumers; automatic propagation is phase two. Target-token rotation is write-only —
-  no API ever returns it.
-- **Webhook signature verification is mandatory:** Gitea (HMAC-SHA256), GitHub
-  (X-Hub-Signature-256) and GitLab (X-Gitlab-Token) are all compared in constant time; a missing or
-  invalid signature is always rejected, never downgraded to "allow".
+- **Native GitHub and GitLab onboarding are pending.** The planned GitHub App permission for
+  deploy-key creation is `Administration:write`; the GitLab plan uses OAuth for GitLab.com free
+  accounts and a personal access token as fallback. See the
+  [code source specification](../openspec/changes/deployment-control-plane/specs/code-source-integration/spec.md)
+  for the planned access and credential boundaries.
+- **Rotation is manual:** target-token rotation writes a new stored value without returning it.
+  Updating a runtime secret requires a manual redeploy of its consumers. Automatic propagation is
+  phase two.
+- **Webhook scope:** the code has signature validators for Gitea, GitHub and GitLab. It can
+  register an optional forge webhook, but there is no production code-source receiver wired to
+  these validators for push-to-deploy yet.
 - **Exposure governance:** deployment exposes the service, and domains are declared per
-  environment in the manifest; uniqueness is pre-checked per instance at registration, unapproved
-  domain changes are never sent to the provider, and TLS terminates at the provider. The
+  environment in the manifest. Uniqueness is checked at registration; the first deployment uses
+  its registered domains and later additions wait for approval. TLS terminates at the provider. The
   integration gate guards platform capability (introspection, authorization, routing) — it does not
   pretend to guard the exposure surface.
 

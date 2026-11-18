@@ -42,6 +42,50 @@ test('Zone paths/queries use Core while a replacement renderer and independent l
     assert.equal((await fetch(origin + '/api/health').then(r => r.json())).role, 'portal');
   } finally { await close(portal); await close(upstream); }
 });
+test('Registered public routes are matched as written regardless of language headers or cookies', async () => {
+  const data = [{ key: 'blog', pathPattern: '/blog/*' }, { key: 'custom-blog', pathPattern: '/:locale/stories/*' }];
+  const upstream = createServer((req, res) => {
+    if (req.url === '/api/public/zone-routes') return res.end(JSON.stringify({ code: 200, data }));
+    res.end(req.url);
+  });
+  const base = await listen(upstream);
+  const portal = createPortal({ apiBaseUrl: base + '/api', render: (req, res) => res.end(`site:${req.url}`) });
+  const origin = await listen(portal);
+  try {
+    const headers = { 'Accept-Language': 'zh-CN', Cookie: 'locale=en-US' };
+    for (const path of ['/blog', '/blog/article?locale=en-US', '/zh-CN/stories/article']) {
+      assert.equal(await fetch(origin + path, { headers, redirect: 'manual' }).then(r => r.text()), path);
+    }
+    assert.equal(await fetch(origin + '/en-US/blog', { headers, redirect: 'manual' }).then(r => r.text()), 'site:/en-US/blog');
+  } finally { await close(portal); await close(upstream); }
+});
+test('A local page alias redirects to the configured public origin without redirecting API or write traffic', async () => {
+  const upstream = createServer((req, res) => res.end(req.method + ' ' + req.url));
+  const base = await listen(upstream);
+  const portal = createPortal({ apiBaseUrl: base + '/api', publicUrl: 'http://127.0.0.1:8086',
+    render: (req, res) => res.end(req.method + ' ' + req.url) });
+  const origin = await listen(portal);
+  const path = '/en-US/blog/from-draft-to-release?ref=experience';
+  try {
+    const alias = { Host: 'localhost:8086' };
+    const response = await raw(origin + path, { headers: { ...alias, 'Sec-Fetch-Dest': 'document' } });
+    assert.equal(response.status, 307);
+    assert.equal(response.headers.location, 'http://127.0.0.1:8086' + path);
+    assert.equal(response.headers['cache-control'], 'no-store');
+    for (const [method, url, headers] of [
+      ['GET', path, { Host: '127.0.0.1:8086' }],
+      ['GET', path, { Host: 'localhost:8090' }],
+      ['GET', '/mf/shell/mf-manifest.json', alias],
+      ['GET', path, { ...alias, 'Sec-Fetch-Dest': 'empty' }],
+      ['GET', '/api/health', alias],
+      ['POST', '/api/mosaic-blog/comments/en-US/from-draft-to-release', alias],
+    ]) {
+      const response = await raw(origin + url, { method, headers });
+      assert.equal(response.status, 200, method + ' ' + url);
+      assert.equal(response.headers.location, undefined);
+    }
+  } finally { await close(portal); await close(upstream); }
+});
 test('Namespace dispatch ranks specificity and never claims shell reserved routes', async () => {
   const upstream = createServer((req, res) => {
     if (req.url === '/api/public/zone-routes') return res.end(JSON.stringify({ code: 200, data: [

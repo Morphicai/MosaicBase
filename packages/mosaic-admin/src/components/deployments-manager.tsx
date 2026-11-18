@@ -1,5 +1,6 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
+import { matches } from "@mosaic-base/permission";
 import { Loader2, Plus, RefreshCw, Rocket, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -19,7 +20,6 @@ import type {
   DeployTargetItem,
   DeployTriggerResult,
   DeploymentRow,
-  FailureSummary,
   IntegrationRow,
 } from "@/lib/deploy-management";
 
@@ -71,10 +71,10 @@ type Editor =
 type Preview = { ok: boolean; conflicts: string[]; errors: { field: string; message: string }[] };
 
 export function DeploymentsManager({
-  initial, canWrite, locale,
+  initial, permissions, locale,
 }: {
   initial: { apps: DeployAppItem[]; deployments: DeploymentRow[]; targets: DeployTargetItem[]; codeSources: CodeSourceItem[] };
-  canWrite: boolean;
+  permissions: string[];
   locale: string;
 }) {
   const t = (locale === "zh-CN" ? zh : en).deployUi;
@@ -89,8 +89,6 @@ export function DeploymentsManager({
   const [notice, setNotice] = useState<string | null>(null);
   const [preview, setPreview] = useState<Preview | null>(null);
   const [integration, setIntegration] = useState<IntegrationRow[] | null>(null);
-  const [deployResult, setDeployResult] = useState<DeployTriggerResult | null>(null);
-  const [failures, setFailures] = useState<Record<string, FailureSummary>>({});
   const [filterApp, setFilterApp] = useState("all");
   const errorRef = useRef<HTMLDivElement>(null);
   const [form, setForm] = useState({
@@ -99,6 +97,31 @@ export function DeploymentsManager({
   });
 
   useEffect(() => { if (error) errorRef.current?.focus(); }, [error]);
+  const hasPermission = (code: string) => permissions.some(held => matches(held, code));
+  const canWrite = hasPermission("platform:deploy:write");
+  const canApprove = hasPermission("platform:deploy:approve");
+  const deploymentEnvironments = (app: DeployAppItem) => {
+    const domains = app.manifest.domains;
+    return domains && typeof domains === "object" && !Array.isArray(domains)
+      ? Object.keys(domains).filter(env => hasPermission(`deploy:${env}:${app.name}`))
+      : [];
+  };
+  const watching = deployments.some(row => row.isPending);
+  useEffect(() => {
+    if (!watching) return;
+    let disposed = false;
+    let fetching = false;
+    const timer = setInterval(async () => {
+      if (fetching) return;
+      fetching = true;
+      try {
+        const rows = await request<DeploymentRow[]>("deployments");
+        if (!disposed) setDeployments(rows);
+      } catch { /* Keep the last visible results; manual refresh remains available. */ }
+      finally { fetching = false; }
+    }, 5_000);
+    return () => { disposed = true; clearInterval(timer); };
+  }, [watching]);
   const date = (value: string | null) =>
     value ? new Intl.DateTimeFormat(locale, { dateStyle: "short", timeStyle: "short", timeZone: "UTC" }).format(new Date(value)) + " UTC" : t.common.notChecked;
   const message = (code: string) => (t.errors as Record<string, string>)[code] || (t.errors as Record<string, string>)[code.split(":")[0]] || t.errors.FAILED;
@@ -108,7 +131,8 @@ export function DeploymentsManager({
   const activeTargets = targets.filter((target) => target.state === "active");
 
   function open(kind: Editor) {
-    setForm({ codeSourceId: "", repoRef: "", serviceScope: "", manifestYaml: "", deployKeyRef: "", deployKeyPublic: "", manifestText: "", envName: "prod", key: "", value: "", overridesText: "", targetId: activeTargets[0]?.targetId || "" });
+    const environments = kind?.kind === "deploy" ? deploymentEnvironments(kind.app) : ["prod"];
+    setForm({ codeSourceId: "", repoRef: "", serviceScope: "", manifestYaml: "", deployKeyRef: "", deployKeyPublic: "", manifestText: "", envName: environments.includes("prod") ? "prod" : environments[0] ?? "", key: "", value: "", overridesText: "", targetId: activeTargets.find(target => target.lastProbeOk)?.targetId || "" });
     setError(null); setErrorItems(null); setNotice(null); setPreview(null); setIntegration(null);
     setEditor(kind);
   }
@@ -194,11 +218,9 @@ export function DeploymentsManager({
   async function submitDeploy(payload: DeployRequest) {
     try {
       const result = await request<DeployTriggerResult>(`apps/${payload.appId}/deploy`, "POST", payload);
-      setDeployResult(result);
-      if (result.failureSummary && result.deployment.deploymentId)
-        setFailures((previous) => ({ ...previous, [result.deployment.deploymentId]: result.failureSummary as FailureSummary }));
-      await reloadDeployments();
-      setEditor(null); setNotice(t.deployments.deployed);
+      setDeployments(previous => [result.deployment, ...previous.filter(row => row.deploymentId !== result.deployment.deploymentId)]);
+      setEditor(null);
+      setNotice(result.deployment.attemptPhase === "unknown" ? t.attempts.unconfirmed : t.deployments.deployed);
     } catch (failure) {
       if (failure instanceof RequestFailure && (failure.detail.code === "CONFIRM_GRANTS_REDUCTION" || failure.detail.code === "CONFIRM_VOLUMES_REMOVAL")) {
         const body = failure.detail.body as { grants?: string[]; volumes?: string[] } | undefined;
@@ -213,8 +235,9 @@ export function DeploymentsManager({
   }
 
   async function approve(row: IntegrationRow, approveIt: boolean) {
+    if (!row.approvalDeploymentId) return;
     await run(async () => {
-      await request(`apps/${row.appId}/integration/${approveIt ? "approve" : "reject"}`, "POST", { envName: row.envName });
+      await request(`apps/${row.appId}/integration/${approveIt ? "approve" : "reject"}`, "POST", { envName: row.envName, deploymentId: row.approvalDeploymentId });
       setIntegration(await request<IntegrationRow[]>(`apps/${row.appId}/integration`));
       setNotice(t.confirm.done);
     });
@@ -235,7 +258,7 @@ export function DeploymentsManager({
         <h1 className="text-2xl font-semibold tracking-tight">{t.deployments.title}</h1>
         <p className="text-sm text-muted-foreground">{t.deployments.description}</p>
       </div>
-      {!canWrite && <Alert><AlertDescription>{t.readOnly}</AlertDescription></Alert>}
+      {!canWrite && !canApprove && !apps.some(app => deploymentEnvironments(app).length > 0) && <Alert><AlertDescription>{t.readOnly}</AlertDescription></Alert>}
       {notice && <Alert><AlertDescription>{notice}</AlertDescription></Alert>}
       {error && (
         <Alert variant="destructive">
@@ -245,23 +268,6 @@ export function DeploymentsManager({
               <ul className="mt-1 list-disc pl-5 text-xs">
                 {errorItems.map((item, index) => <li key={index}>{item.field}: {item.message}</li>)}
               </ul>
-            )}
-          </AlertDescription>
-        </Alert>
-      )}
-      {deployResult && (
-        <Alert>
-          <AlertDescription>
-            <span className="font-medium">{appName(deployResult.deployment.appId)} / {deployResult.deployment.envName}</span>
-            {" · "}{stateLabel(deployResult.deployment.state)}
-            {deployResult.fresh ? "" : ` · ${t.deployments.staleLabel}`}
-            {deployResult.alert ? ` · ${deployResult.alert}` : ""}
-            {" · "}{t.integration.effectiveGrants}: {deployResult.effectiveGrants.join(", ") || "—"}
-            {deployResult.failureSummary && (
-              <pre className="mt-2 max-h-40 overflow-auto rounded-md bg-muted p-2 text-xs">
-                {deployResult.failureSummary.stage ? `${t.deployments.failureStage}: ${deployResult.failureSummary.stage}\n` : ""}
-                {deployResult.failureSummary.tail.join("\n")}
-              </pre>
             )}
           </AlertDescription>
         </Alert>
@@ -297,7 +303,7 @@ export function DeploymentsManager({
                     <TableCell><Badge variant={app.hasDeployKey ? "default" : "secondary"}>{app.hasDeployKey ? t.apps.hasDeployKey : t.apps.noDeployKey}</Badge></TableCell>
                     <TableCell>
                       <div className="flex flex-wrap gap-1">
-                        {canWrite && <Button variant="outline" size="sm" onClick={() => { open({ kind: "deploy", app }); }}><Rocket className="size-3.5" />{t.apps.deploy}</Button>}
+                        {deploymentEnvironments(app).length > 0 && <Button variant="outline" size="sm" onClick={() => { open({ kind: "deploy", app }); }}><Rocket className="size-3.5" />{t.apps.deploy}</Button>}
                         {canWrite && <Button variant="outline" size="sm" onClick={() => open({ kind: "manifest", app })}>{t.apps.syncManifest}</Button>}
                         {canWrite && <Button variant="outline" size="sm" onClick={() => open({ kind: "secret", app })}>{t.apps.secretFill}</Button>}
                         {canWrite && <Button variant="outline" size="sm" onClick={() => open({ kind: "overrides", app })}>{t.apps.envOverrides}</Button>}
@@ -315,7 +321,7 @@ export function DeploymentsManager({
 
       <Card>
         <CardHeader className="flex flex-row items-center justify-between space-y-0">
-          <div><CardTitle>{t.deployments.title}</CardTitle><CardDescription>{t.deployments.staleHint}</CardDescription></div>
+          <div><CardTitle>{t.deployments.title}</CardTitle><CardDescription>{t.attempts.description}</CardDescription></div>
           <div className="flex items-center gap-2">
             <Label htmlFor="filter-app" className="text-xs text-muted-foreground">{t.deployments.filterApp}</Label>
             <Select value={filterApp} onValueChange={setFilterApp}>
@@ -341,28 +347,29 @@ export function DeploymentsManager({
               <TableBody>
                 {visibleDeployments.map((row) => (
                   <TableRow key={row.deploymentId}>
-                    <TableCell className="font-medium">{appName(row.appId)}</TableCell>
+                    <TableCell className="font-medium">{appName(row.appId)}
+                      <p className="text-xs text-muted-foreground">#{row.deploymentId}{row.sourceRevision ? ` · ${row.sourceRevision.slice(0, 12)}` : ""}</p>
+                    </TableCell>
                     <TableCell><Badge variant="secondary">{row.envName}</Badge></TableCell>
                     <TableCell className="text-xs text-muted-foreground">{targetName(row.targetId)}</TableCell>
                     <TableCell>
                       <div className="flex flex-wrap items-center gap-1">
                         {row.isStale ? (
                           <Badge variant="outline" className="border-amber-500 text-amber-600" title={t.deployments.staleHint}>
-                            {t.deployments.staleLabel}: {stateLabel(row.state)}
+                            {t.deployments.staleLabel}: {row.attemptPhase === "legacy" ? stateLabel(row.state) : t.attempts[row.attemptPhase]}
                           </Badge>
                         ) : (
                           <Badge variant={row.state === "healthy" ? "default" : row.state === "failed" || row.state === "unhealthy" ? "destructive" : "secondary"}>
-                            {stateLabel(row.state)}
+                            {row.attemptPhase === "legacy" ? stateLabel(row.state) : t.attempts[row.attemptPhase]}
                           </Badge>
                         )}
-                        {row.isDeploying && <Badge variant="secondary">{t.deployments.isDeploying}</Badge>}
+                        {row.isDeploying && row.attemptPhase === "legacy" && <Badge variant="secondary">{t.deployments.isDeploying}</Badge>}
                         {row.stateRaw && <span className="text-xs text-muted-foreground">{row.stateRaw}</span>}
-                        {row.state === "failed" && failures[row.deploymentId] && (
-                          <pre className="mt-1 w-full max-h-24 overflow-auto rounded-md bg-muted p-1.5 text-xs">
-                            {failures[row.deploymentId].tail.slice(-5).join("\n")}
-                          </pre>
-                        )}
                       </div>
+                      {row.failureSummary && <details className="mt-2 text-xs">
+                        <summary className="cursor-pointer">{t.deployments.failureTail}</summary>
+                        <pre className="mt-1 max-h-32 max-w-80 overflow-auto whitespace-pre-wrap rounded-md bg-muted p-2">{row.failureSummary.tail.join("\n")}</pre>
+                      </details>}
                     </TableCell>
                     <TableCell className="max-w-48 truncate text-xs">
                       {row.resolvedUrl
@@ -373,6 +380,7 @@ export function DeploymentsManager({
                       {row.isStale ? `${t.deployments.staleLabel} · ${date(row.checkedAt)}` : date(row.checkedAt)}
                     </TableCell>
                     <TableCell>
+                      {row.supplierConsoleUrl && <a className="mr-2 text-xs underline" href={row.supplierConsoleUrl} target="_blank" rel="noreferrer">{t.attempts.supplier}</a>}
                       {canWrite && <Button variant="outline" size="sm" onClick={() => refreshRow(row)}>{t.deployments.refreshRow}</Button>}
                     </TableCell>
                   </TableRow>
@@ -476,12 +484,15 @@ export function DeploymentsManager({
             </>)}
             {editor?.kind === "deploy" && (<>
               <div className="space-y-1"><Label htmlFor="d-env">{t.deployments.envName}</Label>
-                <Input id="d-env" value={form.envName} onChange={(e) => setForm({ ...form, envName: e.target.value })} placeholder="prod" /></div>
+                <Select value={form.envName} onValueChange={envName => setForm({ ...form, envName })}>
+                  <SelectTrigger id="d-env"><SelectValue /></SelectTrigger>
+                  <SelectContent>{deploymentEnvironments(editor.app).map(env => <SelectItem key={env} value={env}>{env}</SelectItem>)}</SelectContent>
+                </Select></div>
               <div className="space-y-1"><Label htmlFor="d-target">{t.deployments.target}</Label>
                 <Select value={form.targetId} onValueChange={(value) => setForm({ ...form, targetId: value })}>
                   <SelectTrigger id="d-target"><SelectValue placeholder={t.deployments.selectTarget} /></SelectTrigger>
                   <SelectContent>
-                    {activeTargets.map((target) => <SelectItem key={target.targetId} value={target.targetId}>{target.name}</SelectItem>)}
+                    {activeTargets.map((target) => <SelectItem key={target.targetId} value={target.targetId} disabled={!target.lastProbeOk}>{target.name}</SelectItem>)}
                   </SelectContent>
                 </Select></div>
             </>)}
@@ -497,12 +508,14 @@ export function DeploymentsManager({
                           {row.state === "approved" ? t.integration.stateApproved : row.state === "rejected" ? t.integration.stateRejected : t.integration.statePending}
                         </Badge>
                         {row.approvedAt && <span className="text-xs text-muted-foreground">{t.integration.approvedBy}: {row.approvedBy || "—"} · {date(row.approvedAt)}</span>}
+                        {row.approvalDeploymentId && <span className="font-mono text-xs">#{row.approvalDeploymentId} · {row.deployedDigest?.slice(0, 12)}</span>}
                       </div>
                       {row.pendingReason && (
                         <p className="text-xs text-amber-600">
                           {row.pendingReason.grantsAdded?.length ? `${t.integration.pendingGrantsAdded}: ${row.pendingReason.grantsAdded.join(", ")}` : ""}
                           {row.pendingReason.grantsAdded?.length && row.pendingReason.domainsAdded?.length ? " · " : ""}
                           {row.pendingReason.domainsAdded?.length ? `${t.integration.pendingDomainsAdded}: ${row.pendingReason.domainsAdded.join(", ")}` : ""}
+                          {row.pendingReason.grantReasonsChanged?.length ? ` · ${t.attempts.grantReasonsChanged}: ${row.pendingReason.grantReasonsChanged.join(", ")}` : ""}
                         </p>
                       )}
                       <div className="grid gap-1 text-xs text-muted-foreground sm:grid-cols-2">
@@ -512,10 +525,11 @@ export function DeploymentsManager({
                         <p>{t.integration.domainsApproved}: {Object.values(row.domainsApproved || {}).flat().join(", ") || "—"}</p>
                         <p>{t.integration.declaredDomains}: {Object.values(row.declaredDomains || {}).flat().join(", ") || "—"}</p>
                       </div>
-                      {canWrite && row.state !== "approved" && (
+                      {row.requestedGrants.length > 0 && <ul className="space-y-1 text-xs">{row.requestedGrants.map(grant => <li key={grant.code}><code>{grant.code}</code> · {grant.reason}</li>)}</ul>}
+                      {canApprove && row.state === "pending" && row.approvalDeploymentId && (
                         <div className="flex gap-2">
-                          <Button size="sm" onClick={() => approve(row, true)}>{t.integration.approve}</Button>
-                          <Button size="sm" variant="outline" onClick={() => approve(row, false)}>{t.integration.reject}</Button>
+                          <Button size="sm" disabled={busy} onClick={() => approve(row, true)}>{t.integration.approve}</Button>
+                          <Button size="sm" disabled={busy} variant="outline" onClick={() => approve(row, false)}>{t.integration.reject}</Button>
                         </div>
                       )}
                     </div>

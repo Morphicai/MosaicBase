@@ -128,8 +128,10 @@ export class DeployTargetService {
         if (teardown) {
             const driver = this.registry.get(row.driverKey);
             const token = await this.secrets.resolve(row.credentialRef, "default", `deploy-target-remove:${row.name}`);
+            const removed = new Set<string>();
             for (const deployment of deployments) {
-                if (!deployment.supplierAppId || !driver) continue;
+                if (!deployment.supplierAppId || !driver || removed.has(deployment.supplierAppId)) continue;
+                removed.add(deployment.supplierAppId);
                 try {
                     await driver.remove(this.targetConfig(row, token), { supplierAppId: deployment.supplierAppId, url: deployment.resolvedUrl });
                 } catch {

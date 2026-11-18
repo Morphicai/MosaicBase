@@ -242,7 +242,7 @@ export function SiteConfigForm({ initial, canWrite, canReadMedia, canUploadMedia
           <p>{text("admin.site.disabledlanguages", { value: review.preview.impact.disabledLanguages.map(languageName).join(", ") })}</p>
           {review.preview.impact.defaultLanguage.before !== review.preview.impact.defaultLanguage.after && <p>{text("admin.site.defaultchange", { before: languageName(review.preview.impact.defaultLanguage.before), after: languageName(review.preview.impact.defaultLanguage.after) })}</p>}
           <p>{text("admin.site.articleimpact", { count: review.preview.impact.affectedArticles })}</p>
-          {review.preview.impact.affectedLanguages.map(row => <p key={row.language} className="break-words">{languageName(row.language)}: {row.publishedArticles} · <code>{row.pathPrefix}…</code></p>)}
+          {review.preview.impact.affectedLanguages.map(row => <p key={row.language} className="break-words">{languageName(row.language)}: {row.publishedArticles}</p>)}
           {!!review.preview.impact.removedCopyLanguages.length && <p className="text-destructive">{text("admin.site.copyremoved", { value: review.preview.impact.removedCopyLanguages.map(languageName).join(", ") })}</p>}
         </div>}
         <DialogFooter><Button variant="outline" disabled={pending} onClick={() => setReview(null)}>{text("admin.content.keepinput")}</Button><Button disabled={pending || !canWrite} onClick={() => { if (review) void run(() => submit(review.input, review.preview.confirmation)); }}>{text("admin.site.confirmchange")}</Button></DialogFooter>

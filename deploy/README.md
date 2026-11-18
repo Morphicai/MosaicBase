@@ -11,7 +11,7 @@
 | --- | --- |
 | `deploy/stack.sh` | Single lifecycle entry: build / start / wait for health / status / logs / stop (runs on the host) |
 | `deploy/sync.sh` | Incrementally sync source to another Docker host (rsync, build context only) |
-| `deploy/probe.mjs` | Automated verification probe (zero-dependency Node, P0/P1/P2 levels, machine-readable JSON) |
+| `deploy/probe.mjs` | Automated verification probe (zero-dependency Node, P0/P1/P2 or app deployment, machine-readable JSON) |
 
 Dependencies: Docker + Compose v2 (`stack.sh`), rsync + SSH (`sync.sh`), Node ≥ 18 (`probe.mjs`).
 
@@ -91,13 +91,14 @@ node deploy/probe.mjs                   # P0 base surface (no credentials needed
 node deploy/probe.mjs --json            # machine-readable JSON for automation
 ```
 
-Three levels, easiest first:
+Choose the level that matches the scope:
 
 | Level | What it verifies | Prerequisites |
 | --- | --- | --- |
 | **P0 base surface** | Health of all three services, discovery entry shape, login-method list, initialization state | none |
-| **P1 policy surface** | Admin login endpoint responds (reported as 4xx under login protection / challenge constraints) | `--admin-account` / `--admin-password`, or the matching environment variables |
-| **P2 full chain** | An enforced domain routes to the enterprise method | an enterprise identity source (see below) |
+| **P1 policy surface** | The admin login endpoint responds; a policy rejection can pass this check without issuing a token | Admin credentials in the matching environment variables |
+| **P2 SSO discovery** | An enforced domain routes to the enterprise method | An enterprise identity source (see below) |
+| **`deploy`** | P0 and P1, then an app, its latest deployment, fresh healthy state and a successful request to the app domain's `/healthz` | An initialized platform, a login that issues an admin token and an already deployed app |
 
 Verdict rules: **all P0 passing (`p0Closed: true`) = base surface closed**. Exit code 0 means
 every check executed in this run passed (items skipped for missing prerequisites do not count),
@@ -111,7 +112,7 @@ automatically, add `--init` explicitly and inject administrator credentials:
 node deploy/probe.mjs --init --admin-account ... --admin-password ...
 ```
 
-Other useful flags: `--level p0|p1|p2` to select depth, `--base` / `--portal` / `--admin` to point
+Other useful flags: `--level p0|p1|p2|deploy` to select scope, `--base` / `--portal` / `--admin` to point
 at non-default URLs (defaults `http://127.0.0.1:8084/api`, `http://127.0.0.1:8086`,
 `http://127.0.0.1:8090`, overridable via `MOSAIC_PROBE_BASE`, `MOSAIC_PROBE_PORTAL`,
 `MOSAIC_PROBE_ADMIN_URL`, `MOSAIC_PROBE_ADMIN_ACCOUNT`, `MOSAIC_PROBE_ADMIN_PASSWORD`).
@@ -127,7 +128,77 @@ scripts/auth-admin-sso-probe.sh  # admin SSO full chain
 ```
 
 The IdP fixtures are not part of this deployment (the Keycloak orchestration is a separate
-acceptance artifact). Without an IdP, P2 only reports routing shape and does not fail.
+acceptance artifact). The probe checks discovery; the scripts above verify the actual IdP round trip.
+
+### App deployment (optional)
+
+The [deployed blog example](../examples/deploy-platform-blog/README.md) connects a managed deployment
+to the C-end by registering a page Zone that targets its approved service. Deployment approval
+opens the scoped Gateway API; it does not create a Zone or navigation item by itself.
+
+The default CMS install has no deployment sidecars. For a development replay, Gitea is an opt-in
+`forge` profile in [CMS Compose](../docker-compose.cms.yml), initialized by
+[`forge-gitea-init.sh`](../scripts/forge-gitea-init.sh). Coolify can be supplied by the developer
+or started separately with [the sidecar bootstrap](../scripts/coolify-sidecar-init.sh); that
+bootstrap still requires enabling the API and creating its token in the Coolify console. The
+[demo application instructions](../examples/deploy-demo/README.md) describe where code push,
+registration and manual trigger happen.
+
+The bundled sidecar reserves the official Coolify container and network names. Use a Docker
+engine without another Coolify install. Set the local Coolify server to `ssh-target:22` as `root`
+with the key imported at bootstrap, then validate it and start the proxy. Preserve the sidecar
+data directory across restarts so the SSH authorization and supplier state stay paired.
+
+```sh
+node deploy/probe.mjs --level deploy --app-name demo --json
+```
+
+Supply the admin credentials through the probe environment variables documented above. The probe
+requests a refresh and requires the latest attempt itself to be healthy. Require D1–D4 to be present
+and pass; a skipped deployment check can still produce exit code 0. If DNS is not ready,
+`--resolve host=ip` checks the provider ingress with the intended host name. Run again without
+that override to verify system resolution from the probe machine. This checks the application's
+provider domain. Integration approval, Gateway routing and public release have separate checks.
+
+For a full deployment control-plane replay, prepare a separate Coolify project, Gitea repository,
+Mosaic database and scoped operator. Run the API checks before opening the Mosaic deployment page:
+
+1. Register the provider and app. Trigger a deployment as the scoped operator. Refresh the exact
+   attempt with `POST /api/system/deploy/deployments/:id/refresh`. Compare its Coolify deployment ID
+   and commit with the supplier response, and read an application revision marker through its domain.
+2. Check that Gateway and the protected capability deny the first release before approval. Approve
+   that exact attempt using `POST /api/system/deploy/apps/:id/integration/approve` with `envName`
+   and `deploymentId`, then check the Gateway revision and protected capability. Try triggering a
+   different app and approving as the scoped operator; both must be denied.
+3. Deploy an intentionally failing commit. Read history again to check that the failure summary
+   and provider deployment link are saved, and that Gateway still serves the previous revision.
+   Then exercise a grant reason change and a new grant: the previous grant stays usable while the
+   new one is pending, and a stale approval must be rejected.
+4. Replay the user-facing actions in the Mosaic admin console: deploy with the scoped operator,
+   reload to see the persisted failure, follow its exact Coolify link, and approve the new attempt
+   with a separate authorized account. Keep API and console evidence in the
+   [change verification record](../openspec/changes/deployment-control-plane/verification.md).
+
+The shared Coolify contract can be replayed on a local sidecar. After building Core, provide
+`COOLIFY_API_TOKEN`, `COOLIFY_CONTRACT_PROJECT` and `COOLIFY_CONTRACT_SERVER` for a disposable
+project, and set `COOLIFY_CONTRACT_GIT_URL` to a build-host-accessible local fixture. The fixture
+needs a successful Dockerfile on `main` (port 3100, `/healthz`) and a failing one on `broken`.
+Run `node packages/optimus-api/scripts/coolify-contract-acceptance.cjs`; it checks the real
+deployment and cleans up its application records without deleting persistent volumes.
+
+### Deployment health
+
+Core checks registered deployment targets every minute. Open **Deploy health** (`/deploy-health`)
+to see the last confirmed app state or run an immediate check. If Coolify is unreachable, the
+page marks the state as last known and shows when it was observed. A target that responds can
+still have an app whose status request times out; the app shows **Unknown**. Once Core can read
+the app again, the page shows the newly observed status and time.
+
+In a dedicated test stack, interrupt only the Core-to-Coolify connection, then check that
+restoring it refreshes the app status. To exercise **Unknown**, delay the app-status response
+beyond ten seconds while keeping the Coolify connection check available. Health checks and
+the console run without mail configuration; a future notification module can subscribe to
+the target outage and projection timeout events.
 
 ## 7. First-run walkthrough (manual, ~15 minutes)
 

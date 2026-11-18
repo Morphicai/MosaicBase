@@ -8,6 +8,7 @@ import { join } from "path";
 import { tmpdir } from "os";
 import { rmSync } from "fs";
 import { TEST_ADMIN_ACCOUNT, TEST_ADMIN_PASSWORD } from "../../shared/testing/credentials";
+import { SiteService } from "./site.service";
 
 const storageTestRoot = require("node:fs").realpathSync(require("node:fs").mkdtempSync(require("node:path").join(require("node:os").tmpdir(), "mosaic-test-media-")));
 
@@ -20,6 +21,7 @@ describe("public site settings HTTP boundary", () => {
         "NODE_ENV",
         "TEST_MODE",
         "CACHE_PROVIDER",
+        "MOSAIC_PORTAL_PUBLIC_URL",
         "STORAGE_PROVIDER", "STORAGE_DATA_DIR",
     ];
     const previous = Object.fromEntries(envKeys.map((key) => [key, process.env[key]]));
@@ -30,6 +32,7 @@ describe("public site settings HTTP boundary", () => {
             NODE_ENV: "e2e",
             TEST_MODE: "true",
             CACHE_PROVIDER: "memory",
+            MOSAIC_PORTAL_PUBLIC_URL: "https://portal.test",
             STORAGE_PROVIDER: "local", STORAGE_DATA_DIR: storageTestRoot,
         });
         const { AppModule } = require("../../app.module");
@@ -63,6 +66,30 @@ describe("public site settings HTTP boundary", () => {
     const http = () => request(app.getHttpServer());
     const stored = async () => (await http().get("/api/site").set("Authorization", authorization).expect(200)).body.data;
     const save = (config: unknown, expectedRevision: number) => http().put("/api/site").set("Authorization", authorization).send({ config, expectedRevision });
+    it("negotiates anonymously and persists only a same-origin, enabled explicit choice", async () => {
+        const path = "/api/public/locale";
+        const automatic = await http().get(path).set("Accept-Language", "zh").expect("Cache-Control", "no-store").expect(200);
+        expect(automatic.body.data).toEqual({ locale: "zh-CN", supportedLocales: ["en-US", "zh-CN"], fallbackLocale: "en-US", source: "browser" });
+        expect(automatic.headers["set-cookie"]).toBeUndefined();
+        const written = await http().put(path).set("Origin", "https://portal.test").send({ locale: "zh-CN" }).expect("Cache-Control", "no-store").expect(200);
+        expect(written.body.data.source).toBe("preference");
+        const cookie = written.headers["set-cookie"][0];
+        expect(cookie).toMatch(/^mosaic_locale=zh-CN; Max-Age=31536000; Path=\//);
+        for (const flag of ["HttpOnly", "Secure", "SameSite=Lax"]) expect(cookie).toContain("; " + flag);
+        expect(cookie).not.toContain("Domain=");
+        const selected = await http().get(path).set("Cookie", cookie.split(";")[0]).set("Accept-Language", "en-US").expect(200);
+        expect(selected.body.data).toMatchObject({ locale: "zh-CN", source: "preference" });
+        for (const [origin, locale, status] of [["https://elsewhere.test", "en-US", 403], ["https://portal.test", "de-DE", 400]] as const) {
+            const refused = await http().put(path).set("Origin", origin).send({ locale }).expect(status);
+            expect(refused.headers["set-cookie"]).toBeUndefined();
+        }
+        const languages = jest.spyOn(app.get(SiteService), "enabledLanguages").mockRejectedValueOnce(new Error("site store unavailable"));
+        try {
+            const unavailable = await http().put(path).set("Origin", "https://portal.test").send({ locale: "en-US" })
+                .expect("Cache-Control", "no-store").expect(503);
+            expect(unavailable.headers["set-cookie"]).toBeUndefined();
+        } finally { languages.mockRestore(); }
+    });
     it("Setup exposes managed revision while the public SDK remains flattened", async () => {
         const state = await stored(), publicSite = (await http().get("/api/public/site").expect(200)).body.data;
         expect(state.revision).toBe(1); expect(state.config.defaultLanguage).toBe("en-US"); expect(state.config.enabledLanguages).toEqual(["en-US", "zh-CN"]);

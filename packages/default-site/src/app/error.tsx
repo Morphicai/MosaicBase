@@ -1,7 +1,6 @@
 'use client';
 
-import { usePathname } from 'next/navigation';
-import { languageFromPathname } from '@mosaic-base/site-kit';
+import { useSiteLanguage } from '@mosaic-base/site-kit/browser';
 
 /**
  * 页面渲染失败的反馈（典型原因：内容服务不可用）。
@@ -32,7 +31,7 @@ export default function ErrorPage({
   error: Error & { digest?: string };
   reset: () => void;
 }) {
-  const language = languageFromPathname(usePathname() ?? '');
+  const language = useSiteLanguage();
   const copy = language?.startsWith('zh') ? COPY.zh : COPY.en;
 
   return (

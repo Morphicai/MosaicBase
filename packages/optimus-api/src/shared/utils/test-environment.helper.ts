@@ -41,7 +41,7 @@ export class TestEnvironmentHelper {
                 useMemoryStorage: process.env.STORAGE_PROVIDER === "memory",
             },
             apiConfig: {
-                baseUrl: process.env.API_TEST_BASE_URL || "http://localhost:8082",
+                baseUrl: process.env.API_TEST_BASE_URL || "http://localhost:8084",
                 port: parseInt(process.env.APP_PORT || "8084", 10),
                 timeout: parseInt(process.env.API_TEST_TIMEOUT || "30000", 10),
             },

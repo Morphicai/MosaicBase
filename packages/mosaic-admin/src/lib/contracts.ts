@@ -123,7 +123,7 @@ export interface SiteLanguageImpactPreview {
   expectedRevision: number; inputDigest: string; impactDigest: string; confirmation: string;
   impact: {
     disabledLanguages: string[]; defaultLanguage: { before: string; after: string };
-    affectedLanguages: { language: string; publishedArticles: number; pathPrefix: string }[];
+    affectedLanguages: { language: string; publishedArticles: number }[];
     removedCopyLanguages: string[]; affectedArticles: number; requiresConfirmation: boolean;
   };
 }

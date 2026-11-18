@@ -1,39 +1,37 @@
-import { Inject, Injectable } from "@nestjs/common";
+import { Injectable, Logger } from "@nestjs/common";
+import { Interval } from "@nestjs/schedule";
 import { InjectRepository } from "@nestjs/typeorm";
-import { Repository } from "typeorm";
+import { In, Repository } from "typeorm";
 import { DeployTargetEntity } from "../entities/deploy-target.entity";
 import { DeploymentEntity } from "../entities/deployment.entity";
 import { DeployableAppEntity } from "../entities/deployable-app.entity";
 import { DeployTargetService } from "../targets/deploy-target.service";
+import { DeploymentOrchestrationService } from "../orchestration/deployment-orchestration.service";
 import { OperationLogService } from "../../../shared/services/operation-log.service";
+import { DeployHealthEvents } from "./deploy-health.events";
 
 /**
  * 健康巡检与告警(设计 D3/D9,openspec deploy-target-management +
  * deployment-orchestration)。
  *
- * 告警触发器只有两个:供应商失联、投影超时;通道复用 SMTP。
- * 失联 → 投影标 stale(最后已知状态+时间戳,绝不误报 healthy)+ 告警;
- * 探测恢复 → 清 stale,等下一轮投影刷新真实状态。
+ * 失联 → 投影标 stale(最后已知状态+时间戳,绝不误报 healthy);
+ * 探测恢复 → 重新读取应用状态，只有读到状态后才恢复正常展示。
  * 应用级运行告警以供应商通知为准,平台不重复建设。
  */
-
-export interface DeployAlertSender {
-    send(input: { subject: string; text: string }): Promise<void>;
-}
 
 export interface ProbeSummary {
     targetId: string;
     name: string;
     ok: boolean;
     reason?: string;
-    /** 本次是否发出失联告警(仅在 稳定→失联 翻转时发,避免轰炸)。 */
-    alerted: boolean;
-    /** 告警投递失败原因(如通道未配置)——未送达必须显式暴露。 */
-    alertError?: string;
 }
 
 @Injectable()
 export class DeployHealthService {
+    private readonly logger = new Logger(DeployHealthService.name);
+    private backgroundRunning = false;
+    private readonly probing = new Map<string, Promise<ProbeSummary>>();
+
     constructor(
         @InjectRepository(DeployTargetEntity)
         private readonly targets: Repository<DeployTargetEntity>,
@@ -42,49 +40,71 @@ export class DeployHealthService {
         @InjectRepository(DeployableAppEntity)
         private readonly apps: Repository<DeployableAppEntity>,
         private readonly targetService: DeployTargetService,
-        @Inject("DEPLOY_ALERT_SENDER")
-        private readonly alertSender: DeployAlertSender,
+        private readonly events: DeployHealthEvents,
         private readonly operationLogs: OperationLogService,
+        private readonly orchestration: DeploymentOrchestrationService,
     ) {}
 
-    /** 全部 Target 探活;失联标 stale + 告警(翻转时),恢复清 stale。 */
+    @Interval(60_000)
+    async backgroundProbe(): Promise<void> {
+        if (this.backgroundRunning) return;
+        this.backgroundRunning = true;
+        try {
+            await this.probeAll();
+        } catch {
+            this.logger.warn("Could not complete scheduled Target checks");
+        } finally {
+            this.backgroundRunning = false;
+        }
+    }
+
     async probeAll(): Promise<ProbeSummary[]> {
         const rows = await this.targets.find({ order: { createdAt: "ASC" } });
         const summaries: ProbeSummary[] = [];
-        for (const row of rows) {
-            const wasOk = row.lastProbeOk;
-            const result = await this.targetService.probe(row.targetId);
-            let alerted = false;
-            let alertError: string | undefined;
-            if (!result.ok) {
-                // 失联:投影标 stale,展示「最后已知状态」,不改写 healthy。
-                await this.deployments.update({ targetId: row.targetId }, { isStale: true });
-                if (wasOk) {
-                    try {
-                        await this.alertSender.send({
-                            subject: `[Mosaic Deploy] Target 失联:${row.name}`,
-                            text: `Target ${row.name}(${row.baseUrl})探活失败:${result.reason ?? "UNKNOWN"}。\n\n`
-                                + `其应用投影已标记 stale(最后已知状态 + 时间戳),对该 Target 的部署操作将明确报错。\n`
-                                + `请检查供应商实例与网络后在管理端重新探活。`,
-                        });
-                        alerted = true;
-                    } catch (error) {
-                        alertError = error instanceof Error ? error.message : "ALERT_SEND_FAILED";
-                    }
-                }
-            } else {
-                await this.deployments.update({ targetId: row.targetId }, { isStale: false });
+        for (const row of rows) summaries.push(await this.probeTarget(row.targetId));
+        return summaries;
+    }
+
+    probeTarget(targetId: string): Promise<ProbeSummary> {
+        const key = String(targetId);
+        const existing = this.probing.get(key);
+        if (existing) return existing;
+        const running = this.checkTarget(key).finally(() => this.probing.delete(key));
+        this.probing.set(key, running);
+        return running;
+    }
+
+    private async checkTarget(targetId: string): Promise<ProbeSummary> {
+        const row = await this.targetService.get(targetId);
+        const result = await this.targetService.probe(targetId);
+        const latest = latestDeployments(await this.deployments.find({ where: { targetId }, order: { deploymentId: "DESC" } }));
+        if (!result.ok) {
+            const unset = latest.filter((d) => !d.isStale).map((d) => d.deploymentId);
+            if (unset.length) await this.deployments.update({ deploymentId: In(unset) }, { isStale: true });
+            if (row.lastProbeOk) {
+                this.events.publish({ type: "target.unreachable", targetId, observedAt: new Date().toISOString() });
             }
+        } else {
+            for (const deployment of latest) {
+                if (deployment.activeKey) continue; // In-flight attempts are owned by the release poller.
+                if (deployment.supplierAppId && ["healthy", "legacy"].includes(deployment.attemptPhase)) {
+                    await this.orchestration.refreshSettledRuntime(deployment, row);
+                } else if (deployment.isStale && ["failed", "cancelled"].includes(deployment.attemptPhase)) {
+                    // A completed build result does not need a runtime read to remain valid.
+                    await this.deployments.update({ deploymentId: deployment.deploymentId }, { isStale: false });
+                }
+            }
+        }
+        if (row.lastProbeOk !== result.ok) {
             await this.operationLogs.createLog({
                 module: "deploy-health", action: "target-probe",
                 description: `Probe ${row.name}: ${result.ok ? "ok" : (result.reason ?? "failed")}`,
                 userId: "system",
-                afterData: { target: row.name, ok: result.ok, alerted },
+                afterData: { target: row.name, ok: result.ok },
                 status: result.ok ? "success" : "failed",
             });
-            summaries.push({ targetId: row.targetId, name: row.name, ok: result.ok, reason: result.reason, alerted, ...(alertError ? { alertError } : {}) });
         }
-        return summaries;
+        return { targetId, name: row.name, ok: result.ok, reason: result.reason };
     }
 
     /**
@@ -94,10 +114,11 @@ export class DeployHealthService {
     async overview() {
         const [targets, deployments, apps] = await Promise.all([
             this.targets.find({ order: { createdAt: "ASC" } }),
-            this.deployments.find({ order: { createdAt: "DESC" } }),
+            this.deployments.find({ order: { deploymentId: "DESC" } }),
             this.apps.find(),
         ]);
         const appById = new Map(apps.map((a) => [a.appId, a]));
+        const latest = latestDeployments(deployments);
         return {
             targets: targets.map((t) => ({
                 targetId: t.targetId,
@@ -107,14 +128,14 @@ export class DeployHealthService {
                 state: t.state,
                 lastProbeAt: t.lastProbeAt,
                 lastProbeOk: t.lastProbeOk,
-                deployments: deployments.filter((d) => d.targetId === t.targetId).map((d) => ({
+                deployments: latest.filter((d) => d.targetId === t.targetId).map((d) => ({
                     deploymentId: d.deploymentId,
                     appName: appById.get(d.appId)?.name ?? d.appId,
                     envName: d.envName,
                     state: d.state,
                     stateRaw: d.stateRaw,
                     checkedAt: d.checkedAt,
-                    isStale: d.isStale,
+                    isStale: !t.lastProbeOk || d.isStale,
                     isDeploying: d.isDeploying,
                     resolvedUrl: d.resolvedUrl,
                 })),
@@ -122,4 +143,13 @@ export class DeployHealthService {
             generatedAt: new Date(),
         };
     }
+}
+
+function latestDeployments(rows: DeploymentEntity[]): DeploymentEntity[] {
+    const latest = new Map<string, DeploymentEntity>();
+    for (const row of rows) {
+        const key = JSON.stringify([row.targetId, row.appId, row.envName]);
+        if (!latest.has(key)) latest.set(key, row);
+    }
+    return [...latest.values()];
 }

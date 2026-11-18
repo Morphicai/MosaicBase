@@ -29,6 +29,6 @@
 ## 5. 现有实现与说明
 
 - [总需求](../../PUBLIC_BUILD_REQUIREMENTS.md)。
-- [现有后台路由](../../../packages/optimus-ui/src/constants/routes.js)。
-- [供应商面板注册](../../../packages/optimus-ui/src/pages/auth-console/providers/panel-registry.js)。
+- [现有后台说明](../../../packages/mosaic-admin/README.md)。
+- [身份源扩展协议](../../AUTH_PROVIDER_EXTENSION_PROTOCOL.md)。
 - [当前路线图](../../../ROADMAP.md)。

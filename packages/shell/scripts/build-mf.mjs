@@ -28,6 +28,6 @@ export async function buildFederation({ root, name, exposes, targets = ['browser
 }
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
-  await buildFederation({ root, name: 'mosaic_shell', exposes: { './runtime': './dist/runtime.js', './http': './dist/providers/http.js', './storage': './dist/providers/storage.js' } });
+  await buildFederation({ root, name: 'mosaic_shell', exposes: { './runtime': './dist/runtime.js', './http': './dist/providers/http.js', './storage': './dist/providers/storage.js', './locale': './dist/providers/locale.js' } });
   console.log('Built Mosaic Shell browser/Node MF');
 }

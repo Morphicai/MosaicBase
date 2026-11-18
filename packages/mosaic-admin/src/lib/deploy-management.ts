@@ -4,6 +4,8 @@ import { core, CoreError } from "./core";
 // ── 公开投影类型(凭据只出引用句柄,明文永不出 BFF) ─────────────────
 export type DeployTargetState = "active" | "disabled";
 export type DeployState = "healthy" | "unhealthy" | "stopped" | "sleeping" | "failed" | "unknown";
+const attemptPhases = ["legacy", "submitting", "queued", "building", "verifying", "healthy", "failed", "cancelled", "unknown"] as const;
+type AttemptPhase = (typeof attemptPhases)[number];
 export type CodeSourceKind = "git-url" | "git-deploykey" | "github-app" | "gitlab" | "forge";
 
 export interface DeployTargetItem {
@@ -48,6 +50,12 @@ export interface DeploymentRow {
   envName: string;
   supplierAppId: string | null;
   supplierDeploymentRef: string | null;
+  attemptPhase: AttemptPhase;
+  isPending: boolean;
+  sourceRevision: string | null;
+  manifestDigest: string | null;
+  supplierConsoleUrl: string | null;
+  failureSummary: FailureSummary | null;
   resolvedUrl: string | null;
   state: DeployState;
   stateRaw: string | null;
@@ -63,10 +71,12 @@ export interface IntegrationRow {
   state: "pending" | "approved" | "rejected";
   grantsApproved: string[];
   declaredGrants: string[];
+  requestedGrants: { code: string; reason: string }[];
+  approvalDeploymentId: string | null;
   effectiveGrants: string[];
   domainsApproved: Record<string, string[]>;
   declaredDomains: Record<string, string[]>;
-  pendingReason: { grantsAdded?: string[]; domainsAdded?: string[] } | null;
+  pendingReason: { grantsAdded?: string[]; grantReasonsChanged?: string[]; domainsAdded?: string[] } | null;
   deployedDigest: string | null;
   approvedBy: string | null;
   approvedAt: string | null;
@@ -94,8 +104,6 @@ export interface ProbeSummaryItem {
   name: string;
   ok: boolean;
   reason?: string;
-  alerted: boolean;
-  alertError?: string;
 }
 export interface HealthDeploymentItem {
   deploymentId: string;
@@ -268,7 +276,13 @@ function deploymentView(value: unknown): DeploymentRow {
     envName: typeof row.envName === "string" ? row.envName : "",
     supplierAppId: typeof row.supplierAppId === "string" ? row.supplierAppId : null,
     supplierDeploymentRef: typeof row.supplierDeploymentRef === "string" ? row.supplierDeploymentRef : null,
-    resolvedUrl: typeof row.resolvedUrl === "string" ? row.resolvedUrl : null,
+    attemptPhase: attemptPhases.includes(row.attemptPhase as AttemptPhase) ? row.attemptPhase as AttemptPhase : "legacy",
+    isPending: row.isPending === true || row.isDeploying === true,
+    sourceRevision: typeof row.sourceRevision === "string" ? row.sourceRevision : null,
+    manifestDigest: typeof row.manifestDigest === "string" ? row.manifestDigest : null,
+    supplierConsoleUrl: deployHttpUrl(row.supplierConsoleUrl),
+    failureSummary: failureSummaryView(row.failureSummary),
+    resolvedUrl: deployHttpUrl(row.resolvedUrl, true),
     state,
     stateRaw: typeof row.stateRaw === "string" ? row.stateRaw : null,
     checkedAt: typeof row.checkedAt === "string" ? row.checkedAt : null,
@@ -277,6 +291,15 @@ function deploymentView(value: unknown): DeploymentRow {
     startedBy: typeof row.startedBy === "string" ? row.startedBy : null,
     createdAt: typeof row.createdAt === "string" ? row.createdAt : "",
   };
+}
+
+function deployHttpUrl(value: unknown, allowHostname = false): string | null {
+  if (typeof value !== "string" || !value) return null;
+  try {
+    const withScheme = allowHostname && /^[a-z0-9.-]+(?::\d+)?$/i.test(value) ? `http://${value}` : value;
+    const url = new URL(withScheme);
+    return ["http:", "https:"].includes(url.protocol) && !url.username && !url.password ? url.href : null;
+  } catch { return null; }
 }
 function integrationView(value: unknown): IntegrationRow {
   const row = record(value);
@@ -290,12 +313,18 @@ function integrationView(value: unknown): IntegrationRow {
     state,
     grantsApproved: stringArray(row.grantsApproved ?? [], 200),
     declaredGrants: stringArray(row.declaredGrants ?? [], 200),
+    requestedGrants: Array.isArray(row.requestedGrants) ? row.requestedGrants.slice(0, 200).flatMap(item => {
+      const grant = record(item);
+      return typeof grant.code === "string" && typeof grant.reason === "string" ? [{ code: grant.code, reason: grant.reason }] : [];
+    }) : [],
+    approvalDeploymentId: typeof row.approvalDeploymentId === "string" && new RegExp(`^${id}$`).test(row.approvalDeploymentId) ? row.approvalDeploymentId : null,
     effectiveGrants: stringArray(row.effectiveGrants ?? [], 200),
     domainsApproved: (row.domainsApproved && typeof row.domainsApproved === "object" ? row.domainsApproved : {}) as Record<string, string[]>,
     declaredDomains: (row.declaredDomains && typeof row.declaredDomains === "object" ? row.declaredDomains : {}) as Record<string, string[]>,
     pendingReason: pending
       ? {
           ...(Array.isArray(pending.grantsAdded) ? { grantsAdded: stringArray(pending.grantsAdded, 200) } : {}),
+          ...(Array.isArray(pending.grantReasonsChanged) ? { grantReasonsChanged: stringArray(pending.grantReasonsChanged, 200) } : {}),
           ...(Array.isArray(pending.domainsAdded) ? { domainsAdded: stringArray(pending.domainsAdded, 200) } : {}),
         }
       : null,
@@ -320,8 +349,6 @@ function probeView(value: unknown): ProbeSummaryItem {
     name: typeof row.name === "string" ? row.name : "",
     ok: row.ok === true,
     ...(typeof row.reason === "string" ? { reason: row.reason } : {}),
-    alerted: row.alerted === true,
-    ...(typeof row.alertError === "string" ? { alertError: row.alertError } : {}),
   };
 }
 function healthView(value: unknown): HealthOverview {
@@ -349,7 +376,7 @@ function healthView(value: unknown): HealthOverview {
             checkedAt: typeof row2.checkedAt === "string" ? row2.checkedAt : null,
             isStale: row2.isStale === true,
             isDeploying: row2.isDeploying === true,
-            resolvedUrl: typeof row2.resolvedUrl === "string" ? row2.resolvedUrl : null,
+            resolvedUrl: deployHttpUrl(row2.resolvedUrl, true),
           };
         }),
       };
@@ -401,7 +428,10 @@ export async function deployManagement(request: Request, route: string, user: { 
   if (!routes.some(([method, pattern]) => request.method === method && new RegExp(`^${pattern}$`).test(route)))
     throw new CoreError("notFound", 404);
   const read = request.method === "GET";
-  if (!user.perms.some((held) => matches(held, read ? "platform:deploy:read" : "platform:deploy:write")))
+  const decision = /\/integration\/(?:approve|reject)$/.test(route);
+  // Core resolves the application slug and enforces deploy:{env}:{app} for the trigger.
+  const permission = read || route.endsWith("/deploy") ? "platform:deploy:read" : decision ? "platform:deploy:approve" : "platform:deploy:write";
+  if (!user.perms.some((held) => matches(held, permission)))
     throw new CoreError("forbidden", 403);
   if (!read && request.headers.get("origin") !== origin) throw new CoreError("forbidden", 403);
   let body: Record<string, unknown> | undefined;
@@ -459,7 +489,11 @@ export async function deployManagement(request: Request, route: string, user: { 
       if (input.confirmGrantsReduced !== undefined) payload.confirmGrantsReduced = boolField(input.confirmGrantsReduced);
       if (input.confirmVolumesRemoved !== undefined) payload.confirmVolumesRemoved = boolField(input.confirmVolumesRemoved);
       body = payload;
-    } else if (route.endsWith("/approve") || route.endsWith("/reject")) body = { envName: nameField(input.envName) };
+    } else if (decision) {
+      const deploymentId = stringField(input.deploymentId, 19);
+      if (!new RegExp(`^${id}$`).test(deploymentId)) throw new CoreError("validation", 400);
+      body = { envName: nameField(input.envName), deploymentId };
+    }
     else body = {};
   }
   let path = "system/" + route;

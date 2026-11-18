@@ -21,8 +21,8 @@ record the difference. Historical records are never current implementation instr
 | Choose local or cloud file storage | [RustFS, R2, Supabase, AWS S3, TOS and media access](STORAGE.md) |
 | Run with no Redis, or add Redis | [Local cache, database auth state and optional Redis](CACHE.md) |
 | Understand deployment and security limits | [Infrastructure support matrix](INFRASTRUCTURE.md) → [security boundaries](SECURITY_MODEL.md) |
+| Try manual app deployment with Gitea and Coolify | [Sidecars and deployment probe](../deploy/README.md#app-deployment-optional) → [demo app](../examples/deploy-demo/README.md) |
 | Hand a repository to a contractor and debug delivery | [Deployment control-plane delivery notes](DEPLOY_DELIVERY.md) |
-| Deploy on Zeabur (service retired — frozen archive, not a reproducible path) | [Services, Dockerfiles, variables, volumes and domains](history/ZEABUR.md) (Chinese) |
 
 ### Understand the project
 
@@ -56,6 +56,7 @@ record the difference. Historical records are never current implementation instr
 | Modify the project locally | [development entry (Chinese)](../zh-CN/README.md#开发入口) → [environment](ENVIRONMENT.md) → [contributing rules](../CONTRIBUTING.md) |
 | Consume content, dictionary and identity capabilities | [SDK selection and real install sources](SDK.md) → the corresponding package README and compilable examples |
 | Build a standalone application | [application boundaries](APPLICATIONS.md) → [out-of-repo developer kit](DEVELOPER_KIT.md) → [Notes example](../examples/mosaic-notes/README.md) → [app-development skill](../.agents/skills/mosaic-app-development/SKILL.md) |
+| Give an external agent a versioned product and operations reference | [Mosaic knowledge bundle (OKF)](knowledge/index.md) |
 | Declare deployment parameters for an app | [mosaic.app.yaml manifest specification](DEPLOY_MANIFEST.md) |
 | Connect to the Gateway or a third party | [Gateway routing](GATEWAY_SCOPE_ROUTING.md), [third-party onboarding](THIRD_PARTY_ONBOARDING.md) |
 
@@ -68,10 +69,8 @@ record the difference. Historical records are never current implementation instr
 | Documentation maintenance rules | [documentation governance](DOCUMENTATION.md) |
 
 There are no published public SDK packages, image tags or hosted demos yet. Default installs build
-from source; the remaining scope of existing features, T17 and the public delivery is tracked in the
-[main requirements status table](PUBLIC_BUILD_REQUIREMENTS.md#9-整体任务进度) (Chinese). Component
-notes for the legacy console apply to the retained optimus-ui only and are never a development
-standard for mosaic-admin.
+from source; release scope, accepted work and remaining public delivery are tracked in the
+[main requirements status table](PUBLIC_BUILD_REQUIREMENTS.md#9-整体任务进度) (Chinese).
 
 The sections below are annotated **reference lists**; the task tables above are the quick entry
 points, and one document may appear in both.

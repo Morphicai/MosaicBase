@@ -8,6 +8,11 @@ test('default deployment maps only the default site, with public browser and pri
     assert.equal(config.services.length, 1); assert.equal(config.applications.length, 1);
     const app = config.applications[0];
     assert.equal(app.ownerServiceKey, 'mosaic-site');
+    for (const target of ['browser', 'node']) {
+        const module = config.modules.find(row => row.key === app[target].bindings['platform.locale']);
+        assert.equal(module?.expose, './locale');
+        assert.equal(module.target, target);
+    }
     for (const module of config.modules) assert(module.entry.startsWith(module.target === 'browser' ? 'https://site.example/mf/' : 'http://core:8084/_mosaic/mf/node/'));
     assert(!JSON.stringify(config).includes('SECRET'));
 });

@@ -6,7 +6,7 @@ import { createAuthenticatedClient } from "./index";
 
 async function example() {
     // 创建认证客户端
-    const client = createAuthenticatedClient("http://localhost:8082");
+    const client = createAuthenticatedClient("http://localhost:8084");
 
     try {
         // 登录

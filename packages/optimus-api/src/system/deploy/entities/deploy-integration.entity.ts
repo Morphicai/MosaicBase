@@ -40,6 +40,12 @@ export class DeployIntegrationEntity {
     @Column({ type: "text", nullable: true, name: "deployed_manifest_json" })
     deployedManifestJson: string | null;
 
+    @Column({ type: "bigint", nullable: true, name: "deployed_attempt_id" })
+    deployedAttemptId: string | null;
+
+    @Column({ type: "text", nullable: true, name: "approved_grant_reasons_json" })
+    approvedGrantReasonsJson: string | null;
+
     /** 待审批触发原因(JSON:新增的 grants/domains 明细)。 */
     @Column({ type: "text", nullable: true, name: "pending_reason_json" })
     pendingReasonJson: string | null;

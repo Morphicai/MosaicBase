@@ -12,7 +12,7 @@ permission, and the public read needs no login.
 | Branding | Name and description per language | Display name, homepage description and SEO defaults |
 | SEO | Title and description per language | Search and share metadata; empty values fall back to that language's site name/description |
 | SEO | Share image | One image shared by all languages |
-| Languages | Default and enabled languages | The public configuration, content-entry redirects and which language URLs are reachable when no language is specified |
+| Languages | Default and enabled languages | Default site copy and languages available to content consumers |
 
 The form maintains copy for every enabled language: the first release ships Chinese and English
 toggles and shows other languages that have been configured. Keep at least one language; the
@@ -23,7 +23,7 @@ When a non-default language has every name, description and SEO field blank, no 
 created: the public side serves the default language and returns `copyMissing: true` together with
 the actual `language`. As soon as any copy for that language exists, a name becomes mandatory.
 Fallback is a whole-language fallback, never a per-field mix of languages. Requesting a language
-that is not enabled returns `400`, and the corresponding Portal page returns `404`.
+that is not enabled returns `400` from the configuration API. Each application decides how to handle its own routes.
 
 A failed save keeps your input. A stale edit baseline returns `409`: compare the current values,
 explicitly adopt the server version, then adjust and resubmit — you cannot overwrite another
@@ -33,13 +33,12 @@ default does not change the language operators work in.
 
 ### Disabling a language
 
-Before saving, the form shows the current published article count, the affected language paths and
+Before saving, the form shows the current published article count, the languages affected and
 the site copy that will be removed. The confirmation is valid only for the same operator, the
 current configuration revision, the candidate and that impact, and it expires after 15 minutes. If
 the impact changes after the preview — publishing content, for example — the submit is rejected and
-you must preview again. Articles and dictionary entries are not deleted; pages in the disabled
-language become inaccessible rather than falling back to another language. Re-enabling restores
-access to the retained articles but the removed site copy has to be filled in again. Closing and
+you must preview again. Articles and dictionary entries are not deleted; public article queries for that language no longer return those articles. Re-enabling makes the
+retained articles available to consumers again, but the removed site copy has to be filled in again. Closing and
 reopening the language toggle before saving keeps the copy you just edited in the form.
 
 ## API and SDK

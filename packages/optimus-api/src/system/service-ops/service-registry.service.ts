@@ -1,6 +1,6 @@
 import { BadRequestException, ConflictException, Injectable, Logger, NotFoundException, OnApplicationBootstrap } from "@nestjs/common";
 import { InjectRepository } from "@nestjs/typeorm";
-import { Repository } from "typeorm";
+import { EntityManager, Repository } from "typeorm";
 import { createHash } from "node:crypto";
 import { validate as validatePermissionCode } from "@mosaic-base/permission";
 import { parseRoutePattern, isReservedRootedPattern, matchRoutePattern, compareRouteSpecificity, ROUTE_PATTERN_MAX_LENGTH, type ParsedRoutePattern } from "@mosaic-base/common";
@@ -337,8 +337,8 @@ export class ServiceRegistryService implements OnApplicationBootstrap {
      * reconciler.reconcileOne() 读取 installStatus/installFingerprint 等
      * 新列——这些字段是平台内部治理状态,toEntry() 不透出(与决策一致)。
      */
-    async getRawByKey(key: string): Promise<ServiceRegistryEntity | null> {
-        return this.repo.findOne({ where: { key } });
+    async getRawByKey(key: string, manager?: EntityManager): Promise<ServiceRegistryEntity | null> {
+        return (manager?.getRepository(ServiceRegistryEntity) ?? this.repo).findOne({ where: { key } });
     }
 
     /**
@@ -536,7 +536,8 @@ export class ServiceRegistryService implements OnApplicationBootstrap {
         };
     }
 
-    async upsert(key: string, entry: ServiceEntry, by: string, baseline: ServiceConfigurationBaseline): Promise<{ key: string; id: number; configurationRevision: number }> {
+    async upsert(key: string, entry: ServiceEntry, by: string, baseline: ServiceConfigurationBaseline, manager?: EntityManager): Promise<{ key: string; id: number; configurationRevision: number }> {
+        const repo = manager?.getRepository(ServiceRegistryEntity) ?? this.repo;
         if (isBuiltinCoreServiceKey(key)) {
             throw new BadRequestException(`${key} 是平台内置核心服务，由配置声明管理，不支持通过接口修改/删除`);
         }
@@ -545,7 +546,7 @@ export class ServiceRegistryService implements OnApplicationBootstrap {
             throw new BadRequestException("apiPathPrefixes 已废弃，请使用 scope + Gateway Plane target");
         }
         this.validate(entry);
-        const existing = await this.repo.findOne({ where: { key } });
+        const existing = await repo.findOne({ where: { key } });
         assertServiceBaseline(existing, baseline);
         // entryType 省略时回退到 existing（见下方"六个字段"注释的完整说明）——
         // zone 前缀冲突检查必须用这个解析后的值，不能只看 entry.entryType：
@@ -558,13 +559,13 @@ export class ServiceRegistryService implements OnApplicationBootstrap {
         // 应用层先查是为了报出占用者;DB 唯一索引兜底并发窗口。同形状(参数仅按位置计)
         // 也是同一请求集合,同样拒绝——/a/:x 与 /a/:y 不能各挂一个 target。
         if (resolvedEntryType === "zone" && resolvedPathPattern) {
-            const clash = await this.repo.findOne({ where: { pathPattern: resolvedPathPattern } });
+            const clash = await repo.findOne({ where: { pathPattern: resolvedPathPattern } });
             if (clash && clash.key !== key) {
                 throw new BadRequestException(`pathPattern ${resolvedPathPattern} 已被 ${clash.key} 占用`);
             }
             const parsed = parseRoutePattern(resolvedPathPattern);
             if (parsed) {
-                for (const row of await this.repo.find()) {
+                for (const row of await repo.find()) {
                     if (row.key === key || row.entryType !== "zone" || !row.pathPattern) continue;
                     const other = parseRoutePattern(row.pathPattern);
                     if (other && other.shape === parsed.shape && other.raw !== parsed.raw) {
@@ -581,7 +582,7 @@ export class ServiceRegistryService implements OnApplicationBootstrap {
         const trustLevel = entry.trustLevel ?? existing?.trustLevel ?? DEFAULT_TRUST_LEVEL;
         const scope = entry.scope !== undefined ? entry.scope?.trim() || null : existing?.scope ?? null;
         if (scope) {
-            const scopeOwner = await this.repo.findOne({ where: { scope } });
+            const scopeOwner = await repo.findOne({ where: { scope } });
             if (scopeOwner && scopeOwner.key !== key) {
                 throw new BadRequestException(`scope ${scope} 已被 ${scopeOwner.key} 占用`);
             }
@@ -656,12 +657,12 @@ export class ServiceRegistryService implements OnApplicationBootstrap {
         const configurationRevision = existing ? existing.configurationRevision + 1 : 1;
         let id: number;
         if (existing) {
-            const result = await this.repo.update({ id: existing.id, key, configurationRevision: baseline.expectedRevision }, { ...fields, configurationRevision });
+            const result = await repo.update({ id: existing.id, key, configurationRevision: baseline.expectedRevision }, { ...fields, configurationRevision });
             if (result.affected !== 1) throw new ConflictException("SERVICE_CONFIGURATION_CONFLICT");
             id = existing.id;
         } else {
             try {
-                const result = await this.repo.insert({ key, ...fields, configurationRevision });
+                const result = await repo.insert({ key, ...fields, configurationRevision });
                 id = Number(result.identifiers[0].id);
             } catch (error) {
                 if (["SQLITE_CONSTRAINT_UNIQUE", "ER_DUP_ENTRY", "23505"].includes(error?.driverError?.code || error?.code)) throw new ConflictException("SERVICE_CONFIGURATION_CONFLICT");
@@ -669,7 +670,7 @@ export class ServiceRegistryService implements OnApplicationBootstrap {
             }
         }
         // 审计走事件 outbox,发失败不影响登记本身
-        await this.emitSafe(existing ? "service.updated" : "service.registered", key, entry, by);
+        if (!manager) await this.emitSafe(existing ? "service.updated" : "service.registered", key, entry, by);
         return { key, id, configurationRevision };
     }
 

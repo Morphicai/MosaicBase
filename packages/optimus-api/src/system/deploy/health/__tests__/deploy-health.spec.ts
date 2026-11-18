@@ -2,15 +2,17 @@ import "reflect-metadata";
 import { Connection, createConnection } from "typeorm";
 import { NotFoundException } from "@nestjs/common";
 import { DeployHealthService } from "../deploy-health.service";
+import { DeployHealthEvent, DeployHealthEvents } from "../deploy-health.events";
 import { DeployTargetService } from "../../targets/deploy-target.service";
 import { DeployTargetEntity } from "../../entities/deploy-target.entity";
 import { DeployableAppEntity } from "../../entities/deployable-app.entity";
 import { DeploymentEntity } from "../../entities/deployment.entity";
 import { DeployDriverRegistry } from "../../contract/driver-registry";
+import { DeploymentOrchestrationService } from "../../orchestration/deployment-orchestration.service";
+import { DeploymentProjectionService } from "../../projection/projection.service";
 
 /**
- * 健康巡检语义(拍板项 6):失联 → 标 stale + 告警(翻转才发,不轰炸),
- * 绝不误报 healthy;恢复 → 清 stale;总览聚合含 stale 标记。
+ * 失联保留最后已知状态，恢复时重新读取应用状态。这些变化不依赖事件订阅方。
  */
 
 function fakeSecrets() {
@@ -38,8 +40,10 @@ describe("DeployHealthService", () => {
     let connection: Connection;
     let health: DeployHealthService;
     let targetService: DeployTargetService;
-    let alerts: { subject: string; text: string }[];
+    let observed: DeployHealthEvent[];
     let targetId: string;
+    let orchestration: DeploymentOrchestrationService;
+    let readStatus: jest.SpyInstance;
 
     beforeEach(async () => {
         connection = await createConnection({
@@ -51,15 +55,19 @@ describe("DeployHealthService", () => {
         });
         const secrets = fakeSecrets();
         const registry = new DeployDriverRegistry();
-        alerts = [];
+        observed = [];
         const targetRepo = connection.getRepository(DeployTargetEntity);
         const deploymentRepo = connection.getRepository(DeploymentEntity);
+        const appRepo = connection.getRepository(DeployableAppEntity);
         targetService = new DeployTargetService(targetRepo as never, deploymentRepo as never, registry, secrets.service, logService);
+        const events = new DeployHealthEvents({ publish: async (event) => { observed.push(event); } });
+        orchestration = new DeploymentOrchestrationService(
+            appRepo, targetRepo, deploymentRepo, registry, secrets.service, {} as never,
+            new DeploymentProjectionService(deploymentRepo, { pollTimeoutMs: 25 }), targetService, {} as never, logService, events,
+        );
+        readStatus = jest.spyOn(registry.get("fake")!, "readStatus").mockResolvedValue({ state: "healthy", checkedAt: new Date() });
         health = new DeployHealthService(
-            targetRepo as never, deploymentRepo as never, connection.getRepository(DeployableAppEntity) as never,
-            targetService,
-            { send: async (input) => { alerts.push(input); } },
-            logService,
+            targetRepo, deploymentRepo, appRepo, targetService, events, logService, orchestration,
         );
 
         const target = await targetService.create(actor, {
@@ -73,20 +81,19 @@ describe("DeployHealthService", () => {
         }));
         await deploymentRepo.save(deploymentRepo.create({
             appId: "1", targetId, envName: "prod",
-            state: "healthy", checkedAt: new Date("2026-11-05T10:00:00Z"), isStale: false,
+            supplierAppId: "supplier-app", attemptPhase: "healthy", state: "healthy",
+            checkedAt: new Date("2026-11-05T10:00:00Z"), isStale: false,
         }));
     });
 
     afterEach(async () => { await connection?.close(); });
 
-    it("失联:投影标 stale + 告警到达,不误报 healthy;连续失败不重复告警", async () => {
+    it("失联只发布一次事件，投影保留最后已知状态与时间", async () => {
         await connection.getRepository(DeployTargetEntity).update({ targetId }, { baseUrl: "fake://dead" });
 
-        const first = await health.probeAll();
-        expect(first[0].ok).toBe(false);
-        expect(first[0].alerted).toBe(true);
-        expect(alerts).toHaveLength(1);
-        expect(alerts[0].subject).toContain("失联");
+        const [, first] = await Promise.all([health.backgroundProbe(), health.probeTarget(targetId)]);
+        expect(first.ok).toBe(false);
+        expect(observed).toEqual([expect.objectContaining({ type: "target.unreachable", targetId: String(targetId) })]);
 
         const deployment = await connection.getRepository(DeploymentEntity).findOne({ where: { deploymentId: "1" } });
         // stale + 最后已知状态原样保留(不是 healthy 改写,也不是 unknown)
@@ -94,17 +101,18 @@ describe("DeployHealthService", () => {
         expect(deployment!.state).toBe("healthy");
         expect(deployment!.checkedAt).toEqual(new Date("2026-11-05T10:00:00Z"));
 
-        // 连续失联:不再重复告警
+        // 连续失联:不再重复发事件
         const second = await health.probeAll();
         expect(second[0].ok).toBe(false);
-        expect(second[0].alerted).toBe(false);
-        expect(alerts).toHaveLength(1);
+        expect(observed).toHaveLength(1);
     });
 
-    it("恢复探活:清 stale;总览聚合含 stale/时间戳标记", async () => {
+    it("Target 恢复后先重读应用；应用已停止时不把旧健康状态恢复为当前健康", async () => {
         await connection.getRepository(DeployTargetEntity).update({ targetId }, { baseUrl: "fake://dead" });
         await health.probeAll();
         await connection.getRepository(DeployTargetEntity).update({ targetId }, { baseUrl: "fake://local" });
+        const checkedAt = new Date("2026-11-18T10:00:00Z");
+        readStatus.mockResolvedValue({ state: "stopped", rawState: "exited", checkedAt });
 
         const recovered = await health.probeAll();
         expect(recovered[0].ok).toBe(true);
@@ -116,23 +124,40 @@ describe("DeployHealthService", () => {
         expect(overview.targets[0].deployments[0]).toMatchObject({
             appName: "member-points",
             envName: "prod",
+            state: "stopped",
             isStale: false,
-            checkedAt: new Date("2026-11-05T10:00:00Z"),
+            checkedAt,
         });
+        expect(deployment!.attemptPhase).toBe("healthy");
     });
 
-    it("告警通道未配置:alertError 显式暴露,不静默吞掉", async () => {
-        const failing = new DeployHealthService(
-            connection.getRepository(DeployTargetEntity) as never,
-            connection.getRepository(DeploymentEntity) as never,
-            connection.getRepository(DeployableAppEntity) as never,
+    it("Target 探活成功但应用状态迟迟不返回时，显示未知且只发一次投影超时事件", async () => {
+        readStatus.mockImplementation(() => new Promise(() => {}));
+        await health.probeAll();
+        await health.probeAll();
+        const [target] = (await health.overview()).targets;
+        expect(target.lastProbeOk).toBe(true);
+        expect(target.deployments[0]).toMatchObject({ state: "unknown", isDeploying: false, isStale: false });
+        expect(observed).toEqual([expect.objectContaining({ type: "deployment.projection-timeout", deploymentId: "1" })]);
+    });
+
+    it("慢速事件订阅方不会阻塞探活或后台状态查询", async () => {
+        const publish = jest.fn(() => new Promise<void>(() => {}));
+        const withSlowSubscriber = new DeployHealthService(
+            connection.getRepository(DeployTargetEntity),
+            connection.getRepository(DeploymentEntity),
+            connection.getRepository(DeployableAppEntity),
             targetService,
-            { send: () => Promise.reject(new Error("ALERT_CHANNEL_UNCONFIGURED")) },
+            new DeployHealthEvents({ publish }),
             logService,
+            orchestration,
         );
         await connection.getRepository(DeployTargetEntity).update({ targetId }, { baseUrl: "fake://dead" });
-        const summary = await failing.probeAll();
-        expect(summary[0].alerted).toBe(false);
-        expect(summary[0].alertError).toBe("ALERT_CHANNEL_UNCONFIGURED");
+        const [summary] = await withSlowSubscriber.probeAll();
+        expect(summary.ok).toBe(false);
+        expect(publish).toHaveBeenCalledTimes(1);
+        const [target] = (await withSlowSubscriber.overview()).targets;
+        expect(target.lastProbeOk).toBe(false);
+        expect(target.deployments[0].isStale).toBe(true);
     });
 });

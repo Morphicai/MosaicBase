@@ -73,7 +73,7 @@ DB_PASSWORD=your_test_database_password
 DB_DATABASE=optimus_e2e
 
 # 应用
-APP_PORT=8082
+APP_PORT=8084
 NODE_ENV=e2e
 
 # 存储

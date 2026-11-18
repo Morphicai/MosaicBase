@@ -3,7 +3,7 @@
 import { useSiteRuntime } from '../../platform/browser';
 import { BRAND_NAME } from "@mosaic-base/brand";
 
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { useAuth } from '@mosaic-base/auth-ui';
 import type { ResolvedSiteConfig } from '@mosaic-base/site-contract';
 import { Logo } from '../Logo';
@@ -23,10 +23,10 @@ import LanguageSwitch from './LanguageSwitch';
  * 跨应用目标原生 <a> 整页加载——导航目标是注册表分发的页面命名空间,可能是另一个
  * 独立 Next 应用,next/link 的客户端路由跨应用无法提交。
  */
-export default function Header({ site, language, nav = [] }: { site: ResolvedSiteConfig | null; language: string | undefined; nav?: NavItem[] }) {
+export default function Header({ site, language, nav = [], localizedRoutes = true, languageControl }: { site: ResolvedSiteConfig | null; language: string | undefined; nav?: NavItem[]; localizedRoutes?: boolean; languageControl?: ReactNode }) {
   const { enableAuth } = useSiteRuntime();
   const text = uiText(language);
-  const to = (href: string) => href === '/docs'
+  const to = (href: string) => !localizedRoutes ? href : href === '/docs'
     ? `/docs?locale=${language?.startsWith('zh') ? 'zh-CN' : 'en-US'}`
     : (language ? localHref(href, language) : href);
   const navigation = nav;
@@ -90,8 +90,6 @@ export default function Header({ site, language, nav = [] }: { site: ResolvedSit
   return (
     <header
       className="sticky top-0 z-50 bg-white/90 dark:bg-slate-900/90 backdrop-blur-lg supports-[backdrop-filter]:bg-white/70 dark:supports-[backdrop-filter]:bg-slate-900/70 border-b border-gray-200/50 dark:border-slate-700/50"
-      /* 跨文档 View Transitions:页头按命名元素做形变,整页切换时保持站头连贯。 */
-      style={{ viewTransitionName: 'site-header' }}
     >
       <div className="max-w-7xl mx-auto px-6 sm:px-8 lg:px-12">
         <div className="flex justify-between items-center h-20">
@@ -127,7 +125,7 @@ export default function Header({ site, language, nav = [] }: { site: ResolvedSit
 
           {/* Right Side Actions - 用户操作区 */}
           <div className="hidden lg:flex items-center space-x-4">
-            <LanguageSwitch languages={site?.enabledLanguages ?? []} label={text.language} />
+            {languageControl ?? (localizedRoutes && <LanguageSwitch languages={site?.enabledLanguages ?? []} label={text.language} />)}
             {isLoading ? (
               <div className="flex items-center space-x-2">
                 <div className="animate-spin rounded-full h-5 w-5 border-2 border-gray-300 border-t-[#3576f6]"></div>
@@ -244,11 +242,11 @@ export default function Header({ site, language, nav = [] }: { site: ResolvedSit
                   {link.label}
                 </AppLink>
               ))}
-              <LanguageSwitch
+              {languageControl ?? (localizedRoutes && <LanguageSwitch
                 languages={site?.enabledLanguages ?? []}
                 label={text.language}
                 onNavigate={() => setIsMenuOpen(false)}
-              />
+              />)}
 
               {isLoading ? (
                 <div className="pt-4 border-t border-gray-200 dark:border-slate-700">

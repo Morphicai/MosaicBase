@@ -1,5 +1,6 @@
 import { createInstance } from '@module-federation/enhanced/runtime';
 import type { Bootstrap, LoadModule, Shell, ShellOptions, Target } from './contracts';
+export { createBrowserLocaleHost, fallbackLocale, readRequestLocale } from './locale';
 
 /** Adapts the official MF runtime; never holds application SDK/user instances. */
 export function createModuleLoader({ target, timeoutMs = 10_000, plugins = [] }: {

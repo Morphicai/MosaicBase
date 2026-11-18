@@ -7,38 +7,38 @@
 ## Requirements
 
 ### Requirement: 服务端展示真实发布内容
-官网和博客 SHALL 在原始 HTML 展示当前公开配置与已发布内容。网站文章详情 SHALL 仅按 slug 读取，未找到或撤下返回实际 HTTP 404，故障不得伪装不存在。语言化页面 SHALL 在服务端按该语言渲染：`<html lang>`、配置文案与文章内容 SHALL 与 URL 所属语言一致，某语言缺译文时 SHALL 返回 404 而不是渲染另一种语言的内容。
+官网和博客 SHALL 在原始 HTML 展示当前公开配置与已发布内容。未找到或撤下的详情 SHALL 返回实际 HTTP 404，服务故障不得伪装成内容不存在。带显式语言的文章详情 SHALL 按路由声明的语言查询 slug，不存在指定语言的文章时返回 404。无语言前缀的应用路由 SHALL 自行选择如何使用平台语言偏好，并在展示已发布的回退内容时标注该内容的实际语言。
 
 #### Scenario: 无 JavaScript 读取文章
 - **WHEN** 访客请求已发布文章的详情
 - **THEN** 响应 HTML 包含正文、图片及 SEO，而不是仅客户端加载占位
 
 #### Scenario: 撤下或不存在
-- **WHEN** 文章被撤下或 slug 不存在
+- **WHEN** 文章被撤下或路由引用的文章不存在
 - **THEN** 网站详情返回 404，搜索索引不列出该文章
 
 #### Scenario: 语言与 URL 一致
-- **WHEN** 访客请求 en-US 的文章详情
-- **THEN** 返回 HTML 的 `lang` 标记为 en-US，正文与界面文案为英文
+- **WHEN** 访客访问显式指定 en-US 的文章路由
+- **THEN** 文章正文按该路由语言读取并标注 `lang="en-US"`，与文章独立的站点控件仍可跟随访客偏好
 
 #### Scenario: 缺失译文不渲染他语言正文
 - **WHEN** 访客请求 en-US 下不存在的译文 slug
-- **THEN** 返回 404 页面并带有该语言的必要提示，页面不含中文正文
+- **THEN** 显式语言路由返回 404 页面并带有该语言的必要提示，页面不含中文正文
 
 ### Requirement: 更新与索引受控
-配置及内容变更 SHALL 在刷新后 60 秒内可见；canonical/Open Graph/robots/sitemap SHALL 使用已配置公开 URL，仅索引真实公开页面与发布文章，排除草稿、预览、后台、认证和开发页面。canonical SHALL 指向该语言自身的 URL，各语言的对应译文 SHALL 通过 hreflang 互相声明；sitemap SHALL 只列出真实可访问的语言页面。
+默认站 SHALL use the configured public origin for canonical URLs and sitemap entries. Public results SHALL exclude drafts, preview, admin and auth routes. Each application SHALL own the address and language metadata of the pages it serves.
 
 #### Scenario: 修改配置并重新发布
-- **WHEN** 管理员修改公开 URL/SEO，编辑者发布下一版本
-- **THEN** 后续 HTML 与 sitemap 在约定时限内呈现新值，草稿不进入索引
+- **WHEN** an operator updates the published site configuration
+- **THEN** the default home's metadata reflects the updated configuration within the normal refresh window.
 
 #### Scenario: 语言版权与 hreflang
-- **WHEN** 访客读取某语言的已发布文章
-- **THEN** canonical 指向该语言的 URL，hreflang 列出其他语言中确实已发布的译文，不含未发布译文
+- **WHEN** an application explicitly publishes language-specific pages
+- **THEN** the application owns how it declares their canonical and alternate URLs.
 
 #### Scenario: sitemap 不含未发布译文
-- **WHEN** 某译文组的 en-US 译文仍未发布
-- **THEN** sitemap 不包含 en-US 的该文章地址，中文页面仍被正常列出
+- **WHEN** a translation is not published
+- **THEN** the default sitemap does not invent a URL for that translation.
 
 ### Requirement: 官网没有伪造指标或隐式集合依赖
 新站点 SHALL 能以安全默认模板、空内容提示或明确故障反馈运行，不展示伪造客户/使用量，也不依赖未创建的开发集合。语言切换入口 SHALL 只提供可到达的启用语言，某语言下没有可展示页面时 SHALL 展示该语言的空状态或明确提示。
@@ -55,37 +55,6 @@
 - **WHEN** 先请求 zh-CN 页面再请求 en-US 的对应地址
 - **THEN** 两者返回各自语言的内容，不因缓存而复用另一种语言的正文或文案
 
-### Requirement: 内容驱动的公开页面使用语言前缀 URL
-首页、博客列表与博客详情 SHALL 位于 `/{语言}/…` 路径下。不带语言前缀的内容读请求 SHALL 以307且no-store跳转到当前默认语言的对应地址；默认语言保存后后续正常请求 SHALL 使用新值，服务故障时可沿用上次成功值。未启用语言前缀 SHALL 返回404。接口、认证回调、个人中心、静态资源、站点地图与robots、不含译文营销静态页 SHALL 不加语言前缀或重定向。
-
-#### Scenario: 无前缀访问首页
-- **WHEN** 访客请求 `/`
-- **THEN** 收到307/no-store，目标为当前默认语言的首页
-
-#### Scenario: 无前缀访问博客文章
-- **WHEN** 访客请求不带语言前缀的博客文章路径
-- **THEN** 收到307/no-store，保留内容路径和查询串
-
-#### Scenario: 默认语言更新
-- **WHEN** 管理员更新默认语言后访客再次请求无前缀入口
-- **THEN** 正常读取当前配置并跳转新语言，不使用旧的成功响应缓存
-
-#### Scenario: 未启用的语言前缀
-- **WHEN** 访客请求站点未启用语言的页面
-- **THEN** 返回404，不渲染默认语言内容充数
-
-#### Scenario: 非内容路径不被改写
-- **WHEN** 请求接口、认证回调、个人中心、站点地图或不含译文的营销静态页
-- **THEN** 不加前缀且不重定向
-
-#### Scenario: 切换语言为跨文档边界
-- **WHEN** 访客切换语言
-- **THEN** 以整页加载请求目标语言文档,文档lang、页头菜单、登录文案及内容链接由服务端按目标语言渲染;客户端软导航不得跨语言(共享铬随根布局按请求头本地化,软导航不重渲根布局)
-
-#### Scenario: 缺少站点译文时保留界面语言
-- **WHEN** 页面语言已启用，但站点名称因缺少译文而回退
-- **THEN** 页头菜单、登录文案与内容链接仍跟随URL中的启用语言
-
 ### Requirement: 首页不含无来源的指标
 首页 SHALL NOT 展示写死的客户数量、使用量、可用性或类似数字。此类数字在没有可信数据来源时 SHALL 不出现，全新安装的首页 HTML 中不得含有此类声称。
 
@@ -98,20 +67,19 @@
 - **THEN** 页面显示明确的故障反馈，不回退到写死的指标或功能清单充当真实内容
 
 ### Requirement: 通用品牌与固定导航
-
-官网通用品牌名称与Logo SHALL 来自当前语言公开站点配置。壳的全局导航与页脚 SHALL 由注册/组合数据驱动并随业务启停联动,不属于站点配置;业务应用内部的导航与页脚 SHALL 由应用固定维护;站内内容链接 SHALL 带当前语言前缀,外部和不含译文页面链接 SHALL 保持原样。
+官网通用品牌名称与 Logo SHALL 来自站点配置。壳的全局导航与页脚 SHALL 随业务启停联动；业务应用内部导航与页脚 SHALL 由应用维护。壳 SHALL only link to concrete registered entries, without synthesizing language prefixes or query parameters.
 
 #### Scenario: 修改品牌后生效
-- **WHEN** 管理员修改语言名称或共享Logo并刷新对应语言页面
-- **THEN** 页面使用当前语言的品牌,全局导航仍可用
+- **WHEN** 已公开的品牌配置更新
+- **THEN** 默认站点显示更新后的名称和 Logo。
 
 #### Scenario: 站点内部链接保持语言
-- **WHEN** 访客在en-US页面查看博客导航
-- **THEN** 链接指向en-US前缀下的博客
+- **WHEN** a Zone registers only a route requiring parameters
+- **THEN** the default navigation does not invent a concrete URL for that route.
 
 #### Scenario: 启停联动
-- **WHEN** 管理员停用某业务页面命名空间后刷新任意页面
-- **THEN** 全局导航不再显示该业务入口,其余导航与页脚不受影响
+- **WHEN** a Zone with a concrete entry is disabled
+- **THEN** its entry disappears from navigation.
 
 ### Requirement: 参考应用通过基座契约消费能力
 现有官网/博客/文档 SHALL 迁为独立Mosaic Shell上的参考应用，通过当前应用配置中的MF SDK读取站点、已发布文章和动态词条，默认MF实现复用当前领域SDK。Portal SHALL 仅承担服务端接入。参考组合 SHALL 保留首页/博客/文档、语言/SEO、媒体与认证。公开SSR读取 SHALL 不携带用户身份且不跨请求缓存已完成内容；SSR SHALL 传递本次安全browser配置，开发者保证分端接口兼容。资料页 SHALL 使用选定MF Auth SDK读取和退出，不请求延期业务或展示不可达入口。
@@ -155,17 +123,56 @@
 - **THEN** 公开正文可读且旧私有资料不显示；服务恢复后通过当前认证能力重校验
 
 ### Requirement: sitemap 由默认站单一出口聚合
-
-全站 sitemap SHALL 由默认站唯一提供;数据源 SHALL 包含站点配置、文章清单与注册表的命名空间投影(启用注册且可索引的命名空间根,私有/调试图径除外);静态子页 SHALL 随其根的注册状态启停(根停用则根与子页都不列);MUST NOT 由各业务镜像各自发布 sitemap。
+默认站的 sitemap SHALL list the home and concrete enabled public Zone entries without deriving article URLs or choosing route parameters.
 
 #### Scenario: 注册根进入 sitemap
-- **WHEN** 启用含 `/docs/*` 的注册行后请求 sitemap
-- **THEN** sitemap 包含 `/docs` 入口;停用该行后再次请求不包含
+- **WHEN** a Zone enables `/docs/*`
+- **THEN** `/docs` is listed, and disappears when the Zone is disabled.
 
 ### Requirement: 页面级片段由 zone 自报(过渡期)
-
-注册业务的页面级 URL 清单 SHALL 最终由各 zone 自报片段、默认站聚合;过渡期内默认站先覆盖站点配置、文章与注册根,片段协议在本变更后单独补充。
+业务页面的 URL 清单 SHALL be owned by the application. Until a contribution interface is defined, the default sitemap SHALL include only the default home and concrete registered entries.
 
 #### Scenario: 过渡期口径
-- **WHEN** 部署含多页文档业务且片段协议尚未实现
-- **THEN** sitemap 至少包含站点页、文章页与 `/docs` 根;文档子页缺失属已知过渡状态,不视为回归
+- **WHEN** a multi-page app has not contributed a page inventory
+- **THEN** the default sitemap does not generate its detail URLs from language or article configuration.
+
+### Requirement: 默认公开路径不包含语言规则
+默认站点 SHALL 直接使用语言无关的公开路径。Portal SHALL 按开发者登记的原始路径处理业务页面，并 SHALL NOT 根据语言插入、删除或者替换路径段。应用可以负责自己显式登记的语言化路径。
+
+#### Scenario: Default homepage
+- **WHEN** a visitor opens `/`
+- **THEN** the registered home app serves the request or the bundled home renders directly, with no language redirect.
+
+#### Scenario: Blog route
+- **WHEN** an application registers `/blog/*` or `/:locale/blog/*`
+- **THEN** Portal forwards only matching original requests without choosing a locale or changing their paths.
+
+### Requirement: 默认站使用访客语言并提供切换入口
+内置默认站 SHALL 使用访客语言渲染其支持的界面文案，并以 `platform.locale` 提供同页语言选择。切换 SHALL 不修改 URL、查询参数或站点默认语言。若站点品牌文案在目标语言缺失，现有站点配置回退可继续使用；文案回退 SHALL NOT 覆盖访客的语言偏好。
+
+#### Scenario: 同一首页可以切换和刷新
+- **WHEN** 英文浏览器访问 `/`，访客在默认站切换到 `zh-CN` 后刷新
+- **THEN** 地址仍为 `/`，默认站切换入口和可翻译界面显示中文，刷新后的原始 HTML 及 `<html lang>` 一致。
+
+#### Scenario: 品牌文案回退不改变语言选择
+- **WHEN** 访客选择 `zh-CN`，但站点只填写了英文品牌文案
+- **THEN** 英文品牌文案仍可显示，语言选择和其他已翻译界面仍保持 `zh-CN`。
+
+#### Scenario: 站点配置读取失败或没有目标界面词条
+- **WHEN** 默认站无法读取站点配置，或访客选择了已启用但暂无界面资源的语言
+- **THEN** 默认站显示其可用的英文界面，标注实际界面语言；缺少词条不改写访客偏好。配置不可用时首页和 404 仍有可读内容。
+
+### Requirement: 独立业务应用决定如何消费访客语言
+独立应用 SHALL 能通过平台契约按模块选择是否跟随访客语言。显式登记的 `{locale}` 路由仍由应用处理；进入这样的路由 SHALL NOT 自动写入访客偏好。应用用平台词条时 SHALL 显式传所选语言，且仍能使用自身文案或本地兜底。
+
+#### Scenario: 部署博客的评论界面使用平台词条
+- **WHEN** 同一访客在默认站设为英文，进入部署博客的 `/zh-CN/blog/...` 文章，后台已维护评论界面的英中词条
+- **THEN** 博客可通过 `platform.locale` 读取英文，并调用 `i18n.messages.load(namespace, 'en-US')` 显示英文评论界面；网址、中文文章和评论归属不变。
+
+#### Scenario: 后台词条更新后的公开读取
+- **WHEN** 后台更新上述英文评论词条，访客重新请求页面或应用显式刷新当前词条
+- **THEN** 页面显示后台保存后的结果；原有 SDK 的命名空间、缓存和缺译文回退契约不变。
+
+#### Scenario: 评论界面词条含标签字样或引号
+- **WHEN** 博客将后台词条输出到评论区的正文或可访问性属性
+- **THEN** 词条按纯文本显示，标签和引号不改变页面结构或行为；评论区域可标注与文章不同的实际界面语言。
