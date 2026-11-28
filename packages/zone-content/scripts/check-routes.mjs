@@ -7,6 +7,8 @@ const routes = new Set(Object.values(JSON.parse(await readFile(resolve(output, '
 const expected = [
   '/api/health',
   '/blog', '/blog/[entry]', '/blog-render',
+  '/news', '/news/[entry]', '/announcements', '/announcements/[entry]',
+  '/article', '/article/[categoryId]', '/article/content/[entry]',
   '/[locale]/blog', '/[locale]/blog/[entry]', '/[locale]/preview/[id]',
 ];
 for (const route of expected) assert(routes.delete(route), 'Missing expected Blog route: ' + route);

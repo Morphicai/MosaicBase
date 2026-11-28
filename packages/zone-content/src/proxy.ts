@@ -1,12 +1,8 @@
 import { NextResponse, NextRequest } from 'next/server';
 import { canonicalLanguageTag } from '@mosaic-base/site-contract';
+import { contentRootNames, parseContentPath } from './lib/content-path';
 
 const assetRoot = '/content-static';
-
-/** 本 zone 只负责 /blog 命名空间(注册 pattern `/:locale/blog/*` 与 `/blog/*` 的无前缀入口)。 */
-function isBareBlogPath(pathname: string): boolean {
-  return pathname === '/blog' || pathname.startsWith('/blog/');
-}
 
 export async function proxy(request: NextRequest) {
   const { pathname } = request.nextUrl;
@@ -25,19 +21,14 @@ export async function proxy(request: NextRequest) {
     return new NextResponse(null, { status: 404 });
   if (pathname === '/blog-render' || pathname.startsWith('/blog-render/'))
     return new NextResponse(null, { status: 404 });
-  if (isBareBlogPath(pathname) && request.method === 'GET'
-      && request.headers.get('accept') === 'application/vnd.mosaic.content-blog+json') {
-    const entry = /^\/blog(?:\/([^/]+))?\/?$/.exec(pathname);
-    if (!entry) return new NextResponse(null, { status: 404 });
+  if (contentRootNames.some(root => pathname === '/' + root || pathname.startsWith('/' + root + '/'))
+      && request.method === 'GET' && request.headers.get('accept') === 'application/vnd.mosaic.content-blog+json') {
+    if (!parseContentPath(pathname)) return new NextResponse(null, { status: 404 });
     const url = request.nextUrl.clone();
     url.pathname = '/blog-render';
     const headers = new Headers(request.headers);
     headers.delete('x-mosaic-blog-entry');
-    if (entry[1]) {
-      try { headers.set('x-mosaic-blog-entry', encodeURIComponent(decodeURIComponent(entry[1]))); }
-      catch { return new NextResponse(null, { status: 404 }); }
-    }
-    // The production route handler sees the original query, so pass the rewritten entry separately.
+    headers.set('x-mosaic-content-path', pathname);
     return NextResponse.rewrite(url, { request: { headers } });
   }
 

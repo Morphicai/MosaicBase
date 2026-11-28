@@ -14,6 +14,26 @@
 
 同一命令可用 `status` 查看接线、`disable` 撤下博客与兼容页面、`enable` 恢复。重跑 `install` 保留人工停用。停用不会删除文章、媒体、身份或资产。启用后访问 `/blog` 与 `/blog/:id`，同址切语言。兼容页面按 URL 语言读取原 slug，历史无语言非数字 slug 会跳到稳定 ID；历史数字 slug 需使用显式语言地址。
 
+需要完整内容入口时，将安装命令的 `install` 换成 `sections`。它会为同一个 `zone-content` 登记 `/blog/*`、`/news/*`、`/announcements/*`、`/article/*`，保留已有登记的启停状态。`disable` 和 `enable` 也作用于已登记的这些入口。新闻和公告分别用 `MOSAIC_CONTENT_NEWS_CATEGORY`、`MOSAIC_CONTENT_ANNOUNCEMENTS_CATEGORY` 绑定后台分类代码；未绑定的栏目显示空态。`MOSAIC_CONTENT_ARTICLE_CATEGORIES` 可用逗号分隔列出目录分类代码，省略时使用博客、新闻和公告配置的分类。
+
+`/article` 列出选定范围内有已发布文章的分类；`/article/:categoryId` 展示分类直属文章，`/article/content/:id` 展示文章详情。页面和切换语言仍仅读取已发布内容。外部宿主通过 Multi-Zone 使用这些入口时，要转发自己启用的前缀及共用的静态、媒体和语言资源。
+
+## 在后台维护栏目
+
+博客默认使用封面卡片，新闻使用带摘要的时间列表，公告使用紧凑列表。无封面文章使用栏目图形；公开详情和固定版本预览共用正文样式。
+
+在 **内容管理 → 元数据** 新建一个共享、公开的元数据组，例如 `site.publications`，并将其 key 配给 `MOSAIC_CONTENT_SECTIONS_GROUP`。组中只放公开展示设置。需要定制哪个字段就添加哪个字段，并开启该字段的公开权限：
+
+| 字段 | 类型 | 示例 |
+| --- | --- | --- |
+| `blogTitle`、`newsTitle`、`announcementsTitle`、`articleTitle` | 文本，可开启多语言 | 产品动态 |
+| `blogDescription`、`newsDescription`、`announcementsDescription`、`articleDescription` | 文本，可开启多语言 | 查看近期版本和更新 |
+| `blogCategory`、`newsCategory`、`announcementsCategory` | 共享文本，填写后台现有分类代码 | `product` |
+| `blogLayout`、`newsLayout`、`announcementsLayout`、`articleLayout` | 共享单选，选项为 `cards`、`list`、`compact` | `list` |
+| `articleCategories` | 共享文本列表，最多 24 项 | `blog`、`product`、`announcements` |
+
+保存草稿不会影响公开页面；发布后下次读取生效，无需重建。未配置的字段使用部署配置和默认样式。栏目路由的启停仍在服务目录管理。目录当前只显示配置名单中已有公开文章的分类，分类使用公开文章中的名称、描述与图标，自定义图标未识别时使用通用文件夹。
+
 若 `status` 提示 `legacy-docs-attached`，继续用原镜像和接线。先按[官网移交说明](../../examples/mosaic-official-docs/README.md)验证独立官网并显式移交 `/docs/*`，再核对原 Content 的路由归属并更新登记。不要同时套用新旧 overlay。回退时撤掉新博客行，再恢复旧镜像与保存的登记配置。
 
 ## 路由与配置
@@ -21,6 +41,8 @@
 | 用途 | 路径 | 何时登记 |
 | --- | --- | --- |
 | 博客列表、详情 | `/blog`、`/blog/:id` | 安装 |
+| 新闻、公告 | `/news`、`/news/:id`、`/announcements`、`/announcements/:id` | `sections` |
+| 分类目录、分类页、通用文章详情 | `/article`、`/article/:categoryId`、`/article/content/:id` | `sections` |
 | Content 自有 Next 静态资源 | `/content-static/_next/static/*` | 安装；停用博客后仍可用 |
 | 平台 Browser MF | `/mf/<digest>/*` | 由 Portal 提供；不受博客启停影响 |
 | 旧语言地址、授权草稿预览 | `/:locale/blog/*`、`/:locale/preview/*` | 显式运行 `compat` |

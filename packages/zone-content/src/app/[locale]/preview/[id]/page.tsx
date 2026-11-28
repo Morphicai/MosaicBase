@@ -3,7 +3,6 @@ import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
 import { ArticleContent } from '@/components/article/ArticleContent';
 import { getEnabledSite } from '@mosaic-base/site-kit/server';
-import { buildPageMetadata } from '@mosaic-base/site-kit/server';
 import { uiText } from '@mosaic-base/site-kit';
 
 export const metadata: Metadata = { robots: { index: false, follow: false }, referrer: "no-referrer" };
@@ -42,11 +41,9 @@ export default async function PreviewPage({
       <div className="border-b bg-amber-50 px-4 py-2 text-center text-xs text-amber-800">
         {text.previewBanner}
       </div>
-      <article className="py-16 lg:py-24" lang={article.language} dir="auto">
-        <div className="max-w-7xl mx-auto px-6 sm:px-8 lg:px-12">
-          <ArticleContent article={article} language={locale} showMeta showTags />
-        </div>
-      </article>
+      <main className="publication-shell">
+        <ArticleContent article={article} language={locale} />
+      </main>
     </div>
   );
 }

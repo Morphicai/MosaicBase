@@ -6,13 +6,18 @@ import { parseRoutePattern, compareRouteSpecificity, matchRoutePattern } from '@
 
 const owner = 'zone-content';
 const assets = ['zone-content-blog-assets', '/content-static/:group/*', '/content-static'];
-const blog = ['zone-content-blog-plain', '/blog/*', '/blog'];
+const blog = ['zone-content-blog-plain', '/blog/*', '/blog', 'Blog'];
+const sections = [
+  ['zone-content-news', '/news/*', '/news', 'News'],
+  ['zone-content-announcements', '/announcements/*', '/announcements', 'Announcements'],
+  ['zone-content-articles', '/article/*', '/article', 'Articles'],
+];
 const compatibility = [
   ['zone-content-blog-locale', '/:locale/blog/*', ''],
   ['zone-content-preview', '/:locale/preview/*', ''],
 ];
 const routedToContent = row => row.gatewayTargets?.page?.serviceKey === owner;
-const knownBlogRows = new Set([blog[0], ...compatibility.map(row => row[0])]);
+const knownBlogRows = new Set([blog, ...sections, ...compatibility].map(row => row[0]));
 
 function intersection(a, b) {
   const segments = [];
@@ -45,18 +50,19 @@ function preflight(rows, entry) {
     const overlap = intersection(target, other);
     const sameSpace = target.shape === other.shape;
     // The compatibility routes serve locale names, not arbitrary parameter values such as content-static.
-    const validLocale = !pattern.startsWith('/:locale/') || /^[a-z]{2,3}-[a-z]{2}$/i.test(overlap?.split('/')[1] ?? '');
+    const includesLocale = pattern.startsWith('/:locale/') || row.pathPattern.startsWith('/:locale/');
+    const validLocale = !includesLocale || /^[a-z]{2,3}(?:-[a-z0-9]{2,8})*$/i.test(overlap?.split('/')[1] ?? '');
     const genuineOverlap = validLocale && overlap !== null && matchRoutePattern(other, overlap) && matchRoutePattern(target, overlap);
     if (sameSpace || (genuineOverlap && row.enabled !== false && compareRouteSpecificity(other, target) > 0))
       throw new Error(pattern + ' is occupied by ' + row.key + ' (' + row.pathPattern + ')');
   }
 }
 
-export async function configureContentBlog({ origin, token, category, mode = 'install', request = fetch, wait = delay }) {
+export async function configureContentBlog({ origin, token, category, sectionCategories = [], mode = 'install', request = fetch, wait = delay }) {
   const base = new URL(origin);
   if (!['http:', 'https:'].includes(base.protocol) || base.username || base.password || base.pathname !== '/' || base.search || base.hash || !token)
     throw new Error('Set MOSAIC_PORTAL_PUBLIC_URL and MOSAIC_CONTENT_ADMIN_TOKEN');
-  if (!['install', 'status', 'disable', 'enable', 'compat'].includes(mode)) throw new Error('Use install, status, disable, enable or compat');
+  if (!['install', 'sections', 'status', 'disable', 'enable', 'compat'].includes(mode)) throw new Error('Use install, sections, status, disable, enable or compat');
   const headers = { Authorization: token.startsWith('Bearer ') ? token : 'Bearer ' + token };
   async function api(path, method = 'GET', data) {
     const response = await request(new URL('/api/' + path, base), { method, headers: { ...headers, ...(data ? { 'Content-Type': 'application/json' } : {}) },
@@ -78,13 +84,13 @@ export async function configureContentBlog({ origin, token, category, mode = 'in
   if (!identity || identity.entryType !== 'none' || identity.enabled === false || identity.pathPattern)
     throw new Error('Content identity is not prepared; start the Content-only Compose overlay first.');
   const registered = initial.filter(row => knownBlogRows.has(row.key) && routedToContent(row));
-  const selected = mode === 'compat' ? compatibility : [blog, ...(mode === 'enable'
-    ? compatibility.filter(route => registered.some(row => row.key === route[0])) : [])];
+  const selected = mode === 'compat' ? compatibility : [blog, ...(mode === 'sections' ? sections : mode === 'enable'
+    ? [...sections, ...compatibility].filter(route => registered.some(row => row.key === route[0])) : [])];
   const existing = initial.find(row => row.key === blog[0]);
   if (existing) preflight(initial, blog);
-  const pageFor = ([key, pathPattern, basePath]) => ({ key, name: key === blog[0] ? 'Blog' : key, pathPattern, baseUrl: identity.baseUrl,
+  const pageFor = ([key, pathPattern, basePath, title]) => ({ key, name: title || key, pathPattern, baseUrl: identity.baseUrl,
     entryType: 'zone', enabled: true, trustLevel: 'first-party', scope: key, grants: [], parentKey: owner, healthPath: '/api/health',
-    gatewayTargets: { page: { serviceKey: owner, basePath } }, ...(key === blog[0] ? { menuTitle: 'Blog' } : {}) });
+    gatewayTargets: { page: { serviceKey: owner, basePath } }, ...(title ? { menuTitle: title } : {}) });
   function setEnabled(row, enabled) {
     const fields = ['name', 'baseUrl', 'healthPath', 'metricsPath', 'toolsPath', 'entryType', 'pathPattern', 'parentKey'];
     return api('system/services/' + row.key, 'PUT', { ...Object.fromEntries(fields.map(key => [key, row[key]])),
@@ -106,6 +112,14 @@ export async function configureContentBlog({ origin, token, category, mode = 'in
   const source = await api('category/code/' + encodeURIComponent(category.trim()));
   if (source.code !== category.trim() || !Array.isArray(source.children) || (!existing && source.children.length))
     throw new Error('The Blog source must be an existing leaf category.');
+  if (mode === 'sections') {
+    const codes = [...new Set(sectionCategories.map(code => code?.trim()).filter(Boolean))];
+    if (codes.length > 24) throw new Error('Choose at most 24 article category codes.');
+    for (const code of codes.filter(code => code !== category.trim())) {
+      const configured = await api('category/code/' + encodeURIComponent(code));
+      if (configured.code !== code) throw new Error('Unknown content category: ' + code);
+    }
+  }
   const registry = await api('public/mf/registry');
   if (!['platform.shell', 'platform.locale', 'content.articles'].every(capability => registry.capabilities?.[capability]?.entry))
     throw new Error('Content requires the official Shell, locale and article capabilities.');
@@ -145,14 +159,17 @@ export async function configureContentBlog({ origin, token, category, mode = 'in
     else if (mode === 'enable' && row.enabled === false)
       await setEnabled(row, true);
   }
-  return { state: 'ready', entry: blog[1] };
+  return { state: 'ready', entry: blog[1], ...(mode === 'sections' ? { routes: selected.map(route => route[1]) } : {}) };
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   try {
     const token = process.argv.includes('--token-stdin') ? readFileSync(0, 'utf8').trim() : process.env.MOSAIC_CONTENT_ADMIN_TOKEN;
     const result = await configureContentBlog({ origin: process.env.MOSAIC_CONTENT_PORTAL_URL || process.env.MOSAIC_PORTAL_PUBLIC_URL || 'http://localhost:8086',
-      token, category: process.env.MOSAIC_CONTENT_BLOG_CATEGORY, mode: process.argv[2] });
+      token, category: process.env.MOSAIC_CONTENT_BLOG_CATEGORY, mode: process.argv[2], sectionCategories: [
+        process.env.MOSAIC_CONTENT_NEWS_CATEGORY, process.env.MOSAIC_CONTENT_ANNOUNCEMENTS_CATEGORY,
+        ...(process.env.MOSAIC_CONTENT_ARTICLE_CATEGORIES ?? '').split(','),
+      ] });
     console.log(JSON.stringify(result));
   } catch (error) {
     console.error(error.message);

@@ -12,6 +12,7 @@ import { verifyPayloadArticles } from '../packages/core/src/system/article/artic
 import { verifyFormContent } from '../packages/core/src/system/form/__tests__/form-content.http.mjs';
 
 const withBlog = process.argv.includes('--blog');
+const withSections = process.argv.includes('--sections');
 const withPromotions = process.argv.includes('--promotions');
 const withManaged = process.argv.includes('--managed');
 const withManagedMedia = process.argv.includes('--managed-media');
@@ -19,6 +20,7 @@ const withMetadata = process.argv.includes('--metadata');
 const withManagedApp = process.argv.includes('--managed-app');
 const withSystemModels = process.argv.includes('--system-models');
 const withBrowser = process.env.MOSAIC_PAYLOAD_BROWSER === '1';
+const sectionsScreenshots = process.env.MOSAIC_CONTENT_SECTIONS_BROWSER_OUTPUT;
 const imageProject = process.env.MOSAIC_PAYLOAD_IMAGE_PROJECT;
 const rebuildCore = process.env.MOSAIC_PAYLOAD_REBUILD_CORE === '1';
 const previousCore = process.env.MOSAIC_PAYLOAD_PREVIOUS_CORE;
@@ -26,6 +28,7 @@ const externalKit = process.env.MOSAIC_PAYLOAD_DEVELOPER_KIT;
 const evidencePath = process.env.MOSAIC_PAYLOAD_EVIDENCE_PATH;
 assert.ok(!withBrowser || withBlog || withManaged || withSystemModels || withManagedMedia || withMetadata, 'Browser checks require a browser-enabled flow');
 assert.ok(!(withBlog && withManaged), 'The two flows use different language fixtures. Run them separately.');
+assert.ok(!withSections || withBlog, '--sections requires --blog');
 assert.ok(!imageProject || /^mosaic-content-[a-f0-9]{12}$/.test(imageProject), 'Use the image project from a previous isolated acceptance build');
 assert.ok(!previousCore || /^mosaic-content-[a-f0-9]{12}-core(?::latest)?$/.test(previousCore), 'Use a local previous Payload Core image');
 assert.ok(!(previousCore && withSystemModels), 'Use the upgrade probe separately from fresh system model definitions');
@@ -59,6 +62,11 @@ const env = {
     SITE_DOMAIN: admin, SITE_PUBLIC_URL: portal,
     MOSAIC_ADMIN_PUBLIC_URL: admin, MOSAIC_PORTAL_PUBLIC_URL: portal, MOSAIC_AUTH_PUBLIC_ORIGIN: portal,
     MOSAIC_CONTENT_BLOG_CATEGORY: 'payload-acceptance',
+    ...(withSections ? {
+        MOSAIC_CONTENT_NEWS_CATEGORY: 'acceptance-news',
+        MOSAIC_CONTENT_ANNOUNCEMENTS_CATEGORY: 'acceptance-announcements',
+        MOSAIC_CONTENT_SECTIONS_GROUP: 'site.publications',
+    } : {}),
     MOSAIC_CONTENT_BLOG_IMAGE: `${project}-blog:local`,
 };
 const base = ['compose', '--project-name', project, '--env-file', '/dev/null', '-f', 'docker-compose.cms.yml'];
@@ -376,6 +384,117 @@ try {
         await docker([...selected, 'exec', '-T', 'zone-content', 'node', '-e',
             "fetch('http://127.0.0.1:8108/blog-render?entry=1').then(r=>process.exit(r.status===404?0:1))"]);
         console.log('PASS optional Blog through Portal and installed Shell capabilities');
+        if (withSections) {
+            const news = await api('/category', { method: 'POST', token, body: { name: 'Release news', code: env.MOSAIC_CONTENT_NEWS_CATEGORY } });
+            const notices = await api('/category', { method: 'POST', token, body: { name: 'Notices', code: env.MOSAIC_CONTENT_ANNOUNCEMENTS_CATEGORY } });
+            const publish = async (category, title, extra = {}) => {
+                const draft = await api('/article', { method: 'POST', token, body: { commandId: randomUUID(), title,
+                    content: '<p>' + title + ' body</p>', categoryId: category.id, slug: category.code, language: article.language, ...extra } });
+                await api('/article/' + draft.id + '/publish', { method: 'POST', token, body: {
+                    commandId: randomUUID(), versionId: draft.versionId, expectedRevision: draft.editRevision,
+                } });
+                return draft;
+            };
+            const release = await publish(news, 'New release on Mosaic');
+            const notice = await publish(notices, 'Maintenance announcement');
+            await publish({ id: (await api('/category/code/' + env.MOSAIC_CONTENT_BLOG_CATEGORY, { token })).id, code: 'publication-long-title' },
+                'An editorial guide for teams publishing multilingual articles across several independent applications');
+            const register = (mode) => configureContentBlog({ origin: portal, token, mode, category: env.MOSAIC_CONTENT_BLOG_CATEGORY,
+                sectionCategories: [news.code, notices.code] });
+            const foreign = await api('/system/services', { method: 'POST', token, body: { key: 'occupied-news', name: 'Other news site',
+                scope: 'occupied-news', pathPattern: '/news/*', baseUrl: 'http://default-site:8184', entryType: 'zone', enabled: true,
+                gatewayTargets: { page: { serviceKey: 'occupied-news', basePath: '/news' } } } });
+            await assert.rejects(register('sections'), /occupied-news/);
+            assert.ok(!(await api('/system/services', { token })).some(row => row.key === 'zone-content-articles'));
+            await api('/system/services/occupied-news', { method: 'DELETE', token, body: {
+                expectedServiceId: foreign.id, expectedRevision: foreign.configurationRevision,
+            } });
+            assert.deepEqual((await register('sections')).routes, ['/blog/*', '/news/*', '/announcements/*', '/article/*']);
+            await register('sections');
+            const expected = [['/news', 'New release on Mosaic'], ['/announcements', 'Maintenance announcement'],
+                ['/article', 'Release news'], ['/article/' + news.id, 'New release on Mosaic'],
+                ['/article/content/' + notice.id, 'Maintenance announcement body']];
+            async function checkPage(path, snippet) {
+                const deadline = Date.now() + 70000;
+                for (;;) {
+                    const response = await fetch(portal + path, { headers: { 'Accept-Language': article.language }, signal: AbortSignal.timeout(15000) });
+                    const html = await response.text();
+                    if (response.ok && html.includes(snippet)) return html;
+                    assert.ok(Date.now() < deadline, `${path} HTTP ${response.status} did not render ${snippet}`);
+                    await delay(500);
+                }
+            }
+            for (const [path, snippet] of expected) await checkPage(path, snippet);
+            const newsPage = await checkPage('/news', 'New release on Mosaic');
+            assert.ok(!newsPage.includes('Maintenance announcement'));
+            assert.equal((await fetch(portal + '/news/' + notice.id)).status, 404);
+            const json = await fetch(portal + '/article/content/' + release.id, { headers: {
+                Accept: 'application/vnd.mosaic.content-blog+json', 'Accept-Language': article.language,
+                'x-mosaic-content-path': '/announcements/' + notice.id,
+            } });
+            assert.equal(json.status, 200);
+            assert.equal((await json.json()).data.article.title, 'New release on Mosaic');
+            assert.equal((await fetch(portal + '/blog-render')).status, 404);
+            console.log('PASS optional Content prefixes register without taking another route, share scoped HTML/JSON and preserve the public article boundary');
+
+            const group = '/manage/content/metadata/groups/shared/' + env.MOSAIC_CONTENT_SECTIONS_GROUP;
+            const owner = (path, method, body) => api(group + path, { token, method, body });
+            const field = (type, extra = {}) => ({ type, public: true, ...extra });
+            const define = await owner('/definition', 'PUT', { revision: 0, commandId: randomUUID(), content: {
+                title: 'Publication settings', public: true, fields: {
+                    newsTitle: field('text', { localized: true }), newsDescription: field('text', { localized: true }),
+                    newsLayout: field('enum', { options: ['cards', 'list', 'compact'] }), newsCategory: field('text'),
+                    articleCategories: field('list', { items: { type: 'text' } }),
+                },
+            } });
+            const config = await owner('/values', 'PUT', { revision: define.revision, commandId: randomUUID(), content: {
+                shared: { newsLayout: 'cards', newsCategory: notices.code, articleCategories: [news.code] },
+                localized: { 'en-US': { newsTitle: 'Release desk', newsDescription: 'Verified editorial configuration' },
+                    'zh-CN': { newsTitle: '发布动态', newsDescription: '查看最新发布' } },
+            } });
+            assert.ok((await checkPage('/news', 'New release on Mosaic')).includes('data-layout="list"'));
+            await owner('/publish', 'POST', { revision: config.revision, commandId: randomUUID(), version: config.draftVersion });
+            const revised = await checkPage('/news', 'Maintenance announcement');
+            assert.ok(revised.includes('Release desk') && revised.includes('Verified editorial configuration') && revised.includes('data-layout="cards"'));
+            assert.ok(!revised.includes('New release on Mosaic'));
+            assert.equal((await fetch(portal + '/news/' + release.id)).status, 404);
+            assert.equal((await fetch(portal + '/article/content/' + notice.id)).status, 404);
+            assert.match(await checkPage('/announcements', 'Maintenance announcement'), /data-layout="compact"/);
+            console.log('PASS live publication settings: title, source and layout change only after publish; directory scope applies to details');
+            if (sectionsScreenshots) {
+                const { chromium } = await import('playwright');
+                const { expect } = await import('playwright/test');
+                const edge = await chromium.launch({ channel: 'msedge', headless: true });
+                try {
+                    const desktop = await edge.newPage({ locale: 'en-US', viewport: { width: 1360, height: 950 } });
+                    await desktop.goto(portal + '/blog');
+                    await expect(desktop.getByRole('heading', { name: 'Blog', exact: true })).toBeVisible();
+                    await expect(desktop.getByRole('heading', { name: /An editorial guide/ })).toBeVisible();
+                    assert.ok(await desktop.locator('.publication-cover img').count());
+                    assert.ok(await desktop.locator('.publication-cover:not(:has(img))').count());
+                    await desktop.screenshot({ path: `${sectionsScreenshots}/blog-desktop.png`, fullPage: true });
+                    const mobile = await edge.newPage({ locale: 'en-US', viewport: { width: 360, height: 800 }, isMobile: true, hasTouch: true });
+                    const errors = [];
+                    mobile.on('pageerror', error => errors.push(error.message));
+                    await mobile.goto(portal + '/blog/' + article.id);
+                    await expect(mobile.getByRole('heading', { name: article.lastTitle })).toBeVisible();
+                    const originalDocument = await mobile.evaluate(() => performance.timeOrigin);
+                    await mobile.getByRole('combobox', { name: 'Language' }).selectOption('zh-CN');
+                    await expect(mobile.getByRole('heading', { name: '内容引擎验收文章' })).toBeVisible({ timeout: 18000 });
+                    assert.equal(new URL(mobile.url()).pathname, '/blog/' + article.id);
+                    assert.equal(await mobile.evaluate(() => performance.timeOrigin), originalDocument);
+                    await mobile.reload();
+                    await expect(mobile.getByRole('heading', { name: '内容引擎验收文章' })).toBeVisible();
+                    assert.ok(await mobile.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+                    await mobile.screenshot({ path: `${sectionsScreenshots}/article-mobile.png`, fullPage: true });
+                    await mobile.goto(portal + '/news');
+                    await expect(mobile.getByRole('heading', { name: '发布动态', exact: true })).toBeVisible();
+                    assert.ok(await mobile.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+                    assert.deepEqual(errors, []);
+                    console.log('PASS Edge desktop/mobile: covered and text-only cards, same-document translation, retained locale and no mobile overflow');
+                } finally { await edge.close(); }
+            }
+        }
         if (withBrowser) {
             const { verifyPayloadBrowser } = await import('./lib/payload-blog-acceptance.mjs');
             const translatedHome = 'Početna stranica iz Payload-a';

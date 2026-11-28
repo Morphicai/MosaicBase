@@ -40,6 +40,7 @@ export interface Article {
         name: string;
         code: string; // 后端返回包含 code 字段
         description?: string;
+        icon?: string | null;
         extensions?: Record<string, string | number | boolean>;
         config?: any;
         isBuiltIn?: boolean;

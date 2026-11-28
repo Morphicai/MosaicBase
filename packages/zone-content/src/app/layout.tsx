@@ -3,6 +3,7 @@ import { headers } from "next/headers";
 import { initializeSiteHost, readRequestAuth } from '@mosaic-base/site-kit/server';
 import type { AuthState } from "@mosaic-base/auth-sdk";
 import "./globals.css";
+import "./publications.css";
 import { SiteRuntime } from '@mosaic-base/site-kit/browser';
 import { AppRootsProvider, ThemeProvider } from '@mosaic-base/site-kit/ui';
 import { getChromeSite, buildRootMetadata } from '@mosaic-base/site-kit/server';
@@ -51,7 +52,7 @@ export default async function RootLayout({
       <body className="antialiased min-h-screen flex flex-col bg-background text-foreground">
         <ThemeProvider defaultTheme="auto" storageKey="mosaic-theme">
           <SiteRuntime bootstrap={bootstrap} realmKey={realmKey} initialState={initialState} defaultLanguage={site?.language} initialLocale={preference}>
-            <AppRootsProvider roots={['blog', 'preview']}>
+            <AppRootsProvider roots={['blog', 'news', 'announcements', 'article', 'preview']}>
               {children}
             </AppRootsProvider>
           </SiteRuntime>
