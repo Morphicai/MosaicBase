@@ -2,13 +2,19 @@ import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { activate, baseline, credential, declarations, integrate, refresh } from './declaration-acceptance.mjs';
+
+const business = { key: 'external-journal', scope: 'journal', envPrefix: 'MOSAIC_JOURNAL', capability: 'app.external-journal.records' };
+const consumer = { key: 'external-reader', scope: 'reader', envPrefix: 'MOSAIC_READER' };
+const producer = 'app.external-journal.sdk', initialVersion = '0.1.0', nextVersion = '0.2.0';
+const businessOrigin = 'http://journal:8186', readerOrigin = 'http://reader:8187';
+const manifestPath = '/.well-known/mosaic-manifest';
 
 export function externalProductionOverlay({ external, root, masterSecret, values }) {
   if (!external) return {};
   const { deriveServiceSecret } = createRequire(join(root, 'packages/server-sdk/package.json'))('./dist/index.js');
   const services = {};
-  for (const [role, port] of [['journal', 8186], ['reader', 8187]]) {
-    const descriptor = JSON.parse(readFileSync(join(external.projects, role, 'mosaic-app.json'), 'utf8'));
+  for (const [role, descriptor] of [['journal', business], ['reader', consumer]]) {
     const identity = deriveServiceSecret(masterSecret, descriptor.key); values.push(identity);
     services[role] = {
       image: external.images[role].image, networks: ['cms'],
@@ -21,21 +27,16 @@ export function externalProductionOverlay({ external, root, masterSecret, values
 }
 
 export async function runExternalProductionCases({ external, page, browser, origin, portalOrigin, request, fetch, check, compose, run, overrides, values, password, clientContext, second, connection, artifacts }) {
-  const primary = JSON.parse(readFileSync(join(external.projects, 'journal/registration.json'), 'utf8'));
-  const reader = JSON.parse(readFileSync(join(external.projects, 'reader/registration.json'), 'utf8')).primary;
-  const business = JSON.parse(readFileSync(join(external.projects, 'journal/mosaic-app.json'), 'utf8'));
-  const consumer = JSON.parse(readFileSync(join(external.projects, 'reader/mosaic-app.json'), 'utf8'));
-  const key = business.key, scope = business.scope, capability = business.capability;
-  const rewrite = value => JSON.parse(JSON.stringify(value).replaceAll('http://127.0.0.1:REPLACE_PORT', 'http://journal:8186'));
-  const descriptors = [rewrite(primary.primary), rewrite(primary.admin), JSON.parse(JSON.stringify(reader).replaceAll('http://127.0.0.1:REPLACE_PORT', 'http://reader:8187'))];
-  const moduleKeys = {};
+  const { key, scope, capability } = business;
+  let businessStatus, readerStatus, adminKey, nodeEntry, active;
+  const fullBrowserPath = () => '/mf/' + active.digests.browser + '/';
+  const releasePath = (version = initialVersion) => '/.well-known/mosaic-mf/sdk/' + version + '/mf-release.json';
   const delay = ms => new Promise(yes => setTimeout(yes, ms));
   const eventually = async (action,attempts=70) => { let failure; for (let i = 0; i < attempts; i++) { try { return await action(); } catch (error) { failure = error; await delay(1000); } } throw failure; };
   const restartConsumer=async()=>{
     await compose(['restart','reader']);
     await compose(['up','-d','--no-build','--wait','--wait-timeout','120','reader']);
   };
-  const privateNode = '/_mosaic/mf/node/';
   const nodeGet = async (service, path, expected, headers = {}) => {
     const result = await compose(['exec', '-T', 'core', 'node', '-e', `fetch(${JSON.stringify('http://' + service + path)},{headers:${JSON.stringify(headers)}}).then(r=>{if(r.status!==${expected})throw Error('Expected ${expected}, received '+r.status)}).catch(e=>{console.error(e.message);process.exit(1)})`]);
     assert.equal(result.code, 0);
@@ -53,53 +54,36 @@ export async function runExternalProductionCases({ external, page, browser, orig
     }
     await nodeGet('reader:8187', '/reader', 403);
     await nodeGet('journal:8186', '/', 403);
-    await nodeGet('journal:8186', privateNode + 'records/mf-manifest.json', 200);
-    await nodeGet('journal:8186', privateNode + 'records/mf-manifest.json', 404, { Origin: portalOrigin });
-    await nodeGet('journal:8186', '/public/notes', 403, { 'x-optimus-gateway-context': 'forged', 'x-optimus-gateway-signature': 'forged' });
+    await nodeGet('journal:8186', manifestPath, 200);
+    await nodeGet('journal:8186', releasePath(), 200);
+    await nodeGet('reader:8187', manifestPath, 200);
+    await nodeGet('journal:8186', '/public/notes', 403, { 'x-mosaic-gateway-context': 'forged', 'x-mosaic-gateway-signature': 'forged' });
   });
-  for (const descriptor of descriptors) await request('services', 'POST', descriptor);
-  for (const [appId, includeContent] of [[key, true], [consumer.key, false]]) {
-    const selections = {};
-    for (const target of ['browser', 'node']) {
-      const bindings = {};
-      for (const [name, producer, expose, contract] of [
-        ['shell', 'shell', './runtime'], ['http', 'shell', './http', 'platform.http'],
-        ...(target === 'browser' ? [['storage', 'shell', './storage', 'platform.storage']] : []),
-        ['auth', 'auth', './sdk', 'auth.client'],
-        ...(includeContent ? [['site', 'content', './site', 'site.config'], ['i18n', 'content', './sdk', 'i18n.messages']] : []),
-        ['records', 'records', './sdk', capability],
-      ]) {
-        const moduleKey = appId + '-' + name + '-' + target;
-        await request('federation/modules', 'POST', { key: moduleKey, name: moduleKey, target, enabled: true, expose, entry: target === 'browser' ? portalOrigin + '/' + scope + '/mf/' + producer + '/mf-manifest.json' : 'http://journal:8186' + privateNode + producer + '/mf-manifest.json' });
-        if (contract) bindings[contract] = moduleKey;
-        moduleKeys[appId + ':' + name + ':' + target] = moduleKey;
-      }
-      selections[target] = { shell: appId + '-shell-' + target, bindings };
-    }
-    await request('federation/applications/' + appId, 'PUT', { appId, name: appId, ownerServiceKey: appId, enabled: true, expectedRevision: 0, ...selections });
-  }
-  await check('registered external services fetch their declarations and install their own model with no Core business routes', async () => {
-    await eventually(async () => {
-      const rows = await request('services/manifests');
-      for (const id of [key, key + '-admin']) {
-        const row = rows.find(row => row.key === id); assert(row?.hasManifest);
-        if (row.pending) await request('services/' + id + '/manifest/approve', 'POST', {expectedServiceId:row.id,expectedRevision:row.configurationRevision,expectedFingerprint:row.pendingFingerprint});
-      }
-      const services = await request('services');
-      assert.equal(services.find(row => row.key === key).installStatus, 'installed');
-      const publicPage = await fetch(portalOrigin + '/' + scope); assert.equal(publicPage.status, 200);
-    });
-    for(const path of ['/'+scope+privateNode+'records/mf-manifest.json','/api/'+scope+privateNode+'records/mf-manifest.json'])
-      assert.equal((await fetch(portalOrigin+path)).status,404,'Registered Gateway entries must not serve private Node artifacts');
-    const bootstrap=await fetch(portalOrigin+'/api/public/shell/'+consumer.key+'/bootstrap').then(response=>response.json());
-    assert.equal(bootstrap.code,200);assert(!JSON.stringify(bootstrap.data).includes(privateNode));
-    assert.equal((await fetch(portalOrigin+'/'+scope+'/.well-known/optimus-install',{method:'POST'})).status,403,'Gateway must not turn the private installer into a public operation');
+  await check('container declarations integrate all entries and import the business SDK through the global registry', async () => {
+    businessStatus = await integrate(request, key, businessOrigin, ['auth:introspect','shell-config:read']);
+    readerStatus = await integrate(request, consumer.key, readerOrigin, ['shell-config:read']);
+    adminKey = (await request('services')).find(row => row.scope === scope + '-admin' && row.entryType === 'embed').key;
+    active = await activate(request, producer, initialVersion);
+    const granted = await credential(request, consumer.key, readerStatus, [capability]);
+    values.push(granted.credential);
+    const overlay = JSON.parse(readFileSync(overrides, 'utf8'));
+    overlay.services.reader.environment[consumer.envPrefix + '_MF_CREDENTIAL'] = granted.credential;
+    writeFileSync(overrides, JSON.stringify(overlay));
+    await compose(['up','-d','--no-build','--force-recreate','--wait','--wait-timeout','120','reader']);
+    for(const path of [releasePath(), '/' + scope + releasePath(), '/api/' + scope + releasePath()])
+      assert.equal((await fetch(portalOrigin+path)).status,404);
+    assert.equal((await fetch(portalOrigin+'/'+scope+'/.well-known/mosaic-install',{method:'POST'})).status,403);
+    const registry = (await fetch(portalOrigin + '/api/public/mf/registry').then(response => response.json())).data;
+    assert.equal(registry.capabilities[capability].version, initialVersion);
+    assert.equal((await fetch(portalOrigin + registry.capabilities[capability].entry)).status, 200);
+    nodeEntry = '/_mosaic/mf/asset/node/' + active.digests.node + '/mf-manifest.json';
+    await nodeGet('core:8084', nodeEntry, 404);
   });
   await request('i18n/entries', 'POST', { namespace: scope, key: 'heading', translations: { 'zh-CN': '外部应用词条', 'en-US': 'External managed publication' } });
-  await page.goto(origin + '/embed/' + key + '-admin');
+  await page.goto(origin + '/embed/' + adminKey);
   const frame = page.frameLocator('iframe');
   await frame.locator('#status').getByText('Connected', { exact: true }).waitFor();
-  const session = await request('embed/' + key + '-admin/session', 'POST', {}); values.push(session.token);
+  const session = await request('embed/' + adminKey + '/session', 'POST', {}); values.push(session.token);
   const adminPath = origin + '/admin/' + scope + '-admin/api/notes';
   const auth = { Authorization: 'Bearer ' + session.token, Origin: origin };
   const api = clientContext.request;
@@ -133,12 +117,12 @@ export async function runExternalProductionCases({ external, page, browser, orig
     const readonly = await browser.newContext({ ignoreHTTPSErrors: true });
     try {
       const response = await readonly.request.post(origin + '/api/session', { headers: { Origin: origin }, data: { account: 'external_readonly', password } }); assert.equal(response.status(), 200);
-      const tokenResponse = await readonly.request.post(origin + '/api/embed/' + key + '-admin/session', { headers: { Origin: origin }, data: {} }); assert.equal(tokenResponse.status(), 200);
+      const tokenResponse = await readonly.request.post(origin + '/api/embed/' + adminKey + '/session', { headers: { Origin: origin }, data: {} }); assert.equal(tokenResponse.status(), 200);
       const delegated = (await tokenResponse.json()).token; values.push(delegated);
       const headers = { Authorization: 'Bearer ' + delegated, Origin: origin };
       assert.equal((await readonly.request.get(adminPath, { headers })).status(), 200);
       assert.equal((await readonly.request.put(adminPath + '/' + published.id, { headers, data: { title: 'Denied', body: '', published: true } })).status(), 403);
-      const tab = await readonly.newPage(); await tab.goto(origin + '/embed/' + key + '-admin');
+      const tab = await readonly.newPage(); await tab.goto(origin + '/embed/' + adminKey);
       await tab.frameLocator('iframe').getByRole('heading', { name: 'Independent publication', exact: true }).waitFor();
       assert.equal(await tab.frameLocator('iframe').locator('#title').isDisabled(), true);
       await check('T17 administrator renewal retains its parent sid and logout rejects the existing embedded delegation', async () => {
@@ -149,7 +133,7 @@ export async function runExternalProductionCases({ external, page, browser, orig
         const refresh = await readonly.request.post(origin + '/api/session/refresh', { headers: { Origin: origin }, data: {} }); assert.equal(refresh.status(), 200);
         const renewedParent = decodeURIComponent((await readonly.cookies()).find(cookie => cookie.name === 'mosaic_admin_session').value); values.push(renewedParent);
         assert.equal(claims(renewedParent).sid, claims(parent).sid);
-        const childResponse = await readonly.request.post(origin + '/api/embed/' + key + '-admin/session', { headers: { Origin: origin }, data: {} }); assert.equal(childResponse.status(), 200);
+        const childResponse = await readonly.request.post(origin + '/api/embed/' + adminKey + '/session', { headers: { Origin: origin }, data: {} }); assert.equal(childResponse.status(), 200);
         const child = (await childResponse.json()).token; values.push(child);
         assert.equal((await readonly.request.get(adminPath, { headers: { Authorization: 'Bearer ' + child, Origin: origin } })).status(), 200);
         const logout = await readonly.request.delete(origin + '/api/session', { headers: { Origin: origin } }); assert.equal(logout.status(), 200); assert.equal((await logout.json()).revocation, 'confirmed');
@@ -157,7 +141,7 @@ export async function runExternalProductionCases({ external, page, browser, orig
           assert.equal((await readonly.request.get(adminPath, { headers: { Authorization: 'Bearer ' + token, Origin: origin } })).status(), 403);
           revokedAdminDelegations.push(token);
         }
-        assert.equal((await readonly.request.post(origin + '/api/embed/' + key + '-admin/session', { headers: { Origin: origin, Cookie: 'mosaic_admin_session=' + parent }, data: {} })).status(), 401);
+        assert.equal((await readonly.request.post(origin + '/api/embed/' + adminKey + '/session', { headers: { Origin: origin, Cookie: 'mosaic_admin_session=' + parent }, data: {} })).status(), 401);
       });
     } finally { await readonly.close(); }
   });
@@ -197,7 +181,7 @@ export async function runExternalProductionCases({ external, page, browser, orig
     tab.on('response',response=>network.push({path:publicPath(response.url()),status:response.status()}));
     tab.on('requestfailed',request=>network.push({path:publicPath(request.url()),error:request.failure()?.errorText}));
     try {
-      const loaded = tab.waitForResponse(r => r.url().includes('/mf/records/remoteEntry.js') && r.ok());
+      const loaded = tab.waitForResponse(r => r.url().includes(fullBrowserPath() + 'remoteEntry.js') && r.ok());
       await tab.goto(readerUrl); await loaded;
       await tab.getByRole('region', { name: 'Browser SDK consumer' }).getByRole('heading', { name: title, exact: true }).waitFor();
       await tab.getByRole('button', { name: 'Refresh records', exact: true }).click();
@@ -222,43 +206,23 @@ export async function runExternalProductionCases({ external, page, browser, orig
     }));
     const other = await (await second.request.get(readerUrl)).text(); assert(!other.includes(personal.title)); assert(!other.includes(personal.body));
     const anonymous = await (await fetch(readerUrl)).text(); assert(!anonymous.includes(personal.title)); assert(anonymous.includes('A user session is required.'));
-    for (const path of ['/' + scope + privateNode + 'records/mf-manifest.json', '/api/' + scope + privateNode + 'records/mf-manifest.json']) assert.notEqual((await fetch(portalOrigin + path)).status, 200);
+    assert.equal((await fetch(portalOrigin + nodeEntry)).status, 404);
   });
-  async function updateModule(target, patch) {
-    const id = moduleKeys[consumer.key + ':records:' + target], row = await request('federation/modules/' + id);
-    const { rowRevision, ...module } = row;
-    await request('federation/modules/' + id, 'PUT', { ...module, ...patch, expectedRevision: rowRevision });
-    return module;
-  }
-  await check('missing Node manifest and missing browser export fail explicitly and recover after repairing the selected mapping', async () => {
-    const originalNode = await updateModule('node', { entry: 'http://journal:8186' + privateNode + 'missing/mf-manifest.json' });
-    await restartConsumer();
-    await eventually(async () => assert((await (await api.get(readerUrl)).text()).includes('Capability unavailable')));
-    await updateModule('node', originalNode); await restartConsumer();
-    await eventually(()=>verifyConsumer(),3);
-    const originalBrowser = await updateModule('browser', { expose: './missing-sdk' });
-    await restartConsumer();
-    const tab = await clientContext.newPage();
-    try { const response=await tab.goto(readerUrl);assert.equal(response.status(),200,'Wait for the restarted Next host before checking the missing export');await tab.getByRole('alert').getByText('Capability or session unavailable. Reload after restoring the service or signing in.', { exact: true }).waitFor(); }
-    finally {
-      writeFileSync(join(artifacts,'external-missing-export-state.json'),JSON.stringify({text:await tab.locator('main').innerText({timeout:1000}).catch(()=>''),browserExpose:(await fetch(portalOrigin+'/api/public/shell/'+consumer.key+'/bootstrap').then(response=>response.json())).data?.modules?.[moduleKeys[consumer.key+':records:browser']]?.expose},null,2));
-      await tab.screenshot({path:join(artifacts,'external-missing-export-state.png'),fullPage:true}).catch(()=>{});await tab.close();
-    }
-    await updateModule('browser', originalBrowser); await restartConsumer();
-    await eventually(() => verifyConsumer(),3);
-  });
-  await check('retained business volume survives an independently built application update and explicit MF mapping replacement', async () => {
+  await check('a separately built application upgrade is discovered, activated and rolled back as an entire release while preserving data', async () => {
     const overlay = JSON.parse(readFileSync(overrides, 'utf8'));
-    overlay.services.journal.image = external.images['journal-v2'].image; writeFileSync(overrides, JSON.stringify(overlay));
+    overlay.services.journal.image = external.images['journal-v2'].image;
+    writeFileSync(overrides, JSON.stringify(overlay));
     await compose(['up', '-d', '--no-build', '--force-recreate', '--wait', '--wait-timeout', '180', 'journal']);
-    const app = await request('federation/applications/' + consumer.key);
-    for (const target of ['browser', 'node']) {
-      const id = consumer.key + '-records2-' + target;
-      await request('federation/modules', 'POST', { key: id, name: id, target, enabled: true, expose: './sdk', entry: target === 'browser' ? portalOrigin + '/' + scope + '/mf/records/mf-manifest.json?release=2' : 'http://journal:8186' + privateNode + 'records/mf-manifest.json?release=2' });
-      app[target].bindings[capability] = id;
-    }
-    const { rowRevision, ...selection } = app;
-    await request('federation/applications/' + consumer.key, 'PUT', { ...selection, expectedRevision: rowRevision });
+    businessStatus = await refresh(request, key, businessStatus, businessOrigin);
+    assert.equal(businessStatus.state, 'active');
+    await verifyConsumer();
+    active = await activate(request, producer, nextVersion);
+    await restartConsumer(); await verifyConsumer(' [MF v2]');
+    const upgraded = active;
+    active = await activate(request, producer, initialVersion);
+    await restartConsumer(); await verifyConsumer();
+    active = await activate(request, producer, nextVersion);
+    assert.deepEqual(active.digests, upgraded.digests);
     await restartConsumer(); await verifyConsumer(' [MF v2]');
     const saved = (await (await api.get(portalOrigin + '/api/' + scope + '/mine/' + personal.id)).json()).item;
     assert.equal(saved.title, personal.title); assert.equal(saved.body, personal.body);
@@ -275,14 +239,13 @@ export async function runExternalProductionCases({ external, page, browser, orig
     assert.equal((await fetch(portalOrigin + '/' + scope)).status, 502);
     assert.equal((await fetch(portalOrigin + '/en-US')).status, 200);
     await compose(['up', '-d', '--no-build', '--wait', '--wait-timeout', '180', 'journal']);
-    const entry = (await request('services')).find(row => row.key === key);
-    const renewed = await request('embed/' + key + '-admin/session', 'POST', {}); values.push(renewed.token); auth.Authorization = 'Bearer ' + renewed.token;
-    const disabled = await request('services/' + key, 'PUT', { ...entry, enabled: false, expectedServiceId:entry.id,expectedRevision:entry.configurationRevision });
-    for (const path of ['/' + scope, '/api/' + scope + '/mine', '/' + scope + '/mf/records/remoteEntry.js']) assert.equal((await api.get(portalOrigin + path)).status(), 404);
+    const renewed = await request('embed/' + adminKey + '/session', 'POST', {}); values.push(renewed.token); auth.Authorization = 'Bearer ' + renewed.token;
+    const disabled = await request(declarations + '/' + key + '/enabled', 'POST', { ...baseline(businessStatus), enabled: false });
+    for (const path of ['/' + scope, '/api/' + scope + '/mine', '/' + scope + releasePath(nextVersion)]) assert.equal((await api.get(portalOrigin + path)).status(), 404);
     assert.equal((await page.request.get(adminPath, { headers: auth })).status(), 403);
     assert.equal((await fetch(portalOrigin + '/en-US')).status, 200);
-    await request('services/' + key, 'PUT', { ...entry, enabled: true,expectedServiceId:disabled.id,expectedRevision:disabled.configurationRevision });
+    businessStatus = await request(declarations + '/' + key + '/enabled', 'POST', { ...baseline(disabled), enabled: true });
     await verifyPersistent();
   });
-  return { verifyPersistent, evidence: { sourceCommit: external.sourceCommit, sourceDirty: external.sourceDirty, images: external.images, toolchain: external.toolchain, hashes: external.hashes, kitPackages: external.kitPackages } };
+  return { verifyPersistent, evidence: { sourceCommit: external.sourceCommit, sourceDirty: external.sourceDirty, images: external.images, toolchain: external.toolchain, hashes: external.hashes, kitPackages: external.kitPackages, active } };
 }

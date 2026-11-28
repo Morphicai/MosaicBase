@@ -30,7 +30,7 @@ export async function createBetterAuthProvider(options) {
   // Seed our operator-configured first-party RP through the supported DB adapter.
   // The SERVER_ONLY admin endpoint also requires a supplier session; no synthetic end-user account is created.
   if (!existing) await db.adapter.create({ model:'oauthClient', data:{ clientId:options.clientId,
-    clientSecret:createHash('sha256').update(options.clientSecret).digest('base64url'), name:'Optimus Broker',
+    clientSecret:createHash('sha256').update(options.clientSecret).digest('base64url'), name:'Mosaic Broker',
     scopes:['openid','profile','email'], redirectUris:[options.redirectUri], disabled:false, skipConsent:true,
     tokenEndpointAuthMethod:'client_secret_post', applicationType:'web', requirePKCE:true,
     grantTypes:['authorization_code'], responseTypes:['code'], createdAt:new Date(),updatedAt:new Date() } });

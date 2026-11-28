@@ -1,7 +1,6 @@
 # syntax=docker/dockerfile:1
 # ─────────────────────────────────────────────────────────────────────────────
-# Mosaic Base 生产镜像：builder 构建全部依赖，runtime 分 target（core/portal/admin）。
-# 基础组合：SQLite（文件）+ Core（Nest）+ Portal（服务端入口 + 参考站点 SSR）+ Admin（mosaic-admin Next SSR）；Redis可选。
+# Mosaic Base 生产镜像：Core + Portal + Default Site + Admin，Redis 可选。
 # 默认存储：内置本地文件系统（STORAGE_PROVIDER=local）；对象存储可选。
 # ─────────────────────────────────────────────────────────────────────────────
 
@@ -19,6 +18,8 @@ COPY package.json pnpm-lock.yaml pnpm-workspace.yaml .pnpmfile.cjs .npmrc ./
 # patchedDependencies(@harness-fe/next)需要补丁文件,缺它 frozen install 直接 ENOENT
 COPY patches/ patches/
 COPY packages/auth-provider-contract/package.json packages/auth-provider-contract/
+COPY packages/app-build/package.json packages/app-build/
+COPY packages/app-runtime/package.json packages/app-runtime/
 COPY packages/auth-sdk/package.json packages/auth-sdk/
 COPY packages/auth-ui/package.json packages/auth-ui/
 COPY packages/brand/package.json packages/brand/
@@ -28,13 +29,14 @@ COPY packages/client-sdk/package.json packages/client-sdk/
 COPY packages/common/package.json packages/common/
 COPY packages/database-config/package.json packages/database-config/
 COPY packages/mosaic-admin/package.json packages/mosaic-admin/
-COPY packages/optimus-api/package.json packages/optimus-api/
-COPY packages/optimus-next/package.json packages/optimus-next/
+COPY packages/core/package.json packages/core/
+COPY packages/portal/package.json packages/portal/
 COPY packages/default-site/package.json packages/default-site/
 COPY packages/shell/package.json packages/shell/
 COPY packages/server-sdk/package.json packages/server-sdk/
 COPY packages/permission/package.json packages/permission/
 COPY packages/platform-permissions/package.json packages/platform-permissions/
+COPY packages/repository-provider/package.json packages/repository-provider/
 COPY packages/site-contract/package.json packages/site-contract/
 COPY packages/site-kit/package.json packages/site-kit/
 COPY examples/mosaic-notes/package.json examples/mosaic-notes/
@@ -59,6 +61,7 @@ RUN pnpm --filter @mosaic-base/common run build \
     && pnpm --filter @mosaic-base/database-config run build \
     && pnpm --filter @mosaic-base/permission run build \
     && pnpm --filter @mosaic-base/platform-permissions run build \
+    && pnpm --filter @mosaic-base/repository-provider run build \
     && pnpm --filter @mosaic-base/site-contract run build \
     && pnpm --filter @mosaic-base/auth-provider-contract run build \
     && pnpm --filter @mosaic-base/shell run build:mf \
@@ -76,7 +79,7 @@ RUN pnpm --filter @mosaic-base/common run build \
 # Keep dependency versions frozen; pnpm9 deploy re-resolves injected workspace peers.
 RUN --mount=type=cache,id=pnpm-store,target=/pnpm/store \
     CI=true pnpm install --prod --frozen-lockfile --offline --ignore-scripts --store-dir=/pnpm/store \
-    --filter @mosaic-base/core... --filter @mosaic-base/portal... --filter @mosaic-base/admin... --filter @mosaic-base/notes-example... \
+    --filter @mosaic-base/core... --filter @mosaic-base/portal... --filter @mosaic-base/admin... --filter @mosaic-base/default-site... --filter @mosaic-base/notes-example... \
     && node scripts/package-cms-runtime.mjs
 
 # ─────────────────────────────────────────────────────────────────────────────
@@ -86,7 +89,7 @@ FROM node:22.23.3-alpine AS runtime-base
 ENV NODE_ENV=production NEXT_TELEMETRY_DISABLED=1
 WORKDIR /app
 RUN apk upgrade --no-cache \
-    && mkdir -p /data/sqlite /data/media /data/notes /data/identities/mosaic-site /data/identities/mosaic-notes /data/identities/zone-content /data/identities/zone-marketing /app/logs && chown -R node:node /data /app
+    && mkdir -p /data/sqlite /data/media /data/notes /data/identities/mosaic-default-site /data/identities/mosaic-portal /data/identities/mosaic-notes /data/identities/zone-content /data/identities/zone-marketing /app/logs && chown -R node:node /data /app
 USER node
 
 # Keep the Redis 7.4 protocol and license, with patched Alpine packages.
@@ -98,7 +101,7 @@ USER redis
 
 FROM runtime-base AS core
 COPY --from=builder --chown=node:node /out/core ./
-WORKDIR /app/packages/optimus-api
+WORKDIR /app/packages/core
 EXPOSE 8084
 CMD ["node", "/app/deploy/runtime/core.mjs"]
 
@@ -112,9 +115,16 @@ CMD ["node", "server.mjs"]
 FROM runtime-base AS portal
 ENV PORT=8086 HOSTNAME=0.0.0.0
 COPY --from=builder --chown=node:node /out/portal ./
-WORKDIR /app/packages/optimus-next
+WORKDIR /app/packages/portal
 EXPOSE 8086
 CMD ["node", "dist/main.js"]
+
+FROM runtime-base AS default-site
+ENV PORT=8184 HOSTNAME=0.0.0.0
+COPY --from=builder --chown=node:node /out/default-site ./
+WORKDIR /app/packages/default-site
+EXPOSE 8184
+CMD ["node", "node_modules/next/dist/bin/next", "start", "--hostname", "0.0.0.0"]
 
 FROM runtime-base AS admin
 ENV PORT=8090 HOSTNAME=0.0.0.0

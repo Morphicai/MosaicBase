@@ -69,7 +69,7 @@ const MODE_KIND = {
 
 /**
  * 从 auth-mode.decorator.ts 抓出「装饰器名 → AuthMode 取值」。
- * @param {string} apiSrc optimus-api 的 src 目录
+ * @param {string} apiSrc mosaic-core 的 src 目录
  */
 function readAuthModeDecorators(apiSrc) {
     const file = join(apiSrc, "shared/decorators/auth-mode.decorator.ts");
@@ -96,7 +96,7 @@ function readAuthModeDecorators(apiSrc) {
 /**
  * 建一个分类器。
  *
- * @param {string} apiSrc optimus-api 的 src 目录（模式装饰器的定义处）
+ * @param {string} apiSrc mosaic-core 的 src 目录（模式装饰器的定义处）
  * @returns {{ kindOf: (trimmedLine: string) => string|undefined, names: string[] }}
  *   `kindOf` 返回 `"admin"` = 显式声明要消费权限码（调用方应把继承来的 kind 归零）；
  *   其他字符串 = 归到那一类，不消费码；`undefined` = 这行不是认证装饰器。

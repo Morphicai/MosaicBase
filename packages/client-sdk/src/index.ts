@@ -7,7 +7,7 @@ import { SiteSDK } from "./business/SiteSDK";
 import { BaseHttpService } from "./http/BaseHttpService";
 import { StorageService } from "./storage/StorageService";
 
-export interface OptimusClientOptions {
+export interface MosaicClientOptions {
     apiBaseUrl?: string;
     appId?: string;
     timeout?: number;
@@ -16,7 +16,7 @@ export interface OptimusClientOptions {
 }
 
 /** Business-facing client. Authentication lives in the independent @mosaic-base/auth-sdk. */
-export class OptimusClient {
+export class MosaicClient {
     readonly http: HttpClient;
     readonly localStorage: StorageService;
     readonly sessionStorage: StorageService;
@@ -26,7 +26,7 @@ export class OptimusClient {
     readonly i18n: I18nSDK;
     readonly site: SiteSDK;
 
-    constructor(options: OptimusClientOptions = {}) {
+    constructor(options: MosaicClientOptions = {}) {
         this.http =
             options.http ||
             new BaseHttpService({
@@ -34,7 +34,7 @@ export class OptimusClient {
                 timeout: options.timeout,
                 withCredentials: true,
             });
-        const prefix = `optimus:${options.appId || "default"}:`;
+        const prefix = `mosaic:${options.appId || "default"}:`;
         this.localStorage = new StorageService({ prefix: `${prefix}local:` });
         this.sessionStorage = new StorageService({
             prefix: `${prefix}session:`,
@@ -47,10 +47,10 @@ export class OptimusClient {
     }
 }
 
-export function createOptimusClient(
-    options: OptimusClientOptions = {},
-): OptimusClient {
-    return new OptimusClient(options);
+export function createMosaicClient(
+    options: MosaicClientOptions = {},
+): MosaicClient {
+    return new MosaicClient(options);
 }
 export * from "./http";
 export * from "./storage";

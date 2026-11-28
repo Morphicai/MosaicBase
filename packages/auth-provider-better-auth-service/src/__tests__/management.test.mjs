@@ -9,7 +9,7 @@ import { migrateProvider } from '../migrate.mjs';
 import { createBetterAuthProvider } from '../service.mjs';
 import { providerHttpServer } from '../server.mjs';
 import { METHOD_CLAIM, REVISION_CLAIM } from '../method-catalog.mjs';
-const require = createRequire(import.meta.url), oidc = require('../../../optimus-api/node_modules/openid-client');
+const require = createRequire(import.meta.url), oidc = require('../../../core/node_modules/openid-client');
 
 test('managed settings persist encrypted values, authorize writes and fail on revision/invalid changes', async () => {
   const directory = await mkdtemp(join(tmpdir(), 'ba-management-')), sqlitePath = join(directory, 'auth.sqlite');
@@ -17,7 +17,7 @@ test('managed settings persist encrypted values, authorize writes and fail on re
   await migrateProvider({ databaseConfig: { type: 'better-sqlite3', database: sqlitePath } });
   const net = await import('node:net'), holder = net.createServer();
   await new Promise(resolve => holder.listen(0, '127.0.0.1', resolve)); const port = holder.address().port; await new Promise(resolve => holder.close(resolve));
-  const baseURL = `http://127.0.0.1:${port}`, options = { baseURL, sqlitePath, secret: randomBytes(32).toString('hex'), managementKey: randomBytes(32).toString('hex'), clientId: 'optimus-broker', clientSecret: randomBytes(32).toString('hex'), redirectUri: 'http://localhost:8084/api/auth/callback' };
+  const baseURL = `http://127.0.0.1:${port}`, options = { baseURL, sqlitePath, secret: randomBytes(32).toString('hex'), managementKey: randomBytes(32).toString('hex'), clientId: 'mosaic-broker', clientSecret: randomBytes(32).toString('hex'), redirectUri: 'http://localhost:8084/api/auth/callback' };
   let provider = await createBetterAuthProvider(options), server = providerHttpServer(provider, options);
   await new Promise(resolve => server.listen(port, '127.0.0.1', resolve));
   const headers = { authorization: 'Bearer ' + options.managementKey, 'content-type': 'application/json' };
@@ -47,7 +47,7 @@ test('managed settings persist encrypted values, authorize writes and fail on re
     const cookie = signup.headers.getSetCookie().map(value => value.split(';')[0]).join('; ');
     const config = await oidc.discovery(new URL(baseURL + '/api/auth'), options.clientId, options.clientSecret, undefined, { execute: [oidc.allowInsecureRequests, oidc.enableNonRepudiationChecks] });
     const verifier = oidc.randomPKCECodeVerifier(), state = oidc.randomState(), nonce = oidc.randomNonce();
-    const authorization = oidc.buildAuthorizationUrl(config, { response_type: 'code', redirect_uri: options.redirectUri, scope: 'openid profile email', state, nonce, code_challenge: await oidc.calculatePKCECodeChallenge(verifier), code_challenge_method: 'S256', optimus_method: 'google' });
+    const authorization = oidc.buildAuthorizationUrl(config, { response_type: 'code', redirect_uri: options.redirectUri, scope: 'openid profile email', state, nonce, code_challenge: await oidc.calculatePKCECodeChallenge(verifier), code_challenge_method: 'S256', mosaic_method: 'google' });
     const response = await fetch(authorization, { headers: { cookie }, redirect: 'manual' });
     assert.equal(response.status, 302);
     const tokens = await oidc.authorizationCodeGrant(config, new URL(response.headers.get('location')), { expectedState: state, expectedNonce: nonce, pkceCodeVerifier: verifier, idTokenExpected: true });

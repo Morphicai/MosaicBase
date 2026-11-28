@@ -4,17 +4,20 @@ import { randomBytes, randomUUID, createHash } from "node:crypto";
 import { createRequire } from "node:module";
 import { join, resolve } from "node:path";
 import { setTimeout as pause } from "node:timers/promises";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
+import { once } from "node:events";
 
 // Real Core/guards/migrations + an isolated RustFS container. No checkout .env or experience data.
-const root = resolve(import.meta.dirname, ".."), requireCore = createRequire(join(root, "packages/optimus-api/package.json"));
+const root = resolve(import.meta.dirname, ".."), requireCore = createRequire(join(root, "packages/core/package.json"));
 const { S3Client, CreateBucketCommand, PutObjectCommand } = requireCore("@aws-sdk/client-s3");
 const sharp = requireCore("sharp");
 const { TEST_ADMIN_ACCOUNT: account, TEST_ADMIN_PASSWORD: password } = requireCore("./dist/src/shared/testing/credentials.js");
 const name = `mosaic-storage-management-${process.pid}`, volume = name + "-data";
 const accessKeyId = randomBytes(16).toString("hex"), secretAccessKey = randomBytes(32).toString("base64url");
 const encryptionKey = randomBytes(32).toString("base64");
+const coreData = realpathSync(mkdtempSync(join(tmpdir(), "mosaic-storage-recovery-")));
+writeFileSync(join(coreData, ".acceptance-owner"), String(process.pid), { mode: 0o600 });
 let core, s3;
 const checks = [], pending = new Map();
 const digest = bytes => createHash("sha256").update(bytes).digest("hex");
@@ -33,6 +36,39 @@ async function upload(accessType = "public", uploadId = randomUUID()) {
     const result = await api("files/upload", "POST", form);
     assert.equal(result.response.status, 200); assert.equal(result.body.code, 200); return result.body.data[0];
 }
+
+async function startCore(endpoint) {
+    const port = await new Promise((resolve, reject) => {
+        const timer = setTimeout(() => reject(new Error("Isolated Core startup timed out")), 60000);
+        core = fork(join(root, "examples/shell-consumer/scripts/isolated-core.cjs"), [], {
+            cwd: join(root, "packages/core"), stdio: ["ignore", "ignore", "ignore", "ipc"],
+            env: { ...process.env, MOSAIC_ACCEPTANCE_DATA_DIR: coreData,
+                MOSAIC_STORAGE_LOCAL_ROOTS: JSON.stringify({ default: join(coreData, "media") }),
+                MOSAIC_STORAGE_SECRET_ENCRYPTION_KEY: encryptionKey, MOSAIC_STORAGE_ALLOWED_ENDPOINTS: JSON.stringify([endpoint]),
+            },
+        });
+        core.on("message", message => {
+            if (message.type === "ready") { clearTimeout(timer); resolve(message.port); }
+            else if (message.type === "failure") { clearTimeout(timer); reject(new Error("Isolated Core startup failed: " + message.error)); }
+            else if (pending.has(message.id)) {
+                const item = pending.get(message.id);
+                clearTimeout(item.timer);
+                pending.delete(message.id);
+                message.ok ? item.yes(message.data) : item.no(new Error("Isolated Core command failed"));
+            }
+        });
+        core.once("exit", () => { clearTimeout(timer); reject(new Error("Isolated Core exited during startup")); });
+    });
+    base = `http://127.0.0.1:${port}/api/`;
+}
+
+async function stopCore() {
+    if (!core?.connected) return;
+    const exited = once(core, "exit");
+    try { await command({ action: "stop" }); }
+    catch { core.kill("SIGTERM"); }
+    await exited;
+}
 try {
     docker(["volume", "create", volume]);
     docker(["run", "-d", "--name", name, "-e", "RUSTFS_ACCESS_KEY", "-e", "RUSTFS_SECRET_KEY", "-v", volume + ":/data", "-p", "127.0.0.1::9000", "mosaic-base-rustfs:acceptance"], { env: { ...process.env, RUSTFS_ACCESS_KEY: accessKeyId, RUSTFS_SECRET_KEY: secretAccessKey } });
@@ -42,17 +78,7 @@ try {
     assert(healthy, "isolated RustFS must become healthy");
     s3 = new S3Client({ endpoint, region: "us-east-1", forcePathStyle: true, credentials: { accessKeyId, secretAccessKey }, requestChecksumCalculation: "WHEN_REQUIRED", responseChecksumValidation: "WHEN_REQUIRED" });
     for (const Bucket of ["mosaic-first", "mosaic-first-thumbnails", "mosaic-second"]) await s3.send(new CreateBucketCommand({ Bucket }));
-    const ready = new Promise((yes, no) => {
-        const timer = setTimeout(() => no(new Error("Isolated Core startup timed out")), 60000);
-        core = fork(join(root, "examples/shell-consumer/scripts/isolated-core.cjs"), [], { cwd: join(root, "packages/optimus-api"), stdio: ["ignore", "ignore", "ignore", "ipc"], env: { ...process.env, MOSAIC_STORAGE_SECRET_ENCRYPTION_KEY: encryptionKey, MOSAIC_STORAGE_ALLOWED_ENDPOINTS: JSON.stringify([endpoint]) } });
-        core.on("message", message => {
-            if (message.type === "ready") { clearTimeout(timer); yes(message.port); }
-            else if (message.type === "failure") { clearTimeout(timer); no(new Error("Isolated Core startup failed: " + message.error)); }
-            else if (pending.has(message.id)) { const item = pending.get(message.id); clearTimeout(item.timer); pending.delete(message.id); message.ok ? item.yes(message.data) : item.no(new Error("Isolated Core command failed")); }
-        });
-        core.on("exit", () => { clearTimeout(timer); no(new Error("Isolated Core exited")); });
-    });
-    base = `http://127.0.0.1:${await ready}/api/`;
+    await startCore(endpoint);
     assert.equal((await api("setup/initialize", "POST", { account, password, siteName: "Storage acceptance" }, null)).response.status, 201);
     token = (await command({ action: "admin-algorithm-fixture" })).accepted;
     let localFile, firstFile, secondFile, privateFile, first, second;
@@ -96,7 +122,7 @@ try {
         try {
             const env = { ...process.env, DATABASE_PROVIDER: "sqlite", SQLITE_DATABASE_PATH: sources[0].databasePath, STORAGE_DATA_DIR: sources[0].mediaRoot, MOSAIC_STORAGE_SECRET_ENCRYPTION_KEY: encryptionKey, MOSAIC_STORAGE_ALLOWED_ENDPOINTS: JSON.stringify([endpoint]) };
             delete env.MOSAIC_STORAGE_LOCAL_ROOTS;
-            const cli = (...args) => { const result = spawnSync(process.execPath, [join(root, "packages/optimus-api/scripts/storage-inventory.cjs"), ...args], { env, encoding: "utf8" }); assert.equal(result.status, 0); return JSON.parse(result.stdout); };
+            const cli = (...args) => { const result = spawnSync(process.execPath, [join(root, "packages/core/scripts/storage-inventory.cjs"), ...args], { env, encoding: "utf8" }); assert.equal(result.status, 0); return JSON.parse(result.stdout); };
             const inventory = cli("inventory"), manifest = join(directory, "manifest.json");
             writeFileSync(manifest, JSON.stringify(sources.map(source => ({ fileId: source.fileId, recordFingerprint: inventory.records.find(item => Number(item.fileId) === Number(source.fileId)).recordFingerprint, storageId: source.storageId, ownerKind: "admin", ownerRealm: null, objects: [{ variant: "original", locationKind: "original", fileKey: source.fileKey, objectKey: key, contentType: "image/png", size: source.size, checksum: source.checksum }] }))), { mode: 0o600 });
             assert.deepEqual(cli("apply", manifest, "--apply"), { applied: 2 });
@@ -139,11 +165,28 @@ try {
         const serialized = JSON.stringify(audit.body);
         for (const value of [accessKeyId, secretAccessKey, "ciphertext", "secretAccessKey"]) assert(!serialized.includes(value));
     });
-    await check("Core restart preserves connection policy and actual image bytes", async () => {
-        await command({ action: "restart" });
+    await check("new Core process with the same data and key reads non-default RustFS originals and thumbnails", async () => {
+        const before = await fetch(new URL(firstFile.thumbnail_url, base));
+        assert.equal(before.status, 200);
+        const thumbnailDigest = digest(Buffer.from(await before.arrayBuffer()));
+        const previousPid = core.pid;
+        await stopCore();
+        await startCore(endpoint);
+        assert.notEqual(core.pid, previousPid);
+        token = (await command({ action: "admin-algorithm-fixture" })).accepted;
         const snapshot = (await api("system/storage/configuration")).body.data;
         assert.equal(snapshot.defaultStorageId, second.storageId);
-        for (const file of [firstFile, secondFile]) { const response = await fetch(new URL(file.url, base)); assert.equal(response.status, 200); assert.equal(digest(Buffer.from(await response.arrayBuffer())), digest(image)); }
+        for (const file of [firstFile, secondFile]) {
+            const response = await fetch(new URL(file.url, base));
+            assert.equal(response.status, 200);
+            assert.equal(digest(Buffer.from(await response.arrayBuffer())), digest(image));
+        }
+        const thumbnail = await fetch(new URL(firstFile.thumbnail_url, base));
+        assert.equal(thumbnail.status, 200);
+        assert.equal(digest(Buffer.from(await thumbnail.arrayBuffer())), thumbnailDigest);
+        const protectedThumbnail = await fetch(new URL(privateFile.thumbnailContentUrl, base), { headers: { Authorization: token } });
+        assert.equal(protectedThumbnail.status, 200);
+        assert.equal(digest(Buffer.from(await protectedThumbnail.arrayBuffer())), thumbnailDigest);
     });
     await check("disabling a connection requires impact confirmation and rejects previously read image URLs", async () => {
         const snapshot = (await api("system/storage/configuration")).body.data, row = snapshot.connections.find(item => item.storageId === first.storageId);
@@ -165,7 +208,7 @@ try {
         const directory = mkdtempSync(join(tmpdir(), "mosaic-storage-mapping-"));
         const env = { ...process.env, DATABASE_PROVIDER: "sqlite", SQLITE_DATABASE_PATH: legacy.databasePath, STORAGE_DATA_DIR: legacy.mediaRoot };
         delete env.MOSAIC_STORAGE_LOCAL_ROOTS;
-        const cli = (...args) => { const result = spawnSync(process.execPath, [join(root, "packages/optimus-api/scripts/storage-inventory.cjs"), ...args], { encoding: "utf8", env }); assert.equal(result.status, 0, "isolated conversion CLI must pass"); return JSON.parse(result.stdout); };
+        const cli = (...args) => { const result = spawnSync(process.execPath, [join(root, "packages/core/scripts/storage-inventory.cjs"), ...args], { encoding: "utf8", env }); assert.equal(result.status, 0, "isolated conversion CLI must pass"); return JSON.parse(result.stdout); };
         try {
             const before = (await api("system/storage/configuration")).body.data;
             assert.equal(before.status, "setup_required");
@@ -183,8 +226,9 @@ try {
     console.log(JSON.stringify({ passed: true, checks: checks.length, backend: "RustFS 1.0.1 and Local", platform: process.platform, arch: process.arch }));
 } finally {
     for (const item of pending.values()) { clearTimeout(item.timer); item.no(new Error("Storage acceptance shutting down")); }
-    if (core?.connected) { try { await command({ action: "stop" }); } catch { core.kill("SIGTERM"); } }
+    await stopCore();
     s3?.destroy();
     spawnSync("docker", ["rm", "-fv", name], { stdio: "ignore" });
     spawnSync("docker", ["volume", "rm", volume], { stdio: "ignore" });
+    rmSync(coreData, { recursive: true, force: true });
 }

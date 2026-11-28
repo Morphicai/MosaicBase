@@ -1,7 +1,7 @@
 /**
  * TypeORM CLI 专用连接配置（database-migration-mechanism 变更新增）。
  *
- * 与 `packages/optimus-api/ormconfig.ts` 同一套设计，见该文件头注释；这里
+ * 与 `packages/core/ormconfig.ts` 同一套设计，见该文件头注释；这里
  * 不重复展开，只列出本服务的差异点：`entities`/`migrations` 路径指向本服务
  * 自己的 `src/`，`fallbackSqlitePath` 对应本服务专属的 SQLite 文件路径
  * （与 `app.module.ts` 里 `createDatabaseConfig()` 的调用保持一致）。

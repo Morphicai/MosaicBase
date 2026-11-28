@@ -85,8 +85,8 @@ states the product promise directly: **business capability grows as tiles on a c
 
 ## Quick start — run it
 
-Requirements: Git, Docker Engine with Compose v2 (Node ≥ 18 only if you want the `probe.mjs`
-checks). The container path is the fastest way to evaluate:
+Requirements: Git, Docker Engine with Compose v2 and Node 22 for the local launcher and probe.
+The container path is the quickest way to evaluate the default installation:
 
 ```sh
 git clone https://github.com/Morphicai/morphixai-cms.git mosaic-base
@@ -94,7 +94,9 @@ cd mosaic-base
 deploy/stack.sh          # build + start + wait until healthy + summary
 ```
 
-The first run generates `.env` with independent random secrets (values are never echoed). Then:
+The first run generates `.env` with independent random secrets (values are never echoed) and
+builds the Core, Portal, Default Site and Admin images locally. Stable registry images are planned and have not
+been published yet. Then:
 
 1. Open `http://localhost:8090/setup` and create your admin — there is no pre-seeded account.
 2. Explore: admin console on `http://localhost:8090`, public site on `http://localhost:8086`,
@@ -114,31 +116,15 @@ business app, ship it through the Gateway — then iterate.
 
 ![Deploy to extend closed loop — deploy, operate, extend, ship, iterate without rebuilding the base](docs/assets/deploy-extend-loop.svg)
 
-To work on the platform itself you need **Node 22, pnpm 9.15.4 and `mx-env`**
-(`pnpm add --global morphix-env`), plus the three package-level `.env.local` files — details in the
-[environment guide](docs/ENVIRONMENT.md). Then:
-
-```sh
-pnpm install --frozen-lockfile
-pnpm --filter '@mosaic-base/core^...' --filter '@mosaic-base/portal^...' --filter '@mosaic-base/admin^...' build
-pnpm dev:cms             # core + portal + admin in one terminal
-```
-
-Equivalent per-terminal commands:
-
-```sh
-mx-env run --no-global -f packages/optimus-api/.env.local -- pnpm dev:api
-# start the two page services in separate terminals
-mx-env run --no-global -f packages/optimus-next/.env.local -- pnpm dev:next
-mx-env run --no-global -- pnpm dev:admin
-```
-
-Note: `dev:cms` starts the C-site entry on 8086 only — the full C-site experience (MF composition)
-additionally needs the default-site MF setup
-([default site config](packages/default-site/README.md#configuration-and-startup)).
-For the full C-end dev topology — core + portal + admin + the shell, both zone images and the
-internal Node MF source (7 processes) — run `pnpm dev:c-end` after the builds and the one-time
-[zone registration recipe](examples/zone-businesses/README.md); it fails fast on missing build
+To work on the platform itself, follow the [source development setup](docs/ENVIRONMENT.md#local-startup)
+for Node 22, pnpm 9.15.4, `mxenv`, the local configuration files and the first build.
+`pnpm dev:cms` starts Core, Portal, Default Site and Admin in one terminal. It initializes the
+[official MF registry](docs/MF_REGISTRY.md) from the build outputs; there is no per-site mapping.
+Use `pnpm dev:cms --postgres` to develop against the full Payload content path described in the
+[source development setup](docs/ENVIRONMENT.md#local-startup).
+For the C-end dev topology with optional Content Blog (5 processes), run `pnpm dev:c-end`
+after the builds and the one-time
+[Blog configuration](packages/zone-content/README.md); it fails fast on missing build
 artifacts, probes service health and registry dispatch separately (`pnpm dev:c-end -- --check`
 runs the checks without starting anything).
 Full local setup: [development entry (简体中文)](zh-CN/README.md#开发入口). Then pick your track:
@@ -178,10 +164,9 @@ in Chinese and are marked (Chinese) where this index links to them. Docs mainten
 
 - The first public alpha is **not released yet**: the repository is private; no published images,
   public npm packages, hosted demos or support windows exist. Installs build from source.
-- Verified default production combination: Linux arm64, Node 22, SQLite, local media storage and
-  database-backed auth state. Redis is optional; MySQL and cloud storage are separate, optional
-  combinations.
-- Deferred by decision: full cross-instance backup/restore, AI translation, partner/marketing/order
+- The default Compose configuration uses PostgreSQL, local media storage and database-backed auth
+  state. Redis is optional. See [self-hosting](docs/SELF_HOSTING.md) for startup and recovery.
+- Deferred by decision: AI translation, partner/marketing/order
   businesses, and the full module micro-frontend scope (the standalone Shell/MF composition,
   default site and Notes user flows are already delivered). Keeping data volumes is not disaster
   recovery.

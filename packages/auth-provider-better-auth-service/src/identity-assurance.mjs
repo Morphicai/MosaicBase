@@ -1,9 +1,9 @@
 import { getCurrentAdapter } from '@better-auth/core/context';
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { createHmac, randomUUID } from 'node:crypto';
-export const CONTACT_CLAIM = 'https://optimus.local/auth/contacts';
-export const SECURITY_CLAIM = 'https://optimus.local/auth/account-security';
-export const LINK_CLAIM = 'https://optimus.local/auth/link-eligible';
+export const CONTACT_CLAIM = 'https://mosaic.local/auth/contacts';
+export const SECURITY_CLAIM = 'https://mosaic.local/auth/account-security';
+export const LINK_CLAIM = 'https://mosaic.local/auth/link-eligible';
 export const authRequest = new AsyncLocalStorage();
 const trustedEmailProviders = new Set(['github', 'apple', 'discord', 'linkedin']);
 export function observeUpstream({ user, source }) {
@@ -17,7 +17,7 @@ export async function accountState(adapter, secret, subject) {
   const user = await adapter.findOne({ model: 'user', where: [{ field: 'id', value: subject }] });
   if (typeof user?.authSecurityEpoch !== 'string') throw Error('Account security epoch unavailable');
   const credential = await adapter.findOne({ model: 'account', where: [{ field: 'userId', value: subject }, { field: 'providerId', value: 'credential' }] });
-  return { subject, version: createHmac('sha256', secret).update('optimus-account-security-v1\0' + subject + '\0' + user.authSecurityEpoch + '\0' + (credential?.password || 'no-password')).digest('base64url'), autoLinkEligible: !credential?.password };
+  return { subject, version: createHmac('sha256', secret).update('mosaic-account-security-v1\0' + subject + '\0' + user.authSecurityEpoch + '\0' + (credential?.password || 'no-password')).digest('base64url'), autoLinkEligible: !credential?.password };
 }
 export async function sessionAssurance(adapter, secret, session, context, method) {
   adapter = await getCurrentAdapter(adapter);

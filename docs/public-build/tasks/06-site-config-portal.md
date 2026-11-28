@@ -29,6 +29,6 @@
 
 ## 5. 现有实现与说明
 
-- [博客页](<../../../packages/zone-content/src/app/(site)/[locale]/blog/page.tsx>)（服务端渲染，带语言前缀；2026-10-06 接线完成）。
+- [博客页](../../../packages/zone-content/src/app/blog/page.tsx)（服务端渲染；当前公开地址不带语言前缀）。
 - [当前 sitemap](../../../packages/default-site/src/app/sitemap.ts)。
 - [现有内容 SDK](../../../packages/client-sdk/README.md)。

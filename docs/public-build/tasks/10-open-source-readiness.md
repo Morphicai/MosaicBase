@@ -31,4 +31,4 @@
 - [文档入口](../../README.md)。
 - [安全模型](../../SECURITY_MODEL.md)。
 - [对外安全说明](../../SECURITY_FOR_CUSTOMERS.md)。
-- [CLI](../../../packages/optimus-cli/README.md)。
+- [CLI](../../../packages/cli/README.md)。

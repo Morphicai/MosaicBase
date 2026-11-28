@@ -1,9 +1,14 @@
 # File storage and object storage
 
-The default install uses `local`: uploads and thumbnails are written to Core's `/data/media`, no
-separate object service required. The database stays in Core's `/data/sqlite`. If you switch to
-remote storage, Core still needs its own data volume for SQLite, while the object service uses its
-own volume or a cloud-private bucket.
+The default install writes original files and thumbnails to Core's `/data/media` volume. The
+`mosaic_content` PostgreSQL database stores the file catalog, storage connections, encrypted
+credentials, operation records and content references. A remote connection stores its bytes in
+its own volume or a private object bucket. Preserve those bytes together with the content database
+and storage encryption key for [recovery](SELF_HOSTING.md#persistence-stop-and-recovery).
+
+In the PostgreSQL install, the Media Library can publish PNG, JPEG, GIF, WebP, MP4, WAV and PDF files.
+MP4 and WAV are served inline. PDF is served as an attachment. Image fields still accept only
+images. The size limit for direct uploads is 10 MB.
 
 ## Providers
 
@@ -214,12 +219,12 @@ and verify the source connection first, then run from a protected process:
 ```sh
 # Build Core first and pass the existing database's DATABASE_PROVIDER plus its connection variables.
 # The command loads no .env, runs no migration, seed or Core bootstrap.
-mx-env run --profile deployment -- node packages/optimus-api/scripts/storage-inventory.cjs inventory
-mx-env run --profile deployment -- node packages/optimus-api/scripts/storage-inventory.cjs apply manifest.json --apply
+mx-env run --profile deployment -- node packages/core/scripts/storage-inventory.cjs inventory
+mx-env run --profile deployment -- node packages/core/scripts/storage-inventory.cjs apply manifest.json --apply
 ```
 
 The manifest is an explicit `FileMapping` array defined in
-[storage-inventory.service.ts](../packages/optimus-api/src/system/oss/storage-inventory.service.ts):
+[storage-inventory.service.ts](../packages/core/src/system/oss/storage-inventory.service.ts):
 each entry carries `fileId`, the inventoried `recordFingerprint`, `storageId`,
 `ownerKind` / `ownerRealm`, plus the original/thumbnail variant, platform `fileKey`, real
 `objectKey`, `locationKind`, MIME, size and SHA256. Every object is HEAD-checked and byte-verified

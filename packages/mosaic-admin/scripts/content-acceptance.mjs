@@ -14,8 +14,16 @@ export async function runContentAcceptance({ page, browser, origin, portalOrigin
   const categoryRow = page.locator('tr').filter({ hasText: 'Acceptance content' }); await categoryRow.getByRole('button', { name: 'Edit Acceptance content', exact: true }).click();
   await dialog().getByLabel('Description (optional)', { exact: true }).fill('Content lifecycle'); await dialog().getByRole('button', { name: 'Save', exact: true }).click(); await dialog().waitFor({ state: 'hidden' });
   await check('category create and edit are persisted through actual Core', async () => { const result = await (await page.request.get(origin + '/api/categories')).json(); assert(JSON.stringify(result).includes('Content lifecycle')); });
-  await page.locator('tr').filter({hasText:'News'}).getByRole('button',{name:'Edit News',exact:true}).click();
-  await check('built-in categories expose only their editable configuration',async()=>{assert.equal(await dialog().getByLabel('Name',{exact:true}).isDisabled(),true);assert.equal(await dialog().getByLabel('Identifier',{exact:true}).isDisabled(),true);await dialog().getByLabel('Description (optional)',{exact:true}).fill('Builtin notes');await dialog().getByRole('button',{name:'Save',exact:true}).click();await dialog().waitFor({state:'hidden'});const result=await(await page.request.get(origin+'/api/categories')).json();assert(JSON.stringify(result).includes('Builtin notes'));});
+  await page.getByRole('row').filter({has: page.getByRole('cell',{name:'Blog',exact:true})}).getByRole('button',{name:'Edit Blog',exact:true}).click();
+  await check('the starter Blog category is editable like other categories',async()=>{
+    assert.equal(await dialog().getByLabel('Name',{exact:true}).isEnabled(),true);
+    assert.equal(await dialog().getByLabel('Identifier',{exact:true}).isEnabled(),true);
+    await dialog().getByLabel('Description (optional)',{exact:true}).fill('Blog editorial notes');
+    await dialog().getByRole('button',{name:'Save',exact:true}).click();
+    await dialog().waitFor({state:'hidden'});
+    const result=await(await page.request.get(origin+'/api/categories')).json();
+    assert(result.items.some(category => category.code === 'blog' && category.description === 'Blog editorial notes'));
+  });
   await page.getByRole('button', { name: 'New category', exact: true }).click(); await dialog().getByLabel('Name', { exact: true }).fill('Unused acceptance'); await dialog().getByLabel('Identifier', { exact: true }).fill('unused-acceptance'); await dialog().getByRole('button', { name: 'Create', exact: true }).click(); await dialog().waitFor({ state: 'hidden' });
   const unused = page.locator('tr').filter({ hasText: 'Unused acceptance' }); await unused.getByRole('button', { name: 'Delete Unused acceptance', exact: true }).click(); await dialog().getByRole('textbox', { name: 'Confirm identifier', exact: true }).fill('unused-acceptance'); await dialog().getByRole('button', { name: 'Delete', exact: true }).click(); await dialog().waitFor({ state: 'hidden' });
   await check('an unused category can be deleted with its explicit identifier confirmation', async () => { await unused.waitFor({ state: 'hidden' }); });
@@ -24,8 +32,8 @@ export async function runContentAcceptance({ page, browser, origin, portalOrigin
   await page.getByRole('combobox', { name: 'Categories', exact: true }).click(); await page.getByRole('option', { name: 'Acceptance content', exact: true }).click(); await page.getByRole('button', { name: 'Publish', exact: true }).click();
   await check('first direct publication enters the saved article editor', async () => { await page.waitForURL(/\/articles\/editor\/\d+$/); await page.getByRole('button', { name: 'Withdraw', exact: true }).waitFor(); });
   const id = new URL(page.url()).pathname.split('/').pop();
-  const { createOptimusClient } = createRequire(join(root, 'packages/client-sdk/package.json'))('./dist/index.js');
-  const sdk = createOptimusClient({ apiBaseUrl: `http://127.0.0.1:${apiPort}/api`, appId: 'content-acceptance' });
+  const { createMosaicClient } = createRequire(join(root, 'packages/client-sdk/package.json'))('./dist/index.js');
+  const sdk = createMosaicClient({ apiBaseUrl: `http://127.0.0.1:${apiPort}/api`, appId: 'content-acceptance' });
   await check('actual SDK reads the first published body with published state and normalized identity', async () => { const article = await sdk.article.getBySlug('content-acceptance', 'en-US'); assert.equal(article.title, 'Content acceptance v1'); assert.equal(article.status, 'published'); assert.equal(article.id, id); assert(article.content.includes('Published v1 body')); });
   await page.locator('#a-title').fill('Content acceptance v2'); await page.locator('#a-slug').fill('content-acceptance-v2'); await page.locator('.ProseMirror[contenteditable=true]').fill('Private v2 body');
   await page.route('**/api/articles/' + id, route => route.request().method() === 'PUT' ? route.fulfill({ status: 503, contentType: 'application/json', body: JSON.stringify({ error: 'unavailable' }) }) : route.continue(), { times: 1 }); await page.getByRole('button', { name: 'Save draft', exact: true }).click();
@@ -52,7 +60,7 @@ export async function runContentAcceptance({ page, browser, origin, portalOrigin
   await page.getByRole('button', { name: 'Withdraw', exact: true }).click(); await page.getByRole('alertdialog').getByRole('button', { name: 'Continue', exact: true }).click(); await page.getByRole('alert').getByText('Withdrawn', { exact: true }).waitFor();
   await check('withdrawing one language removes it from SDK details and translation links only', async () => { assert.equal(await sdk.article.getById(translationId, 'zh-CN'), null); const english = await sdk.article.getById(id, 'en-US'); assert.equal(english.title, 'Content acceptance v2'); assert.equal(english.translations.some(item => item.language === 'zh-CN'), false); });
   await page.goto(origin+'/articles');await page.getByRole('combobox',{name:'Categories',exact:true}).click();await page.getByRole('option',{name:'Acceptance content',exact:true}).click();await page.getByRole('button',{name:'Search',exact:true}).click();
-  await check('article category filtering survives navigation and reads the actual matching rows',async()=>{await page.waitForURL(url=>url.searchParams.get('categoryCode')==='acceptance-content');await page.getByRole('cell',{name:/Content acceptance v2/}).first().waitFor();const result=await(await page.request.get(origin+'/api/articles?categoryCode=news')).json();assert.equal(result.items.some(article=>article.id===id),false);});
+  await check('article category filtering survives navigation and reads the actual matching rows',async()=>{await page.waitForURL(url=>url.searchParams.get('categoryCode')==='acceptance-content');await page.getByRole('cell',{name:/Content acceptance v2/}).first().waitFor();const result=await(await page.request.get(origin+'/api/articles?categoryCode=blog')).json();assert.equal(result.items.some(article=>article.id===id),false);});
   await page.goto(origin + '/articles/editor/' + id); await page.locator('#a-title').focus(); await page.keyboard.press('Tab');
   await check('editor keyboard focus moves from title into the summary field', async () => { assert.equal(await page.locator(':focus').getAttribute('id'), 'a-summary'); });
   await page.screenshot({ path: join(artifacts, 'content-editor-en.png'), fullPage: true });

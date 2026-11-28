@@ -1,6 +1,6 @@
 # order-service 独立镜像。
 #
-# 有意不复用根目录 Dockerfile:那份把 optimus-api/optimus-ui/optimus-next 打进同一个
+# 有意不复用根目录 Dockerfile:那份把 mosaic-core/optimus-ui/mosaic-portal 打进同一个
 # 镜像、由 docker-entrypoint.sh 一起拉起。业务子服务要能独立发版、独立回滚、独立扩缩,
 # 跟平台核心绑在一个镜像里就做不到——每次改订单逻辑都要重新构建并重启整个平台。
 #

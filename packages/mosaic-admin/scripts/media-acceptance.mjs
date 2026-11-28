@@ -7,7 +7,7 @@ import { join } from 'node:path';
 
 export async function runMediaAcceptance({ page, browser, origin, portalOrigin, apiPort, root, artifacts, password, check, chooseLanguage, command }) {
   page.setDefaultTimeout(20000);
-  const sharp = createRequire(join(root, 'packages/optimus-api/package.json'))('sharp');
+  const sharp = createRequire(join(root, 'packages/core/package.json'))('sharp');
   const red = await sharp({ create: { width: 64, height: 48, channels: 3, background: { r: 220, g: 38, b: 38 } } }).png().toBuffer();
   const blue = await sharp({ create: { width: 64, height: 48, channels: 3, background: { r: 37, g: 99, b: 235 } } }).png().toBuffer();
   const diskObject = (inventory, item, variant = 'original') => { const object = inventory.objects.find(object => String(object.fileId) === String(item.id) && object.variant === variant); return object ? inventory.files.find(file => file.key === object.objectKey) : undefined; };
@@ -93,8 +93,8 @@ export async function runMediaAcceptance({ page, browser, origin, portalOrigin, 
   await check('selecting a public image preserves cursor placement and typing after the image', async () => { const html = await page.locator('.ProseMirror').innerHTML(); assert(html.includes('<img')); assert(html.indexOf('Before') < html.indexOf('<img')); assert(html.indexOf('Continued') > html.indexOf('<img')); });
   await page.getByRole('button', { name: /Choose or upload cover images/ }).click(); await dialog().getByRole('button', { name: publicName }).click(); await dialog().waitFor({ state: 'hidden' });
   await page.getByRole('combobox', { name: 'Categories', exact: true }).click(); await page.getByRole('option', { name: 'News', exact: true }).click(); await page.getByRole('button', { name: 'Publish', exact: true }).click(); await page.waitForURL(/\/articles\/editor\/\d+$/);
-  const { createOptimusClient } = createRequire(join(root, 'packages/client-sdk/package.json'))('./dist/index.js');
-  const sdk = createOptimusClient({ apiBaseUrl: `http://127.0.0.1:${apiPort}/api`, appId: 'media-acceptance' });
+  const { createMosaicClient } = createRequire(join(root, 'packages/client-sdk/package.json'))('./dist/index.js');
+  const sdk = createMosaicClient({ apiBaseUrl: `http://127.0.0.1:${apiPort}/api`, appId: 'media-acceptance' });
   await check('published article SDK output contains real public body and cover media', async () => { const article = await sdk.article.getBySlug('media-acceptance', 'en-US'); assert(article.content.includes(shared.url)); assert(article.coverImages.includes(shared.url)); const response = await fetch(absolute(portalOrigin, shared.url)); assert.equal(response.status, 200); assert.equal(hash(Buffer.from(await response.arrayBuffer())), hash(blue)); });
   const visitor = await portalContext.newPage(); await visitor.goto(portalOrigin + '/en-US/blog/media-acceptance');
   await check('an anonymous C-end article renders its actual uploaded images', async () => { const images = visitor.locator('article img'); assert((await images.count()) > 0); for (const image of await images.all()) { await image.scrollIntoViewIfNeeded(); await image.evaluate(image => image.decode()); assert((await image.evaluate(image => image.naturalWidth)) > 0); } });

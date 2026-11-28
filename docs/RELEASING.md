@@ -30,7 +30,7 @@ this run. Never tick an unexecuted row just to satisfy the table.
    Never publish an acceptance result that refers to a vague "latest source".
 2. Install locked dependencies and build the SDKs and applications this round needs. Run targeted
    tests, compile the SDK shared examples and run the documentation checks against real behaviour.
-3. Build Core, Portal, Admin and the selected optional images (Notes, Redis, …) from the same
+3. Build Core, Portal, Default Site, Admin and the selected optional images (Notes, Redis, …) from the same
    commit; review runtime dependency/license lists, production configuration, non-root volume
    permissions and health semantics.
 4. On empty volumes, complete Setup plus a real account/password and challenge-based login, then
@@ -45,6 +45,37 @@ this run. Never tick an unexecuted row just to satisfy the table.
 Current SDK artifact sources are described in [SDK](SDK.md). Public npm publishing,
 cross-architecture images and a stability/compatibility policy may only be written as supported
 after they actually ship — a `package.json` entry or a successful build does not establish them.
+
+## Verify internal delivery to an existing app
+
+From a clean checkout with locked dependencies installed, run:
+
+```sh
+pnpm install --frozen-lockfile
+node scripts/verify-internal-delivery.mjs --out /tmp/mosaic-internal-verification
+```
+
+Choose a new output directory outside the checkout or in an ignored output area. The command
+builds the host-side acceptance dependency, the [Developer Kit](DEVELOPER_KIT.md), and fresh CMS
+and optional blog images. A temporary Compose project with its own ports and empty volumes
+completes Setup. The harness generates a disposable Next.js project under the system temporary
+directory. That project installs the Kit tarballs with its own lockfile and builds in production
+mode. It checks published English and Chinese articles, reference values before and after source
+publication, and retained data after Compose recreation. It uses the public content API.
+
+The generated project, tarball copies, lockfile, dependencies and Next.js build stay outside
+the checkout. Keep `TMPDIR` outside the Mosaic repository when overriding it.
+
+Keep `verification.json` with the Kit: it records the source commit, package checksums, running
+image IDs, selected Browser MF registry and test scope. Use `--browser` when a supported local
+browser is installed to include the existing Browser content flow. The default run executes
+Node MF reads and checks the Browser registry, but does not run Browser MF code. The command
+cleans up the temporary containers, volumes and external consumer; the local images and the
+output directory remain available for review.
+
+Use `--rehearsal` to test with uncommitted changes. The output explicitly marks the run as a
+local rehearsal. This check does not replace the source-mode, real HTTPS, Multi-Zone,
+remote delivery supplier or public release acceptance.
 
 ## Release and post-release checks
 

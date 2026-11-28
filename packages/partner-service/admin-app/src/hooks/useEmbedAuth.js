@@ -11,7 +11,7 @@ export function useEmbedAuth() {
     const tokenRef = useRef(null);
 
     useEffect(() => {
-        const sdk = window.OptimusAdminEmbed;
+        const sdk = window.MosaicAdminEmbed;
         if (!sdk) {
             setState({ status: "error", token: null, perms: [], error: "admin-embed.js 未加载" });
             return;
@@ -46,7 +46,7 @@ export function useEmbedAuth() {
 
     // 提供一个稳定的 getter 给 axios 拦截器用(避免闭包拿到过期的 state.token)
     const getToken = () => tokenRef.current;
-    const refreshToken = () => window.OptimusAdminEmbed.requestToken().then((token) => {
+    const refreshToken = () => window.MosaicAdminEmbed.requestToken().then((token) => {
         tokenRef.current = token;
         return token;
     });

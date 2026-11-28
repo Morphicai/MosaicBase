@@ -1,4 +1,4 @@
-# zone-content 独立镜像(内置内容与演示)(可选业务,各自独立交付;目录结构整合原 zone-blog/zone-docs/zone-activity)。
+# Optional built-in Blog.
 #
 # 本包依赖 workspace 包(site-kit 及其闭包),所以:
 # - 依赖层复制闭包内全部 package.json(--filter A... 按 manifest 解析依赖图);
@@ -60,6 +60,7 @@ RUN apk add --no-cache netcat-openbsd
 WORKDIR /app
 COPY --from=builder /out/zone-content ./
 WORKDIR /app/packages/zone-content
+COPY --from=builder /app/deploy/runtime/content-blog.mjs ./content-blog.mjs
 
 EXPOSE 8108
 

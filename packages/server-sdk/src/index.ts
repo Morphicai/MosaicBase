@@ -1,5 +1,5 @@
 /**
- * Optimus 平台 token 校验(introspect)的服务端封装。
+ * Mosaic 平台 token 校验(introspect)的服务端封装。
  * 给"别的团队自己的后端"用:拿到请求里的平台 token,问平台这是谁、有什么权限。
  * JWT 密钥不出平台边界,这个 SDK 只是 POST /api/auth/introspect 的薄壳,
  * 无第三方依赖(Node 18+ 原生 fetch)。唯一的依赖是 `@mosaic-base/permission`
@@ -13,12 +13,12 @@ import { createHmac, hkdfSync, randomUUID, timingSafeEqual } from "node:crypto";
 import { matches } from "@mosaic-base/permission";
 
 /**
- * HKDF 参数。与 optimus-api 的 `ServiceTokenService` 里同名常量必须逐字节一致。
+ * HKDF 参数。与 mosaic-core 的 `ServiceTokenService` 里同名常量必须逐字节一致。
  * 两边各实现一份是有意的：本包保持零运行时依赖，供外部团队独立安装，不能反过来
  * 依赖平台包。一致性靠双方测试里的共享测试向量锚定（见 __tests__/index.test.ts）。
  * 改动这些值会让所有已签发的 service token 失效，且必须两个包同步改。
  */
-export const SERVICE_KEY_HKDF_SALT = "optimus-service-token-v1";
+export const SERVICE_KEY_HKDF_SALT = "mosaic-service-token-v1";
 export const SERVICE_KEY_HKDF_LENGTH = 32;
 
 export type TokenType = "admin" | "client" | "service";
@@ -98,8 +98,8 @@ export interface IntrospectResult {
     service?: ServiceIdentity;
 }
 
-export interface OptimusServerSdkOptions {
-    /** 平台 API 地址,如 http://optimus-api:8084/api */
+export interface MosaicServerSdkOptions {
+    /** 平台 API 地址,如 http://mosaic-core:8084/api */
     baseUrl: string;
     /** 缓存 TTL(ms)。introspect 结果按 token 缓存,默认 60s;0 关缓存 */
     cacheTtlMs?: number;
@@ -121,7 +121,7 @@ export interface OptimusServerSdkOptions {
 export interface ServiceClientOptions {
     /** Gateway origin，不接受业务服务 host/port。 */
     gatewayUrl: string;
-    sdk: OptimusServerSdk;
+    sdk: MosaicServerSdk;
     timeoutMs?: number;
 }
 
@@ -162,7 +162,7 @@ interface CacheEntry {
     expiresAt: number;
 }
 
-export class OptimusServerSdk {
+export class MosaicServerSdk {
     private readonly baseUrl: string;
     private readonly cacheTtlMs: number;
     private readonly timeoutMs: number;
@@ -172,23 +172,24 @@ export class OptimusServerSdk {
     private readonly serviceTokenExpiresIn: string | number;
     private readonly cache = new Map<string, CacheEntry>();
 
-    constructor(options: OptimusServerSdkOptions) {
+    constructor(options: MosaicServerSdkOptions) {
         this.baseUrl = options.baseUrl.replace(/\/$/, "");
         this.cacheTtlMs = options.cacheTtlMs ?? 60_000;
         this.timeoutMs = options.timeoutMs ?? 5_000;
-        this.serviceKey = options.serviceKey || process.env.OPTIMUS_SERVICE_KEY || process.env.SERVICE_KEY;
+        this.serviceKey = options.serviceKey || process.env.MOSAIC_SERVICE_KEY || process.env.SERVICE_KEY;
         this.serviceTokenSecret = options.serviceTokenSecret || process.env.SERVICE_TOKEN_SECRET;
         this.serviceIdentitySecret = options.serviceIdentitySecret || process.env.SERVICE_IDENTITY_SECRET;
         this.serviceTokenExpiresIn = options.serviceTokenExpiresIn || process.env.SERVICE_TOKEN_EXPIRES_IN || "5m";
     }
 
-    /** Explicit grant/owner checked by Core; no service identity enters public configuration. */
-    async getShellBootstrap<T>(appId: string): Promise<T> {
+    /** The service authorizes a read; all hosts select from the same global revision. */
+    async getRegistrySnapshot<T>(credential?: string): Promise<T> {
         const requestOptions = {
-            headers: { Authorization: `Bearer ${this.getServiceToken('optimus-internal')}`, 'x-optimus-audience': 'optimus-internal' },
+            headers: { Authorization: `Bearer ${this.getServiceToken('mosaic-internal')}`, 'x-mosaic-audience': 'mosaic-internal',
+                ...(credential ? { 'x-mosaic-mf-credential': credential } : {}) },
             cache: 'no-store' as const, signal: AbortSignal.timeout(this.timeoutMs),
         };
-        const response = await fetch(`${this.baseUrl}/internal/shell/${encodeURIComponent(appId)}/bootstrap`, requestOptions);
+        const response = await fetch(`${this.baseUrl}/internal/mf/registry`, requestOptions);
         const body = await response.json().catch(() => null) as { code?: number; data?: T } | null;
         if (!response.ok || body?.code !== 200 || !body.data) throw Object.assign(new Error('Shell bootstrap request rejected'), { status: response.status });
         return body.data;
@@ -202,14 +203,14 @@ export class OptimusServerSdk {
         const hit = this.cache.get(key);
         if (hit && hit.expiresAt > now) return hit.result;
 
-        const serviceToken = this.serviceKey ? this.getServiceToken("optimus-internal") : undefined;
+        const serviceToken = this.serviceKey ? this.getServiceToken("mosaic-internal") : undefined;
         const res = await fetch(`${this.baseUrl}${serviceToken ? "/auth/internal-introspect" : "/auth/introspect"}`, {
             method: "POST",
             headers: {
                 "Content-Type": "application/json",
                 ...(serviceToken ? {
                     Authorization: `Bearer ${serviceToken}`,
-                    "x-optimus-audience": "optimus-internal",
+                    "x-mosaic-audience": "mosaic-internal",
                 } : {}),
             },
             body: JSON.stringify({ token, type, ...(audience ? { audience } : {}) }),
@@ -258,9 +259,9 @@ export class OptimusServerSdk {
      * 只能签发自己：即便传入别人的 serviceKey，签名用的也是那个 key 的派生密钥，
      * 而本进程持有的主密钥若只是自己那一份派生结果，根本算不出别人的密钥。
      */
-    getServiceToken(audience = "optimus-internal"): string {
+    getServiceToken(audience = "mosaic-internal"): string {
         if (!this.serviceKey || !/^[a-z][a-z0-9-]{0,49}$/.test(this.serviceKey)) {
-            throw new Error("OPTIMUS_SERVICE_KEY must identify the current service");
+            throw new Error("MOSAIC_SERVICE_KEY must identify the current service");
         }
         if (!/^[a-z][a-z0-9-]{0,49}$/.test(audience)) {
             throw new Error("audience must be a lowercase service slug");
@@ -275,7 +276,7 @@ export class OptimusServerSdk {
         const expiresAt = issuedAt + parseDurationSeconds(this.serviceTokenExpiresIn);
         const header = encodeBase64Url(JSON.stringify({ alg: "HS256", typ: "JWT" }));
         const payload = encodeBase64Url(JSON.stringify({
-            iss: "optimus",
+            iss: "mosaic",
             sub: this.serviceKey,
             aud: audience,
             type: "service",
@@ -320,9 +321,9 @@ export class OptimusServerSdk {
  * 它不会暴露 host/port 发现能力，调用方只能声明目标 scope/route，target 由 Gateway
  * 服务目录裁决。重试只对显式提供幂等键的写请求开放。
  */
-export class OptimusServiceClient {
+export class MosaicServiceClient {
     private readonly gatewayUrl: string;
-    private readonly sdk: OptimusServerSdk;
+    private readonly sdk: MosaicServerSdk;
     private readonly timeoutMs: number;
 
     constructor(options: ServiceClientOptions) {
@@ -349,7 +350,7 @@ export class OptimusServiceClient {
         headers.set("Authorization", `Bearer ${this.sdk.getServiceToken(options.targetServiceKey)}`);
         headers.set("X-Request-Id", requestId);
         headers.set("traceparent", traceparent);
-        headers.set("X-Optimus-Service-Call", "1");
+        headers.set("X-Mosaic-Service-Call", "1");
         if (options.idempotencyKey) headers.set("Idempotency-Key", options.idempotencyKey);
         if (options.body !== undefined && !headers.has("Content-Type")) headers.set("Content-Type", "application/json");
 

@@ -1,0 +1,32 @@
+# Optional Content Blog. Use with docker-compose.cms.yml, without the legacy zones overlay.
+services:
+  core:
+    environment:
+      MOSAIC_CONTENT_BLOG_BASE_URL: http://zone-content:8108
+    volumes:
+      - content-blog-identity:/data/identities/zone-content
+  zone-content:
+    image: ${MOSAIC_CONTENT_BLOG_IMAGE:-mosaic/zone-content:latest}
+    build:
+      context: .
+      dockerfile: packages/zone-content/Dockerfile
+    restart: unless-stopped
+    networks: [cms]
+    depends_on:
+      core: { condition: service_healthy }
+    environment:
+      MOSAIC_API_URL: http://core:8084/api
+      MOSAIC_CONTENT_PORTAL_URL: http://portal:8086
+      MOSAIC_APP_ID: zone-content
+      MOSAIC_SERVICE_KEY: zone-content
+      MOSAIC_SERVICE_IDENTITY_SECRET_FILE: /run/mosaic-identity/secret
+      MOSAIC_CONTENT_BLOG_CATEGORY: ${MOSAIC_CONTENT_BLOG_CATEGORY:?Set an existing blog category code}
+    volumes:
+      - content-blog-identity:/run/mosaic-identity:ro
+    healthcheck:
+      test: [CMD, node, -e, "fetch('http://127.0.0.1:8108/api/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+volumes:
+  content-blog-identity:

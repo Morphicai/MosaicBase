@@ -326,7 +326,7 @@ export function AuthPanel({ className, style, appearance, renderMethodIcon, conn
     onSuccess?.(result.data.user);
   };
 
-  return <section className={["optimus-auth", className].filter(Boolean).join(" ")} data-theme={appearance?.theme || "system"} data-variant={appearance?.variant || "card"} style={{ ...shell, ...(appearance?.variant === "embedded" ? { border: 0, boxShadow: "none", padding: 0, borderRadius: 0, background: "transparent" } : {}), ...appearanceStyle(appearance), ...style }} aria-label="Authentication">
+  return <section className={["mosaic-auth", className].filter(Boolean).join(" ")} data-theme={appearance?.theme || "system"} data-variant={appearance?.variant || "card"} style={{ ...shell, ...(appearance?.variant === "embedded" ? { border: 0, boxShadow: "none", padding: 0, borderRadius: 0, background: "transparent" } : {}), ...appearanceStyle(appearance), ...style }} aria-label="Authentication">
     <style>{authStyles}</style>
     {slots.header}
     <h2 style={{ margin: "0 0 6px", fontSize: 26, lineHeight: 1.2 }}>{title}</h2>

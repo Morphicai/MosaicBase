@@ -32,7 +32,7 @@ Skip this step and an importer fails with `Cannot find module '@mosaic-base/comm
 
 `index.ts` is the entire public surface. Earlier helpers that used to sit in this directory — menu constants, menu-level permission utilities, image and tree helpers, a mount hook — were removed along with their commented-out exports, and nothing outside this package can import them. Do not write code against them; if a helper is needed again, add it to `index.ts` and rebuild.
 
-The real permission model is Core's `@Perm` permission codes plus fail-closed guards — see the [guards README](../optimus-api/src/shared/guards/README.md).
+The real permission model is Core's `@Perm` permission codes plus fail-closed guards — see the [guards README](../core/src/shared/guards/README.md).
 
 ## Verify
 

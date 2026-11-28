@@ -18,8 +18,8 @@ export function packageRuntime(root, appDirectory, destination) {
     // Synthetic sentinels used by the isolated image acceptance must be rejected by .dockerignore.
     for (const path of [
         ".env.context-private",
-        "packages/optimus-api/data/context-private.sqlite",
-        "packages/optimus-next/.next/context-private",
+        "packages/core/data/context-private.sqlite",
+        "packages/portal/.next/context-private",
         "packages/mosaic-admin/logs/context-private.log",
         ".agents/context-private",
     ])
@@ -40,8 +40,10 @@ export function packageRuntime(root, appDirectory, destination) {
         );
         mkdirSync(output, { recursive: true });
         if (packageRelative.startsWith("packages/") || packageRelative.startsWith("examples/")) {
+            const applicationRuntimeFiles = pkg.name === "@mosaic-base/app-runtime" ? pkg.files : [];
             for (const item of [
                 "package.json",
+                ...applicationRuntimeFiles,
                 "index.js",
                 "LICENSE",
                 "dist",
@@ -128,13 +130,14 @@ export function packageNotices(root, destination) {
 }
 if (import.meta.url === pathToFileURL(process.argv[1] || "").href) {
     for (const [target, app] of [
-        ["core", "packages/optimus-api"],
-        ["portal", "packages/optimus-next"],
+        ["core", "packages/core"],
+        ["portal", "packages/portal"],
+        ["default-site", "packages/default-site"],
         ["admin", "packages/mosaic-admin"],
         ["notes", "examples/mosaic-notes"],
     ]) {
         const destination = '/out/'+target;
-        if (target === 'core' || target === 'portal' || target === 'notes') {
+        if (target !== 'admin') {
             const inventory=packageRuntime(process.cwd(),app,destination);
             console.log('Packaged '+target+': '+inventory.length+' installed production packages');
         } else {
@@ -150,8 +153,9 @@ if (import.meta.url === pathToFileURL(process.argv[1] || "").href) {
         }
         if (target === 'core') {
             cpSync(join(process.cwd(), 'deploy/runtime'), join(destination, 'deploy/runtime'), { recursive: true });
-            for (const [producer, source] of [['shell','packages/shell'],['auth','packages/auth-sdk'],['content','packages/client-sdk'],['notes','examples/mosaic-notes']])
-                cpSync(join(process.cwd(), source, 'dist/mf/node'), join(destination, 'mf/node', producer), { recursive: true });
+            for (const [producer, source] of [['shell','packages/shell'],['auth','packages/auth-sdk'],['content','packages/client-sdk']])
+                for (const runtime of ['browser', 'node'])
+                    cpSync(join(process.cwd(), source, 'dist/mf', runtime), join(destination, 'mf/official', producer, runtime), { recursive: true });
         }
         packageNotices(process.cwd(), destination);
     }

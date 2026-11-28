@@ -17,14 +17,14 @@ Site name, logo, description, SEO and language come from the general site config
 | Product display name | Mosaic Base / Mosaic | Already adopted by the product and the default visual brand; remaining copy such as the old loading page follows the [technical naming guide](NAMING.md) |
 | Owned packages | `@mosaic-base/*` | Manifests, imports, dependencies, package selectors and lockfiles are already unified; no delegating package under the old scope. Public npm publication is verified separately |
 | Root project | `mosaic-base` | The actual `package.json` name; the Git repository and source directories do not change with the package name |
-| CLI | target `mosaic` | The CLI package is already `@mosaic-base/cli`, but the current bin and root command are still `optimus`; the command migration closes on its own |
-| SDK exports | target `Mosaic` prefix | Package import paths are already changed; the existing Optimus class/factory names remain and migrate together with their callers and examples |
-| Environment variables / headers | target `MOSAIC_*` / `x-mosaic-*` | New configuration already uses them; remaining `OPTIMUS_*` and protocol identifiers must migrate along injection, signing, verification and proxy chains |
+| CLI | target `mosaic` | The CLI package is already `@mosaic-base/cli`, but the current bin and root command are still `mosaic`; the command migration closes on its own |
+| SDK exports | target `Mosaic` prefix | Package import paths are already changed; the existing Mosaic class/factory names remain and migrate together with their callers and examples |
+| Environment variables / headers | target `MOSAIC_*` / `x-mosaic-*` | New configuration already uses them; remaining `MOSAIC_*` and protocol identifiers must migrate along injection, signing, verification and proxy chains |
 | Data and identity | tables keep `op_*` | Cookie, service key, audience, issuer, salt and state directories each define their own impact; data and secrets are never reset because a package was renamed |
 | Customer-facing foundation | Mosaic Shell | The standalone frontend foundation and MF provider/compositor module name; the project/package is created (`@mosaic-base/shell`). The server-side entry is called Portal / Web Gateway, and the overall product remains Mosaic Base |
 | Foundation / retained names | Foundation is separate; Morphix Shell is retained | Morphix Shell is not used as the current product or shell name |
 
-Remaining Optimus locations, target names and the acceptance order are in [package and technical identifiers](NAMING.md). New packages use `@mosaic-base/*` directly, and new configuration and message protocols use the Mosaic short name. When referencing existing interfaces, use the real exports — do not create a delegating layer under the old name. Frozen history keeps its original names and version semantics.
+Remaining Mosaic locations, target names and the acceptance order are in [package and technical identifiers](NAMING.md). New packages use `@mosaic-base/*` directly, and new configuration and message protocols use the Mosaic short name. When referencing existing interfaces, use the real exports — do not create a delegating layer under the old name. Frozen history keeps its original names and version semantics.
 
 ## Logo
 

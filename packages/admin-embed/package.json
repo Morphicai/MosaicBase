@@ -2,7 +2,7 @@
   "name": "@mosaic-base/admin-embed",
   "version": "1.0.0",
   "description": "Mosaic Base 管理后台子应用嵌入 SDK：iframe 握手拿 token/用户/权限。零构建 UMD 单文件，<script> 与 require 皆可用",
-  "author": "Optimus Team <team@example.com>",
+  "author": "Morphix",
   "license": "MIT",
   "main": "index.js",
   "types": "index.d.ts",

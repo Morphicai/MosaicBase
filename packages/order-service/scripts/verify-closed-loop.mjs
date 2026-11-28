@@ -5,12 +5,12 @@
  * 默认只走不写业务数据的边界验证；完整下单/支付成功/管理查询需要通过
  * ORDER_ADMIN_TOKEN 或后续接入合成账号后执行，避免脚本在开发库留下订单。
  *
- * 必须同时运行：optimus-api、optimus-next、order-service。
+ * 必须同时运行：mosaic-core、mosaic-portal、order-service。
  */
-const API = process.env.OPTIMUS_API_URL || "http://127.0.0.1:8084/api";
-const NEXT = process.env.OPTIMUS_NEXT_URL || "http://127.0.0.1:8086/api";
+const API = process.env.MOSAIC_API_URL || "http://127.0.0.1:8084/api";
+const NEXT = process.env.MOSAIC_PORTAL_URL || "http://127.0.0.1:8086/api";
 const SERVICE = process.env.ORDER_SERVICE_URL || "http://127.0.0.1:8104";
-const GATEWAY = process.env.OPTIMUS_GATEWAY_URL || "http://127.0.0.1:8084";
+const GATEWAY = process.env.MOSAIC_GATEWAY_URL || "http://127.0.0.1:8084";
 const failures = [];
 
 const json = async (response) => {
@@ -28,7 +28,7 @@ async function main() {
   const healthBody = await json(health);
   assert(health.status === 200 && healthBody.status === "ok", "order-service health");
 
-  const manifest = await fetch(`${SERVICE}/.well-known/optimus-manifest`);
+  const manifest = await fetch(`${SERVICE}/.well-known/mosaic-manifest`);
   const manifestBody = await json(manifest);
   assert(
     manifest.status === 200 && manifestBody.manifestVersion === 1 &&
@@ -49,12 +49,12 @@ async function main() {
     products.status === 200 && productsBody.code === 200 &&
       Array.isArray(productsBody.data?.products) && productsBody.data.products.every((product) =>
         product.id && typeof product.price === "number" && product.currency),
-    "products 经 optimus-next 分流并返回目录价格",
+    "products 经 mosaic-portal 分流并返回目录价格",
     productsBody,
   );
 
   const oldApi = await fetch(`${API}/biz/order/products`);
-  assert(oldApi.status === 404, "optimus-api 不再承载 order 路由");
+  assert(oldApi.status === 404, "mosaic-core 不再承载 order 路由");
 
   const clientList = await fetch(`${NEXT}/biz/order/list`);
   assert(clientList.status === 401, "C 端订单列表无 token 拒绝");

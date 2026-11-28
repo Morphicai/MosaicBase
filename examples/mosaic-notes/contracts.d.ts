@@ -14,5 +14,5 @@ export interface PersonalNotesSdk {
     remove(id: number | string): Promise<void>;
 }
 declare module '@mosaic-base/shell/contracts' {
-    interface SdkRegistry { 'notes.personal': PersonalNotesSdk }
+    interface SdkRegistry { 'app.mosaic-notes.personal': PersonalNotesSdk }
 }

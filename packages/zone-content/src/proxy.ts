@@ -1,13 +1,7 @@
 import { NextResponse, NextRequest } from 'next/server';
-import { FALLBACK_LANGUAGE, pageLanguage, withLanguage } from '@mosaic-base/site-kit';
+import { canonicalLanguageTag } from '@mosaic-base/site-contract';
 
-/** 内容与演示的 URL 与语言规则(blog 裸路径 307 + 全路径语言交接)。整站入口与命名空间分发在 Portal,本镜像只裁决自己的路径。 */
-import { withPublicSdk } from '@mosaic-base/site-kit/server';
-
-async function getDefaultLanguage(): Promise<string> {
-  try { return (await withPublicSdk('site.config', sdk => sdk.getConfig())).language; }
-  catch { return FALLBACK_LANGUAGE; }
-}
+const assetRoot = '/content-static';
 
 /** 本 zone 只负责 /blog 命名空间(注册 pattern `/:locale/blog/*` 与 `/blog/*` 的无前缀入口)。 */
 function isBareBlogPath(pathname: string): boolean {
@@ -15,25 +9,49 @@ function isBareBlogPath(pathname: string): boolean {
 }
 
 export async function proxy(request: NextRequest) {
-  const { pathname, search } = request.nextUrl;
-
-  // 默认语言可变，临时且不缓存的重定向避免浏览器保留已停用语言。
-  // 只处理 GET/HEAD；写请求不该被重定向。
-  // 与拆分前 mosaic-site/src/proxy.ts 的内容路径 307 行为一致,裁剪到本 zone 的命名空间:
-  // bare `/blog`、`/blog/x` → `/{默认语言}/blog…`。
-  if ((request.method === 'GET' || request.method === 'HEAD') && isBareBlogPath(pathname)) {
-    const target = withLanguage(pathname, await getDefaultLanguage());
-    const response = NextResponse.redirect(new URL(`${target}${search}`, request.url), 307);
-    response.headers.set('Cache-Control', 'no-store');
-    return response;
+  const { pathname } = request.nextUrl;
+  if (pathname === assetRoot || pathname.startsWith(assetRoot + '/')) {
+    const target = pathname.slice(assetRoot.length);
+    const permitted = /^\/_next\/static\/.+/.test(target) && target.split('/').slice(1).every(part => {
+      try {
+        const decoded = decodeURIComponent(part);
+        return /^[A-Za-z0-9_.()[\]-]+$/.test(decoded) && decoded !== '.' && decoded !== '..';
+      } catch { return false; }
+    });
+    if (!permitted || !['GET', 'HEAD'].includes(request.method)) return new NextResponse(null, { status: 404 });
+    return NextResponse.next();
+  }
+  if (pathname === '/blog-static' || pathname.startsWith('/blog-static/'))
+    return new NextResponse(null, { status: 404 });
+  if (pathname === '/blog-render' || pathname.startsWith('/blog-render/'))
+    return new NextResponse(null, { status: 404 });
+  if (isBareBlogPath(pathname) && request.method === 'GET'
+      && request.headers.get('accept') === 'application/vnd.mosaic.content-blog+json') {
+    const entry = /^\/blog(?:\/([^/]+))?\/?$/.exec(pathname);
+    if (!entry) return new NextResponse(null, { status: 404 });
+    const url = request.nextUrl.clone();
+    url.pathname = '/blog-render';
+    const headers = new Headers(request.headers);
+    headers.delete('x-mosaic-blog-entry');
+    if (entry[1]) {
+      try { headers.set('x-mosaic-blog-entry', encodeURIComponent(decodeURIComponent(entry[1]))); }
+      catch { return new NextResponse(null, { status: 404 }); }
+    }
+    // The production route handler sees the original query, so pass the rewritten entry separately.
+    return NextResponse.rewrite(url, { request: { headers } });
   }
 
   const headers = new Headers(request.headers);
   headers.set('x-mosaic-page-path', pathname);
-  // 页面的 <html lang> 与取数语言以 URL 为准；这里把它交给渲染阶段。
-  const language = pageLanguage(pathname, request.nextUrl.searchParams);
+  headers.delete('x-mosaic-locale');
+  // 只有兼容地址在 URL 上声明语言；普通 /blog 由访客的语言偏好决定。
+  const [, languageTag, section] = pathname.split('/');
+  const language = section === 'blog' || section === 'preview' ? canonicalLanguageTag(languageTag) : undefined;
   if (language) headers.set('x-mosaic-locale', language);
-  return NextResponse.next({ request: { headers } });
+  const response = NextResponse.next({ request: { headers } });
+  response.headers.set('Cache-Control', 'private, no-store');
+  if (/^\/[^/]+\/preview(?:\/|$)/.test(pathname)) response.headers.set('X-Robots-Tag', 'noindex, nofollow');
+  return response;
 }
 
 export const config = {

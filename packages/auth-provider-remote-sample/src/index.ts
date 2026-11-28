@@ -8,7 +8,7 @@ import {
 import { IntrospectResult } from "@mosaic-base/server-sdk";
 
 const nativeRequire = createRequire(__filename);
-export const CREDENTIAL_PROOF_TYPE = "optimus-credential+jwt";
+export const CREDENTIAL_PROOF_TYPE = "mosaic-credential+jwt";
 
 export interface RemotePlatformClient {
     verifyServiceToken(token: string, audience?: string): Promise<IntrospectResult>;
@@ -27,7 +27,7 @@ export interface RemoteProviderOptions {
 }
 
 export function createRemoteCredentialHandler(options: RemoteProviderOptions, client: RemotePlatformClient) {
-    const authServiceKey = options.authServiceKey || "optimus-api";
+    const authServiceKey = options.authServiceKey || "mosaic-core";
     if (options.signingKey.type !== "private" || options.signingKey.asymmetricKeyType !== "rsa" || !options.keyId) {
         throw new Error("supplier requires its own RSA signing key and kid");
     }

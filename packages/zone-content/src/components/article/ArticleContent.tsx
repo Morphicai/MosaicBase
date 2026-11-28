@@ -5,6 +5,7 @@
 
 'use client';
 
+import { ArticlePromotion } from './ArticlePromotion';
 import Link from 'next/link';
 import type { Article } from '@mosaic-base/client-sdk';
 import { OssImage, RichTextContent } from '@mosaic-base/site-kit/ui';
@@ -133,6 +134,8 @@ export function ArticleContent({
         className="max-w-none"
         transformAllUrls={true}
       />
+
+      <ArticlePromotion promotion={article.promotion} />
 
       {/* 标签 */}
       {showTags && article.tags && article.tags.length > 0 && (

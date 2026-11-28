@@ -36,8 +36,7 @@ Mosaic Base 不是「又一个 CMS」，而是一个**可治理的应用平台**
 
 ## 快速开始——跑起来
 
-前置：Git、Docker Engine 与 Compose v2（跑 `probe.mjs` 探针另需 Node ≥ 18）。容器路径是最快的
-体验方式：
+前置：Git、Docker Engine、Compose v2 和 Node 22（用于启动脚本和探针）。首次体验推荐镜像方式：
 
 ```sh
 git clone https://github.com/Morphicai/morphixai-cms.git mosaic-base
@@ -45,7 +44,8 @@ cd mosaic-base
 deploy/stack.sh          # 构建 + 启动 + 等到健康 + 打摘要
 ```
 
-首次运行自动生成 `.env`，内含独立随机秘密（值不回显）。然后：
+首次运行生成 `.env` 并在本机从源码构建 Core、Portal、Default Site、Admin 四个镜像。已经构建过可按
+[自部署指南](../docs/SELF_HOSTING.md#install)直接启动；定期发布的稳定镜像目前还没有。然后：
 
 1. 打开 `http://localhost:8090/setup` 创建管理员——没有预置账号。
 2. 浏览：管理后台 `http://localhost:8090`、C 端 `http://localhost:8086`、
@@ -58,31 +58,14 @@ deploy/stack.sh          # 构建 + 启动 + 等到健康 + 打摘要
 
 ## 开发入口
 
-参与平台本身开发需要 **Node 22、pnpm 9.15.4 与 `mx-env`**（`pnpm add --global morphix-env`），
-以及三份包级 `.env.local` 配置——细节见[环境指南](../docs/ENVIRONMENT.md)。然后：
-
-```sh
-pnpm install --frozen-lockfile
-pnpm --filter '@mosaic-base/core^...' --filter '@mosaic-base/portal^...' --filter '@mosaic-base/admin^...' build
-pnpm dev:cms             # 一终端并起 core + portal + admin,Ctrl+C 一并退出
-```
-
-需要分终端单独启动时的等价命令：
-
-```sh
-mx-env run --no-global -f packages/optimus-api/.env.local -- pnpm dev:api
-# 在另外两个终端启动页面服务
-mx-env run --no-global -f packages/optimus-next/.env.local -- pnpm dev:next
-mx-env run --no-global -- pnpm dev:admin
-```
-
-注意：`dev:cms` 起的 8086 只有 C 端入口——完整 C 端体验（MF 模块组合）还需按
-[默认站配置](../packages/default-site/README.md#configuration-and-startup)构建 MF、启动内部 Node 产物源、
-登记映射并提供服务自身身份。全量 C 端组合（core + portal + admin + 壳 + zone 双镜像 +
-node MF 源，共 7 个进程）可用 `pnpm dev:c-end` 一键启动：脚本会校验构建产物、
+源码开发使用 Node 22、pnpm 9.15.4 与 `mxenv)。按[环境指南](../docs/ENVIRONMENT.md#local-startup)
+准备包级配置并构建依赖后，运行 `pnpm dev:cms` 启动 Core、Portal、Default Site、Admin。开发和镜像模式共用默认
+端口，请一次只运行一种。新开发数据库的默认站要按
+[默认站配置](../packages/default-site/README.md#configuration-and-startup)准备 MF、登记映射及配置服务身份，
+当前还没有镜像模式的自动登记。需要同时开发可选博客时，C 端开发组合（Core、Portal、Admin、默认站、内置博客和
+Node MF 源，共 6 个进程）可用 `pnpm dev:c-end` 一键启动：脚本会校验构建产物、
 分层探活（进程存活 vs 登记层分发），`pnpm dev:c-end -- --check` 只检查不启动；
-一次性登记配方见 [zone 注册配方](../examples/zone-businesses/README.md)。`pnpm dev:auth` 会另起旧后台 8082
-与 Better Auth 服务 8106，它们不属于最小开发组合。全部应用端口见[端口登记](../docs/PORT_ALLOCATION.md)；
+博客的一次性配置见[内置博客说明](../packages/zone-content/README.md)。全部应用端口见[端口登记](../docs/PORT_ALLOCATION.md)；
 目录名、包名与服务名对照见[技术标识](../docs/NAMING.md)。完整本地配置见
 [环境指南](../docs/ENVIRONMENT.md#local-startup)。
 
@@ -97,7 +80,7 @@ node MF 源，共 7 个进程）可用 `pnpm dev:c-end` 一键启动：脚本会
   外包/三方交付：[三方服务接入](../docs/THIRD_PARTY_ONBOARDING.md)
 - **参与平台开发** —— [贡献指南](../CONTRIBUTING.md)；
   后台运行见 [Admin](../packages/mosaic-admin/README.md)、C 端见 [默认站](../packages/default-site/README.md)、
-  服务端接入见 [Portal](../packages/optimus-next/README.md)
+  服务端接入见 [Portal](../packages/portal/README.md)
 
 ## 更多
 

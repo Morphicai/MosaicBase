@@ -4,10 +4,10 @@ import { readFile, writeFile, mkdtemp, rm } from 'node:fs/promises';
 import { resolve, join } from 'node:path';
 const root = resolve(import.meta.dirname, '../../..');
 const portal = resolve(root, 'packages/default-site');
-const docs = resolve(root, 'packages/zone-content');
+const docs = resolve(root, 'examples/mosaic-official-docs');
 const requirePortal = createRequire(join(portal, 'package.json'));
 const ts = requirePortal('typescript');
-// 文档内容已随 split-c-end-business 迁入 zone-content;示例编译校验跟着内容走。
+// The official site's examples are the source of both the docs and their executable verification.
 const source = await readFile(join(docs, 'src/components/docs/examples.ts'), 'utf8');
 const exported = {};
 new Function('exports', ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.CommonJS } }).outputText)(exported);
@@ -45,10 +45,11 @@ try {
       return result;
     };
     const endpoint = process.env.MOSAIC_API_URL;
-    if (!endpoint || !process.env.MOSAIC_SERVICE_KEY || !process.env.MOSAIC_SERVICE_IDENTITY_SECRET) throw Error('Runtime checks require explicit isolated API/service configuration');
-    const { OptimusServerSdk } = requirePortal('@mosaic-base/server-sdk');
-    const owner = new OptimusServerSdk({ baseUrl: endpoint, serviceKey: process.env.MOSAIC_SERVICE_KEY, serviceIdentitySecret: process.env.MOSAIC_SERVICE_IDENTITY_SECRET });
-    const configuration = await owner.getShellBootstrap(process.env.MOSAIC_APP_ID || 'mosaic-site');
+    if (!endpoint || !process.env.MOSAIC_APP_ID || !process.env.MOSAIC_SERVICE_KEY || !process.env.MOSAIC_SERVICE_IDENTITY_SECRET) throw Error('Runtime checks require explicit isolated API, application and service configuration');
+    const { MosaicServerSdk } = requirePortal('@mosaic-base/server-sdk');
+    const owner = new MosaicServerSdk({ baseUrl: endpoint, serviceKey: process.env.MOSAIC_SERVICE_KEY, serviceIdentitySecret: process.env.MOSAIC_SERVICE_IDENTITY_SECRET });
+    const { bindRegistryPair } = requirePortal('@mosaic-base/shell/bootstrap');
+    const configuration = bindRegistryPair(await owner.getRegistrySnapshot(), process.env.MOSAIC_APP_ID);
     const client = await load('server').createPublicReader(configuration.node, endpoint);
     try {
       const site = await load('site').readSite(client, 'en-US'); assert(site.title);

@@ -8,7 +8,7 @@
  *   C. 管理端：活动列表、预约列表、奖励流水列表
  *   D. 交叉一致性：管理端能读到 C 端刚创建的同一条预约记录
  *
- * 这不是 mock 测试：optimus-api 与 marketing-service 必须是两个真实运行中的进程。
+ * 这不是 mock 测试：mosaic-core 与 marketing-service 必须是两个真实运行中的进程。
  * 管理员密码、数据库密码只从环境变量读取，不写入脚本；临时 C 端账号和预约记录
  * 会在 finally 中清理。
  *
@@ -17,7 +17,7 @@
  */
 import mysql from "mysql2/promise";
 
-const GATEWAY = (process.env.OPTIMUS_GATEWAY_URL || "http://127.0.0.1:8084")
+const GATEWAY = (process.env.MOSAIC_GATEWAY_URL || "http://127.0.0.1:8084")
     .replace(/\/api\/?$/, "")
     .replace(/\/$/, "");
 const API = `${GATEWAY}/api`;
@@ -73,7 +73,7 @@ async function main() {
             port: Number(process.env.DATABASE_PORT || 3306),
             user: process.env.DATABASE_USER || "root",
             password: databasePassword,
-            database: process.env.DATABASE_NAME || "optimus",
+            database: process.env.DATABASE_NAME || "mosaic",
         });
 
         console.log("== A. 基础边界 ==");
@@ -83,7 +83,7 @@ async function main() {
             assert(response.status === 200 && body.status === "ok", "health");
         }
         {
-            const response = await fetch(`${INTERNAL}/.well-known/optimus-manifest`);
+            const response = await fetch(`${INTERNAL}/.well-known/mosaic-manifest`);
             const body = await json(response);
             assert(response.status === 200 && body.manifestVersion === 1 && body.permissions?.activity, "manifest");
         }

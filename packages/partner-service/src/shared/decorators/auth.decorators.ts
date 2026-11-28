@@ -1,9 +1,9 @@
 import { applyDecorators, SetMetadata } from "@nestjs/common";
 
 /**
- * partner-service 本地鉴权装饰器集合——照抄 optimus-api 对应装饰器的最小语义,
+ * partner-service 本地鉴权装饰器集合——照抄 mosaic-core 对应装饰器的最小语义,
  * 不引入包依赖(两边各自演进,不该被一个共享包锁死)。语义对照:
- *   optimus-api                          partner-service
+ *   mosaic-core                          partner-service
  *   @AllowAnonymous("external")                 →  @AllowAnonymous("external")   全放行,不经 introspect
  *   @ClientUserAuth()                 →  @ClientUserAuth()   走 introspect type=client
  *   (默认 ADMIN 模式) + @Perm(code)   →  @Perm(code)         走 introspect type=admin,校验 perms

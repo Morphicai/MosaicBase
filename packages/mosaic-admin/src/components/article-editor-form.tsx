@@ -1,9 +1,12 @@
 "use client";
-import { useInterfaceText } from "@/components/providers";
+import { useInterfaceLocale, useInterfaceText } from "@/components/providers";
+import { LanguagePicker, languageName } from "@/components/language-picker";
 import { useEffect, useMemo, useRef, useState, useTransition } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Eye, Globe2, ImagePlus, Languages, Loader2, Save, SendHorizonal, X } from "lucide-react";
+import { Braces, Eye, Globe2, ImagePlus, Languages, Loader2, Save, SendHorizonal, X } from "lucide-react";
+import { SystemContentValues } from "@/components/system-content-values";
+import type { EditableExtensionValue, ExtensionInput, SystemContentFields } from "@/lib/content-models-contract";
 import { MediaPicker } from "@/components/media-picker";
 import type { MediaPick } from "@/lib/contracts";
 import { AlertDialog, AlertDialogContent, AlertDialogHeader, AlertDialogTitle, AlertDialogDescription, AlertDialogFooter, AlertDialogCancel, AlertDialogAction } from "@/components/ui/alert-dialog";
@@ -14,28 +17,34 @@ import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { ArticleDraftPreview } from "@/components/article-draft-preview";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Alert, AlertDescription } from "@/components/ui/alert";
-import { RichEditor, type RichEditorHandle } from "@/components/editor/rich-editor";
+import { type RichEditorHandle } from "@/components/editor/rich-editor";
+import { RichContentReference } from "@/components/editor/rich-content-reference";
+import { MetadataPicker } from "@/components/editor/metadata-picker";
+import { MetadataIconButton } from "@/components/editor/metadata-reference-actions";
+import { ContentReferenceField, ContentTextInput } from "@/components/content-reference-field";
+import type { ContentReferenceField as ReferenceSchema, ContentReferenceValue } from "@mosaic-base/site-contract";
+import { changeMetadataReference } from "@/lib/content-references";
 import type { ArticleDraft, ArticleInput, ContentWriteResult, CategoryRow, SiteLanguages } from "@/lib/contracts";
+import { EntityIcon } from "@/components/ui/entity-icon";
 
 type Props = {
   mode: "create" | "edit";
   initial?: ArticleDraft;
   categories: CategoryRow[];
+  promotions?: Array<{ key: string }>;
   groupPeers?: ArticleDraft[];
   /** 站点的默认语言与启用语言，来自站点配置而不是写死。 */
   languages: SiteLanguages;
+  extensionSchema?: SystemContentFields;
   /** 进入页面时就显示的一条提示（例如刚创建完译文跳转过来）。 */
   initialNotice?: string;
   canWrite: boolean;
   canReadMedia: boolean;
   canUploadMedia: boolean;
 };
-
-const LANG_LABELS: Record<string, string> = { "zh-CN": "中文", "en-US": "English" };
-const langLabel = (code: string) => LANG_LABELS[code] ?? code;
-
 
 const empty: ArticleInput = {
   title: "", summary: "", content: "", coverImages: [], slug: "",
@@ -44,19 +53,24 @@ const empty: ArticleInput = {
 
 function toInput(d: ArticleDraft): ArticleInput {
   return {
+    promotionKey: d.promotionKey,
     title: d.title, summary: d.summary || "", content: d.content || "", coverImages: d.coverImages || [],
     slug: d.slug || "", categoryId: d.categoryId || 0, language: d.language || "zh-CN",
     translationGroup: d.translationGroup || "", seoTitle: d.seoTitle || "", seoDescription: d.seoDescription || "",
-    seoKeywords: d.seoKeywords || "", sortWeight: d.sortWeight ?? 0, scheduledAt: d.scheduledAt ?? null,
+    seoKeywords: d.seoKeywords || "", sortWeight: d.sortWeight ?? 0, scheduledAt: d.scheduledAt ?? null, metadataReferences: d.metadataReferences,
   };
 }
 
-export function ArticleEditorForm({ mode, initial, categories, groupPeers = [], languages, initialNotice = "", canWrite, canReadMedia, canUploadMedia }: Props) {
+export function ArticleEditorForm({ mode, initial, categories, promotions, groupPeers = [], languages, extensionSchema, initialNotice = "", canWrite, canReadMedia, canUploadMedia }: Props) {
   const text = useInterfaceText();
+  const interfaceLocale = useInterfaceLocale();
+  const langLabel = (code: string) => languageName(code, interfaceLocale);
   const STATUS_LABEL: Record<string, string> = { published: text("admin.ui.published"), draft: text("admin.ui.draft"), archived: text("admin.ui.withdrawn") };
   const router = useRouter();
   const [confirmation, setConfirmation] = useState<{ message: string; run: () => void } | null>(null);
   const [form, setForm] = useState<ArticleInput>(mode === "edit" && initial ? toInput(initial) : { ...empty, language: languages.defaultLanguage });
+  const [extensionValues, setExtensionValues] = useState<Record<string, EditableExtensionValue | null>>(initial?.extensions ?? {});
+  const extensionChanges = useRef<ExtensionInput>({});
   const [error, setError] = useState("");
   const [conflict, setConflict] = useState(false);
   const [latest, setLatest] = useState<ArticleDraft | null>(null);
@@ -68,6 +82,7 @@ export function ArticleEditorForm({ mode, initial, categories, groupPeers = [], 
   const [currentStatus, setCurrentStatus] = useState(initial?.status || "draft");
   const [notice, setNotice] = useState(initialNotice);
   const [creatingLanguage, setCreatingLanguage] = useState<string | null>(null);
+  const [translationLanguage, setTranslationLanguage] = useState<string>();
   const [dirty, setDirty] = useState(false);
   const [saving, setSaving] = useState(false);
   const [publishing, setPublishing] = useState(false);
@@ -75,6 +90,7 @@ export function ArticleEditorForm({ mode, initial, categories, groupPeers = [], 
   const [previewing, setPreviewing] = useState(false);
   const [previewOpen, setPreviewOpen] = useState(false);
   const [pickerOpen, setPickerOpen] = useState(false);
+  const [coverReferencePicker, setCoverReferencePicker] = useState(false);
   const [pickerTarget, setPickerTarget] = useState<"cover" | "content">("cover");
   const editorRef = useRef<RichEditorHandle>(null);
   const [, startRefresh] = useTransition();
@@ -97,6 +113,11 @@ export function ArticleEditorForm({ mode, initial, categories, groupPeers = [], 
   }, [categories]);
 
   const currentCategory = flatCategories.find(c => c.id === form.categoryId);
+  const readOnly = !canWrite || busy || unconfirmedCreate;
+  const target = (path: string, field: ReferenceSchema) => ({ path, field, locale: form.language, languages: languages.enabledLanguages });
+  const references = form.metadataReferences;
+  const coverImages = form.coverImages ?? [];
+  const coverLimit = currentCategory?.config?.maxCoverImages ?? 3;
 
   // 未保存改动提示
   useEffect(() => {
@@ -107,6 +128,29 @@ export function ArticleEditorForm({ mode, initial, categories, groupPeers = [], 
 
   function set<K extends keyof ArticleInput>(k: K, v: ArticleInput[K]) {
     setForm(f => ({ ...f, [k]: v }));
+    setDirty(true);
+  }
+  function setReference(path: string, value?: ContentReferenceValue) {
+    setForm(current => ({ ...current, metadataReferences: changeMetadataReference(current.metadataReferences, path, value) }));
+    setDirty(true);
+  }
+  function stringField(path: "title" | "summary" | "seoTitle" | "seoDescription" | "seoKeywords",
+    options: { id: string; placeholder?: string; maxLength?: number; rows?: number }) {
+    return <ContentTextInput target={target(path, { type: "text", required: path === "title", maxLength: options.maxLength })}
+      disabled={readOnly} reference={references?.[path]} onReferenceChange={next => setReference(path, next)}
+      value={form[path] ?? ""} onChange={value => set(path, value)}
+      id={options.id} placeholder={options.placeholder} rows={options.rows} />;
+  }
+  function removeCover(index: number) {
+    setForm(current => {
+      const metadataReferences = current.metadataReferences && { ...current.metadataReferences };
+      if (metadataReferences) for (let position = index; position < coverImages.length; position++) {
+        const next = metadataReferences[`coverImages.${position + 1}`];
+        if (next) metadataReferences[`coverImages.${position}`] = next;
+        else delete metadataReferences[`coverImages.${position}`];
+      }
+      return { ...current, coverImages: coverImages.filter((_, position) => position !== index), metadataReferences };
+    });
     setDirty(true);
   }
 
@@ -129,10 +173,29 @@ export function ArticleEditorForm({ mode, initial, categories, groupPeers = [], 
     setError(""); setNotice("");
     const url = method === "create" ? "/api/articles" : `/api/articles/${currentId()}`;
     const action = method === "publish" ? "/publish" : method === "archive" ? "/archive" : "";
-    const value = method === "create" ? { ...input } : { ...(method === "update" ? input : {}), expectedRevision: baseline.current.editRevision, ...(method === "publish" ? { versionId: baseline.current.versionId } : {}) };
+    const references = input?.metadataReferences;
+    // Preserve the per-image edits for undo. Only one cover source is effective in the saved draft.
+    const draft = input && references?.coverImages ? {
+      ...input,
+      coverImages: input.coverImages?.filter(Boolean),
+      metadataReferences: Object.fromEntries(Object.entries(references).filter(([path]) => !path.startsWith("coverImages."))),
+    } : input;
+    const value = method === "create" ? { ...draft } : { ...(method === "update" ? draft : {}), expectedRevision: baseline.current.editRevision, ...(method === "publish" ? { versionId: baseline.current.versionId } : {}) };
+    if (input) Object.assign(value, extensionChanges.current);
     const result = await request(url + action, { method: method === "update" ? "PUT" : "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(commandInput(method, value)) });
     if (method === "create") setUnconfirmedCreate(!result && uncertain.current);
-    return result && accept(result) ? result as ContentWriteResult : null;
+    if (!result || !accept(result)) return null;
+    if (input) extensionChanges.current = {};
+    return result as ContentWriteResult;
+  }
+
+  function setExtension(key: string, value: EditableExtensionValue | null) {
+    setExtensionValues(values => ({ ...values, [key]: value }));
+    extensionChanges.current = {
+      expectedDefinitionRevision: extensionChanges.current.expectedDefinitionRevision ?? extensionSchema?.definitionRevision,
+      extensions: { ...extensionChanges.current.extensions, [key]: value },
+    };
+    setDirty(true);
   }
 
   async function request(url: string, options: RequestInit) {
@@ -160,7 +223,7 @@ export function ArticleEditorForm({ mode, initial, categories, groupPeers = [], 
     if (!canWrite || busy) return;
     if (currentId() && !dirty) { setNotice(text("admin.ui.saved")); return; }
     setSaving(true);
-    const payload: ArticleInput = { ...form, slug: form.slug || slugify(form.title) };
+    const payload: ArticleInput = { ...form, slug: form.slug || (references?.title && !form.title.trim() ? "" : slugify(form.title)) };
     const creating = !currentId();
     const data = await callApi(creating ? "create" : "update", payload);
     setSaving(false);
@@ -174,6 +237,7 @@ export function ArticleEditorForm({ mode, initial, categories, groupPeers = [], 
 
   async function publish() {
     if (!canWrite || busy) return;
+    if (!form.slug?.trim() && references?.title && !form.title.trim()) { setError(text("admin.content.reference.slug")); return; }
     setPublishing(true);
     const creating = !currentId();
     if (creating || dirty) {
@@ -211,11 +275,12 @@ export function ArticleEditorForm({ mode, initial, categories, groupPeers = [], 
     return map;
   }, [groupPeers, id]);
 
-  /** 面板里要显示的语言：站点启用的语言，加上本篇自己的语言（即使它后来被停用，也不能让它从面板里消失）。 */
+  /** 译文面板同时提供启用语言和已存在的历史译文。 */
   const panelLanguages = useMemo(
-    () => Array.from(new Set([form.language, ...languages.enabledLanguages])),
-    [form.language, languages.enabledLanguages],
+    () => Array.from(new Set([form.language, ...languages.enabledLanguages, ...peerLanguages.keys()])),
+    [form.language, languages.enabledLanguages, peerLanguages],
   );
+  const selectedTranslation = translationLanguage && panelLanguages.includes(translationLanguage) ? translationLanguage : form.language;
 
   async function createTranslation(language: string) {
     const sourceId = currentId();
@@ -269,7 +334,11 @@ export function ArticleEditorForm({ mode, initial, categories, groupPeers = [], 
       const data = await request("/api/preview-link", {
         method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ articleId: String(articleId), versionId: baseline.current.versionId }),
       });
-      if (!data?.url) { popup?.close(); return; }
+      if (!data?.url) {
+        popup?.close();
+        if (data?.reason === "previewNotConfigured") setError(text("admin.content.previewnotconfigured"));
+        return;
+      }
       if (popup) popup.location.replace(data.url);
       else setError(text("admin.content.allowpopup"));
       startRefresh(() => router.refresh());
@@ -309,7 +378,13 @@ export function ArticleEditorForm({ mode, initial, categories, groupPeers = [], 
             <div className="min-w-0 space-y-2"><Label htmlFor="server-content">{text("admin.content.serverinput")}</Label><p className="break-words text-sm font-medium">{latest?.title}</p><Textarea id="server-content" className="h-64 resize-y field-sizing-fixed font-mono text-xs" readOnly value={latest?.content || ""} /></div>
           </div>
           <p className="text-sm text-muted-foreground">{text("admin.content.revision", { value: latest?.editRevision })}</p>
-          <div className="flex flex-wrap justify-end gap-2"><Button variant="outline" onClick={() => setLatest(null)}>{text("admin.content.keepinput")}</Button><Button onClick={() => { if (!latest) return; setForm(toInput(latest)); baseline.current = { editRevision: latest.editRevision, versionId: latest.versionId }; setCurrentStatus(latest.status); setDirty(false); setError(""); setConflict(false); commands.current.clear(); setLatest(null); }}>{text("admin.content.adoptserver")}</Button></div>
+          <div className="flex flex-wrap justify-end gap-2"><Button variant="outline" onClick={() => setLatest(null)}>{text("admin.content.keepinput")}</Button><Button onClick={() => {
+            if (!latest) return;
+            setForm(toInput(latest)); setExtensionValues(latest.extensions ?? {}); extensionChanges.current = {};
+            baseline.current = { editRevision: latest.editRevision, versionId: latest.versionId };
+            setCurrentStatus(latest.status); setDirty(false); setError(""); setConflict(false); commands.current.clear(); setLatest(null);
+            startRefresh(() => router.refresh());
+          }}>{text("admin.content.adoptserver")}</Button></div>
         </DialogContent>
       </Dialog>
       {notice && <Alert><AlertDescription>{notice}</AlertDescription></Alert>}
@@ -321,24 +396,30 @@ export function ArticleEditorForm({ mode, initial, categories, groupPeers = [], 
             <CardContent className="space-y-5">
               <div className="space-y-2">
                 <Label htmlFor="a-title">{text("admin.ui.title")}</Label>
-                <Input id="a-title" value={form.title} maxLength={200} onChange={e => set("title", e.target.value)} placeholder={text("admin.ui.articletitle")} />
+                {stringField("title", { id: "a-title", placeholder: text("admin.ui.articletitle"), maxLength: 200 })}
               </div>
               <div className="space-y-2">
                 <Label htmlFor="a-summary">{text("admin.ui.summary")}</Label>
-                <Textarea id="a-summary" rows={3} value={form.summary} onChange={e => set("summary", e.target.value)} placeholder={text("admin.ui.optionalusedinlistsandasthe")} />
+                {stringField("summary", { id: "a-summary", placeholder: text("admin.ui.optionalusedinlistsandasthe"), rows: 3 })}
               </div>
               <div className="space-y-2">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <Label>{text("admin.ui.body")}</Label>
                   <div className="flex items-center gap-1">
-                    <Button type="button" size="sm" variant="ghost" className="gap-1.5" onClick={() => { setPickerTarget("content"); setPickerOpen(true); }} disabled={!canWrite || !canReadMedia}><ImagePlus className="size-3.5" />{text("admin.ui.insertimage")}</Button>
+                    {!references?.content && <Button type="button" size="sm" variant="ghost" className="gap-1.5" onClick={() => { setPickerTarget("content"); setPickerOpen(true); }} disabled={!canWrite || !canReadMedia}><ImagePlus className="size-3.5" />{text("admin.ui.insertimage")}</Button>}
                     <Button type="button" size="sm" variant="ghost" className="gap-1.5 text-muted-foreground" onClick={() => setPreviewOpen(true)}><Eye className="size-3.5" />{text("admin.ui.renderedpreview")}</Button>
                   </div>
                 </div>
-                <RichEditor ref={editorRef} value={form.content} onChange={html => set("content", html)} readOnly={!canWrite || busy || unconfirmedCreate} placeholder={text("admin.ui.writeyourarticle")} />
+                <RichContentReference editorRef={editorRef} value={form.content} onChange={html => set("content", html)} disabled={readOnly}
+                  target={target("content", { type: "richText", required: true, maxLength: 1024 * 1024 })} reference={references?.content}
+                  onReferenceChange={next => setReference("content", next)} placeholder={text("admin.ui.writeyourarticle")} />
               </div>
             </CardContent>
           </Card>
+
+          {extensionSchema && <SystemContentValues fields={extensionSchema.fields} values={extensionValues}
+            language={form.language} languages={languages.enabledLanguages}
+            disabled={readOnly} onChange={setExtension} />}
 
           <Card>
             <CardHeader><CardTitle className="text-base">{text("admin.ui.coverandseo")}</CardTitle></CardHeader>
@@ -348,27 +429,33 @@ export function ArticleEditorForm({ mode, initial, categories, groupPeers = [], 
                   <Label>{text("admin.ui.coverimages")}</Label>
                   <span className="text-xs text-muted-foreground">{(form.coverImages?.length ?? 0)} / {currentCategory?.config?.maxCoverImages ?? "—"} {text("admin.ui.images")}</span>
                 </div>
-                <Button variant="ghost" type="button" onClick={() => { setPickerTarget("cover"); setPickerOpen(true); }} disabled={!canWrite || !canReadMedia} className="flex h-auto w-full items-center justify-start gap-3 whitespace-normal rounded-md border border-dashed bg-muted/20 px-4 py-3 text-left text-sm text-muted-foreground transition-colors hover:border-primary/40 hover:bg-muted/30 disabled:cursor-not-allowed disabled:opacity-50">
-                  <ImagePlus className="size-4 shrink-0" />
-                  <span>{text("admin.ui.chooseoruploadcoverimagesfromthe")}</span>
-                </Button>
-                {(form.coverImages?.length ?? 0) > 0 && (
-                  <div className="flex flex-wrap gap-2">
-                    {form.coverImages!.map((src, i) => (
-                      <div key={i} className="relative">
-                        <img src={src} alt={text("admin.ui.cover", {value: i + 1})} className="h-20 w-32 rounded-md border object-cover" />
-                        <Button variant="ghost" type="button" aria-label={text("admin.ui.removecover")} onClick={() => set("coverImages", form.coverImages!.filter((_, x) => x !== i))} className="absolute -right-1.5 -top-1.5 h-5 w-5 rounded-full bg-destructive p-0.5 text-destructive-foreground"><X className="size-3" /></Button>
-                      </div>
-                    ))}
+                <ContentReferenceField target={target("coverImages", { type: "list", items: { type: "image" }, maxItems: coverLimit })}
+                  reference={references?.coverImages} onReferenceChange={next => setReference("coverImages", next)} disabled={readOnly}
+                  menuActions={close => <MetadataIconButton label={text("admin.content.reference.cover")}
+                    disabled={coverImages.length >= coverLimit} onClick={() => { close(); setCoverReferencePicker(true); }}><Braces /></MetadataIconButton>}>
+                  <div className="space-y-2">
+                    <Button variant="ghost" type="button" onClick={() => { setPickerTarget("cover"); setPickerOpen(true); }} disabled={!canReadMedia || coverImages.length >= coverLimit} className="flex h-auto w-full items-center justify-start gap-3 whitespace-normal rounded-md border border-dashed bg-muted/20 px-4 py-3 text-left text-sm text-muted-foreground">
+                      <ImagePlus className="size-4 shrink-0" />{text("admin.ui.chooseoruploadcoverimagesfromthe")}
+                    </Button>
+                    {coverImages.map((src, index) => {
+                      const path = `coverImages.${index}`;
+                      return <div key={index} className="flex min-w-0 items-start justify-between gap-2 rounded-md border p-2">
+                        <ContentReferenceField target={target(path, { type: "image" })} reference={references?.[path]} disabled={readOnly}
+                          onReferenceChange={next => { if (!next && !src) removeCover(index); else setReference(path, next); }}>
+                          {src && <img src={src} alt={text("admin.ui.cover", { value: index + 1 })} className="h-20 w-32 rounded-md border object-cover" />}
+                        </ContentReferenceField>
+                        <Button variant="ghost" type="button" size="icon" aria-label={text("admin.ui.removecover")} disabled={readOnly} onClick={() => removeCover(index)}><X /></Button>
+                      </div>;
+                    })}
                   </div>
-                )}
+                </ContentReferenceField>
               </div>
               <div className="grid gap-4 sm:grid-cols-2">
-                <div className="space-y-1.5"><Label htmlFor="a-seo-title">{text("admin.ui.seotitle")}</Label><Input id="a-seo-title" value={form.seoTitle || ""} maxLength={100} onChange={e => set("seoTitle", e.target.value)} placeholder={text("admin.ui.defaultstothearticletitle")} /></div>
+                <div className="space-y-1.5"><Label htmlFor="a-seo-title">{text("admin.ui.seotitle")}</Label>{stringField("seoTitle", { id: "a-seo-title", placeholder: text("admin.ui.defaultstothearticletitle"), maxLength: 200 })}</div>
                 <div className="space-y-1.5"><Label htmlFor="a-slug">Slug</Label><Input id="a-slug" value={form.slug} maxLength={200} onChange={e => set("slug", e.target.value)} placeholder={text("admin.ui.generatedfromthetitlebydefault")} /></div>
               </div>
-              <div className="space-y-1.5"><Label htmlFor="a-seo-desc">{text("admin.ui.seodescription")}</Label><Input id="a-seo-desc" value={form.seoDescription || ""} maxLength={200} onChange={e => set("seoDescription", e.target.value)} placeholder={text("admin.ui.defaultstothesummary")} /></div>
-              <div className="space-y-1.5"><Label htmlFor="a-seo-kw">{text("admin.ui.seokeywords")}</Label><Input id="a-seo-kw" value={form.seoKeywords || ""} maxLength={200} onChange={e => set("seoKeywords", e.target.value)} placeholder={text("admin.ui.optionalseparatedbycommas")} /></div>
+              <div className="space-y-1.5"><Label htmlFor="a-seo-desc">{text("admin.ui.seodescription")}</Label>{stringField("seoDescription", { id: "a-seo-desc", placeholder: text("admin.ui.defaultstothesummary"), maxLength: 200 })}</div>
+              <div className="space-y-1.5"><Label htmlFor="a-seo-kw">{text("admin.ui.seokeywords")}</Label>{stringField("seoKeywords", { id: "a-seo-kw", placeholder: text("admin.ui.optionalseparatedbycommas"), maxLength: 500 })}</div>
             </CardContent>
           </Card>
         </div>
@@ -381,15 +468,15 @@ export function ArticleEditorForm({ mode, initial, categories, groupPeers = [], 
               {mode === "create" && !currentId() ? (
                 <div className="space-y-1.5">
                   <Label htmlFor="a-lang">{text("admin.ui.articlelanguage")}</Label>
-                  <Select value={form.language} onValueChange={v => set("language", v)}>
-                    <SelectTrigger id="a-lang" aria-label={text("admin.ui.articlelanguage")}><SelectValue /></SelectTrigger>
-                    <SelectContent>{languages.enabledLanguages.map(code => <SelectItem key={code} value={code}>{langLabel(code)}{code === languages.defaultLanguage ? text("admin.ui.default") : ""}</SelectItem>)}</SelectContent>
-                  </Select>
+                  <LanguagePicker id="a-lang" label={text("admin.ui.articlelanguage")} tags={languages.enabledLanguages} value={form.language}
+                    defaultLanguage={languages.defaultLanguage} disabled={!canWrite || busy} onChange={v => set("language", v)} />
                   <p className="text-xs text-muted-foreground">{text("admin.ui.thelanguagecannotbechangedaftercreation")}</p>
                 </div>
-              ) : (
+              ) : (<>
+                <LanguagePicker label={text("admin.site.languagechoose")} tags={panelLanguages} value={selectedTranslation}
+                  enabled={languages.enabledLanguages} defaultLanguage={languages.defaultLanguage} disabled={busy} onChange={setTranslationLanguage} />
                 <ul className="divide-y rounded-md border text-sm" aria-label={text("admin.ui.translationstatusbylanguage")}>
-                  {panelLanguages.map(code => {
+                  {panelLanguages.filter(code => code === selectedTranslation).map(code => {
                     const isCurrent = code === form.language;
                     const peer = peerLanguages.get(code);
                     return (
@@ -420,7 +507,7 @@ export function ArticleEditorForm({ mode, initial, categories, groupPeers = [], 
                     );
                   })}
                 </ul>
-              )}
+              </>)}
               <p className="text-xs leading-relaxed text-muted-foreground">
                 {text("admin.ui.eachlanguageiseditedandpublishedseparately")}</p>
             </CardContent>
@@ -434,10 +521,26 @@ export function ArticleEditorForm({ mode, initial, categories, groupPeers = [], 
                 <Select value={form.categoryId ? String(form.categoryId) : ""} onValueChange={v => set("categoryId", Number(v))}>
                   <SelectTrigger id="a-cat" aria-label={text("admin.ui.categories")}><SelectValue placeholder={text("admin.ui.choosecategory")} /></SelectTrigger>
                   <SelectContent>
-                    {flatCategories.map(c => <SelectItem key={c.id} value={String(c.id)}>{"　".repeat(c.depth) + c.name}</SelectItem>)}
+                    {flatCategories.map(c => (
+                      <SelectItem key={c.id} value={String(c.id)} textValue={c.name}>
+                        <span className="flex items-center gap-2" style={{ paddingInlineStart: c.depth * 12 }}>
+                          <EntityIcon name={c.name} icon={c.icon} size="xs" />{c.name}
+                        </span>
+                      </SelectItem>
+                    ))}
                   </SelectContent>
                 </Select>
-                {currentCategory && (
+                {promotions && <div className="space-y-1.5">
+                <Label htmlFor="a-promotion">{interfaceLocale === "zh-CN" ? "推广说明" : "Promotion"}</Label>
+                <Select value={form.promotionKey ?? "_none"} onValueChange={value => set("promotionKey", value === "_none" ? null : value)} disabled={!canWrite || busy}>
+                  <SelectTrigger id="a-promotion"><SelectValue /></SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="_none">{interfaceLocale === "zh-CN" ? "无" : "None"}</SelectItem>
+                    {promotions.map(({ key }) => <SelectItem key={key} value={key}>{key}</SelectItem>)}
+                  </SelectContent>
+                </Select>
+              </div>}
+              {currentCategory && (
                   <p className="text-xs text-muted-foreground">{text("admin.ui.categorylimitscovers")}{currentCategory.config?.maxCoverImages ?? "—"} {text("admin.ui.imagesversions")}{currentCategory.config?.maxVersions ?? "—"} {text("admin.ui.versions")}</p>
                 )}
               </div>
@@ -459,19 +562,16 @@ export function ArticleEditorForm({ mode, initial, categories, groupPeers = [], 
         </div>
       </fieldset>
 
-      {/* 预览 Drawer（用真实渲染 HTML，M2 先展示序列化结果） */}
-      <Dialog open={previewOpen} onOpenChange={setPreviewOpen}>
-        <DialogContent className="max-w-3xl max-h-[85vh] overflow-y-auto">
-          <DialogHeader>
-            <DialogTitle>{text("admin.ui.preview2")}{form.title || text("admin.ui.untitled")}</DialogTitle>
-            <DialogDescription>{text("admin.ui.previewusesthesamearticlerendereras")}</DialogDescription>
-          </DialogHeader>
-          <div className="prose prose-sm max-w-none border-t pt-4" dangerouslySetInnerHTML={{ __html: form.content || text("admin.ui.nocontentyet") }} />
-        </DialogContent>
-      </Dialog>
+      <ArticleDraftPreview open={previewOpen} onOpenChange={setPreviewOpen} draft={form} coverLimit={coverLimit} />
 
       {/* 媒体选择器 */}
       <MediaPicker purpose="article-image" open={pickerOpen} onOpenChange={setPickerOpen} onPick={onPick} canWrite={canWrite && canUploadMedia} restoreFocus={pickerTarget === "content" ? () => editorRef.current?.focus() : undefined} />
+      {coverReferencePicker && <MetadataPicker open onOpenChange={setCoverReferencePicker} target={target(`coverImages.${coverImages.length}`, { type: "image" })}
+        onPick={source => {
+          setForm(current => ({ ...current, coverImages: [...coverImages, ""],
+            metadataReferences: changeMetadataReference(current.metadataReferences, `coverImages.${coverImages.length}`, source) }));
+          setDirty(true);
+        }} />}
       <AlertDialog open={!!confirmation} onOpenChange={open => !open && setConfirmation(null)}>
         <AlertDialogContent><AlertDialogHeader><AlertDialogTitle>{text("admin.ui.actions")}</AlertDialogTitle><AlertDialogDescription>{confirmation?.message}</AlertDialogDescription></AlertDialogHeader><AlertDialogFooter><AlertDialogCancel>{text("admin.ui.cancel")}</AlertDialogCancel><AlertDialogAction onClick={() => { confirmation?.run(); setConfirmation(null); }}>{text("admin.common.continue")}</AlertDialogAction></AlertDialogFooter></AlertDialogContent>
       </AlertDialog>

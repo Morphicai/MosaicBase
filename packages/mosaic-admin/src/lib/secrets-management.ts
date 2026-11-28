@@ -2,6 +2,7 @@ import { matches } from "@mosaic-base/permission";
 import { core, CoreError } from "./core";
 
 export interface SecretGroupItem { groupId: string; name: string; description: string | null; createdAt: string; }
+export interface SecretEnvironmentItem { name: string; label: string | null; inUse: boolean; }
 export interface SecretItem {
   secretId: string; groupName: string; keyName: string; note: string | null;
   envs: { env: string; version: number; updatedAt: string }[];
@@ -11,6 +12,10 @@ export interface SecretItem {
 const slug = "[a-z][a-z0-9-]{0,62}";
 const keyName = "[A-Za-z][A-Za-z0-9_]{0,63}";
 const routes: [string, string][] = [
+  ["GET", "secrets/environments"],
+  ["POST", "secrets/environments"],
+  ["PATCH", `secrets/environments/${slug}`],
+  ["DELETE", `secrets/environments/${slug}`],
   ["GET", "secrets/groups"],
   ["POST", "secrets/groups"],
   ["DELETE", `secrets/groups/${slug}`],
@@ -33,9 +38,15 @@ function pick(value: unknown, fields: readonly string[]) {
 
 /** 管理端工作区数据:只取元数据,Core 本就无明文出口,这里再收窄一次。 */
 export async function secretsWorkspace(token: string) {
-  const groups = await core<SecretGroupItem[]>("system/secrets/groups", token);
-  if (!Array.isArray(groups)) throw new CoreError("unavailable");
-  return { groups: groups.map((g) => pick(g, ["groupId", "name", "description", "createdAt"]) as unknown as SecretGroupItem) };
+  const [groups, environments] = await Promise.all([
+    core<SecretGroupItem[]>("system/secrets/groups", token),
+    core<SecretEnvironmentItem[]>("system/secrets/environments", token),
+  ]);
+  if (!Array.isArray(groups) || !Array.isArray(environments)) throw new CoreError("unavailable");
+  return {
+    groups: groups.map((g) => pick(g, ["groupId", "name", "description", "createdAt"]) as unknown as SecretGroupItem),
+    environments: environments.map((env) => pick(env, ["name", "label", "inUse"]) as unknown as SecretEnvironmentItem),
+  };
 }
 
 export async function secretGroupSecrets(token: string, group: string) {
@@ -49,7 +60,7 @@ export async function secretsManagement(request: Request, route: string, user: {
   if (!routes.some(([method, pattern]) => request.method === method && new RegExp(`^${pattern}$`).test(route)))
     throw new CoreError("notFound", 404);
   const read = request.method === "GET";
-  const isRotate = route.endsWith("/rotate");
+  const isRotate = request.method === "POST" && route.endsWith("/rotate");
   const required = read ? "platform:secrets:read" : isRotate ? "platform:secrets:rotate" : "platform:secrets:write";
   if (!user.perms.some((held) => matches(held, required))) throw new CoreError("forbidden", 403);
   if (!read && request.headers.get("origin") !== origin) throw new CoreError("forbidden", 403);
@@ -60,7 +71,9 @@ export async function secretsManagement(request: Request, route: string, user: {
       throw new CoreError("validation", 400);
     let input: Record<string, unknown>;
     try { input = raw ? record(JSON.parse(raw)) : {}; } catch { throw new CoreError("validation", 400); }
-    if (route === "secrets/groups") body = pick(input, ["name", "description"]);
+    if (route === "secrets/environments") body = pick(input, ["name", "label"]);
+    else if (route.startsWith("secrets/environments/")) body = request.method === "PATCH" ? pick(input, ["label"]) : undefined;
+    else if (route === "secrets/groups") body = pick(input, ["name", "description"]);
     else if (/^secrets\/groups\/[^/]+\/secrets$/.test(route)) body = pick(input, ["keyName", "note"]);
     else body = pick(input, ["env", "value"]);
   }

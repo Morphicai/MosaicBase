@@ -2,8 +2,9 @@ import { createServer } from "node:http";
 import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { resolve } from "node:path";
-import { OptimusServerSdk, verifyGatewayContext } from "@mosaic-base/server-sdk";
+import { MosaicServerSdk, verifyGatewayContext } from "@mosaic-base/server-sdk";
 import { matches } from "@mosaic-base/permission";
+import { createDiscoveryHandler } from "@mosaic-base/app-runtime/server";
 import { InputError, openNotesStore } from "./store.mjs";
 import { renderAdmin, renderPublic, renderPersonal, browserPolicy } from "./views.mjs";
 import { createNotesHost } from "./runtime.mjs";
@@ -24,7 +25,7 @@ if (!secret)
 const apiBaseUrl = (
     process.env.MOSAIC_NOTES_API_URL || "http://localhost:8084/api"
 ).replace(/\/$/, "");
-const sdk = new OptimusServerSdk({
+const sdk = new MosaicServerSdk({
     baseUrl: apiBaseUrl,
     serviceKey,
     serviceIdentitySecret: secret,
@@ -61,36 +62,15 @@ async function readJson(req) {
         throw new InputError("Invalid JSON.");
     }
 }
-const manifest = (admin) => ({
-    manifestVersion: 1,
-    name: "Mosaic Notes",
-    entryType: admin ? "embed" : "zone",
-    ...(admin
-        ? {
-              embedPath: "/",
-              menuTitle: "Notes",
-              permCode: `${serviceKey}:notes:read`,
-          }
-        : { pathPattern: `/${scope}/*` }),
-    healthPath: "/health",
-    metricsPath: "/metrics-lite",
-    permissions: {
-        notes: {
-            purpose: "Application-owned notes",
-            actions: {
-                read: { source: "explicit" },
-                write: { source: "explicit" },
-            },
-        },
-    },
-    install: { version: store.version(), required: true },
-});
+const discover = createDiscoveryHandler({ root: resolve(import.meta.dirname, "dist/mosaic") });
 const server = createServer(async (req, res) => {
     res.setHeader("X-Content-Type-Options", "nosniff");
     res.setHeader("Referrer-Policy", "same-origin");
     try {
         const url = new URL(req.url, "http://local");
         const path = url.pathname;
+        const discovery = await discover(path, req.method);
+        if (discovery) return res.writeHead(discovery.status, discovery.headers).end(discovery.body);
         const managing = path === "/manage" || path.startsWith("/manage/");
         const local = managing ? path.slice("/manage".length) || "/" : path;
         if (req.method === "GET" && local === "/health")
@@ -105,18 +85,16 @@ const server = createServer(async (req, res) => {
                     rssMB: Math.round(process.memoryUsage().rss / 1024 / 1024),
                 },
             });
-        if (req.method === "GET" && local === "/.well-known/optimus-manifest")
-            return json(res, 200, manifest(managing));
-        if (req.method === "POST" && local === "/.well-known/optimus-install") {
-            if (req.headers.origin || req.headers['x-optimus-gateway-context'] || req.headers['x-optimus-gateway-signature'])
+        if (req.method === "POST" && local === "/.well-known/mosaic-install") {
+            if (req.headers.origin || req.headers['x-mosaic-gateway-context'] || req.headers['x-mosaic-gateway-signature'])
                 return json(res, 403, { error: "Internal installation only." });
             store.migrate();
             return json(res, 200, { schemaVersion: store.version() });
         }
         const context = verifyGatewayContext(
             {
-                context: req.headers["x-optimus-gateway-context"],
-                signature: req.headers["x-optimus-gateway-signature"],
+                context: req.headers["x-mosaic-gateway-context"],
+                signature: req.headers["x-mosaic-gateway-signature"],
             },
             secret,
             { audience: serviceKey },
@@ -125,7 +103,7 @@ const server = createServer(async (req, res) => {
             return json(res, 403, {
                 error: "Use the registered platform Gateway.",
             });
-        if (!managing && context.plane === "page" && req.method === "GET" && (path.startsWith("/assets/") || path.startsWith("/mf/"))) {
+        if (!managing && context.plane === "page" && req.method === "GET" && path.startsWith("/assets/")) {
             const asset = await readAsset(path);
             if (!asset) return json(res, 404, { error: "Asset not found." });
             res.writeHead(200, { "Content-Type": asset.type, "Cache-Control": "no-store" });
@@ -170,7 +148,7 @@ const server = createServer(async (req, res) => {
                 const owned = store.forUser({ realmKey, userId: result.data.user.userId });
                 const item = personalPage[1] ? owned.get(personalPage[1]) : null;
                 if (personalPage[1] && !item) return json(res, 404, { error: "Note not found." });
-                res.writeHead(200, { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "private, no-store", "Content-Security-Policy": browserPolicy(browser) });
+                res.writeHead(200, { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "private, no-store", "Content-Security-Policy": browserPolicy() });
                 return res.end(renderPersonal({ locale, scope, realmKey, bootstrap: browser, rows: item ? [item] : owned.list(), detailId: item?.id || null }));
             } finally { await shell.dispose(); }
         }

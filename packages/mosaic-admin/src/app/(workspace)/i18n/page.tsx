@@ -4,6 +4,8 @@ import { matches } from "@mosaic-base/permission";
 import { dictionary } from "@/lib/dictionary";
 import { requireAdmin, sessionToken } from "@/lib/session";
 import { i18nNamespaces, i18nListEntries, i18nListMissing, CoreError, siteLanguages } from "@/lib/core";
+import { systemContentFields } from "@/lib/content-models";
+import { SYSTEM_CONTENT_MODELS } from "@/lib/content-models-contract";
 import { StatusPanel } from "@/components/status-panel";
 import { I18nManager } from "@/components/i18n-manager";
 
@@ -21,12 +23,12 @@ export default async function I18nPage({ searchParams }: { searchParams: Promise
   const locale = typeof params.locale === "string" ? params.locale : "";
   const page = Math.max(1, Number(params.page) || 1);
 
-  let namespaces;
+  let namespaces, extensionSchema;
   let entries = null;
   let missing = null;
   try {
     const token = (await sessionToken())!;
-    namespaces = await i18nNamespaces(token);
+    [namespaces, extensionSchema] = await Promise.all([i18nNamespaces(token), systemContentFields(token, SYSTEM_CONTENT_MODELS.translations)]);
     if (namespace) {
       const calls: Promise<unknown>[] = [i18nListEntries(token, { namespace, page, pageSize: PAGE_SIZE, keyword: keyword || undefined })];
       if (locale) calls.push(i18nListMissing(token, namespace, locale));
@@ -44,12 +46,14 @@ export default async function I18nPage({ searchParams }: { searchParams: Promise
     <I18nManager
       t={t.i18nUi}
       enabledLanguages={languages.enabledLanguages}
+      defaultLanguage={languages.defaultLanguage}
       namespaces={namespaces.namespaces}
       entries={entries}
       missing={missing}
       currentNamespace={namespace}
       currentKeyword={keyword}
       currentLocale={locale}
+      extensionSchema={extensionSchema}
       canWrite={canWrite}
     />
   );

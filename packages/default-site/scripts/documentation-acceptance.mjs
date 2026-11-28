@@ -5,7 +5,7 @@ import { join, resolve } from 'node:path';
 import { createRequire } from 'node:module';
 import { chromium } from 'playwright';
 const portal = resolve(import.meta.dirname, '..');
-const docs = resolve(import.meta.dirname, '../../../packages/zone-content');
+const docs = resolve(import.meta.dirname, '../../../examples/mosaic-official-docs');
 const requirePortal = createRequire(join(portal, 'package.json'));
 const ts = requirePortal('typescript');
 const cache = new Map();
@@ -19,10 +19,10 @@ async function sourceModule(name) {
 }
 const { documents } = await sourceModule('content');
 const origin = new URL(process.argv[2] || 'http://localhost:8086').origin;
-// 文档页面集已迁出为可选业务 zone-content(split-c-end-business/consolidate-c-end-apps)。本脚本断言 /docs/** 的真实渲染,
-// 需要目标站点已注册该业务;未注册时明确 SKIP,不对当前树误报失败(全量验证见 4.2 双组合联测)。
+// Compatibility check for a Portal with the old Docs image registered.
+// The current official site's pages are verified in its own repository.
 if ((await fetch(origin + '/docs?locale=en-US')).status !== 200) {
-  console.log(JSON.stringify({ origin, skipped: '/docs 未注册(zone-content):文档断言需注册对应业务,4.2 双组合联测覆盖' }, null, 2));
+  console.log(JSON.stringify({ origin, skipped: 'Legacy Docs renderer is not registered at /docs' }, null, 2));
   process.exit(0);
 }
 const artifacts = await mkdtemp(join(tmpdir(), 'mosaic-documentation-'));
@@ -95,7 +95,7 @@ try {
   await page.screenshot({ path: join(artifacts, 'sdk.mobile-zh.png'), fullPage: true });
   checks.push('Mobile navigation uses buttons and links; long code scrolls within the block at 360px');
 
-  await page.evaluate(() => localStorage.setItem('optimus-theme', 'dark'));
+  await page.evaluate(() => localStorage.setItem('mosaic-theme', 'dark'));
   await page.reload();
   await page.waitForFunction(() => document.documentElement.classList.contains('dark'));
   const colors = await page.getByTestId('documentation-article').locator('header').evaluate(element => ({ border: getComputedStyle(element).borderBottomColor, color: getComputedStyle(element.querySelector('p')).color, background: getComputedStyle(document.body).backgroundColor }));

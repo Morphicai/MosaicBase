@@ -22,6 +22,10 @@ if (result.error) throw new Error(result.error.message);
 
 The host explicitly supplies `httpPolicies['auth.client']`: browser uses `credentials: 'same-origin'`; Node uses only this incoming request's Cookie header. Public capabilities retain their own policy and forward no credentials. The HTTP bridge unwraps platform envelopes, preserves failures and never retries a write. Node's selected SDK is read-only (`getConfig`, `getUser`, `dispose`). See the [real consumer](../../examples/shell-consumer/README.md).
 
+Use `userId` as the stable identifier on a verified session. Profile fields such as `username`
+are optional and should only be used for display, with a fallback. Signing in with a username
+does not guarantee that the public profile returns it.
+
 Read `getConfig().data.methods` and call `begin({ connectionKey: selected.connectionKey })` to choose an exact published path. The returned `mode` tells the host whether to render a default form, redirect, or locally installed custom UI. Method kinds are adapter-defined display labels. The core flow uses `mode` (`form`, `redirect`, or `custom-ui`) and does not branch on provider names. An optional kind filter may select the first matching method, but it is not required when selecting by ID. The host navigates to `authorizationUrl`. After the fixed backend callback, call `getUser()` to verify the platform session. Password sign-in and registration likewise accept an optional `connectionKey`; omitting it selects the first available password method.
 
 If a new Provider path requires the existing account's independent proof, the API returns `error.code === 'link_required'` and sets a short-lived HttpOnly pending-link Cookie. Call `getPendingLink()`, sign in to the existing account again, then call `completePendingLink()`. A refresh token does not count as new authentication. No upstream token or candidate account details enter the SDK state.

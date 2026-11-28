@@ -38,7 +38,7 @@ MUST 属于某个已登记的应用（`belongsTo`）。任一项不通过，整�
 业务服务用其在服务目录中的 `key`。
 
 #### Scenario: 平台资源
-- **WHEN** 码守护 optimus-api 自有资源（用户、文章、文件…）
+- **WHEN** 码守护 mosaic-core 自有资源（用户、文章、文件…）
 - **THEN** 命名空间为 `platform`
 
 #### Scenario: 子服务资源
@@ -71,7 +71,7 @@ MUST 属于某个已登记的应用（`belongsTo`）。任一项不通过，整�
 
 #### Scenario: 三处消费同一个包
 - **WHEN** 检查 `@mosaic-base/permission` 的引用
-- **THEN** optimus-api 守卫、partner-service 守卫、optimus-ui 均在其中
+- **THEN** mosaic-core 守卫、partner-service 守卫、optimus-ui 均在其中
 
 #### Scenario: 超管通过通配规则放行而非特判
 - **WHEN** 主体持有 `*`
@@ -107,7 +107,7 @@ MUST 属于某个已登记的应用（`belongsTo`）。任一项不通过，整�
 
 #### Scenario: 子服务不得声明平台命名空间
 - **WHEN** partner-service 的 controller 声明 `platform:backup` 下的码
-- **THEN** 静态检查失败，并指出该命名空间属于 optimus-api
+- **THEN** 静态检查失败，并指出该命名空间属于 mosaic-core
 
 #### Scenario: 归属规则是数据而非代码
 - **WHEN** 新拆出一个服务、需要一个新命名空间

@@ -11,7 +11,7 @@
 
 #### Scenario: 默认网站入口
 - **WHEN** 访客打开未指定自定义品牌的网站
-- **THEN** 顶部、页脚及默认元信息展示 Mosaic Base，默认图形使用紫色“三块俯视图”标识，登录和文档入口不再显示 Optimus CMS
+- **THEN** 顶部、页脚及默认元信息展示 Mosaic Base，默认图形使用紫色“三块俯视图”标识，登录和文档入口不再显示 Mosaic CMS
 
 #### Scenario: 部署者替换品牌
 - **WHEN** 部署者保存自己的站点名称与 Logo

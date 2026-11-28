@@ -6,7 +6,7 @@ import { mkdtempSync, readdirSync, realpathSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { tmpdir } from 'node:os';
 
-const root=resolve(import.meta.dirname,'..'),requireApi=createRequire(join(root,'packages/optimus-api/package.json'));
+const root=resolve(import.meta.dirname,'..'),requireApi=createRequire(join(root,'packages/core/package.json'));
 requireApi('reflect-metadata');
 const {createConnection}=requireApi('typeorm');
 const load=name=>requireApi('./dist/src/'+name+'.js');
@@ -14,7 +14,7 @@ const {ServiceRegistryEntity}=load('system/service-ops/service-registry.entity')
 const {ServiceRegistryService}=load('system/service-ops/service-registry.service');
 const {FederationService}=load('system/federation/federation.service');
 const federation=load('system/federation/federation.entity');
-const directory=join(root,'packages/optimus-api/dist/src/migrations');
+const directory=join(root,'packages/core/dist/src/migrations');
 const migrations=readdirSync(directory).filter(name=>/^\d{13}-.+\.js$/.test(name)).sort().flatMap(name=>Object.values(requireApi(join(directory,name))));
 const migration=migrations.find(value=>value.name==='ApplicationOperations1792800000000');
 assert(migration,'Build current Core first');

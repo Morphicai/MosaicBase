@@ -3,7 +3,7 @@
   "license": "MIT",
   "version": "0.0.1",
   "private": true,
-  "description": "合伙人/积分/外部任务子服务——第一个从 optimus-api 拆出的真实业务微服务",
+  "description": "合伙人/积分/外部任务子服务——第一个从 Mosaic Core 拆出的真实业务微服务",
   "scripts": {
     "prebuild": "rimraf dist",
     "build": "nest build && npm run build:admin-app",

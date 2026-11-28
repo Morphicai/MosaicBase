@@ -4,32 +4,44 @@ Build and run the default Mosaic Base installation from source — no published 
 This guide covers the default CMS stack, installation, first-run setup, optional add-ons, and the
 configuration contract for domains and ports.
 
-**Verified combination:** Linux arm64, Node 22, SQLite persistence, local media storage and
-database-backed auth state. Redis 7.4.11 is an optional add-on; MySQL and cloud object storage are
-separate optional combinations. Scope and evidence live in the
+The default configuration uses Node 22, PostgreSQL, local media storage and database-backed auth
+state. Redis 7.4.11 is an optional add-on. Scope and evidence live in the
 [overall status table](PUBLIC_BUILD_REQUIREMENTS.md) (Chinese). No release tag, published image or
 public demo exists yet, so public HTTPS and a final same-version candidate still need their own
 verification.
 
 ## Default stack and support boundary
 
-[CMS Compose](../docker-compose.cms.yml) defines three services and no Redis:
+[CMS Compose](../docker-compose.cms.yml) defines four application services and a private PostgreSQL instance:
 
-| Service | Role | Host port |
-| --- | --- | --- |
-| Core | Platform API, Gateway, migrations, health | 8084 |
-| Portal | Public site entry, SSR | 8086 |
-| Admin | Management console | 8090 |
+| Compose service | Workspace package | Service catalog key | Role | Host port |
+| --- | --- | --- | --- | --- |
+| `core` | [`@mosaic-base/core`](../packages/core) | `mosaic-core` | Platform API, Gateway, database, identity, permissions, content, media, translations, service catalog and deployment control | 8084 |
+| `portal` | [`@mosaic-base/portal`](../packages/portal) | `mosaic-portal` | Public ingress, API proxy and route dispatch | 8086 |
+| `default-site` | [`@mosaic-base/default-site`](../packages/default-site) | `mosaic-default-site` | Next.js renderer and browser MF assets behind Portal | Private 8184; no host port |
+| `admin` | [`@mosaic-base/admin`](../packages/mosaic-admin) | `mosaic-admin` | Setup, operator login and the management workspace | 8090 |
+| `postgres` | Official PostgreSQL 15 image | — | Hosts the platform and content logical databases | Private 5432 |
+
+The Compose names are used to start services and address them on the container network. The
+catalog keys identify services at runtime; see [technical naming](NAMING.md).
+
+[Default Site](../packages/default-site/README.md) supplies pages and browser MF assets in its
+own container. Portal forwards requests to `http://default-site:8184`. Core uses the same
+private address for the site's catalog entry and probes its own `/api/health` endpoint.
+The browser still visits the Portal origin. [Shell](../packages/shell/README.md) is a library that
+loads SDKs and owns no pages. The official website is an independently registered application.
 
 The host binds all three ports to loopback by default: Core answers local probes and same-host
 consumers, while browsers reach only Portal and Admin. The root [Dockerfile](../Dockerfile)
-provides the `core`, `portal` and `admin` targets plus the optional `notes` and `cache` targets;
+provides the `core`, `portal`, `default-site` and `admin` targets plus the optional `notes` and `cache` targets;
 `cache` is Redis 7.4.11 (Alpine packages refreshed at build time, upstream `redis` user, Redis
 license unchanged).
 
-- **Database:** SQLite on the `sqlite-data` volume, file `/data/sqlite/optimus.db`.
+- **Database:** `postgres-data` holds one PostgreSQL instance. Bootstrap creates `mosaic_platform`
+  for TypeORM and `mosaic_content` for Payload and media metadata. Each has a separate restricted
+  login. `postgres-credentials` carries the application credentials. Use fresh volumes for this change.
 - **Media:** local filesystem on the `media-data` volume, directory `/data/media`.
-- **Cache:** in-process memory. **Auth state:** database, stored inside SQLite. Logs go to the
+- **Cache:** in-process memory. **Auth state:** database, stored in the platform database. Logs go to the
   `core-logs` volume. Redis is opt-in — see [CACHE](CACHE.md).
 - **Service identity:** Core writes only its own derived keys into each consumer's read-only
   identity volume; `site-identity` never carries the platform master key or the Notes identity.
@@ -43,10 +55,21 @@ license unchanged).
 
 ## Install
 
-You need Git, Docker Engine with Compose v2, and access to this repository. The repository is not
-public yet and no prebuilt images are published, so every path below builds from source. Work in a
-fresh directory and record the commit you deployed. For production, generate independent values
-for every required secret and set real domains/origins.
+For a first evaluation, use the default images built by Docker Compose with
+[`deploy/stack.sh`](../deploy/stack.sh). In a fresh checkout, the launcher needs Git, Docker
+Engine with Compose v2 and Node (for local secret generation). It creates the configuration,
+builds the application images and starts the stack. On the same machine it can be started again
+without rebuilding with `docker compose -f docker-compose.cms.yml up -d --no-build --wait`.
+A public registry and regularly published stable tags are planned; no such release has been
+published from this repository yet.
+
+For source iteration, use [the development entry](ENVIRONMENT.md#local-startup).
+`pnpm dev:cms` runs the four source processes against the local development SQLite platform database.
+Use `pnpm dev:cms --postgres` with a configured PostgreSQL instance to develop against the same content engine
+as the image-based stack. Run one mode at a time when sharing host ports.
+
+If setting up Compose by hand, work in a fresh directory and record the commit you deployed.
+For production, generate independent values for every required secret and set real domains/origins.
 
 ```sh
 git clone https://github.com/Morphicai/morphixai-cms.git mosaic-base
@@ -66,7 +89,7 @@ Required configuration comes from the production template
 | `CLIENT_USER_JWT_SECRET` | Independent random secret for client-side sessions |
 | `CRYPTO_SECRET` | Independent random secret used for encryption |
 | `SERVICE_TOKEN_SECRET` | Independent random secret for service identity tokens |
-| `OPTIMUS_INTERNAL_CALL_SECRET` | Independent random secret for internal service calls |
+| `MOSAIC_INTERNAL_CALL_SECRET` | Independent random secret for internal service calls |
 | `AUTH_SECRET_ENCRYPTION_KEY` | 32 random bytes, Base64-encoded; must stay stable across restarts and rebuilds |
 | `AUTH_IDENTIFIER_LOOKUP_KEY` | 32 random bytes, Base64-encoded; must stay stable across restarts and rebuilds |
 | `MOSAIC_PREVIEW_SECRET` | Independent random secret shared by Core and Admin for preview signatures |
@@ -74,24 +97,22 @@ Required configuration comes from the production template
 Generate a separate value for each key. Never commit a filled `.env`, never print its values into
 logs or agent transcripts, and do not run `docker compose config`, which expands secrets. To inject
 the file into the tooling instead, run
-`mx-env run --no-global -f .env -- docker compose -f docker-compose.cms.yml up -d --build`.
+`mxenv run --no-global -f .env -- docker compose -f docker-compose.cms.yml up -d --build`.
 Full rules are in [ENVIRONMENT](ENVIRONMENT.md) and [AUTH_ARCHITECTURE](AUTH_ARCHITECTURE.md).
 
 ### What the first boot does
 
-- Core seeds the default site's MF/application mapping on first start: missing entries are
-  created, while saved module selections, enable/disable states and service configuration are kept.
-  Node bundles are served from Core's private `/_mosaic/mf/node/{producer}/` routes and browser
-  bundles from Portal's `/mf/{producer}/` routes — no separate artifact service. Set
-  `MOSAIC_DEFAULT_COMPOSITION=false` to manage composition yourself; custom app IDs and owners must
-  be registered explicitly and come with their own dedicated identity.
-- Core runs TypeORM version migrations before listening, with `DB_SYNCHRONIZE=false`. Portal and
+- Core imports official Shell, Auth and content releases into the global registry. It fills
+  missing selections and preserves the active revision on restart. Browser assets are available
+  through Portal under `/mf/<digest>/`; Core serves Node assets on its private network.
+  Default Site and Portal each use a separate service identity. See the [MF registry](MF_REGISTRY.md).
+- Core runs TypeORM version migrations before listening, with `DB_SYNCHRONIZE=false`. Portal, Default Site and
   Admin wait for Core to become healthy.
 - Core's health check verifies database connectivity and API status, so a fresh, not-yet-installed
   instance is still healthy. Frontend health only means the page-serving process responds;
   business behaviour and permissions are verified separately.
 - Portal reads the public path-pattern registry from an internal zone directory and still
-  authenticates with the `OPTIMUS_INTERNAL_CALL_SECRET` protocol. Selected Node MF configuration is
+  authenticates with the `MOSAIC_INTERNAL_CALL_SECRET` protocol. Selected Node MF configuration is
   checked against the caller's own service identity, an explicit `shell-config:read` grant and the
   application owner — the platform master key is never handed to Portal.
 - The environment is pinned to `production`; `TEST_MODE` and deferred backups stay off. Portal and
@@ -130,6 +151,31 @@ Setup site name is written into the English copy — maintain Chinese names and 
 separately. Chinese and English welcome articles are stored and published independently; existing
 custom site languages and content are left untouched.
 
+### Data on a fresh installation
+
+Before Setup, migrations create the schema and the platform-owned Auth records: `client-app`,
+`admin-app`, the `default-client` realm and its user directory. There is a disabled
+`username-password` connection and binding with no credential. Installation creates no
+customer account and does not enable a login method or external provider. Core startup also
+creates the local storage policy, registers the platform services and prepares the official MF releases.
+
+The [current seed definitions](../packages/core/src/shared/database/seed-definitions.ts)
+add records during Setup. The first administrator, its role assignment and the site
+configuration are created separately from the operator's inputs.
+
+| Setup seed | Rows | Purpose |
+| --- | ---: | --- |
+| Editable roles | 7 | Administrator, Operations, Developer, Product manager, Growth marketer, Content editor, Read-only reviewer |
+| Role grants | 61 | Concrete Core platform permissions, grouped by job responsibility |
+| Editable article categories | 6 | Blog, Announcements, Product updates, Research, Safety & trust, Customer stories |
+| Articles and article versions | 0 | Editors add the first publication after Setup |
+| Service registry | 2 | Core and Portal seed rows; the built-in catalog determines their live display names and URLs |
+| Documents, document grants and dictionary | 0 | No example templates, `dynamic-content` collection or demo activity configuration |
+
+The base starts with no demo app, deployment target, Git source, default password or external
+identity provider. Categories and role templates can be edited after Setup. The source development
+SQLite path still uses the legacy seed definitions, which include a sample welcome article.
+
 Admin session state persists in the current database, so Redis is not required. Each login creates
 its own session; "sign out here" and "sign out everywhere" revoke server-side. Temporary
 passwords only allow a time-limited first password change — endpoints and recovery commands are in
@@ -141,11 +187,10 @@ deployment secrets if you want sessions to remain valid after a rebuild.
 
 Create a category and an article in the console, fill in title and body, pick the language, upload
 a real image and set it as cover or inline illustration. Save a draft and authorize a preview;
-after publishing, visitors reach the article through the content SDK, and — with the optional
-`zone-content` business registered (see [optional businesses](../examples/zone-businesses/README.md);
-it is not part of the default CMS compose) — at `/{language}/blog/{slug}`. If only Chinese is
-published first, English should return 404; once both translations are published each is readable
-on its own.
+after publishing, visitors reach the article through the content SDK, or at `/blog/:id` when the
+[optional Content Blog](../packages/zone-content/README.md) is registered and the article is in its
+configured category. The stable URL shows an available translation or labels the original as a
+fallback. The optional legacy slug route returns 404 when its requested translation is absent.
 
 Saving a new draft of a published article must not change what visitors see. An authorized
 preview shows the current draft; the public version changes only on publish. Module-level and
@@ -174,26 +219,16 @@ private notes and console-published records stay separate.
 Keep the same Compose file combination for later starts and rebuilds. Removing an optional service
 does not delete its volumes; disabling it is done through console service governance.
 
-## Optional: the zone businesses (blog, docs, marketing pages)
+## Optional: built-in Blog
 
-The default site ships only the shell pages (home/auth/profile/404). The blog, docs and demos
-(`zone-content`) and the marketing pages (`zone-marketing`) are optional zone businesses with
-their own images. Add the [zones Compose overlay](../docker-compose.zones.yml):
+[Content Blog installation](../packages/zone-content/README.md) adds only the Blog container to the standard CMS. Choose an existing article category and run the explicit install command after both services start. The standard CMS neither installs Blog nor changes the content tools in Admin. The [Mosaic official site](https://github.com/Morphicai/mosaic-site), including its docs, is a separate application.
 
-```sh
-docker compose -f docker-compose.cms.yml -f docker-compose.zones.yml up -d --build
-```
+## Legacy reference: the zone businesses
 
-Setting `MOSAIC_ZONE_CONTENT_BASE_URL`/`MOSAIC_ZONE_MARKETING_BASE_URL` on Core (the overlay does
-this) makes the default composition register the 13 zone catalog rows — the single source is
-`zoneRows()` in [deploy/runtime/composition.mjs](../deploy/runtime/composition.mjs), shared with
-the [zone provisioning recipe](../examples/zone-businesses/README.md) — plus one application
-mapping per zone. Core derives each zone's service identity into its bootstrap identity
-directory; the overlay's read-only `zone-*-identity` volumes deliver only each zone's own
-identity to its container, the same protocol as Notes. The zones listen on 8108/8112 inside the
-container only — Portal dispatches `/blog`, `/docs`, `/products` and the other registered
-patterns to them, and the navigation entries appear from catalog data. Disabling a row in
-console service governance removes both its dispatch and its menu entry; no redeploy is needed.
+The old full-zone overlay is retained as a reference for previous deployments. Pre-rename
+images use a different identity and transport contract. For a fresh installation, use the
+optional Blog documented above and register additional business applications explicitly.
+The [official site](https://github.com/Morphicai/mosaic-site) owns its Docs and marketing pages.
 
 ## Optional: Feishu as an admin identity source
 
@@ -213,14 +248,46 @@ docker compose -f docker-compose.cms.yml down
 docker compose -f docker-compose.cms.yml up -d
 ```
 
-Named volumes are designed to keep the database and media across container rebuilds. Past container
-acceptance rebuilt with the volumes kept and re-checked original-image SHA256, draft/published
-isolation, auth, dictionary, site and admin/client identities; your own candidate must re-verify
-this for future versions.
+Keep `postgres-data`, `postgres-credentials`, `media-data` and the original application secrets when
+recreating containers. For a portable backup, stop all writers first, including Core and the public
+ingress. Export both logical databases in the same maintenance window and preserve the media volume
+or object bucket and its connection encryption key. The database dumps include the installation
+identity that binds their contents.
 
-Full backup and cross-instance restore are explicitly deferred. Do not describe packing a single
-database volume as a whole-site recovery plan — each class of persistent data and secret needs its
-own rehearsed recovery procedure.
+```sh
+docker compose -f docker-compose.cms.yml stop admin portal core
+docker compose -f docker-compose.cms.yml exec -T postgres pg_dump -U postgres -Fc mosaic_platform > mosaic-platform.dump
+docker compose -f docker-compose.cms.yml exec -T postgres pg_dump -U postgres -Fc mosaic_content > mosaic-content.dump
+docker compose -f docker-compose.cms.yml run -T --rm --no-deps --user 0 --entrypoint tar core -C /data/media -cf - . > mosaic-media.tar
+```
+
+Restore to a separate Compose project with an environment file that preserves the original
+application signing and encryption keys and uses distinct host ports and origins. Build the same
+application version there. Start just PostgreSQL and restore into its freshly provisioned, empty
+logical databases before starting Core:
+
+```sh
+docker compose -p mosaic-restore --env-file /path/to/restore.env -f docker-compose.cms.yml up -d --wait postgres
+docker compose -p mosaic-restore --env-file /path/to/restore.env -f docker-compose.cms.yml exec -T postgres pg_restore -U postgres -d mosaic_platform --single-transaction --no-owner --no-privileges --role=mosaic_platform < mosaic-platform.dump
+docker compose -p mosaic-restore --env-file /path/to/restore.env -f docker-compose.cms.yml exec -T postgres pg_restore -U postgres -d mosaic_content --single-transaction --no-owner --no-privileges --role=mosaic_content < mosaic-content.dump
+docker compose -p mosaic-restore --env-file /path/to/restore.env -f docker-compose.cms.yml run -T --rm --no-deps --user 0 --entrypoint tar core -C /data/media -xf - < mosaic-media.tar
+docker compose -p mosaic-restore --env-file /path/to/restore.env -f docker-compose.cms.yml up -d --wait
+```
+
+Restore remote media to its corresponding private bucket and preserve each configured local root
+or provider connection. Recheck administrator login, published content, authorized and private media,
+and nondefault storage connections before accepting traffic.
+
+### External PostgreSQL
+
+Prepare two logical databases on one PostgreSQL instance with separate owners and grant each login
+access to only its own database. Configure the connection and content secret shown in the
+[Core environment template](../deploy/entrypoint/core.env.example). Use Compose 2.24.4 or later for
+the external override syntax.
+
+```sh
+MOSAIC_STACK_DATABASE=external deploy/stack.sh up
+```
 
 ## Runtime addresses and configuration
 
@@ -260,7 +327,8 @@ MOSAIC_AUTH_PUBLIC_ORIGIN=https://site.example.com
 | `STORAGE_PROVIDER` / `STORAGE_DATA_DIR` | Bootstrap provider for an empty instance (default `local`) and the persistent media directory; existing policy is never overridden by the environment |
 | `MOSAIC_STORAGE_SECRET_ENCRYPTION_KEY` | Required for remotely hosted connections: independent, stable 32 random bytes, Base64-encoded. Not needed for pure `local` |
 | `MOSAIC_STORAGE_ALLOWED_ENDPOINTS` / `MOSAIC_STORAGE_LOCAL_ROOTS` | Exact allow-list of custom endpoints and the `rootId` → absolute persistent directory map; changes require a restart — see [STORAGE](STORAGE.md) |
-| `SQLITE_DATABASE_PATH` | Path of the current SQLite file |
+| `POSTGRES_HOST`, `POSTGRES_PORT`, `POSTGRES_DATABASE`, `POSTGRES_USERNAME`, `POSTGRES_PASSWORD` | Platform connection when using external PostgreSQL |
+| `MOSAIC_CONTENT_POSTGRES_URL`, `MOSAIC_CONTENT_SECRET` | Content connection and its independent stable secret when using external PostgreSQL |
 | `CACHE_PROVIDER` / `AUTH_STATE_PROVIDER` | Defaults `memory` / `database`; choose Redis independently — see [CACHE](CACHE.md) |
 | `MOSAIC_PREVIEW_SECRET` | Preview-signature secret shared by Core and the console |
 
@@ -286,5 +354,4 @@ registered by default, and are not required configuration for this installation.
 
 The full scenario suite for one final candidate, public domains/HTTPS with public materials, the
 source/history/production dependency review and the correspondence of release assets all remain to
-be completed. A passing local container path is not a public release, and full cross-instance
-backup/restore stays deferred.
+be completed. Recover a content and platform database pair before switching any public installation.

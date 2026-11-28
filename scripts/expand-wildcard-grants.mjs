@@ -15,7 +15,7 @@
  *
  * 动作集合的来源与 `perm-sync.mjs` / 授权界面 `grantable-catalog` 同一份：
  * platform 命名空间读 `@mosaic-base/platform-permissions`，子应用读各自的
- * `optimus-manifest.json`。**不读 service_registry.manifest 这个运行期
+ * `mosaic-manifest.json`。**不读 service_registry.manifest 这个运行期
  * 表**——那是子应用自称的、可能滞后于真实代码的一份；展开这种改写授权
  * 数据的操作必须对着代码里的权威声明走，不能对着一份可能过期的自陈述走。
  *
@@ -61,7 +61,7 @@ function loadPlatformCatalog() {
     return map;
 }
 
-/** 子应用走各自 `optimus-manifest.json` 的 `permissions` 段，形状统一。 */
+/** 子应用走各自 `mosaic-manifest.json` 的 `permissions` 段，形状统一。 */
 function loadManifestCatalog(namespace, manifestPath) {
     const json = JSON.parse(readFileSync(manifestPath, "utf8"));
     const map = new Map();
@@ -76,7 +76,7 @@ function buildActionMap() {
     for (const [k, v] of loadPlatformCatalog()) map.set(k, v);
     for (const [k, v] of loadManifestCatalog(
         "partner-service",
-        join(ROOT, "packages/partner-service/src/optimus-manifest.json"),
+        join(ROOT, "packages/partner-service/src/mosaic-manifest.json"),
     ))
         map.set(k, v);
     return map;
@@ -85,7 +85,7 @@ function buildActionMap() {
 // ── 连库：与 perm-audit-superadmin-equivalent.mjs 同一套 docker exec 约定 ──
 
 function loadEnv() {
-    const envPath = join(ROOT, "packages/optimus-api/.env");
+    const envPath = join(ROOT, "packages/core/.env");
     if (!existsSync(envPath)) {
         console.error(`没找到 ${envPath}`);
         process.exit(2);
@@ -108,7 +108,7 @@ function dbExec(sql, env) {
             "docker",
             ["exec", "-i", "-e", `MYSQL_PWD=${env.DATABASE_PASSWORD || ""}`, CONTAINER,
              "mysql", "-u" + (env.DATABASE_USERNAME || "root"),
-             "--default-character-set=utf8mb4", "-N", "-B", env.DATABASE_NAME || "optimus"],
+             "--default-character-set=utf8mb4", "-N", "-B", env.DATABASE_NAME || "mosaic"],
             { input: sql, encoding: "utf8", stdio: ["pipe", "pipe", "pipe"] },
         );
     } catch (e) {

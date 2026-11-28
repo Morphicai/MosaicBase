@@ -1,11 +1,10 @@
 import { createRequire } from "node:module";
 import { dirname, resolve } from "node:path";
-import { pathToFileURL } from "node:url";
+import { buildApplication } from "@mosaic-base/app-build";
+import definition from "./app.mosaic.mjs";
 const require = createRequire(import.meta.url);
 const shellRoot = dirname(require.resolve("@mosaic-base/shell/package.json"));
-const { buildFederation } = await import(pathToFileURL(resolve(shellRoot, "scripts/build-mf.mjs")));
 const webpack = createRequire(resolve(shellRoot, "package.json"))("webpack");
-await buildFederation({ root: import.meta.dirname, name: "mosaic_notes", exposes: { "./sdk": "./sdk.mjs" } });
 await new Promise((resolve, reject) => {
     const compiler = webpack({ context: import.meta.dirname, mode: "production", devtool: false,
         entry: "./browser.mjs", output: { path: new URL("./dist/app", import.meta.url).pathname, filename: "notes.js", publicPath: "auto", clean: true },
@@ -15,4 +14,5 @@ await new Promise((resolve, reject) => {
         else resolve();
     }));
 });
+await buildApplication({ root: import.meta.dirname, definition });
 console.log("Built Notes browser application and browser/Node MF SDK");

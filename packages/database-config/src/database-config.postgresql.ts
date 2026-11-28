@@ -1,4 +1,5 @@
 import type { TypeOrmModuleOptions } from "@nestjs/typeorm";
+import { getMetadataArgsStorage } from "typeorm";
 
 /**
  * 组装 PostgreSQL 引擎下的 `TypeOrmModuleOptions`。
@@ -20,13 +21,19 @@ export function buildPostgresConfig(
     synchronize?: boolean,
     migrations?: TypeOrmModuleOptions["migrations"],
 ): TypeOrmModuleOptions {
+    // Match the portable migrations before TypeORM validates the application entities.
+    // Each service process selects one provider, as in the SQLite metadata normalization.
+    for (const { options } of getMetadataArgsStorage().columns) {
+        if (options.type === "datetime") Object.assign(options, { type: "timestamp" });
+        if (options.type === "tinyint") Object.assign(options, { type: "smallint" });
+    }
     return {
         type: "postgres",
         host: process.env.POSTGRES_HOST || "localhost",
         port: parseInt(process.env.POSTGRES_PORT || "5432", 10),
-        username: process.env.POSTGRES_USERNAME || "optimus",
+        username: process.env.POSTGRES_USERNAME || "mosaic",
         password: process.env.POSTGRES_PASSWORD,
-        database: process.env.POSTGRES_DATABASE || "optimus",
+        database: process.env.POSTGRES_DATABASE || "mosaic",
         synchronize: synchronize ?? false,
         ...(migrations ? { migrations } : {}),
     };

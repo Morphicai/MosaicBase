@@ -29,7 +29,7 @@
 
 ## 5. 现有实现与说明
 
-- [文章模型](../../../packages/optimus-api/src/system/article/entities/article.entity.ts)。
-- [版本模型](../../../packages/optimus-api/src/system/article-version/entities/article-version.entity.ts)。
-- [公开文章接口](../../../packages/optimus-api/src/system/article/public-article.controller.ts)。
+- [文章模型](../../../packages/core/src/system/article/entities/article.entity.ts)。
+- [版本模型](../../../packages/core/src/system/article-version/entities/article-version.entity.ts)。
+- [公开文章接口](../../../packages/core/src/system/article/public-article.controller.ts)。
 - [当前 mosaic-admin 编辑器](../../../packages/mosaic-admin/src/components/article-editor-form.tsx)和[后台实现与验证清单](../ADMIN_FUNCTION_VERIFICATION.md)。旧v1的Quill/MinIO记录不替代当前组合复验。

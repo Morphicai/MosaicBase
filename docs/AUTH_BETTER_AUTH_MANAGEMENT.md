@@ -112,11 +112,11 @@ sequenceDiagram
     Core-->>SDK: RCAM ownership + platform cookie session
 ```
 
-`optimus_method` is a hosted-page selection hint and proves nothing about the method that
+`mosaic_method` is a hosted-page selection hint and proves nothing about the method that
 actually ran. After the real email or social callback creates the provider session, a server-side
 hook records the method and its revision, and the official OAuth Provider claims extension reads
-that record by `sessionId` and signs the namespaced claims (`https://optimus.local/auth/method`,
-`https://optimus.local/auth/method-revision`).
+that record by `sessionId` and signs the namespaced claims (`https://mosaic.local/auth/method`,
+`https://mosaic.local/auth/method-revision`).
 
 The platform driver reuses standard OIDC and verifies signature, issuer, audience, nonce and
 expiry before checking the method claim, the transaction revision and the current runtime catalog.
@@ -226,7 +226,7 @@ Supabase to decide contact-evidence admission or whether a method is executable.
 anchors only get structural checks; trust in a specific issuer/proof belongs to the audited
 driver, and a driver that ships no verification capability may not add evidence.
 
-The deployed adapter declares `optimus-oidc-evidence/v1` with `better-auth-email` and
+The deployed adapter declares `mosaic-oidc-evidence/v1` with `better-auth-email` and
 `better-auth-phone`. That declaration is injected server-side into the Source and is never
 accepted from the browser or from a catalog's self-declaration. OIDC keeps standard
 Code/PKCE/nonce/JWKS, and the namespaced claims add this contact proof, the security version and

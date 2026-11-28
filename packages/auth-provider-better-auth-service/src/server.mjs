@@ -66,7 +66,7 @@ export function providerHttpServer(provider, options) {
       const chunks=[];let bytes=0;
       for await(const chunk of incoming){bytes+=chunk.length;if(bytes>65536)throw Error('request exceeds limit');chunks.push(chunk);}
       const headers = new Headers();for(const[key,value]of Object.entries(incoming.headers))if(value!==undefined)headers.set(key,Array.isArray(value)?value.join(','):value);
-      headers.set('x-optimus-client-ip', incoming.socket.remoteAddress || 'unknown');
+      headers.set('x-mosaic-client-ip', incoming.socket.remoteAddress || 'unknown');
       const response = await provider.handle(new Request(url,{method:incoming.method,headers,
         ...(!['GET','HEAD'].includes(incoming.method)?{body:Buffer.concat(chunks)}:{})}));
       if (incoming.method === 'GET' && url.pathname === '/api/auth/oauth2/authorize' && response.status === 200) {
@@ -85,7 +85,7 @@ export function providerHttpServer(provider, options) {
 
 if (process.argv[1] && new URL(import.meta.url).pathname === process.argv[1]) {
   const baseURL=process.env.BETTER_AUTH_BASE_URL||'http://127.0.0.1:8106';
-  const options={baseURL,secret:process.env.BETTER_AUTH_SECRET,managementKey:process.env.BETTER_AUTH_MANAGEMENT_KEY,clientId:process.env.BETTER_AUTH_BROKER_CLIENT_ID||'optimus-broker',clientSecret:process.env.BETTER_AUTH_BROKER_CLIENT_SECRET,
+  const options={baseURL,secret:process.env.BETTER_AUTH_SECRET,managementKey:process.env.BETTER_AUTH_MANAGEMENT_KEY,clientId:process.env.BETTER_AUTH_BROKER_CLIENT_ID||'mosaic-broker',clientSecret:process.env.BETTER_AUTH_BROKER_CLIENT_SECRET,
     redirectUri:process.env.BETTER_AUTH_BROKER_REDIRECT_URI||'http://localhost:8084/api/auth/callback',databaseProvider:process.env.DATABASE_PROVIDER||'sqlite',
     sqlitePath:process.env.SQLITE_DATABASE_PATH||'./data/better-auth.sqlite',mysql:{host:process.env.DATABASE_HOST,port:Number(process.env.DATABASE_PORT||3306),user:process.env.DATABASE_USERNAME,password:process.env.DATABASE_PASSWORD,database:process.env.DATABASE_NAME}};
   const provider=await createBetterAuthProvider(options);const server=providerHttpServer(provider,options);

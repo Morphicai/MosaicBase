@@ -10,7 +10,7 @@ export const composeRequiredKeys = Object.freeze([
   'JWT_SECRET',
   'CLIENT_USER_JWT_SECRET',
   'SERVICE_TOKEN_SECRET',
-  'OPTIMUS_INTERNAL_CALL_SECRET',
+  'MOSAIC_INTERNAL_CALL_SECRET',
   'AUTH_SECRET_ENCRYPTION_KEY',
   'AUTH_IDENTIFIER_LOOKUP_KEY',
   'CRYPTO_SECRET',
@@ -31,13 +31,12 @@ export const keyTypes = Object.freeze({
   JWT_SECRET: 'secret',
   CLIENT_USER_JWT_SECRET: 'secret',
   SERVICE_TOKEN_SECRET: 'secret',
-  OPTIMUS_INTERNAL_CALL_SECRET: 'secret',
+  MOSAIC_INTERNAL_CALL_SECRET: 'secret',
   AUTH_SECRET_ENCRYPTION_KEY: 'secret',
   AUTH_IDENTIFIER_LOOKUP_KEY: 'secret',
   CRYPTO_SECRET: 'secret',
   MOSAIC_PREVIEW_SECRET: 'secret',
   // optional secrets
-  MOSAIC_SITE_SERVICE_IDENTITY_SECRET: 'secret',
   MOSAIC_STORAGE_SECRET_ENCRYPTION_KEY: 'secret',
   AUTH_EMAIL_SMTP_PASSWORD: 'secret',
   // public origins (https unless local)
@@ -54,9 +53,10 @@ export const keyTypes = Object.freeze({
   CACHE_PROVIDER: 'plain',
   AUTH_STATE_PROVIDER: 'plain',
   MOSAIC_BIND_HOST: 'plain',
+  MOSAIC_ADMIN_DEMO_ENABLED: 'plain',
   MOSAIC_DEFAULT_COMPOSITION: 'plain',
-  MOSAIC_SITE_APP_ID: 'plain',
-  MOSAIC_SITE_SERVICE_KEY: 'plain',
+  MOSAIC_MF_EXTENSIONS: 'plain',
+  MOSAIC_MF_NODE_EXTENSIONS: 'plain',
   STORAGE_PROVIDER: 'plain',
   MOSAIC_STORAGE_LOCAL_ROOTS: 'plain',
   MOSAIC_STORAGE_ALLOWED_ENDPOINTS: 'plain',
@@ -76,7 +76,6 @@ export const keyTypes = Object.freeze({
  * the transition period. When both are set, the canonical name wins.
  */
 export const aliasGroups = Object.freeze([
-  { canonical: 'MOSAIC_API_URL', legacy: Object.freeze(['OPTIMUS_API_URL', 'OPTIMUS_API_BASE_URL']), concept: 'Core API base URL' },
   { canonical: 'PORT', legacy: Object.freeze(['APP_PORT']), concept: 'service listen port' },
   { canonical: 'DATABASE_SYNCHRONIZE', legacy: Object.freeze(['DB_SYNCHRONIZE']), concept: 'TypeORM schema sync flag' },
 ]);

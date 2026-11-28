@@ -11,6 +11,9 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Badge } from "@/components/ui/badge";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { EmptyState } from "@/components/ui/empty-state";
+import { SkeletonRegion, SkeletonRows } from "@/components/ui/skeleton";
+import { WorkspacePageHeading } from "@/components/workspace-presentation";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
@@ -117,6 +120,8 @@ export function StorageManager({
     "created" | "candidateSaved" | "testPassed" | "applied" | "policySaved" | "stateSaved" | "deleted" | "renamed" | "retryDone" | ""
   >("");
   const [operationFilter, setOperationFilter] = useState({ storageId: "all", status: "unfinished" });
+  const [refreshing, setRefreshing] = useState(false);
+  const [loadingOperations, setLoadingOperations] = useState(false);
   useEffect(() => {
     if (error) {
       errorRef.current?.focus();
@@ -179,7 +184,9 @@ export function StorageManager({
   async function loadOperations(page = operations.page, filter = operationFilter) {
     const query = new URLSearchParams({ page: String(page), pageSize: "20", status: filter.status });
     if (filter.storageId !== "all") query.set("storageId", filter.storageId);
-    setOperations(await request<StorageOperationPage>("operations?" + query));
+    setLoadingOperations(true);
+    try { setOperations(await request<StorageOperationPage>("operations?" + query)); }
+    finally { setLoadingOperations(false); }
   }
   async function run(work: () => Promise<void>) {
     if (busyRef.current) return;
@@ -204,7 +211,9 @@ export function StorageManager({
   }
   const refresh = () =>
     run(async () => {
-      await Promise.all([loadSnapshot(true), loadOperations()]);
+      setRefreshing(true);
+      try { await Promise.all([loadSnapshot(true), loadOperations()]); }
+      finally { setRefreshing(false); }
     });
   function updatePolicy(value: Partial<Policy>) {
     policyDirty.current = true;
@@ -403,12 +412,8 @@ export function StorageManager({
 
   return (
     <div className="min-w-0 space-y-6" aria-busy={busy}>
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div className="space-y-1.5">
-          <h2 className="text-2xl font-semibold tracking-tight">{t.title}</h2>
-          <p className="max-w-2xl text-sm leading-6 text-muted-foreground">{t.description}</p>
-        </div>
-        <div className="flex flex-wrap gap-2">
+      <WorkspacePageHeading title={t.title} description={t.description} actions={
+        <>
           <Button data-storage-refresh variant="outline" onClick={refresh} disabled={busy}>
             <RefreshCw className="size-4" />
             {t.refresh}
@@ -417,8 +422,8 @@ export function StorageManager({
             <Plus className="size-4" />
             {t.newConnection}
           </Button>
-        </div>
-      </div>
+        </>
+      } />
       {!canWrite && (
         <Alert>
           <AlertDescription>{t.readOnly}</AlertDescription>
@@ -430,7 +435,7 @@ export function StorageManager({
         </Alert>
       )}
       {!editor && !lifecycle && failurePanel}
-      {!editor && (busy || notice) && (
+      {!editor && !refreshing && !loadingOperations && (busy || notice) && (
         <p role="status" className="flex items-center gap-2 text-sm text-muted-foreground">
           {busy && <Loader2 className="size-4 animate-spin" />}
           {busy ? (testing ? t.testing : t.working) : t[notice as Exclude<typeof notice, "">]}
@@ -446,6 +451,8 @@ export function StorageManager({
           </CardDescription>
         </CardHeader>
         <CardContent className="min-w-0">
+          {refreshing ? <SkeletonRegion label={t.working}><SkeletonRows /></SkeletonRegion>
+            : snapshot.connections.length === 0 ? <EmptyState icon={<HardDrive />} title={t.noConnections} /> : (
           <div className="overflow-hidden rounded-md border">
             <Table scrollLabel={t.connections} aria-label={t.connections} className="min-w-[760px]">
               <TableHeader>
@@ -458,8 +465,7 @@ export function StorageManager({
                 </TableRow>
               </TableHeader>
               <TableBody>
-                {snapshot.connections.length ? (
-                  snapshot.connections.map((connection) => {
+                {snapshot.connections.map((connection) => {
                     const referenced =
                       snapshot.defaultStorageId === connection.storageId || Object.values(snapshot.rules).includes(connection.storageId);
                     const blocked =
@@ -563,18 +569,11 @@ export function StorageManager({
                         </TableCell>
                       </TableRow>
                     );
-                  })
-                ) : (
-                  <TableRow>
-                    <TableCell colSpan={6} className="p-8 text-center text-muted-foreground">
-                      <HardDrive className="mx-auto mb-3 size-7" />
-                      {t.noConnections}
-                    </TableCell>
-                  </TableRow>
-                )}
+                  })}
               </TableBody>
             </Table>
           </div>
+          )}
         </CardContent>
       </Card>
 
@@ -663,6 +662,8 @@ export function StorageManager({
               ],
             )}
           </div>
+          {loadingOperations ? <SkeletonRegion label={t.working}><SkeletonRows /></SkeletonRegion>
+            : operations.items.length === 0 ? <EmptyState icon={<HardDrive />} title={t.emptyOperations} /> : (
           <div className="overflow-hidden rounded-md border">
             <Table scrollLabel={t.operations} className="min-w-[720px]" aria-label={t.operations}>
               <TableHeader>
@@ -675,8 +676,7 @@ export function StorageManager({
                 </TableRow>
               </TableHeader>
               <TableBody>
-                {operations.items.length ? (
-                  operations.items.map((operation) => (
+                {operations.items.map((operation) => (
                     <TableRow key={operation.operationId}>
                       <TableCell className="px-4">
                         <p className="font-medium">{t.operationKinds[operation.kind]}</p>
@@ -717,17 +717,11 @@ export function StorageManager({
                         </Button>
                       </TableCell>
                     </TableRow>
-                  ))
-                ) : (
-                  <TableRow>
-                    <TableCell colSpan={6} className="p-8 text-center text-muted-foreground">
-                      {t.emptyOperations}
-                    </TableCell>
-                  </TableRow>
-                )}
+                  ))}
               </TableBody>
             </Table>
           </div>
+          )}
           <div className="flex flex-wrap items-center justify-between gap-3 text-sm text-muted-foreground">
             <span>{format(t.page, { page: operations.page, pages: operations.totalPages, count: operations.total })}</span>
             <div className="flex gap-2">

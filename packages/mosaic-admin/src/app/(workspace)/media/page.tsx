@@ -5,6 +5,7 @@ import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { MediaGrid, MediaUpload } from "@/components/media-picker";
+import { WorkspacePageHeading } from "@/components/workspace-presentation";
 import { dictionary } from "@/lib/dictionary";
 import { requireAdmin, sessionToken } from "@/lib/session";
 import { mediaList, CoreError } from "@/lib/core";
@@ -33,13 +34,9 @@ export default async function MediaPage({ searchParams }: { searchParams: Promis
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div className="space-y-1.5">
-          <h2 className="text-2xl font-semibold tracking-tight">{text("admin.ui.medialibrary")}</h2>
-          <p className="text-sm text-muted-foreground">{text("admin.media.description", { count: page.total })}</p>
-        </div>
-        <MediaUpload canWrite={canWrite} />
-      </div>
+      <WorkspacePageHeading title={text("admin.ui.medialibrary")}
+        description={text("admin.media.description", { count: page.total })}
+        actions={<MediaUpload canWrite={canWrite} />} />
 
       <form action="/media" method="get" className="flex flex-wrap items-center gap-2">
         <Input name="keyword" placeholder={text("admin.ui.searchfilenames")} defaultValue={keyword} className="h-9 w-full max-w-xs" aria-label={text("admin.ui.searchmedia")} />
@@ -55,7 +52,7 @@ export default async function MediaPage({ searchParams }: { searchParams: Promis
         {(keyword || accessType) && <a href="/media" className="text-sm text-muted-foreground hover:underline">{text("admin.ui.clear")}</a>}
       </form>
 
-      <MediaGrid page={page} canWrite={canWrite} currentAdminId={entry.user.id} />
+      <MediaGrid page={page} canWrite={canWrite} currentAdminId={entry.user.id} filtered={Boolean(keyword || (accessType && accessType !== "all"))} />
 
       {page.totalPages > 1 && (
         <div className="flex items-center justify-between text-sm text-muted-foreground">

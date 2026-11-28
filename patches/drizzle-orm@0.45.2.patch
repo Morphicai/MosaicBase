@@ -1,0 +1,70 @@
+diff --git a/node-postgres/session.js b/node-postgres/session.js
+--- a/node-postgres/session.js
++++ b/node-postgres/session.js
+@@ -181,16 +181,28 @@
+     const isPool = this.client instanceof Pool || Object.getPrototypeOf(this.client).constructor.name.includes("Pool");
+     const session = isPool ? new NodePgSession(await this.client.connect(), this.dialect, this.schema, this.options) : this;
+     const tx = new NodePgTransaction(this.dialect, session, this.schema);
+-    await tx.execute(sql`begin${config ? sql` ${tx.getTransactionConfigSQL(config)}` : void 0}`);
++    let began = false;
++    let discard = false;
+     try {
++      await tx.execute(sql`begin${config ? sql` ${tx.getTransactionConfigSQL(config)}` : void 0}`);
++      began = true;
+       const result = await transaction(tx);
+       await tx.execute(sql`commit`);
+       return result;
+     } catch (error) {
+-      await tx.execute(sql`rollback`);
++      if (!began) {
++        discard = true;
++      } else {
++        try {
++          await tx.execute(sql`rollback`);
++        } catch (rollbackError) {
++          discard = true;
++          throw new AggregateError([error, rollbackError], "PostgreSQL transaction cleanup failed", { cause: rollbackError });
++        }
++      }
+       throw error;
+     } finally {
+-      if (isPool) session.client.release();
++      if (isPool) session.client.release(discard);
+     }
+   }
+   async count(sql2) {
+diff --git a/node-postgres/session.cjs b/node-postgres/session.cjs
+--- a/node-postgres/session.cjs
++++ b/node-postgres/session.cjs
+@@ -216,16 +216,28 @@
+     const isPool = this.client instanceof Pool || Object.getPrototypeOf(this.client).constructor.name.includes("Pool");
+     const session = isPool ? new NodePgSession(await this.client.connect(), this.dialect, this.schema, this.options) : this;
+     const tx = new NodePgTransaction(this.dialect, session, this.schema);
+-    await tx.execute(import_sql.sql`begin${config ? import_sql.sql` ${tx.getTransactionConfigSQL(config)}` : void 0}`);
++    let began = false;
++    let discard = false;
+     try {
++      await tx.execute(import_sql.sql`begin${config ? import_sql.sql` ${tx.getTransactionConfigSQL(config)}` : void 0}`);
++      began = true;
+       const result = await transaction(tx);
+       await tx.execute(import_sql.sql`commit`);
+       return result;
+     } catch (error) {
+-      await tx.execute(import_sql.sql`rollback`);
++      if (!began) {
++        discard = true;
++      } else {
++        try {
++          await tx.execute(import_sql.sql`rollback`);
++        } catch (rollbackError) {
++          discard = true;
++          throw new AggregateError([error, rollbackError], "PostgreSQL transaction cleanup failed", { cause: rollbackError });
++        }
++      }
+       throw error;
+     } finally {
+-      if (isPool) session.client.release();
++      if (isPool) session.client.release(discard);
+     }
+   }
+   async count(sql2) {

@@ -1,0 +1,19 @@
+name: mosaic-blog
+domains:
+  prod: mosaic-blog.127.0.0.1.sslip.io
+services:
+  - key: web
+    source: { type: git, url: "ssh://git@host.docker.internal:2224/forgeaccept/mosaic-blog.git", branch: main }
+    build: { pack: dockerfile }
+    port: 3100
+    healthCheck: /healthz
+    volumes:
+      - { name: comments, mount: /data }
+env:
+  MOSAIC_API_URL: { kind: value, default: "http://host.docker.internal:8084/api" }
+  MOSAIC_APP_ID: { kind: value, default: "mosaic-blog" }
+  MOSAIC_SERVICE_KEY: { kind: value, default: "deploy-mosaic-blog-prod" }
+  MOSAIC_SERVICE_IDENTITY_SECRET: { kind: secret, required: true }
+  BLOG_CATEGORY: { kind: value, default: "mosaic-blog" }
+  BLOG_PUBLIC_ORIGIN: { kind: value, default: "http://127.0.0.1:8086" }
+  BLOG_AUTH_REALM: { kind: value, default: "default-client" }

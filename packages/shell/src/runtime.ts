@@ -7,7 +7,7 @@ export async function createShell(options: ShellOptions): Promise<Shell> {
   if (!Number.isFinite(loadTimeoutMs) || loadTimeoutMs <= 0) throw new Error('loadTimeoutMs must be positive');
   const bootstrap = structuredClone(options.bootstrap);
   let http: HttpService | undefined, storage: StorageService | undefined;
-  const manager = createManager({ bootstrap, loadModule, report, timeoutMs: loadTimeoutMs,
+  const manager = createManager({ bootstrap, loadModule, report, timeoutMs: loadTimeoutMs, contractMajors: host.contractMajors,
     contextFor(key, signal) {
       const common = { appId: bootstrap.appId, target: bootstrap.target, signal };
       if (key === 'platform.http') return { ...common, fetch: host.fetch, apiBaseUrl: host.apiBaseUrl };
@@ -20,7 +20,7 @@ export async function createShell(options: ShellOptions): Promise<Shell> {
   });
   try {
     if (bootstrap.bindings['platform.http']) http = await manager.getSdk('platform.http') as HttpService;
-    if (bootstrap.bindings['platform.storage']) storage = await manager.getSdk('platform.storage') as StorageService;
+    if (host.storageArea && bootstrap.bindings['platform.storage']) storage = await manager.getSdk('platform.storage') as StorageService;
     return {
       appId: bootstrap.appId,
       getSdk: manager.getSdk as Shell['getSdk'],

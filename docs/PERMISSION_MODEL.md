@@ -4,7 +4,7 @@ How Mosaic Base decides what a caller may do. The whole system is three actions:
 **applications declare their permissions → administrators grant them to roles → one shared
 matcher evaluates every request.** For the non-technical version see [Permissions](PERMISSIONS.md);
 for the guard's code paths see the
-[UnifiedAuthGuard README](../packages/optimus-api/src/shared/guards/README.md); terms follow the
+[UnifiedAuthGuard README](../packages/core/src/shared/guards/README.md); terms follow the
 [glossary](GLOSSARY.md).
 
 ## 1. Permission codes
@@ -139,14 +139,8 @@ and renders a locked panel when it fails; write actions are only rendered for ho
 code. Routes are registered regardless of permission — the page decides, which is a UX choice, not
 a security boundary.
 
-**Retained console (`optimus-ui`, not part of the default deployment).** Static `SYSTEM_ROUTES`
-nodes declare `requires: [ … ]` (any match shows the item), `public: true` marks always-visible
-items, and a container without `requires` inherits visibility from its children; `<RequirePerm>`
-guards routes and renders a 403 page naming the missing code instead of a misleading 404.
-Buttons use `<PermButton code>` / `usePerm`, which call `canAny` → `@mosaic-base/permission`.
-
-In both consoles: never hand-roll `perms.includes(code)` — held codes are often wildcards, so
-`includes` is false for exactly the people who should see the button. Use `matches`/`canAny`.
+Use `matches` or `canAny` for permission checks: role codes can be wildcards, so exact
+string membership would hide actions the user can perform.
 Buttons are never stored in the database: codes are build-time facts and buttons are their
 consumers.
 
@@ -160,8 +154,8 @@ consumers.
 | Database | `op_sys_document_perm`, `op_sys_dictionary_collection` (`accessType`) | The two extra mechanisms of §8 |
 | Build time | `permissions.registry.json` | Namespace ownership and resource registration, enforced by CI |
 | Build time | `packages/platform-permissions` | The platform's action catalog (`defineCatalog`) |
-| Build time | `<service>/src/optimus-manifest.json` | A service's own action catalog, pulled from `GET /.well-known/optimus-manifest` |
-| Frontend | `mosaic-admin` nav/page checks; `optimus-ui` `SYSTEM_ROUTES` | Which doors the console shows |
+| Build time | `<service>/src/mosaic-manifest.json` | A service's own action catalog, pulled from `GET /.well-known/mosaic-manifest` |
+| Frontend | `mosaic-admin` nav/page checks | Which doors the console shows |
 
 "Which permissions exist" is a build-time fact on purpose: CI must be able to read the same list
 that the runtime enforces, and CI has no database. The price — adding a code requires a release —
@@ -205,4 +199,4 @@ product decision, not a technical one; the current position is *coexist but visi
 
 [Permissions for operators](PERMISSIONS.md) · [Architecture](../ARCHITECTURE.md) ·
 [Security model](SECURITY_MODEL.md) · [Glossary](GLOSSARY.md) ·
-[UnifiedAuthGuard](../packages/optimus-api/src/shared/guards/README.md)
+[UnifiedAuthGuard](../packages/core/src/shared/guards/README.md)

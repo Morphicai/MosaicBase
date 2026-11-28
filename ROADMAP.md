@@ -33,6 +33,18 @@ snapshots live in the [document history](docs/history/README.md).
 
 ## Phases and completion criteria
 
+The next delivery sequence is:
+
+1. Finish fresh-install acceptance of the default three services. Keep the blank installation for
+   manual review, settle which seeds ship, make both the image and source entry reproducible, and
+   align live documentation and the release tests with that boundary.
+2. Deploy one verified Mosaic Base version for our use. Connect the separate Mosaic official site
+   as a consumer of that environment and verify its public content and translations.
+3. Prepare the public source release and stable versioned images. Continue with subdomain routing
+   and monitoring after the release baseline is known.
+4. Plan Morphix AI onboarding separately. It has existing users and its own applications, so map
+   identities and sessions, test data and route migration, and rehearse rollback before cutover.
+
 | Phase | Scope | Completion criteria |
 | --- | --- | --- |
 | Platform contract | Permissions, catalog, Gateway, accounts/sessions and SDK boundaries | Allowed and denied paths are verifiable, and callers match the documentation |
@@ -77,3 +89,21 @@ Reference targets: [platform capability requirements](docs/PLATFORM_CAPABILITY_R
 [infrastructure goals](docs/INFRASTRUCTURE.md),
 [current documentation entry](docs/README.md). Research and early designs stay in the history area
 and are not default implementation requirements.
+
+### Extensible language support
+
+After the SQLite content pilot, let each site register and enable its own languages at runtime.
+Mosaic should have no built-in allowlist or fixed product-level limit on registered languages.
+Validate and normalize [BCP 47 language tags](https://www.rfc-editor.org/rfc/rfc5646.html),
+including script and region variants such as `zh-Hant-TW`, `sr-Latn` and `es-419`. Allow the site to
+set display labels, text direction, a default language and fallback rules. Built-in UI translations
+may cover fewer languages; that must not limit the languages available for content and app messages.
+
+Use one locale contract across Core, Shell/SDK, Admin, import/export and public rendering. Remove
+short-tag validation and Chinese/English rendering branches where they currently limit language
+support. Keep visitor preference negotiation separate from content fallback. Verify that both
+runtime-defined and Payload-native content can accommodate a language added after installation;
+confirm adapter configuration and migration behavior before promising runtime activation for native
+models. End-to-end acceptance covers registering a language, editing and importing content, SSR
+and browser switching, missing translations and right-to-left layout. This does not expand the
+current SQLite pilot or add automatic translation to its scope.

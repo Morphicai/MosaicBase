@@ -17,7 +17,7 @@ function hasPermission(perms, required) {
 function useEmbed() {
   const [state, setState] = useState({ status: "handshaking", context: null, error: null });
   useEffect(() => {
-    const sdk = window.OptimusAdminEmbed;
+    const sdk = window.MosaicAdminEmbed;
     if (!sdk) return setState({ status: "error", context: null, error: "缺少 admin-embed.js" });
     const baseOrigin = new URL(document.baseURI).origin;
     if (!baseOrigin) return setState({ status: "error", context: null, error: "未检测到管理后台来源" });

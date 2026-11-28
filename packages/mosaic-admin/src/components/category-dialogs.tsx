@@ -9,14 +9,20 @@ import { Label } from "@/components/ui/label";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger, DialogClose } from "@/components/ui/dialog";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Alert, AlertDescription } from "@/components/ui/alert";
-import type { CategoryInput, CategoryRow } from "@/lib/contracts";
+import { IconPicker } from "@/components/ui/icon-picker";
+import { SystemContentValues } from "@/components/system-content-values";
+import { ContentReferenceField } from "@/components/content-reference-field";
+import { changeMetadataReference } from "@/lib/content-references";
+import type { ContentReferenceValue } from "@mosaic-base/site-contract";
+import { changeExtensionValue, type SystemContentFields } from "@/lib/content-models-contract";
+import type { CategoryInput, CategoryRow, SiteLanguages } from "@/lib/contracts";
 
 type Flat = CategoryRow & { depth: number; articlesLabel?: string };
 
-const EMPTY: CategoryInput = { name: "", code: "", description: "", parentId: null, sortWeight: 0, config: { maxCoverImages: 3, maxVersions: 10 } };
+const EMPTY: CategoryInput = { name: "", code: "", description: "", icon: null, parentId: null, sortWeight: 0, config: { maxCoverImages: 3, maxVersions: 10 } };
 
 function toEdit(c: CategoryRow): CategoryInput {
-  return { name: c.name, code: c.code, description: c.description || "", parentId: c.parentId ?? null, sortWeight: c.sortWeight ?? 0, config: { maxCoverImages: c.config?.maxCoverImages ?? 3, maxVersions: c.config?.maxVersions ?? 10 } };
+  return { name: c.name, code: c.code, description: c.description || "", icon: c.icon ?? null, parentId: c.parentId ?? null, sortWeight: c.sortWeight ?? 0, config: { maxCoverImages: c.config?.maxCoverImages ?? 3, maxVersions: c.config?.maxVersions ?? 10 }, metadataReferences: c.metadataReferences };
 }
 
 function ApiError({ message }: { message: string }) {
@@ -25,12 +31,14 @@ function ApiError({ message }: { message: string }) {
 }
 
 /* ── 新建 / 编辑分类 Dialog（共用表单） ───────────────────────────── */
-export function CategoryFormDialog({ mode, category, flat, canWrite, triggerLabel }: {
+export function CategoryFormDialog({ mode, category, flat, canWrite, triggerLabel, extensionSchema, languages }: {
   mode: "create" | "edit";
   category?: CategoryRow;
   flat: Flat[];
   canWrite: boolean;
   triggerLabel?: string;
+  extensionSchema?: SystemContentFields;
+  languages?: SiteLanguages;
 }) {
   const text = useInterfaceText();
   const router = useRouter();
@@ -49,13 +57,15 @@ export function CategoryFormDialog({ mode, category, flat, canWrite, triggerLabe
   }, [open, mode, category]);
 
   const parentOptions = flat.filter(f => f.id !== category?.id).map(f => ({ id: f.id, name: "　".repeat(f.depth) + f.name }));
-  const isBuiltIn = category?.isBuiltIn;
 
   function set<K extends keyof CategoryInput>(k: K, v: CategoryInput[K]) {
     setForm(f => ({ ...f, [k]: v }));
   }
   function setCfg(k: "maxCoverImages" | "maxVersions", v: number) {
     setForm(f => ({ ...f, config: { ...f.config, [k]: v } }));
+  }
+  function setReference(path: string, value?: ContentReferenceValue) {
+    setForm(current => ({ ...current, metadataReferences: changeMetadataReference(current.metadataReferences, path, value) }));
   }
 
   async function submit() {
@@ -68,7 +78,7 @@ export function CategoryFormDialog({ mode, category, flat, canWrite, triggerLabe
         method,
         signal: AbortSignal.timeout(15000),
         headers: { "Content-Type": "application/json", Origin: window.location.origin },
-        body: JSON.stringify(isBuiltIn ? { description: form.description, config: form.config, sortWeight: form.sortWeight } : form),
+        body: JSON.stringify(form),
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) { setError(data.message || data.error || text("admin.ui.couldnotsave")); return; }
@@ -90,27 +100,33 @@ export function CategoryFormDialog({ mode, category, flat, canWrite, triggerLabe
         <DialogHeader>
           <DialogTitle>{mode === "create" ? text("admin.ui.newcategory") : text("admin.ui.editcategory")}</DialogTitle>
           <DialogDescription>
-            {mode === "create" ? text("admin.ui.thenewcategorywillbeavailablein") : text("admin.ui.builtincategoryidentifierscannotbechanged")}
+            {mode === "create" ? text("admin.ui.thenewcategorywillbeavailablein") : text("admin.category.edithint")}
           </DialogDescription>
         </DialogHeader>
         <fieldset disabled={pending} className="min-w-0 space-y-4">
           <div className="space-y-1.5">
             <Label htmlFor="cat-name">{text("admin.ui.name")}</Label>
-            <Input id="cat-name" disabled={isBuiltIn} value={form.name} maxLength={100} onChange={e => set("name", e.target.value)} placeholder={text("admin.ui.forexampletechnicalnotes")} />
+            <ContentReferenceField target={{ path: "name", field: { type: "text", required: true, maxLength: 100 }, locale: languages?.defaultLanguage, languages: languages?.enabledLanguages }}
+              reference={form.metadataReferences?.name} onReferenceChange={next => setReference("name", next)} directText={form.name} disabled={pending}>
+              <Input id="cat-name" value={form.name} maxLength={100} onChange={e => set("name", e.target.value)} placeholder={text("admin.ui.forexampletechnicalnotes")} />
+            </ContentReferenceField>
           </div>
           <div className="space-y-1.5">
             <Label htmlFor="cat-code">{text("admin.ui.identifier")}</Label>
-            <Input id="cat-code" value={form.code} maxLength={100} disabled={isBuiltIn} onChange={e => set("code", e.target.value.toLowerCase())} placeholder={text("admin.ui.forexampletechnoteslowercaselettersnumbers")} />
-            {isBuiltIn && <p className="text-xs text-muted-foreground">{text("admin.ui.theidentifierofabuiltincategory")}</p>}
+            <Input id="cat-code" value={form.code} maxLength={100} onChange={e => set("code", e.target.value.toLowerCase())} placeholder={text("admin.ui.forexampletechnoteslowercaselettersnumbers")} />
           </div>
           <div className="space-y-1.5">
             <Label htmlFor="cat-desc">{text("admin.ui.descriptionoptional")}</Label>
-            <Input id="cat-desc" value={form.description || ""} maxLength={500} onChange={e => set("description", e.target.value)} placeholder={text("admin.ui.describewhatbelongsinthiscategory")} />
+            <ContentReferenceField target={{ path: "description", field: { type: "text", maxLength: 500 }, locale: languages?.defaultLanguage, languages: languages?.enabledLanguages }}
+              reference={form.metadataReferences?.description} onReferenceChange={next => setReference("description", next)} directText={form.description || ""} disabled={pending}>
+              <Input id="cat-desc" value={form.description || ""} maxLength={500} onChange={e => set("description", e.target.value)} placeholder={text("admin.ui.describewhatbelongsinthiscategory")} />
+            </ContentReferenceField>
           </div>
+          <IconPicker label={text("admin.category.iconlabel")} name={form.name} value={form.icon} onChange={icon => set("icon", icon)} disabled={pending} />
           <div className="grid grid-cols-2 gap-4">
             <div className="space-y-1.5">
               <Label>{text("admin.ui.parentcategory")}</Label>
-              <Select disabled={isBuiltIn} value={form.parentId ? String(form.parentId) : "none"} onValueChange={v => set("parentId", v === "none" ? null : Number(v))}>
+              <Select value={form.parentId ? String(form.parentId) : "none"} onValueChange={v => set("parentId", v === "none" ? null : Number(v))}>
                 <SelectTrigger aria-label={text("admin.ui.parentcategory")}><SelectValue placeholder={text("admin.ui.toplevelnoparent")} /></SelectTrigger>
                 <SelectContent>
                   <SelectItem value="none">{text("admin.ui.toplevelnoparent")}</SelectItem>
@@ -134,10 +150,14 @@ export function CategoryFormDialog({ mode, category, flat, canWrite, triggerLabe
             </div>
           </div>
           <ApiError message={error} />
+          {extensionSchema && <SystemContentValues fields={extensionSchema.fields}
+            values={{ ...category?.extensions, ...form.extensions }} disabled={pending}
+            language={languages?.defaultLanguage} languages={languages?.enabledLanguages}
+            onChange={(key, value) => setForm(current => ({ ...current, ...changeExtensionValue(extensionSchema, current, key, value) }))} />}
         </fieldset>
         <DialogFooter>
           <DialogClose asChild><Button variant="outline" disabled={pending}>{text("admin.ui.cancel")}</Button></DialogClose>
-          <Button onClick={submit} disabled={pending || !form.name.trim() || !form.code.trim()}>{pending ? text("admin.ui.saving") : mode === "create" ? text("admin.ui.create") : text("admin.ui.save")}</Button>
+          <Button onClick={submit} disabled={pending || (!form.name.trim() && !form.metadataReferences?.name) || !form.code.trim()}>{pending ? text("admin.ui.saving") : mode === "create" ? text("admin.ui.create") : text("admin.ui.save")}</Button>
         </DialogFooter>
       </DialogContent>
     </Dialog>
@@ -154,7 +174,6 @@ export function DeleteCategoryDialog({ category, canWrite }: { category: Categor
   const [refreshing, start] = useTransition();
   const [submitting, setSubmitting] = useState(false);
   const pending = refreshing || submitting;
-  const isBuiltIn = category.isBuiltIn;
 
   async function remove() {
     if (pending) return;
@@ -169,7 +188,7 @@ export function DeleteCategoryDialog({ category, canWrite }: { category: Categor
     finally { setSubmitting(false); }
   }
 
-  if (!canWrite || isBuiltIn) return null;
+  if (!canWrite) return null;
   return (
     <Dialog open={open} onOpenChange={v => { if (pending) return; setOpen(v); if (!v) { setConfirmCode(""); setError(""); } }}>
       <DialogTrigger asChild>

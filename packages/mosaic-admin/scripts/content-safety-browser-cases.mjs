@@ -16,8 +16,8 @@ export async function runContentSafetyCases({ page, context, browser, origin, ap
   const coreToken = login.data.accessToken;
   const core = async (path, method = 'GET', data) => { const response = await fetch(apiOrigin + '/api/' + path, { method, headers: { Authorization: coreToken, ...(data ? { 'Content-Type': 'application/json' } : {}) }, ...(data ? { body: JSON.stringify(data) } : {}) }); assert(response.ok); return (await response.json()).data; };
   const siteOrigin = await startSite(coreToken);
-  const { createOptimusClient } = createRequire(join(root, 'packages/client-sdk/package.json'))('./dist/index.js');
-  const sdk = createOptimusClient({ apiBaseUrl: apiOrigin + '/api', appId: 'content-safety' });
+  const { createMosaicClient } = createRequire(join(root, 'packages/client-sdk/package.json'))('./dist/index.js');
+  const sdk = createMosaicClient({ apiBaseUrl: apiOrigin + '/api', appId: 'content-safety' });
   await command({ action: 'prepare' }); await command({ action: 'permissions', perms: ['platform:content:read', 'platform:content:write'] });
   const secondContext = await browser.newContext({ viewport: { width: 1440, height: 1000 } });
   const second = await secondContext.newPage();

@@ -22,7 +22,7 @@
 import { readFileSync, writeFileSync, readdirSync, existsSync } from "node:fs";
 import { join, dirname, resolve } from "node:path";
 import { makeAuthDecoratorClassifier } from "./lib/auth-decorators.mjs";
-import { buildSeedFixtureData } from "../packages/optimus-api/scripts/lib/seed-fixture-data.mjs";
+import { buildSeedFixtureData } from "../packages/core/scripts/lib/seed-fixture-data.mjs";
 import { fileURLToPath } from "node:url";
 import { createRequire } from "node:module";
 
@@ -32,7 +32,7 @@ const PKGS = join(ROOT, "packages");
 // 装饰器识别规则与 perm-sync 共用一份，且模式装饰器从定义处解析——
 // 名单散在多处手写是「漏认 @RequireSuperAdmin」和「漏认 @AnonymousAuth」
 // 这两个 bug 的共同根因。详见该文件注释
-const AUTH = makeAuthDecoratorClassifier(join(PKGS, "optimus-api/src"));
+const AUTH = makeAuthDecoratorClassifier(join(PKGS, "core/src"));
 const BASELINE = join(ROOT, "scripts/__snapshots__/perm-baseline.json");
 
 // ─────────────────── 扫端点 ───────────────────
@@ -166,7 +166,7 @@ function scanController(file, pkg) {
             rows.push({
                 pkg,
                 // **端点标识必须带包名。** 各服务都暴露 `/health` 与 `/metrics-lite`,
-                // 不带包名时 optimus-api 与 partner-service 的这两条撞成同一个字符串,
+                // 不带包名时 mosaic-core 与 partner-service 的这两条撞成同一个字符串,
                 // 而 `--check` 是按集合比的——撞名即静默合并。今天只影响两个探活接口,
                 // 但两个服务哪天出现同路径不同码的管理端点,改动一边就会被掩盖。
                 endpoint: `${pkg} ${http[0]} /${[base, http[1]].filter(Boolean).join("/").replace(/\/+/g, "/").replace(/^\//, "")}`,
@@ -186,7 +186,9 @@ function scanEndpoints() {
     for (const pkg of readdirSync(PKGS)) {
         const src = join(PKGS, pkg, "src");
         if (!existsSync(src)) continue;
-        for (const f of controllerFiles(src)) rows.push(...scanController(f, pkg));
+        // The endpoint label identifies the service, even if its source directory moves.
+        const serviceKey = pkg === "core" ? "mosaic-core" : pkg;
+        for (const f of controllerFiles(src)) rows.push(...scanController(f, serviceKey));
     }
     // 稳定排序，否则文件遍历顺序会让 diff 假阳
     return rows.sort((a, b) => (a.endpoint + a.code).localeCompare(b.endpoint + b.code));
@@ -194,7 +196,7 @@ function scanEndpoints() {
 
 // ─────────────────── 角色码（从 seed-definitions.ts） ───────────────────
 //
-// 角色权限的权威数据源是 packages/optimus-api/src/shared/database/
+// 角色权限的权威数据源是 packages/core/src/shared/database/
 // seed-definitions.ts（onboarding-seed-abstraction spec）——它的 roleMenuSeed
 // 已经并入了历史上 5 个迁移 SQL 文件（agent_seed.sql/form_tables.sql/
 // i18n_tables.sql/perm_hardening_20260824.sql/service_ops_tables.sql）对
@@ -209,7 +211,7 @@ function scanEndpoints() {
 const require = createRequire(import.meta.url);
 require("ts-node/register");
 
-const SEED_DEFINITIONS_PATH = join(PKGS, "optimus-api/src/shared/database/seed-definitions.ts");
+const SEED_DEFINITIONS_PATH = join(PKGS, "core/src/shared/database/seed-definitions.ts");
 
 function seedRoles() {
     const { roles, roleMenus } = buildSeedFixtureData(require, SEED_DEFINITIONS_PATH);

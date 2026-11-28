@@ -1,7 +1,7 @@
 import { Controller, Get } from "@nestjs/common";
 import { ApiOperation, ApiTags } from "@nestjs/swagger";
 import { AllowAnonymous } from "./shared/decorators/auth.decorators";
-import manifest from "./optimus-manifest.json";
+import manifest from "./mosaic-manifest.json";
 
 /**
  * manifest 端点：平台按**固定路径**来拉，子应用暴露它就接入了。
@@ -21,7 +21,7 @@ import manifest from "./optimus-manifest.json";
 @ApiTags("服务 manifest")
 @Controller()
 export class ManifestController {
-    @Get(".well-known/optimus-manifest")
+    @Get(".well-known/mosaic-manifest")
     @ApiOperation({ summary: "子应用 manifest(平台服务目录按固定路径拉取)" })
     @AllowAnonymous("internal")
     getManifest(): object {

@@ -25,17 +25,38 @@ that turns red when a new public endpoint appears; you do not need the list, onl
 
 ## Who has what
 
-The shipped seed creates three roles:
+Setup creates these editable starting roles. Every resource below uses the
+`platform:<resource>:<action>` code format.
 
-| Role | Keyring in the seed | Typical use |
-| --- | --- | --- |
-| **Administrator** | 41 codes, including user, role and permission management | System administration |
-| **Content editor** | 31 codes: content, categories, site copy, media, dictionary, i18n, backups, service registry, short links, contacts, and the business services' read/write codes — **no** user, role or permission management | Day-to-day content and operations work |
-| **Member** | none | Only the entries that require no permission, such as the workspace home |
+| Role | Default icon | Read and write | Read only | Other actions |
+| --- | --- | --- | --- | --- |
+| **Administrator** (31) | Shield | `user`, `role`, `client-user`, `content`, `file`, `document`, `i18n`, `dictionary`, `contact`, `form`, `short-link`, `service`, `storage`, `deploy` | `operation-log` | `permission:write`, `deploy:approve` |
+| **Operations** (5) | Server settings | `deploy` | `service`, `storage`, `operation-log` | — |
+| **Developer** (2) | Code | — | `deploy`, `service` | — |
+| **Product manager** (5) | Compass | — | `content`, `file`, `document`, `i18n`, `deploy` | — |
+| **Growth marketer** (6) | Megaphone | `content`, `file`, `short-link` | — | — |
+| **Content editor** (4) | Document and pen | `content`, `file` | — | — |
+| **Read-only reviewer** (3) | Eye | — | `content`, `file`, `document` | — |
 
-Counts come from `packages/optimus-api/src/shared/database/seed-definitions.ts` and grow as the
-catalog grows; every deployment edits its own roles, so treat these as starting points rather than
-a contract.
+Review the full sets in [the seed definitions](../packages/core/src/shared/database/seed-definitions.ts).
+No role receives permissions for optional applications, backups, managed secrets, or per-app
+deployment triggers automatically. Edit the role name and grants before assigning it, and remove
+unused roles. Setup runs once; upgrades leave existing role grants intact. Each role icon can be
+changed or cleared in the role editor. With no icon, Admin shows the first character of its name.
+
+Three codes model the managed-content workspace and are never part of a starting role — grant them
+deliberately: `platform:content-model:define` (submit and evolve model definitions),
+`platform:content-model:activate` (enable, disable, set the public scope), and
+`platform:content-model:grant` (assign record permissions on a model). Record editing inside a site
+whose access mode is inherited keeps using `platform:content:read` / `platform:content:write`;
+explicit mode uses the model's own record grants instead. Application backends manage their own
+models and records through service capability grants (`content-model:define`, `content-record:read`,
+`content-record:write`), not through role codes.
+
+The Admin sidebar shows a model's configured entry only to members with record read access.
+The content catalog lists the built-in content sections the member can read and their enabled
+custom models. Custom models with their sidebar entry turned off remain in the catalog.
+Record access is enforced by Core for both navigation paths.
 
 The **super administrator** account created at installation is different: it is an identity-level
 bypass that passes before any key check, kept for setup and emergencies. Do not use it for daily
@@ -43,9 +64,10 @@ work — it cannot tell you what an ordinary person actually sees.
 
 ## Granting permissions
 
-Path: **Users and access → Roles** → the shield icon on a role row. Reading the page requires
-`platform:role:read`; editing a role's name or members requires `platform:role:write`; assigning
-permission codes requires `platform:permission:write`.
+Path: **Users and access → Roles** → **Permissions** on a role row. Reading the page requires
+`platform:role:read`, which also lets you view the role's actual granted permissions.
+Editing a role's icon, name, or members requires `platform:role:write`; assigning permission codes
+requires `platform:permission:write`.
 
 The dialog is grouped by resource, with a one-line purpose under each group and a checkbox per
 action code (`platform:content:read`, `platform:content:write`, …), plus select-all and
@@ -131,17 +153,22 @@ is the API, which refuses a request that lacks the code regardless of what the s
 
 - **API:** class-level `@PermResource("platform:content")` (the action is derived from the HTTP
   method — `GET` reads, everything else writes) or a method-level `@Perm` on Core controllers.
-  ADMIN endpoints are fail-closed: declaring nothing yields `403`.
+  ADMIN endpoints are fail-closed: declaring nothing yields `403`. The managed-content workspace
+  follows the same rule: site routes under `/api/manage/content/site` declare the three
+  `platform:content-model:*` codes literally, model and record reads/writes are decided by the
+  shared access module (`@AllowNoPerm()` routes), application routes under
+  `/api/manage/content/app/:appKey` and `/api/manage/content/self` are grant-checked server-side,
+  and `/api/public/content/...` reads are anonymous.
 - **Console:** navigation and page checks live in
   `packages/mosaic-admin/src/components/workspace-shell.tsx` and each
   `packages/mosaic-admin/src/app/(workspace)/*/page.tsx`, all calling `matches()` from
   `@mosaic-base/permission`.
 - **Grantable catalog:** `packages/platform-permissions` (`defineCatalog`) plus each service's
-  `optimus-manifest.json` `permissions` section, pulled from `GET /.well-known/optimus-manifest`;
+  `mosaic-manifest.json` `permissions` section, pulled from `GET /.well-known/mosaic-manifest`;
   namespace ownership is registered in `permissions.registry.json`.
 - **Storage:** `op_sys_role_menu` (role → code) and `op_sys_user_role` (user → role).
 - **Checks:** `pnpm check:perm-codes`, `pnpm check:perm-sync`,
   `node scripts/perm-snapshot.mjs --check`, `pnpm perm:audit`.
 
 Design and trade-offs: [the permission model](PERMISSION_MODEL.md). Guard internals:
-[UnifiedAuthGuard](../packages/optimus-api/src/shared/guards/README.md).
+[UnifiedAuthGuard](../packages/core/src/shared/guards/README.md).

@@ -4,8 +4,14 @@ import { authManagement } from "./auth-management";
 import { storageManagement } from "./storage-management";
 import { secretsManagement } from "./secrets-management";
 import { deployManagement } from "./deploy-management";
+import { repositoryManagement } from "./repository-management";
+import { contentManagement } from "./content-management";
+import { parseExtensionInput } from "./content-models-contract";
+import { isEditableContentText, readMetadataReferences, type EditableContentText } from "./content-references";
 import { sitePreviewImpact, adminSessionStatus } from "./core";
+import { HOME_COPY_CORE_ROUTE, HOME_COPY_WRITE, extendedHomeCopyEnabled, extendedHomeCopyFields, homeCopyKeys, homeCopyPilotEnabled } from "./home-copy-pilot";
 import { matches } from "@mosaic-base/permission";
+import { canonicalLanguageTag } from "@mosaic-base/site-contract";
 import { core, currentAdmin, publicFile, mediaContent, articleCreateTranslation, articleList, articleDetail, articleByGroup, articleCreate, articleUpdate, articlePublish, articleArchive, categoryTree, categoryCreate, categoryUpdate, categoryRemove, mediaList, mediaUpload, mediaRemove, siteGet, siteUpdate, createPreviewToken, CoreError, setupStatus, publicOrigin, readToken, sessionHeader, tokenAge, LOCALE_COOKIE, adminUserList, adminUserCreate, adminUserUpdate, adminUserSetStatus, adminUserResetPassword, adminUserRemove, roleList, rolePerms, roleGrantableCatalog, roleCreate, roleUpdate, roleUpdatePerms, roleRemove, clientUserList, clientUserDetail, clientUserSetStatus, i18nNamespaces, i18nListEntries, i18nGetEntry, i18nPreviewImport, i18nCreateEntry, i18nUpdateEntry, i18nDeleteEntry, i18nListMissing, i18nWriteTranslation, i18nExport, i18nImport, I18N_READ, I18N_WRITE } from "./core";
 const json = (data: unknown, status = 200, cookie?: string) => Response.json(data, { status, headers: { "Cache-Control": "no-store", ...(cookie ? { "Set-Cookie": cookie } : {}) } });
 
@@ -162,11 +168,42 @@ export async function handleApi(request: Request, route: string): Promise<Respon
     }
     if (route.startsWith("embed/")) return await embedApi(request, route, user, token!);
     if (route === "workbench/summary" && method === "GET") return json(await core("system/workbench/summary", token));
-    if (route === "services" || route.startsWith("services/") || route.startsWith("service-applications/") || route.startsWith("federation/") || route === "events") return await serviceManagement(request, route, user, token!, publicOrigin());
+    if (route === "services" || route.startsWith("services/") || route.startsWith("service-applications/") ||
+        route === "application-declarations" || route.startsWith("application-declarations/") ||
+        route.startsWith("mf/") || route === "events") return await serviceManagement(request, route, user, token!, publicOrigin());
     if (route.startsWith("auth/")) return await authManagement(request, route, user, token!, publicOrigin());
     if (route === "storage" || route.startsWith("storage/")) return await storageManagement(request, route, user, token!, publicOrigin());
     if (route === "secrets" || route.startsWith("secrets/")) return await secretsManagement(request, route, user, token!, publicOrigin());
+    if (route === "deploy/repositories" || route.startsWith("deploy/repositories/")) return await repositoryManagement(request, route, user, token!, publicOrigin());
     if (route === "deploy" || route.startsWith("deploy/")) return await deployManagement(request, route, user, token!, publicOrigin());
+    if (route === "content-models" || route.startsWith("content-models/")) return await contentManagement(request, route.slice("content-models".length).replace(/^\//, ""), user, token!, publicOrigin());
+    if (route.startsWith("content/metadata/")) {
+      if (route === "content/metadata/references/candidates" && method === "GET") {
+        const params = new URL(request.url).searchParams;
+        const query = new URLSearchParams();
+        for (const key of ["locale", "appKey", "modelKey", "path"]) if (params.has(key)) query.set(key, params.get(key)!);
+        if (params.get("exact") === "true") query.set("exact", "true");
+        return json(await core(`manage/${route}?${query}`, token));
+      }
+      if (route === "content/metadata/references/preview" && method === "POST") {
+        if (request.headers.get("origin") !== publicOrigin()) return json({ error: "forbidden" }, 403);
+        assertJson(request);
+        const body = await readBody(request, 2 * 1024 * 1024 + 65536);
+        onlyFields(body, ["locale", "appKey", "modelKey", ...(Object.hasOwn(body, "entries") ? ["entries"] : ["path", "field", "value"])]);
+        return json(await core("manage/" + route, token, method, body));
+      }
+      const address = /^content\/metadata\/groups(?:\/(shared|app:[a-z][a-z0-9-]{0,49})\/([a-z][a-z0-9-]{0,39}(?:\.[a-z][a-z0-9-]{0,39}){0,3})(?:\/(definition|values|publish|withdraw))?)?$/.exec(route);
+      if (method === "GET" && address && !address[3]) {
+        requirePerm(user, READ);
+        return json(await core("manage/" + route, token));
+      }
+      const operation = address?.[3];
+      if (!operation || method !== (operation === "definition" || operation === "values" ? "PUT" : "POST")) throw new CoreError("notFound", 404);
+      if (request.headers.get("origin") !== publicOrigin()) return json({ error: "forbidden" }, 403);
+      requirePerm(user, operation === "definition" ? "platform:content-model:define" : operation === "values" ? WRITE : "platform:content:publish");
+      assertJson(request);
+      return json(await core("manage/" + route, token, method, await readBody(request, 262144), 30_000));
+    }
 
     if (route === "me" && method === "GET") return json(user);
     if (route === "articles" && method === "GET") {
@@ -279,10 +316,50 @@ export async function handleApi(request: Request, route: string): Promise<Respon
       if (!namespace) throw new CoreError("validation", 400);
       return json(await i18nExport(token!, namespace));
     }
+    if (route === "content/home-copy" && method === "GET") {
+      if (!homeCopyPilotEnabled()) throw new CoreError("notFound", 404);
+      requirePerm(user, "platform:dictionary:read");
+      const selected = new URL(request.url).searchParams.get("language");
+      const language = selected === null ? undefined : canonicalLanguageTag(selected);
+      if (selected !== null && !language) throw new CoreError("validation", 400);
+      return json(await core(HOME_COPY_CORE_ROUTE + (language ? `?language=${encodeURIComponent(language)}` : ""), token));
+    }
 
     if (method === "GET" || method === "HEAD") throw new CoreError("notFound", 404);
     // ── 需要认证的写路径 ─────────────────────────────────────────────
     if (request.headers.get("origin") !== publicOrigin()) return json({ error: "forbidden" }, 403);
+
+    const promotion = /^content\/promotions\/([a-z][a-z0-9-]{1,78}[a-z0-9])\/(draft|publish|withdraw)$/.exec(route);
+    if (promotion || route === "content/promotions/home") {
+      if (!extendedHomeCopyEnabled()) throw new CoreError("notFound", 404);
+      const operation = promotion?.[2];
+      const expectedMethod = operation && operation !== "draft" ? "POST" : "PUT";
+      if (method !== expectedMethod) throw new CoreError("notFound", 404);
+      requirePerm(user, operation === "draft" ? WRITE : operation ? "platform:content:publish" : HOME_COPY_WRITE);
+      assertJson(request);
+      return json(await core("system/" + route, token!, method, await readBody(request, 262144)));
+    }
+
+    const homeCopyRoute = "content/home-copy/";
+    if (route.startsWith(homeCopyRoute)) {
+      const key = route.slice(homeCopyRoute.length);
+      const extended = extendedHomeCopyEnabled() ? extendedHomeCopyFields.find(field => field.key === key) : undefined;
+      if (!homeCopyPilotEnabled() || (!homeCopyKeys.has(key) && !extended) || (method !== "PUT" && method !== "DELETE")) {
+        throw new CoreError("notFound", 404);
+      }
+      requirePerm(user, HOME_COPY_WRITE);
+      const selected = new URL(request.url).searchParams.get("language");
+      const language = selected === null ? undefined : canonicalLanguageTag(selected);
+      if (selected !== null && !language) throw new CoreError("validation", 400);
+      const path = `${HOME_COPY_CORE_ROUTE}/${key}${language ? `?language=${encodeURIComponent(language)}` : ""}`;
+      if (method === "DELETE") return json(await core(path, token!, method));
+      assertJson(request);
+      const limit = extended?.maxLength ?? 1000;
+      const body = await readBody(request, Math.max(32768, limit * 6 + 256));
+      onlyFields(body, ["value"]);
+      if (!isEditableContentText(body.value) || (typeof body.value === "string" && (!body.value.trim() || Buffer.byteLength(body.value, "utf8") > limit))) throw new CoreError("validation", 400);
+      return json(await core(path, token!, method, { value: body.value }));
+    }
 
     // 媒体上传（multipart，单独路径处理，不走 JSON body 分支）
     if (route === "media/upload" && method === "POST") {
@@ -337,8 +414,8 @@ export async function handleApi(request: Request, route: string): Promise<Respon
     const translationMatch = /^articles\/(\d+)\/translations$/.exec(route);
     if (translationMatch && method === "POST") {
       requirePerm(user, READ); requirePerm(user, WRITE);
-      const language = typeof body.language === "string" ? body.language.trim() : "";
-      if (!/^[A-Za-z]{2,3}(-[A-Za-z0-9]{2,8})?$/.test(language)) throw new CoreError("validation", 400);
+      const language = canonicalLanguageTag(body.language);
+      if (!language) throw new CoreError("validation", 400);
       return json(await articleCreateTranslation(token!, translationMatch[1], language, contentCommand(body, false).commandId, positiveVersion(body.sourceVersionId)));
     }
     if (artMatch && !artMatch[3] && method === "PUT") {
@@ -352,12 +429,14 @@ export async function handleApi(request: Request, route: string): Promise<Respon
       if (!/^[1-9][0-9]*$/.test(articleId)) throw new CoreError("validation", 400);
       if (!Number.isSafeInteger(body.versionId) || Number(body.versionId) < 1) throw new CoreError("validation", 400);
       const article = await articleDetail(token!, articleId);
-      // Only a version belonging to this article may be signed; it need not still be current.
-      await core(`article/${articleId}/version/${body.versionId}`, token!);
+      const preview = await core<{ available: boolean }>(`article/preview-route?language=${encodeURIComponent(article.language)}`, token!);
+      if (preview?.available !== true) return json({ url: null, reason: "previewNotConfigured" });
+      const { pin, metadata } = await core<{ pin: import("./core").PromotionPreviewPin | null; metadata: string | null }>(
+        `article/${articleId}/preview-snapshot/${body.versionId}?language=${encodeURIComponent(article.language)}`, token!, "POST");
       const base = new URL(process.env.MOSAIC_PORTAL_PUBLIC_URL || "http://localhost:8086");
       if (!["http:", "https:"].includes(base.protocol) || base.username || base.password || base.pathname !== "/" || base.search || base.hash) throw new CoreError("unavailable");
       const url = new URL(`/${article.language}/preview/${encodeURIComponent(articleId)}`, base);
-      url.searchParams.set("token", createPreviewToken(articleId, body.versionId as number, article.language));
+      url.searchParams.set("token", createPreviewToken(user.id, articleId, body.versionId as number, article.language, pin, metadata));
       return json({ url: url.toString() });
     }
     if (artMatch && artMatch[3] === "publish" && method === "POST") {
@@ -385,7 +464,6 @@ export async function handleApi(request: Request, route: string): Promise<Respon
       await categoryRemove(token!, Number(catMatch[1]));
       return json({ ok: true });
     }
-
     // ── T08 写路径 ───────────────────────────────────────────────────
     if (route === "users" && method === "POST") {
       requirePerm(user, "platform:user:write");
@@ -423,7 +501,11 @@ export async function handleApi(request: Request, route: string): Promise<Respon
     if (route === "roles" && method === "POST") {
       requirePerm(user, "platform:role:write");
       if (typeof body.name !== "string" || !body.name.trim()) throw new CoreError("validation", 400);
-      return json(await roleCreate(token!, { name: body.name.trim(), remark: typeof body.remark === "string" ? body.remark.trim() : undefined }));
+      return json(await roleCreate(token!, {
+        name: body.name.trim(),
+        remark: typeof body.remark === "string" ? body.remark.trim() : undefined,
+        icon: parseIcon(body.icon),
+      }));
     }
     const roleMatch = /^roles\/(\d+)$/.exec(route);
     if (roleMatch && method === "PUT") {
@@ -431,6 +513,7 @@ export async function handleApi(request: Request, route: string): Promise<Respon
       const input: import("./contracts").RoleUpdateInput = {};
       if (typeof body.name === "string" && body.name.trim()) input.name = body.name.trim();
       if (typeof body.remark === "string") input.remark = body.remark.trim();
+      input.icon = parseIcon(body.icon);
       return json(await roleUpdate(token!, Number(roleMatch[1]), input));
     }
     if (roleMatch && method === "DELETE") {
@@ -456,30 +539,29 @@ export async function handleApi(request: Request, route: string): Promise<Respon
     // ── i18n（写） ──────────────────────────────────────────────────
     const I18N_NS_RE = /^[a-z][a-z0-9-]{0,63}$/;
     const I18N_KEY_RE = /^[a-zA-Z][a-zA-Z0-9._-]{0,127}$/;
-    const I18N_LOCALE_RE = /^[a-z]{2}(-[A-Z]{2})?$/;
-    const isTranslations = (v: unknown): v is Record<string, string> =>
-      !!v && typeof v === "object" && !Array.isArray(v) && Object.values(v as Record<string, unknown>).every(x => typeof x === "string");
+    const isTranslations = (v: unknown): v is Record<string, EditableContentText> =>
+      !!v && typeof v === "object" && !Array.isArray(v) && Object.values(v).every(isEditableContentText);
 
     if (route === "i18n/entries" && method === "POST") {
-      requirePerm(user, I18N_WRITE); onlyFields(body, ["namespace", "key", "translations", "remark"]);
+      requirePerm(user, I18N_WRITE); onlyFields(body, ["namespace", "key", "translations", "remark", "extensions", "expectedDefinitionRevision"]);
       const namespace = typeof body.namespace === "string" ? body.namespace : "";
       const key = typeof body.key === "string" ? body.key : "";
       if (!I18N_NS_RE.test(namespace) || !I18N_KEY_RE.test(key)) throw new CoreError("validation", 400);
       if (!isTranslations(body.translations)) throw new CoreError("validation", 400);
-      const dto: { namespace: string; key: string; translations: Record<string, string>; remark?: string } = { namespace, key, translations: body.translations };
+      const dto: { namespace: string; key: string; translations: Record<string, EditableContentText>; remark?: string } = { namespace, key, translations: body.translations };
       if (typeof body.remark === "string") dto.remark = body.remark;
-      return json(await i18nCreateEntry(token!, dto));
+      return json(await i18nCreateEntry(token!, { ...dto, ...parseExtensions(body) }));
     }
     if (i18nEntryMatch && method === "PUT") {
-      requirePerm(user, I18N_WRITE); onlyFields(body, ["expectedRevision", "translations", "remark"]);
-      const dto: { expectedRevision: number; translations?: Record<string, string>; remark?: string } = { expectedRevision: requiredRevision(body.expectedRevision) };
+      requirePerm(user, I18N_WRITE); onlyFields(body, ["expectedRevision", "translations", "remark", "extensions", "expectedDefinitionRevision"]);
+      const dto: { expectedRevision: number; translations?: Record<string, EditableContentText>; remark?: string } = { expectedRevision: requiredRevision(body.expectedRevision) };
       if (body.translations !== undefined) {
         if (!isTranslations(body.translations)) throw new CoreError("validation", 400);
         dto.translations = body.translations;
       }
       if (typeof body.remark === "string") dto.remark = body.remark;
       if (!Object.keys(dto).length) throw new CoreError("validation", 400);
-      return json(await i18nUpdateEntry(token!, i18nEntryMatch[1], dto));
+      return json(await i18nUpdateEntry(token!, i18nEntryMatch[1], { ...dto, ...parseExtensions(body) }));
     }
     if (i18nEntryMatch && method === "DELETE") {
       requirePerm(user, I18N_WRITE); onlyFields(body, ["expectedRevision"]);
@@ -492,9 +574,9 @@ export async function handleApi(request: Request, route: string): Promise<Respon
       if (!/^[1-9][0-9]{0,19}$/.test(entryId)) throw new CoreError("validation", 400);
       const namespace = typeof body.namespace === "string" ? body.namespace : "";
       const key = typeof body.key === "string" ? body.key : "";
-      const locale = typeof body.locale === "string" ? body.locale : "";
-      const text = typeof body.text === "string" ? body.text : "";
-      if (!I18N_NS_RE.test(namespace) || !I18N_KEY_RE.test(key) || !I18N_LOCALE_RE.test(locale)) throw new CoreError("validation", 400);
+      const locale = canonicalLanguageTag(body.locale);
+      const text = isEditableContentText(body.text) ? body.text : "";
+      if (!I18N_NS_RE.test(namespace) || !I18N_KEY_RE.test(key) || !locale) throw new CoreError("validation", 400);
       if (!text) throw new CoreError("validation", 400);
       return json(await i18nWriteTranslation(token!, { entryId, namespace, key, locale, text, expectedRevision: requiredRevision(body.expectedRevision) }));
     }
@@ -510,7 +592,7 @@ export async function handleApi(request: Request, route: string): Promise<Respon
       for (const [key, value] of Object.entries(entries)) {
         if (!I18N_KEY_RE.test(key) || !value || typeof value !== "object" || Array.isArray(value)) throw new CoreError("validation", 400);
         const entry = value as Record<string, unknown>; onlyFields(entry, ["translations", "remark"]);
-        if (!isTranslations(entry.translations) || Object.keys(entry.translations).some(locale => !I18N_LOCALE_RE.test(locale)) || (entry.remark !== undefined && entry.remark !== null && (typeof entry.remark !== "string" || entry.remark.length > 255))) throw new CoreError("validation", 400);
+        if (!isTranslations(entry.translations) || Object.keys(entry.translations).some(locale => !canonicalLanguageTag(locale)) || (entry.remark !== undefined && entry.remark !== null && (typeof entry.remark !== "string" || entry.remark.length > 255))) throw new CoreError("validation", 400);
         cleanEntries[key] = { translations: entry.translations, ...(typeof entry.remark === "string" ? { remark: entry.remark } : {}) };
       }
       const input: import("./core").I18nImportInput = { namespace, entries: cleanEntries, mode: body.mode };
@@ -565,8 +647,15 @@ function pickStrings(body: Record<string, unknown>, keys: string[]) {
   return out;
 }
 
+function parseIcon(value: unknown): string | null | undefined {
+  if (value === undefined || value === null || typeof value === "string") return value;
+  throw new CoreError("validation", 400);
+}
+
 function parseCategoryInput(body: Record<string, unknown>, partial = false): Partial<import("./contracts").CategoryInput> {
-  const input: Record<string, unknown> = {};
+  const metadataReferences = parseReferenceInput(body);
+  const input: Record<string, unknown> = { ...parseExtensions(body), ...(metadataReferences && { metadataReferences }) };
+  if (body.icon !== undefined) input.icon = parseIcon(body.icon);
   if (typeof body.name === "string") input.name = body.name.trim();
   if (typeof body.code === "string") input.code = body.code.trim().toLowerCase();
   if (typeof body.description === "string") input.description = body.description.trim();
@@ -581,7 +670,7 @@ function parseCategoryInput(body: Record<string, unknown>, partial = false): Par
     if (Object.keys(outCfg).length) input.config = outCfg;
   }
   if (!partial) {
-    if (typeof input.name !== "string" || !input.name) throw new CoreError("validation", 400);
+    if ((typeof input.name !== "string" || !input.name) && !metadataReferences?.name) throw new CoreError("validation", 400);
     if (typeof input.code !== "string" || !input.code) throw new CoreError("validation", 400);
   }
   return input as Partial<import("./contracts").CategoryInput>;
@@ -612,22 +701,38 @@ function parseAdminUserUpdate(body: Record<string, unknown>): import("./contract
   return input;
 }
 
+function parseExtensions(body: Record<string, unknown>): import("./content-models-contract").ExtensionInput {
+  try { return parseExtensionInput(body); }
+  catch { throw new CoreError("validation", 400); }
+}
+
+function parseReferenceInput(body: Record<string, unknown>) {
+  try { return readMetadataReferences(body.metadataReferences); }
+  catch { throw new CoreError("validation", 400); }
+}
+
 function parseArticleInput(body: Record<string, unknown>, partial = false): Partial<import("./contracts").ArticleInput> {
-  const input: Record<string, unknown> = {};
+  const metadataReferences = parseReferenceInput(body);
+  const input: Record<string, unknown> = { ...parseExtensions(body), ...(metadataReferences && { metadataReferences }) };
+  if (body.promotionKey === null || typeof body.promotionKey === "string") input.promotionKey = body.promotionKey;
   if (typeof body.title === "string") { const v = body.title.trim(); if (v || !partial) input.title = v; }
   if (typeof body.content === "string") { const v = body.content; if (v || !partial) input.content = v; }
   for (const k of ["summary", "slug", "seoTitle", "seoDescription", "seoKeywords", "translationGroup"] as const) {
     if (typeof body[k] === "string") input[k] = (body[k] as string).trim();
   }
   if (typeof body.categoryId === "number" && Number.isFinite(body.categoryId) && body.categoryId > 0) input.categoryId = Math.floor(body.categoryId);
-  if (typeof body.language === "string" && /^[a-z]{2,3}(-[A-Za-z0-9]{2,8})?$/.test(body.language)) input.language = body.language;
+  if (body.language !== undefined) {
+    const language = canonicalLanguageTag(body.language);
+    if (!language) throw new CoreError("validation", 400);
+    input.language = language;
+  }
   if (Array.isArray(body.coverImages)) input.coverImages = body.coverImages.filter((x: unknown) => typeof x === "string") as string[];
   if (typeof body.sortWeight === "number" && Number.isFinite(body.sortWeight)) input.sortWeight = Math.max(0, Math.min(999, Math.floor(body.sortWeight)));
   if (body.scheduledAt === null) input.scheduledAt = null;
   else if (typeof body.scheduledAt === "string" && body.scheduledAt.trim()) input.scheduledAt = body.scheduledAt.trim();
   if (!partial) {
-    if (typeof input.title !== "string" || !input.title) throw new CoreError("validation", 400);
-    if (typeof input.content !== "string" || !input.content) throw new CoreError("validation", 400);
+    if ((typeof input.title !== "string" || !input.title) && !metadataReferences?.title) throw new CoreError("validation", 400);
+    if ((typeof input.content !== "string" || !input.content) && !metadataReferences?.content) throw new CoreError("validation", 400);
     if (typeof input.categoryId !== "number" || !input.categoryId) throw new CoreError("validation", 400);
   }
   return input as Partial<import("./contracts").ArticleInput>;

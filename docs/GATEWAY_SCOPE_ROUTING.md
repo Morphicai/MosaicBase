@@ -77,7 +77,7 @@ export class RewardController {
 
 ### 2. Expose an application manifest
 
-Serve `GET /.well-known/optimus-manifest` at a fixed path. The manifest describes only the application name, version, health check, admin entries and permission catalog. It does not list full business routes, and it cannot report its own `scope`, target, trustLevel or grants. The platform pulls it and records version, fingerprint, failure status and history.
+Serve `GET /.well-known/mosaic-manifest` at a fixed path. The manifest describes only the application name, version, health check, admin entries and permission catalog. It does not list full business routes, and it cannot report its own `scope`, target, trustLevel or grants. The platform pulls it and records version, fingerprint, failure status and history.
 
 ### 3. Register scope and target on the platform
 

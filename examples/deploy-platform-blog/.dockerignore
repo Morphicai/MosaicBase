@@ -1,0 +1,12 @@
+*
+!package.json
+!pnpm-lock.yaml
+!server.mjs
+!blog-routing.mjs
+!comments-store.mjs
+!comments-admin.js
+!comments-admin.html
+!blog-auth.jsx
+!vendor/
+!vendor/mosaic/
+!vendor/mosaic/*.tgz

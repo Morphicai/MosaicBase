@@ -3,7 +3,7 @@
 import assert from "node:assert/strict";
 import { Readable } from "node:stream";
 import { writeFile } from "node:fs/promises";
-import { runCli } from "../packages/optimus-cli/src/cli.mjs";
+import { runCli } from "../packages/cli/src/cli.mjs";
 
 const realm = "default-client";
 const connection = "username-password";
@@ -16,7 +16,7 @@ if (!process.env.AUTH_E2E_NATIVE_PASSWORD) throw new Error("Missing AUTH_E2E_NAT
 async function cli(args, body) {
   let output = "";
   const code = await runCli([...args, "--as", actor, "--json", ...(body ? ["--body-stdin"] : [])], {
-    env: { ...process.env, OPTIMUS_CLI_ORIGIN: process.env.AUTH_E2E_API_ORIGIN || "http://localhost:8084" },
+    env: { ...process.env, MOSAIC_CLI_ORIGIN: process.env.AUTH_E2E_API_ORIGIN || "http://localhost:8084" },
     stdin: Readable.from(body ? JSON.stringify(body) : ""), stdout: { write: value => { output += value; } },
   });
   const response = JSON.parse(output);

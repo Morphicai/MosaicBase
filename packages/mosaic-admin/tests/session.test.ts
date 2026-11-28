@@ -91,7 +91,8 @@ before(async()=>{
     if(route==="/api/user" && req.method==="PUT"){userWrite=JSON.parse(Buffer.concat(chunks).toString());return ok(null);}
     if(route==="/api/register"){userWrite=JSON.parse(Buffer.concat(chunks).toString());return ok({id:"51",...userWrite});}
     if(route==="/api/user/password/reset/51")return ok({temporaryPassword:"fixture-temporary-value"});
-    if(route==="/api/article/9/version/11")return ok({id:11,articleId:9});
+    if(req.method==="POST"&&req.url==="/api/article/9/preview-snapshot/11?language=en-US")return ok({pin:null,metadata:null});
+    if(req.url==="/api/article/preview-route?language=en-US")return ok({available:true});
     if(route==="/api/article/9")return ok({id:9,language:"en-US",title:"Preview source",editRevision:1,currentVersionId:11,currentVersion:{id:11,title:"Draft preview",publicationMeta:{slug:"preview",categoryId:1}}});
     if(route==="/api/article"){articleCalls++;lastQuery=req.url!;return ok({items:[{id:"1",slug:"fixture",status:"draft",language:"zh-CN",currentVersion:{title:"From Core"}}],total:1,page:1,pageSize:10,totalPages:1});}
     if(route==="/api/system/services")return ok([{key:"mosaic-admin",builtin:true,name:"Admin",baseUrl:"http://test"}]);

@@ -1,15 +1,13 @@
-import { startShell } from "@mosaic-base/shell/bootstrap";
+import { bindRegistryPair, startShell } from "@mosaic-base/shell/bootstrap";
 import { createNodeModuleLoader } from "@mosaic-base/shell/node";
 
 /** A process owns the selected configuration; each request owns SDKs and credentials. */
 export function createNotesHost({ sdk, appId, apiBaseUrl, realmKey }) {
-    const loader = createNodeModuleLoader();
+    const credential = process.env.MOSAIC_MF_CREDENTIAL;
+    const loader = createNodeModuleLoader({ privateAssets: credential ? { origin: apiBaseUrl, credential } : undefined });
     let configuration;
-    const initialize = () => configuration ??= sdk.getShellBootstrap(appId).then(config => {
-        if (config.node?.appId !== appId || config.browser?.appId !== appId || config.node.target !== "node" || config.browser.target !== "browser")
-            throw new Error("Invalid Notes bootstrap");
-        return config;
-    }).catch(error => { configuration = undefined; throw error; });
+    const initialize = () => configuration ??= sdk.getRegistrySnapshot(credential).then(config => bindRegistryPair(config, appId))
+        .catch(error => { configuration = undefined; throw error; });
     return {
         async open(cookie = "") {
             const config = await initialize();

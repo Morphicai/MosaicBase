@@ -46,4 +46,14 @@ export class SiteSDK {
             );
         return parseResolvedSiteConfig(response.data);
     }
+
+    async getExtensions(): Promise<Record<string, string | number | boolean>> {
+        const response = await this.httpService.get<{ code: number; data: Record<string, string | number | boolean> }>("/public/site/extensions");
+        const data = response?.data;
+        if (response?.code !== 200 || !data || typeof data !== "object" || Array.isArray(data) ||
+            Object.values(data).some(value => !["string", "number", "boolean"].includes(typeof value))) {
+            throw Object.assign(new Error("Invalid public site extensions response"), { status: 502 });
+        }
+        return { ...data };
+    }
 }

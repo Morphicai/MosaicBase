@@ -7,8 +7,8 @@ import { writeFile } from "node:fs/promises";
 /** Selectors confirmed with the isolated DOM/ARIA exploration on 2026-10-19; editor flow reuses media acceptance roles. */
 export async function runStorageBrowserCases({ page, context, browser, origin, apiOrigin, command, startSite, endpoint, storageCredentials, artifacts, root, password, production }) {
   page.setDefaultTimeout(25000);
-  const requireCore = createRequire(join(root, "packages/optimus-api/package.json")), sharp = requireCore("sharp");
-  const { createOptimusClient } = createRequire(join(root, "packages/client-sdk/package.json"))("./dist/index.js");
+  const requireCore = createRequire(join(root, "packages/core/package.json")), sharp = requireCore("sharp");
+  const { createMosaicClient } = createRequire(join(root, "packages/client-sdk/package.json"))("./dist/index.js");
   const { PlatformClient, PlatformApiError } = createRequire(join(root, "packages/platform-client/package.json"))("./dist/index.js");
   const blue = await sharp({ create: { width: 64, height: 48, channels: 3, background: "#286dc6" } }).png().toBuffer(), red = await sharp({ create: { width: 64, height: 48, channels: 3, background: "#d45039" } }).png().toBuffer();
   const hash = bytes => createHash("sha256").update(bytes).digest("hex"), checks = [];
@@ -60,7 +60,7 @@ export async function runStorageBrowserCases({ page, context, browser, origin, a
   await check("ordinary media uploads still use the original Local connection and serve real bytes", async () => { assert.equal(local.storageName, "Default storage"); const response = await fetch(new URL(local.url, origin)); assert.equal(hash(Buffer.from(await response.arrayBuffer())), hash(blue)); });
   await page.goto(origin + "/storage");
   let first, second;
-  await check("the UI saves, validates and explicitly applies a real RustFS connection with a separate thumbnail bucket", async () => { first = await addConnection("RustFS A", "rustfs-a", "mosaic-ui-a", "mosaic-ui-a-thumbnails"); });
+  await check("the UI saves, validates and explicitly applies a real RustFS connection with a separate thumbnail bucket", async () => { first = await addConnection("RustFS A", "rustfs-a", "optimus-ui-a", "optimus-ui-a-thumbnails"); });
   await page.goto(origin + "/media"); const a = await upload("Storage A.png", red), privateA = await upload("Storage private A.png", blue, "private");
   await check("media projections name their connection and preview/copy use the actual registered resource", async () => {
     assert.equal(a.storageId, first.storageId); assert.equal(privateA.accessType, "private");
@@ -75,7 +75,7 @@ export async function runStorageBrowserCases({ page, context, browser, origin, a
     assert.equal((await fetch(origin + "/api/media/" + privateA.id + "/content")).status, 401);
   });
   await page.goto(origin + "/storage");
-  await check("a second UI connection switches new writes while Local and previous RustFS images remain readable", async () => { second = await addConnection("RustFS B", "rustfs-b", "mosaic-ui-b"); for (const [item, bytes] of [[local, blue], [a, red]]) assert.equal(hash(Buffer.from(await (await fetch(new URL(item.url, origin))).arrayBuffer())), hash(bytes)); });
+  await check("a second UI connection switches new writes while Local and previous RustFS images remain readable", async () => { second = await addConnection("RustFS B", "rustfs-b", "optimus-ui-b"); for (const [item, bytes] of [[local, blue], [a, red]]) assert.equal(hash(Buffer.from(await (await fetch(new URL(item.url, origin))).arrayBuffer())), hash(bytes)); });
   await page.goto(origin + "/media"); const b = await upload("Storage B.png", blue);
   assert.equal(b.storageId, second.storageId);
   await check("a lost upload response retries with the same id and creates exactly one confirmed media record", async () => {
@@ -123,7 +123,7 @@ export async function runStorageBrowserCases({ page, context, browser, origin, a
   });
   await check("a stale creation preserves all input, including masked credentials, and succeeds only after explicit refresh", async () => {
     await page.getByRole("button", { name: "Add connection", exact: true }).click(); await dialog().getByLabel("Display name", { exact: true }).fill("Conflict candidate"); await dialog().getByLabel("Connection key", { exact: true }).fill("conflict-candidate"); await choose("Provider", "RustFS", dialog());
-    await dialog().getByLabel("Endpoint", { exact: true }).fill(endpoint); await dialog().getByLabel("File bucket", { exact: true }).fill("mosaic-ui-b"); await dialog().getByLabel("Object prefix", { exact: true }).fill("conflict"); await dialog().getByLabel("Access key ID", { exact: true }).fill(storageCredentials.accessKeyId); await dialog().getByLabel("Secret access key", { exact: true }).fill(storageCredentials.secretAccessKey);
+    await dialog().getByLabel("Endpoint", { exact: true }).fill(endpoint); await dialog().getByLabel("File bucket", { exact: true }).fill("optimus-ui-b"); await dialog().getByLabel("Object prefix", { exact: true }).fill("conflict"); await dialog().getByLabel("Access key ID", { exact: true }).fill(storageCredentials.accessKeyId); await dialog().getByLabel("Secret access key", { exact: true }).fill(storageCredentials.secretAccessKey);
     const snapshot = await core("system/storage/configuration"); await core("system/storage/connections", "POST", { key: "concurrent-writer", name: "Concurrent writer", provider: "local", locator: { rootId: "default", prefix: "concurrent" }, expectedConfigRevision: snapshot.configRevision });
     await dialog().getByRole("button", { name: "Save connection", exact: true }).click(); await dialog().getByRole("alert").waitFor();
     assert.equal(await dialog().getByLabel("Display name", { exact: true }).inputValue(), "Conflict candidate"); assert((await dialog().getByLabel("Secret access key", { exact: true }).inputValue()) === storageCredentials.secretAccessKey, "masked credential input is retained");
@@ -171,7 +171,7 @@ export async function runStorageBrowserCases({ page, context, browser, origin, a
   await dialog().getByRole("button", { name: "Article choice.png" }).click(); await dialog().waitFor({ state: "hidden" });
   await page.getByRole("button", { name: /Choose or upload cover images/ }).click(); await dialog().getByRole("button", { name: "Storage Local.png" }).click();
   await page.getByRole("combobox", { name: "Categories", exact: true }).click(); await page.getByRole("option", { name: "News", exact: true }).click(); await page.getByRole("button", { name: "Publish", exact: true }).click(); await page.waitForURL(/\/articles\/editor\/\d+$/);
-  const sdk = createOptimusClient({ apiBaseUrl: apiOrigin + "/api", appId: "storage-browser" });
+  const sdk = createMosaicClient({ apiBaseUrl: apiOrigin + "/api", appId: "storage-browser" });
   await check("the editor inserts ready public media and published SDK content preserves Local and RustFS URLs", async () => { const article = await sdk.article.getBySlug("storage-composition", "en-US"); assert(article.content.includes(bodyMedia.url)); assert(article.coverImages.includes(local.url)); });
   await page.goto(origin + "/site"); await page.getByRole("tab", { name: "Brand", exact: true }).click(); await page.getByRole("button", { name: "Choose from media library", exact: true }).click();
   let brandMedia;

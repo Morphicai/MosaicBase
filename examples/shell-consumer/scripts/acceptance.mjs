@@ -18,12 +18,12 @@ const requireExample = createRequire(resolve(example, 'package.json'));
 const requireShell = createRequire(resolve(root, 'packages/shell/package.json'));
 const requireServerSdk = createRequire(resolve(root, 'packages/server-sdk/package.json'));
 const requireAdmin = createRequire(resolve(root, 'packages/mosaic-admin/package.json'));
-const requireCore = createRequire(resolve(root, 'packages/optimus-api/package.json'));
+const requireCore = createRequire(resolve(root, 'packages/core/package.json'));
 const { chromium } = requireRoot('playwright');
 const results = [], requests = [], browserErrors = [];
 const check = async (name, fn) => { await fn(); results.push({ name, passed: true }); console.log(`PASS ${name}`); };
 const cleanEnvironment = Object.fromEntries(['PATH', 'HOME', 'TMPDIR', 'LANG'].filter(key => process.env[key]).map(key => [key, process.env[key]]));
-const core = fork(resolve(import.meta.dirname, 'isolated-core.cjs'), [], { cwd: resolve(root, 'packages/optimus-api'), env: cleanEnvironment, stdio: ['ignore', 'pipe', 'pipe', 'ipc'] });
+const core = fork(resolve(import.meta.dirname, 'isolated-core.cjs'), [], { cwd: resolve(root, 'packages/core'), env: cleanEnvironment, stdio: ['ignore', 'pipe', 'pipe', 'ipc'] });
 let logs = '', server, adminServer, browser, mf, corePort;
 core.stdout.on('data', data => { logs += data; }); core.stderr.on('data', data => { logs += data; });
 async function freePort() {
@@ -192,8 +192,8 @@ try {
   await check('MF admin and Node bootstrap enforce anonymous/owner/grant boundaries', async () => {
     await denied('system/federation/modules', { status: 401 });
     await denied('internal/shell/shell-example/bootstrap', { status: 401, token });
-    const { OptimusServerSdk } = requireServerSdk('./dist/index');
-    const owner = new OptimusServerSdk({ baseUrl: serverEnvironment.MOSAIC_SHELL_API_URL, serviceKey: 'shell-example', serviceIdentitySecret: identity.secret });
+    const { MosaicServerSdk } = requireServerSdk('./dist/index');
+    const owner = new MosaicServerSdk({ baseUrl: serverEnvironment.MOSAIC_SHELL_API_URL, serviceKey: 'shell-example', serviceIdentitySecret: identity.secret });
     await denied('internal/shell/other-app/bootstrap', { status: 403, token: `Bearer ${owner.getServiceToken()}` });
     const config = await api('internal/shell/shell-example/bootstrap', { token: `Bearer ${owner.getServiceToken()}` });
     assert(Object.values(config.node.modules).every(module => module.target === 'node'));
@@ -267,8 +267,8 @@ try {
     let next;
     for (let attempt = 0; attempt < 60; attempt++) { try { const r = await fetch(origin); if (r.ok) { next = await r.text(); break; } } catch {} await new Promise(resolve => setTimeout(resolve, 200)); }
     assert(next.includes('Custom · Real platform message v2'));
-    const { OptimusServerSdk } = requireServerSdk('./dist/index');
-    const sdk = new OptimusServerSdk({ baseUrl: serverEnvironment.MOSAIC_SHELL_API_URL, serviceKey: 'shell-example', serviceIdentitySecret: identity.secret });
+    const { MosaicServerSdk } = requireServerSdk('./dist/index');
+    const sdk = new MosaicServerSdk({ baseUrl: serverEnvironment.MOSAIC_SHELL_API_URL, serviceKey: 'shell-example', serviceIdentitySecret: identity.secret });
     const selected = await api('internal/shell/shell-example/bootstrap', { token: `Bearer ${sdk.getServiceToken()}` });
     const shell = await requireShell('./dist/bootstrap').startShell({ bootstrap: selected.node, loader: requireShell('./dist/node').createNodeModuleLoader(), host: { apiBaseUrl: serverEnvironment.MOSAIC_SHELL_API_URL } });
     try { assert.equal((await shell.getSdk('business.extra')).describe(), 'Extra capability for shell-example'); } finally { await shell.dispose(); }
@@ -281,8 +281,8 @@ try {
     assert.equal((await api('system/federation/applications/shell-example', { token })).browser.shell, 'shell-browser');
     assert.equal((await api('public/shell/other-app/bootstrap')).bindings['i18n.messages'], 'i18n-browser');
     const otherIdentity = await command('service-identity', { serviceKey: 'shell-other' });
-    const { OptimusServerSdk } = requireServerSdk('./dist/index');
-    const otherOwner = new OptimusServerSdk({ baseUrl: serverEnvironment.MOSAIC_SHELL_API_URL, serviceKey: 'shell-other', serviceIdentitySecret: otherIdentity.secret });
+    const { MosaicServerSdk } = requireServerSdk('./dist/index');
+    const otherOwner = new MosaicServerSdk({ baseUrl: serverEnvironment.MOSAIC_SHELL_API_URL, serviceKey: 'shell-other', serviceIdentitySecret: otherIdentity.secret });
     const otherConfig = await api('internal/shell/other-app/bootstrap', { token: `Bearer ${otherOwner.getServiceToken()}` });
     const otherShell = await requireShell('./dist/bootstrap').startShell({ bootstrap: otherConfig.node, loader: requireShell('./dist/node').createNodeModuleLoader(), host: { apiBaseUrl: serverEnvironment.MOSAIC_SHELL_API_URL } });
     try { assert.equal((await (await otherShell.getSdk('i18n.messages')).load('shell-p1', 'en-US')).greeting, 'Real platform message v2'); }

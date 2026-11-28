@@ -21,8 +21,9 @@ record the difference. Historical records are never current implementation instr
 | Choose local or cloud file storage | [RustFS, R2, Supabase, AWS S3, TOS and media access](STORAGE.md) |
 | Run with no Redis, or add Redis | [Local cache, database auth state and optional Redis](CACHE.md) |
 | Understand deployment and security limits | [Infrastructure support matrix](INFRASTRUCTURE.md) → [security boundaries](SECURITY_MODEL.md) |
+| Register an application from Git or an image and deploy it | [Application deployment guide and flowchart](DEPLOY_APPLICATION_GUIDE.md) (Chinese) |
+| Try manual app deployment with Gitea and Coolify | [Sidecars and deployment probe](../deploy/README.md#app-deployment-optional) → [demo app](../examples/deploy-demo/README.md) |
 | Hand a repository to a contractor and debug delivery | [Deployment control-plane delivery notes](DEPLOY_DELIVERY.md) |
-| Deploy on Zeabur (service retired — frozen archive, not a reproducible path) | [Services, Dockerfiles, variables, volumes and domains](history/ZEABUR.md) (Chinese) |
 
 ### Understand the project
 
@@ -36,7 +37,7 @@ record the difference. Historical records are never current implementation instr
 
 | What you want to do | Start here |
 | --- | --- |
-| Edit and publish articles safely | [Revisions, snapshots, conflict handling and authorized preview](CONTENT.md) |
+| Define content models, publish articles or reuse metadata | [Content management and publishing](CONTENT.md) |
 | Upload and use media | [Media usage](MEDIA.md) |
 | Maintain branding, SEO and languages | [Shared site configuration](SITE_CONFIGURATION.md) |
 | Manage translation entries | [Manual management and SSR/CSR consumption](TRANSLATIONS.md) |
@@ -56,6 +57,9 @@ record the difference. Historical records are never current implementation instr
 | Modify the project locally | [development entry (Chinese)](../zh-CN/README.md#开发入口) → [environment](ENVIRONMENT.md) → [contributing rules](../CONTRIBUTING.md) |
 | Consume content, dictionary and identity capabilities | [SDK selection and real install sources](SDK.md) → the corresponding package README and compilable examples |
 | Build a standalone application | [application boundaries](APPLICATIONS.md) → [out-of-repo developer kit](DEVELOPER_KIT.md) → [Notes example](../examples/mosaic-notes/README.md) → [app-development skill](../.agents/skills/mosaic-app-development/SKILL.md) |
+| Understand application namespaces, MF packages, capabilities and activation | [Application and capability model](APPLICATION_CAPABILITY_MODEL.md) · [Earlier architecture report](public-build/APPLICATION_CAPABILITY_REPORT.html) (Chinese; historical workflow) → [MF registry operations](MF_REGISTRY.md) |
+| Review the proposed separation of deployment, application and SDK declarations | [Application declaration governance design](public-build/APP_DECLARATION_GOVERNANCE_DESIGN.html) (Chinese; design draft) |
+| Give an external agent a versioned product and operations reference | [Mosaic knowledge bundle (OKF)](knowledge/index.md) |
 | Declare deployment parameters for an app | [mosaic.app.yaml manifest specification](DEPLOY_MANIFEST.md) |
 | Connect to the Gateway or a third party | [Gateway routing](GATEWAY_SCOPE_ROUTING.md), [third-party onboarding](THIRD_PARTY_ONBOARDING.md) |
 
@@ -68,17 +72,15 @@ record the difference. Historical records are never current implementation instr
 | Documentation maintenance rules | [documentation governance](DOCUMENTATION.md) |
 
 There are no published public SDK packages, image tags or hosted demos yet. Default installs build
-from source; the remaining scope of existing features, T17 and the public delivery is tracked in the
-[main requirements status table](PUBLIC_BUILD_REQUIREMENTS.md#9-整体任务进度) (Chinese). Component
-notes for the legacy console apply to the retained optimus-ui only and are never a development
-standard for mosaic-admin.
+from source; release scope, accepted work and remaining public delivery are tracked in the
+[main requirements status table](PUBLIC_BUILD_REQUIREMENTS.md#9-整体任务进度) (Chinese).
 
 The sections below are annotated **reference lists**; the task tables above are the quick entry
 points, and one document may appear in both.
 
 ## Brand
 
-- [Package and technical identifiers](NAMING.md): real `@mosaic-base/*` package names, Optimus
+- [Package and technical identifiers](NAMING.md): real `@mosaic-base/*` package names, Mosaic
   legacy locations, target names and migration acceptance.
 - [Mosaic Base brand](BRAND.md): the current A-version three-piece top-view mark, wordmark, favicon,
   deployer branding and the technical naming migration boundary.
@@ -129,8 +131,8 @@ points, and one document may appear in both.
   [design record](../openspec/changes/archive/2026-10-17-headless-capability-foundation/design.md)
   and [acceptance](../openspec/changes/archive/2026-10-17-headless-capability-foundation/verification-p6.md)
   define the scope, while out-of-repo and public deliveries are verified separately.
-- [SDK entry point](SDK.md): each package's responsibility, real install sources, browser/server
-  boundary and the runnable documentation example check.
+- [SDK entry point](SDK.md) and [MF capability catalog](SDK.md#mf-capability-catalog): package
+  responsibilities, Browser/Node producers and consumers, asset addresses and runnable examples.
 
 ## Authentication
 
@@ -162,8 +164,8 @@ Package-level usage: [Auth SDK](../packages/auth-sdk/README.md),
   fallback, import/export, caching and the two separate demos.
 - [Dictionary API and SDK integration](../packages/client-sdk/README.md#managed-translation-entries):
   manual management, public reads, caching, fallback and the import format.
-- [C-site demo page](<../packages/zone-content/src/app/(docs)/docs/sdk/i18n/page.tsx>): `/docs/sdk/i18n` uses
-  the same SDK reader as the blog.
+- [Mosaic official site](https://github.com/Morphicai/mosaic-site): its `/docs/sdk/i18n` page
+  illustrates public translation reads with a standalone fallback.
 
 ## Content and media
 
@@ -189,7 +191,7 @@ Package-level usage: [Auth SDK](../packages/auth-sdk/README.md),
 - [Gateway routing](GATEWAY_SCOPE_ROUTING.md), [third-party onboarding](THIRD_PARTY_ONBOARDING.md).
 - [Security model](SECURITY_MODEL.md), [security for customers](SECURITY_FOR_CUSTOMERS.md).
 - [Permission usage guide](PERMISSIONS.md), [permission technical design](PERMISSION_MODEL.md).
-- [Product purchase loop](history/ORDER_PURCHASE_LOOP.md), [Optimus CLI](history/cli/OPTIMUS_CLI_DESIGN.md).
+- [Product purchase loop](history/ORDER_PURCHASE_LOOP.md), [Mosaic CLI](history/cli/OPTIMUS_CLI_DESIGN.md).
 
 Visual material: [platform topology diagram](history/ARCHITECTURE.html). The diagram carries its own
 version and baseline; results from a historical diagram are never acceptance for today's code.

@@ -5,9 +5,9 @@ import { join } from 'node:path';
 
 export async function runSiteAcceptance({ page, browser, origin, portalOrigin, apiPort, root, artifacts, password, check, chooseLanguage, command, prepared = false }) {
   page.setDefaultTimeout(20000);
-  const sharp = createRequire(join(root, 'packages/optimus-api/package.json'))('sharp');
-  const { createOptimusClient } = createRequire(join(root, 'packages/client-sdk/package.json'))('./dist/index.js');
-  const sdk = createOptimusClient({ apiBaseUrl: `http://127.0.0.1:${apiPort}/api`, appId: 'site-acceptance' });
+  const sharp = createRequire(join(root, 'packages/core/package.json'))('sharp');
+  const { createMosaicClient } = createRequire(join(root, 'packages/client-sdk/package.json'))('./dist/index.js');
+  const sdk = createMosaicClient({ apiBaseUrl: `http://127.0.0.1:${apiPort}/api`, appId: 'site-acceptance' });
   const bytes = await sharp({ create: { width: 64, height: 48, channels: 3, background: { r: 37, g: 99, b: 235 } } }).png().toBuffer();
   const hash = value => createHash('sha256').update(value).digest('hex');
   const upload = async (name, accessType) => { const response = await page.request.post(origin + '/api/media/upload', { headers: { Origin: origin }, multipart: { business: 'admin-media', purpose: 'site-brand', uploadId: randomUUID(), accessType, file: { name, mimeType: 'image/png', buffer: bytes } } }); assert.equal(response.status(), 200); return response.json(); };
@@ -54,21 +54,22 @@ export async function runSiteAcceptance({ page, browser, origin, portalOrigin, a
   await check('successful save replaces whitespace drafts with the canonical server result', async () => assert.equal(await page.locator('#site-name-en-US').inputValue(), 'Acceptance English'));
   await page.screenshot({ path: join(artifacts, 'site-brand-en.png'), fullPage: true });
   for (const [locale, name, title, description] of [['en-US','Acceptance English','English SEO title','English SEO description'], ['zh-CN','验收中文站点','中文SEO标题','中文SEO描述']]) {
-    await visitor.goto(portalOrigin + '/' + locale);
+    await visitor.setExtraHTTPHeaders({ 'Accept-Language': locale });
+    await visitor.goto(portalOrigin + '/');
     await check(`anonymous Portal ${locale} uses current site branding and SEO with real media`, async () => {
       await visitor.getByRole('heading', { level: 1, name, exact: true }).waitFor(); assert.equal(await visitor.title(), title); assert.equal(await visitor.locator('html').getAttribute('lang'), locale);
       assert.equal(await visitor.locator('meta[name=description]').getAttribute('content'), description); assert.equal(await visitor.locator('meta[property="og:title"]').getAttribute('content'), title);
-      assert.equal(await visitor.locator('link[rel=canonical]').getAttribute('href'), publicUrl + '/' + locale); assert.equal(await visitor.locator('meta[property="og:image"]').getAttribute('content'), publicUrl + social.url);
+      assert.equal(new URL(await visitor.locator('link[rel=canonical]').getAttribute('href')).href, publicUrl + '/'); assert.equal(await visitor.locator('meta[property="og:image"]').getAttribute('content'), publicUrl + social.url);
       const response = await fetch(new URL(logo.url, portalOrigin)); assert.equal(response.status, 200); assert.equal(hash(Buffer.from(await response.arrayBuffer())), hash(bytes));
     });
   }
-  await check('unprefixed entry initially uses the configured English default', async () => { const response = await fetch(portalOrigin + '/', { redirect: 'manual' }); assert.equal(new URL(response.headers.get('location'),portalOrigin).pathname, '/en-US'); });
+  await check('unprefixed entry falls back to English without a redirect', async () => { const response = await fetch(portalOrigin + '/', { redirect: 'manual', headers: { 'Accept-Language': 'fr-FR' } }); assert.equal(response.status, 200); assert.match(await response.text(), /<html lang="en-US"/); });
   await selectTab('Language'); await page.getByRole('combobox', { name: 'Default language', exact: true }).click(); await page.getByRole('option', { name: 'Chinese', exact: true }).click(); await save();
-  await check('changing default language updates SDK and the next unprefixed Portal request', async () => { assert.equal((await sdk.site.getConfig()).name, '验收中文站点'); const response = await fetch(portalOrigin + '/', { redirect: 'manual' }); assert.equal(response.status, 307); assert.equal(response.headers.get('cache-control'), 'no-store'); assert.equal(new URL(response.headers.get('location'),portalOrigin).pathname, '/zh-CN'); });
+  await check('changing the site copy default does not change the English visitor fallback or public path', async () => { assert.equal((await sdk.site.getConfig()).name, '验收中文站点'); const response = await fetch(portalOrigin + '/', { redirect: 'manual', headers: { 'Accept-Language': 'fr-FR' } }); assert.equal(response.status, 200); assert.match(response.headers.get('cache-control'), /no-store/); assert.match(await response.text(), /<html lang="en-US"/); });
   await page.getByRole('checkbox', { name: 'English', exact: true }).uncheck(); await save();
   await check('disabling a language removes stale site copy and rejects anonymous reads of that language', async () => { const config = await stored(); assert.deepEqual(config.enabledLanguages, ['zh-CN']); assert.deepEqual(Object.keys(config.copy), ['zh-CN']); await assert.rejects(sdk.site.getConfig('en-US'), error => error.status === 400); assert.equal((await fetch(portalOrigin + '/en-US')).status, 404); assert.equal(await page.getByRole('checkbox', { name: 'Chinese', exact: true }).isDisabled(), true); });
   await page.getByRole('checkbox', { name: 'English', exact: true }).check(); await save();
-  await check('re-enabling without copy preserves explicit fallback instead of creating invalid empty copy', async () => { const config = await stored(); assert.equal(config.copy['en-US'], undefined); const english = await sdk.site.getConfig('en-US'); assert.equal(english.copyMissing, true); assert.equal(english.language, 'zh-CN'); await visitor.goto(portalOrigin + '/en-US'); assert.match(await visitor.locator('meta[name=robots]').getAttribute('content'), /noindex/); });
+  await check('re-enabling without copy preserves brand fallback independently from the visitor language', async () => { const config = await stored(); assert.equal(config.copy['en-US'], undefined); const english = await sdk.site.getConfig('en-US'); assert.equal(english.copyMissing, true); assert.equal(english.language, 'zh-CN'); await visitor.setExtraHTTPHeaders({ 'Accept-Language': 'en-US' }); await visitor.goto(portalOrigin + '/'); assert.equal(await visitor.locator('html').getAttribute('lang'), 'en-US'); await visitor.getByRole('heading', { level: 1, name: '验收中文站点', exact: true }).waitFor(); });
   const extraState = await managed(), extra = extraState.config; extra.enabledLanguages.push('ja-JP'); assert.equal((await page.request.put(origin + '/api/site', { headers: { Origin: origin }, data: {config: extra, expectedRevision: extraState.revision} })).status(), 200); await page.reload(); await save();
   await check('an existing additional language remains manageable without manufacturing empty copy', async () => { assert.equal(await page.locator('#site-name-ja-JP').inputValue(), ''); const japanese = await sdk.site.getConfig('ja-JP'); assert.equal(japanese.copyMissing, true); assert((await stored()).enabledLanguages.includes('ja-JP')); });
   await selectTab('Language'); await page.getByRole('checkbox', { name: 'ja-JP', exact: true }).uncheck(); await save();

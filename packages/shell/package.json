@@ -24,6 +24,7 @@
     "test": "pnpm build && node --test test/*.test.cjs"
   },
   "dependencies": {
+    "@mosaic-base/site-contract": "workspace:*",
     "@module-federation/enhanced": "2.9.2",
     "@module-federation/node": "2.7.52"
   },

@@ -13,23 +13,22 @@
   },
   "packageManager": "pnpm@9.15.4",
   "scripts": {
-    "optimus": "pnpm --filter @mosaic-base/cli exec node bin/optimus.mjs",
+    "mosaic": "pnpm --filter @mosaic-base/cli exec node bin/mosaic.mjs",
     "build": "pnpm -r run build",
     "dev": "pnpm -r run dev",
     "dev:all": "pnpm -r --parallel run dev",
     "dev:auth": "bash scripts/dev-auth.sh",
     "dev:cms": "bash scripts/dev-cms.sh",
     "dev:c-end": "bash scripts/dev-c-end.sh",
-    "dev:next": "pnpm --filter @mosaic-base/portal dev",
+    "dev:portal": "pnpm --filter @mosaic-base/portal dev",
     "dev:site": "pnpm --filter @mosaic-base/default-site dev",
-    "dev:api": "pnpm --filter @mosaic-base/core start:local",
-    "dev:api:mysql": "pnpm --filter @mosaic-base/core start:mysql",
+    "dev:core": "pnpm --filter @mosaic-base/core start:local",
+    "dev:core:mysql": "pnpm --filter @mosaic-base/core start:mysql",
     "test": "pnpm -r --no-bail run test",
     "test:e2e": "pnpm test:auth-integration",
     "test:auth-integration": "pnpm --filter @mosaic-base/core exec jest --config jest.unit.config.js --runInBand --runTestsByPath src/system/client-auth/__tests__/auth-provider.http.sqlite.spec.ts src/system/client-auth/__tests__/client-identity-directory.sqlite.spec.ts src/system/client-auth/providers/__tests__/provider-runtime.fixture.e2e.spec.ts src/shared/guards/__tests__/client-resource-policy.http.spec.ts",
     "test:auth-provider-e2e": "node scripts/auth-provider-real-e2e.mjs",
     "test:auth-local-password-e2e": "node scripts/auth-local-password-e2e.mjs",
-    "test:auth-project-publication-e2e": "node scripts/auth-project-publication-e2e.mjs",
     "test:auth-form-schema-e2e": "node scripts/auth-form-schema-e2e.mjs",
     "lint": "pnpm -r run lint",
     "check:sdk-usage": "node scripts/check-sdk-usage.mjs",
@@ -44,8 +43,8 @@
     "perm:snapshot": "node scripts/perm-snapshot.mjs",
     "clean": "./scripts/clean.sh",
     "docker:dev": "docker compose -f docker-compose.dev.yml up -d",
-    "docker:build": "docker build -t optimus .",
-    "verify:infra-demo": "node -r dotenv/config examples/infra-demo/run.mjs dotenv_config_path=packages/optimus-api/.env",
+    "docker:build": "bash deploy/stack.sh build",
+    "verify:infra-demo": "node -r dotenv/config examples/infra-demo/run.mjs dotenv_config_path=packages/core/.env",
     "dev:admin": "pnpm --filter @mosaic-base/admin dev",
     "check:admin-ui": "node scripts/check-admin-ui.mjs",
     "check:packages": "node scripts/check-package-names.mjs",
@@ -109,7 +108,9 @@
       "mysql2@<3.23.4": "3.23.4"
     },
     "patchedDependencies": {
-      "@harness-fe/next@4.0.0": "patches/@harness-fe__next@4.0.0.patch"
+      "@harness-fe/next@4.0.0": "patches/@harness-fe__next@4.0.0.patch",
+      "@payloadcms/drizzle@3.94.2": "patches/@payloadcms__drizzle@3.94.2.patch",
+      "drizzle-orm@0.45.2": "patches/drizzle-orm@0.45.2.patch"
     }
   }
 }

@@ -16,9 +16,8 @@ packages/marketing-service/public/admin/
 # Logs
 logs
 ./packages/logs
-packages/optimus-api/logs
+packages/core/logs
 packages/proxy-server/logs
-packages/optimus-ui/logs
 *.log
 npm-debug.log*
 pnpm-debug.log*
@@ -27,7 +26,6 @@ yarn-error.log*
 lerna-debug.log*
 
 # Test results
-packages/optimus-ui/e2e/test-results
 
 # Runtime data
 pids
@@ -36,7 +34,7 @@ pids
 *.pid.lock
 
 # database-resilience-abstraction: 零配置回退到内置 SQLite 时,
-# optimus-api/partner-service/marketing-service 各自在自己目录下的
+# mosaic-core/partner-service/marketing-service 各自在自己目录下的
 # data/ 生成的 sqlite 文件（含 better-sqlite3 WAL 模式产物 -shm/-wal），
 # 是运行时数据,不入库
 packages/*/data/*.sqlite*
@@ -150,3 +148,5 @@ ormlogs.log
 
 # Local Infisical CLI workspace pointer (machine-specific).
 .infisical.json
+.next-content-*/
+.content-build-*/

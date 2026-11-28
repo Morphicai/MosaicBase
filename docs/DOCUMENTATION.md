@@ -14,7 +14,6 @@
 | Acceptance, research, reviews and historical progress | docs/history (the [mosaic-doc](https://github.com/Morphicai/mosaic-doc) submodule) | Append-only: once deposited, content is never rewritten; new archives go into the submodule, and after committing and pushing there the main repository gitlink is updated |
 | Retired or superseded unfinished plans | docs/history/retired-changes | Original checkboxes are kept, nothing is called "all done", and old deltas are not synced automatically |
 | Early tooling implementation plans | docs/history/legacy-specs | Original task checkboxes and metadata are kept; current execution uses OpenSpec |
-| Notes next to the legacy console source | packages/optimus-ui | Explains retained code only; explicitly scoped to the legacy console, never a guide for current defaults, styling or deployment |
 | Brand design research | packages/brand/design | Frozen exploration material; current brand conventions are maintained only in docs/BRAND.md |
 
 ROADMAP describes phases, dependencies and goals; TASKS keeps only current open questions and
@@ -33,7 +32,7 @@ matching English sections. Every deep guide on the public path (docs/ guides, de
 package READMEs, the app-development skill) is maintained in English as a restructure, not a
 sentence-by-sentence translation. Documents that are allowed to stay Chinese: docs/public-build/**,
 docs/PUBLIC_BUILD_REQUIREMENTS.md, docs/PLATFORM_CAPABILITY_REQUIREMENTS.md, docs/AUTH_ACCEPTANCE.md,
-the legacy console docs under packages/optimus-ui, source-adjacent notes of the deferred business
+source-adjacent notes of the deferred business
 packages and retained modules, and openspec/changes plus openspec/specs in full; when the English
 navigation links to one of them it is marked (Chinese). Frozen Chinese originals live in
 docs/history. ROADMAP and TASKS are maintained in English from this change onwards — status updates

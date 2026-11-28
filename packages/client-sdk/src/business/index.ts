@@ -8,14 +8,26 @@ export { ArticleSDK } from './ArticleSDK';
 export type {
   DynamicContent,
   DynamicContentQuery,
+  DynamicContentReader,
 } from './DynamicContentSDK';
 
 export type {
   Article,
+  PublishedPromotion,
   ArticleListQuery,
   ArticleListResponse,
   ArticleTranslation,
 } from './ArticleSDK';
+
+export { ContentEntriesSDK } from './ContentEntriesSDK';
+export type {
+  ContentEntriesScope,
+  ContentEntriesTarget,
+  ContentEntriesListQuery,
+  ContentEntry,
+  ContentRecordEntry,
+  ContentEntriesPage,
+} from './ContentEntriesSDK';
 
 export { SiteSDK } from './SiteSDK';
 export type { ResolvedSiteConfig } from './SiteSDK';

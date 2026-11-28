@@ -17,7 +17,7 @@ const cleanEnvironment = Object.fromEntries(['PATH', 'HOME', 'TMPDIR', 'LANG'].f
 const mf = await serveNodeMf();
 const proofKey = randomBytes(32).toString('hex');
 const deployedProviders = JSON.stringify([{ providerKind: 'mf-fixture', driverKey: 'mf-fixture', entry: mf.origin + '/mf/auth-test-provider/mf-manifest.json', expose: './provider' }]);
-const core = fork(resolve(import.meta.dirname, 'isolated-core.cjs'), [], { cwd: resolve(root, 'packages/optimus-api'), env: { ...cleanEnvironment, MOSAIC_AUTH_PROVIDER_MF: deployedProviders, MOSAIC_TEST_AUTH_PROOF_KEY: proofKey }, stdio: ['ignore', 'pipe', 'pipe', 'ipc'] });
+const core = fork(resolve(import.meta.dirname, 'isolated-core.cjs'), [], { cwd: resolve(root, 'packages/core'), env: { ...cleanEnvironment, MOSAIC_AUTH_PROVIDER_MF: deployedProviders, MOSAIC_TEST_AUTH_PROOF_KEY: proofKey }, stdio: ['ignore', 'pipe', 'pipe', 'ipc'] });
 let logs = '', corePort, server, browser;
 core.stdout.on('data', data => { logs += data; }); core.stderr.on('data', data => { logs += data; });
 const checks = [], errors = [];

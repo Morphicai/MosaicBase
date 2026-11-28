@@ -6,13 +6,13 @@ services:
     volumes:
       - mysql_dev_data:/var/lib/mysql
     environment:
-      - MYSQL_ROOT_PASSWORD=OptimusRoot2024Secure
+      - MYSQL_ROOT_PASSWORD=MosaicRoot2024Secure
       - TZ=Asia/Shanghai
    
     ports:
       - "3306:3306"
     networks:
-      - optimus-dev-network
+      - mosaic-dev-network
 
   # 可选RustFS使用 examples/docker-compose.storage.yml 或 Dockerfile.rustfs；基础开发不需要对象存储。
 
@@ -27,7 +27,7 @@ services:
     volumes:
       - redis_dev_data:/data
     networks:
-      - optimus-dev-network
+      - mosaic-dev-network
     healthcheck:
       test: [ "CMD", "redis-cli", "ping" ]
       interval: 10s
@@ -41,7 +41,7 @@ services:
     ports:
       - 8200:8080
     networks:
-      - optimus-dev-network
+      - mosaic-dev-network
 
 volumes:
   mysql_dev_data:
@@ -49,5 +49,5 @@ volumes:
 
 
 networks:
-  optimus-dev-network:
+  mosaic-dev-network:
     driver: bridge

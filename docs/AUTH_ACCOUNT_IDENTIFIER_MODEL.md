@@ -49,10 +49,10 @@ erDiagram
 | `op_auth_session` | User, Realm, path, authentication time, revocation and account-security context |
 
 Entities and services:
-[identifiers](../packages/optimus-api/src/system/client-auth/entities/auth-account-identifier.entity.ts),
-[external identities](../packages/optimus-api/src/system/client-auth/entities/auth-external-identity.entity.ts),
-[anchors](../packages/optimus-api/src/system/client-auth/entities/auth-canonical-identity.entity.ts),
-[ownership service](../packages/optimus-api/src/system/client-auth/client-identity-directory.service.ts).
+[identifiers](../packages/core/src/system/client-auth/entities/auth-account-identifier.entity.ts),
+[external identities](../packages/core/src/system/client-auth/entities/auth-external-identity.entity.ts),
+[anchors](../packages/core/src/system/client-auth/entities/auth-canonical-identity.entity.ts),
+[ownership service](../packages/core/src/system/client-auth/client-identity-directory.service.ts).
 
 ## Database constraints
 

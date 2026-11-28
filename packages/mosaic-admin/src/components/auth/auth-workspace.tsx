@@ -1,4 +1,7 @@
 "use client";
+import { Fingerprint } from "lucide-react";
+import { EmptyState } from "@/components/ui/empty-state";
+import { WorkspacePageHeading } from "@/components/workspace-presentation";
 import { Checkbox } from "@/components/ui/checkbox";
 import { copyText } from "@/lib/clipboard";
 import { useEffect, useRef, useState } from "react";
@@ -644,14 +647,7 @@ export function AuthWorkspaceView({
     );
     return (
         <div className="space-y-6">
-            <div>
-                <h1 className="text-2xl font-semibold tracking-tight">
-                    {t.authentication}
-                </h1>
-                <p className="mt-2 text-sm text-muted-foreground">
-                    {t.description}
-                </p>
-            </div>
+            <WorkspacePageHeading title={t.authentication} description={t.description} />
             {error &&
                 !sourceForm &&
                 !project &&
@@ -670,7 +666,7 @@ export function AuthWorkspaceView({
                 </p>
             )}
             <Tabs defaultValue="sources">
-                <TabsList className="max-w-full">
+                <TabsList className="h-auto max-w-full flex-wrap">
                     <TabsTrigger value="sources">{t.sources}</TabsTrigger>
                     <TabsTrigger value="methods">{t.methodsTab}</TabsTrigger>
                     <TabsTrigger value="projects">{t.projectLogin}</TabsTrigger>
@@ -874,9 +870,7 @@ export function AuthWorkspaceView({
                                 </Table>
                             </div>
                             {!sources.length && (
-                                <p className="py-6 text-sm text-muted-foreground">
-                                    {t.noSourcesConnected}
-                                </p>
+                                <EmptyState compact icon={<Fingerprint />} title={t.noSourcesConnected} />
                             )}
                         </CardContent>
                     </Card>
@@ -985,9 +979,7 @@ export function AuthWorkspaceView({
                         </CardHeader>
                         <CardContent>
                             {!allMethods.length ? (
-                                <p className="text-sm text-muted-foreground">
-                                    {t.noMethods}
-                                </p>
+                                <EmptyState compact icon={<Fingerprint />} title={t.noMethods} />
                             ) : (
                                 <div className="overflow-x-auto rounded-md border">
                                     <Table>
@@ -1608,9 +1600,7 @@ export function AuthWorkspaceView({
                                 </div>
                             )}
                             {!adminConnections.length && adminRealm && (
-                                <p className="py-6 text-sm text-muted-foreground">
-                                    {t.noAdminConnections}
-                                </p>
+                                <EmptyState compact icon={<Fingerprint />} title={t.noAdminConnections} />
                             )}
                         </CardContent>
                     </Card>
@@ -1733,9 +1723,7 @@ export function AuthWorkspaceView({
                                 </div>
                             ))}
                             {!data.archived.length && !data.tests.length && (
-                                <p className="text-sm text-muted-foreground">
-                                    {t.noResources}
-                                </p>
+                                <EmptyState compact icon={<Fingerprint />} title={t.noResources} />
                             )}
                         </CardContent>
                     </Card>
@@ -1796,9 +1784,7 @@ export function AuthWorkspaceView({
                                 </div>
                             ))}
                             {!data.disputes.length && (
-                                <p className="text-sm text-muted-foreground">
-                                    {t.noDisputes}
-                                </p>
+                                <EmptyState compact icon={<Fingerprint />} title={t.noDisputes} />
                             )}
                         </CardContent>
                     </Card>

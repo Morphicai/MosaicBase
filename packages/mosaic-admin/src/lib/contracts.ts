@@ -1,3 +1,6 @@
+import type { EditableExtensionValue, ExtensionInput } from "./content-models-contract";
+import type { MetadataReferences } from "./content-references";
+
 export type AdminSelf = {
   id: string; account: string; fullName: string; email: string; phoneNum: string;
   avatar: string; type: number; perms: string[];
@@ -14,6 +17,7 @@ export type ArticlePage = { items: ArticleRow[]; total: number; page: number; pa
 export type ContentCommand = { commandId: string; expectedRevision: number };
 export type ContentWriteResult = { id: number; versionId: number | null; editRevision: number; publishedVersionId: number | null; language: string; translationGroup: string; status: string; available: boolean };
 export type ArticleDraft = {
+  promotionKey?: string | null;
   editRevision: number;
   versionId: number;
   publishedVersionId?: number | null;
@@ -33,10 +37,13 @@ export type ArticleDraft = {
   status: string;
   scheduledAt?: string | null;
   updateDate?: string;
+  extensions?: Record<string, EditableExtensionValue>;
+  metadataReferences?: MetadataReferences;
 };
 
 /** 编辑/创建的提交体（不含 id，由路由提供）。 */
 export type ArticleInput = {
+  promotionKey?: string | null;
   title: string;
   summary?: string;
   content: string;
@@ -50,13 +57,19 @@ export type ArticleInput = {
   seoKeywords?: string;
   sortWeight?: number;
   scheduledAt?: string | null;
+  extensions?: Record<string, EditableExtensionValue | null>;
+  metadataReferences?: MetadataReferences;
+  expectedDefinitionRevision?: number;
 };
 
 export type CategoryRow = {
   id: number; name: string; code: string; description?: string;
+  icon?: string | null;
   parentId?: number | null; isBuiltIn: boolean; sortWeight: number;
   config?: { maxCoverImages?: number; maxVersions?: number } | null;
   children?: CategoryRow[];
+  extensions?: Record<string, EditableExtensionValue>;
+  metadataReferences?: MetadataReferences;
 };
 export type CategoryPage = { items: CategoryRow[]; total: number };
 
@@ -64,10 +77,12 @@ export type CategoryInput = {
   name: string;
   code: string;
   description?: string;
+  icon?: string | null;
   parentId?: number | null;
   sortWeight?: number;
   config?: { maxCoverImages?: number; maxVersions?: number };
-};
+  metadataReferences?: MetadataReferences;
+} & ExtensionInput;
 
 // ── 媒体（OSS / M3） ────────────────────────────────────────────────
 
@@ -117,13 +132,14 @@ export interface SiteLink {
 
 export type { LocalizedCopy, SiteConfig, ResolvedSiteConfig } from "@mosaic-base/site-contract";
 /** Administration protocol only; public SiteSDK keeps its resolved business shape. */
-export interface ManagedSiteConfig { config: import("@mosaic-base/site-contract").SiteConfig; revision: number }
-export interface SiteWriteInput { config: import("@mosaic-base/site-contract").SiteConfig; expectedRevision: number; confirmation?: string }
+export interface ManagedSiteConfig { config: import("@mosaic-base/site-contract").SiteConfig; revision: number; presentationRevision?: number; policyRevision?: number; extensions?: Record<string, EditableExtensionValue>; metadataReferences?: MetadataReferences }
+export type SiteEditBaseline = { expectedRevision: number } | { expectedPresentationRevision: number; expectedPolicyRevision: number };
+export type SiteWriteInput = { config: import("@mosaic-base/site-contract").SiteConfig; confirmation?: string; metadataReferences?: MetadataReferences } & SiteEditBaseline & ExtensionInput;
 export interface SiteLanguageImpactPreview {
   expectedRevision: number; inputDigest: string; impactDigest: string; confirmation: string;
   impact: {
     disabledLanguages: string[]; defaultLanguage: { before: string; after: string };
-    affectedLanguages: { language: string; publishedArticles: number; pathPrefix: string }[];
+    affectedLanguages: { language: string; publishedArticles: number }[];
     removedCopyLanguages: string[]; affectedArticles: number; requiresConfirmation: boolean;
   };
 }
@@ -145,10 +161,10 @@ export interface AdminUserCreateInput { account: string; fullName?: string; pass
 /** 编辑运营账号。 */
 export interface AdminUserUpdateInput { fullName?: string; email?: string; phoneNum?: string; avatar?: string; roleIds?: string[] }
 
-export interface RoleRow { id: number; name: string; remark?: string; createDate?: string; updateDate?: string }
+export interface RoleRow { id: number; name: string; remark?: string; icon?: string | null; createDate?: string; updateDate?: string }
 export interface RolePage { items: RoleRow[]; total: number; page: number; pageSize: number; totalPages: number }
-export interface RoleCreateInput { name: string; remark?: string }
-export interface RoleUpdateInput { name?: string; remark?: string }
+export interface RoleCreateInput { name: string; remark?: string; icon?: string | null }
+export interface RoleUpdateInput { name?: string; remark?: string; icon?: string | null }
 
 export interface PermCatalogEntry { resource: string; purpose: string; actions: string[]; dynamic?: boolean }
 

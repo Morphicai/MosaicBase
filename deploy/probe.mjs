@@ -3,7 +3,7 @@
  * Mosaic CMS 部署验证探针(自动化用,零依赖,任何装有 Node 的主机可跑)。
  *
  * 分三档,从易到难,前一档不过不必看后一档:
- *   P0 基础面  三服务健康 + 身份入口形状(无需身份源、无需管理员)
+ *   P0 基础面  三服务健康 + Portal 首页 + 首次安装表单 + 身份入口形状
  *   P1 策略面  需要管理员凭据(环境变量注入),验登录端点应答
  *   P2 全链    需要企业身份源(如 Keycloak)与夹具,验 discover→begin→回调→会话
  *
@@ -34,8 +34,8 @@ import https from "node:https";
 const { values: args } = parseArgs({
     options: {
         base: { type: "string", default: process.env.MOSAIC_PROBE_BASE || "http://127.0.0.1:8084/api" },
-        portal: { type: "string", default: process.env.MOSAIC_PROBE_PORTAL || "http://127.0.0.1:8086" },
-        admin: { type: "string", default: process.env.MOSAIC_PROBE_ADMIN_URL || "http://127.0.0.1:8090" },
+        portal: { type: "string", default: process.env.MOSAIC_PROBE_PORTAL || "http://localhost:8086" },
+        admin: { type: "string", default: process.env.MOSAIC_PROBE_ADMIN_URL || "http://localhost:8090" },
         level: { type: "string", default: "p0" },
         init: { type: "boolean", default: false },
         "admin-account": { type: "string", default: process.env.MOSAIC_PROBE_ADMIN_ACCOUNT || "" },
@@ -107,12 +107,32 @@ async function probeP0() {
         }
     }
 
+    try {
+        const page = await fetch(`${PORTAL}/`, { signal: AbortSignal.timeout(10000) });
+        const html = page.headers.get("content-type")?.includes("text/html") === true;
+        await page.body?.cancel();
+        record("P0.7", "Portal 首页能渲染 HTML", page.status === 200 && html, `status=${page.status} html=${html}`);
+    } catch (error) {
+        record("P0.7", "Portal 首页能渲染 HTML", false, String(error).slice(0, 80));
+    }
+
     // 先读初始化状态,决定后续形态口径
     const setup = await fetchJson("/setup/status");
     const initialized = setup.body?.data?.isInitialized === true;
     needsSetup = !initialized && setup.status === 200;
     record("P0.5", "系统初始化状态可读", setup.status === 200 && typeof setup.body?.data?.isInitialized === "boolean",
         `isInitialized=${setup.body?.data?.isInitialized}`);
+
+    if (needsSetup) {
+        try {
+            const page = await fetch(`${ADMIN_URL}/setup`, { redirect: "manual", signal: AbortSignal.timeout(10000) });
+            const html = page.headers.get("content-type")?.includes("text/html") === true;
+            const hasSetupForm = html && (await page.text()).includes('name="siteName"');
+            record("P0.8", "Admin 首次安装表单可访问", page.status === 200 && hasSetupForm, `status=${page.status} form=${hasSetupForm}`);
+        } catch (error) {
+            record("P0.8", "Admin 首次安装表单可访问", false, String(error).slice(0, 80));
+        }
+    }
 
     // --init:显式授权时用注入凭据完成初始化(仅在未初始化时有效)
     if (args.init && !initialized) {
@@ -207,12 +227,13 @@ async function probeDeploy() {
     const rows = depRes.body?.data ?? [];
     record("D2", "部署记录存在", rows.length > 0, `records=${rows.length}`);
     if (rows.length === 0) return;
-    const latest = rows.reduce((a, b) => (String(a.createdAt) >= String(b.createdAt) ? a : b));
+    // The API orders attempts by ID descending, including repeated releases in the same second.
+    const latest = rows[0];
     await fetchJson(`/system/deploy/deployments/${latest.deploymentId}/refresh`, { method: "POST" });
     const cur = ((await fetchJson(`/system/deploy/deployments?appId=${app.appId}`)).body?.data ?? [])
         .find((d) => d.deploymentId === latest.deploymentId) ?? latest;
-    record("D3", "部署 healthy 投影", cur.state === "healthy" && cur.isStale !== true,
-        `deploymentId=${cur.deploymentId} state=${cur.state} stale=${cur.isStale}`);
+    record("D3", "本次部署 healthy", cur.attemptPhase === "healthy" && cur.state === "healthy" && cur.isStale !== true,
+        `deploymentId=${cur.deploymentId} phase=${cur.attemptPhase ?? "legacy"} state=${cur.state} stale=${cur.isStale}`);
 
     // 部署即暴露:域名对公网/内网直接可答(不经平台代理)。
     const domain = (args["domain"] || cur.resolvedUrl || "").replace(/^https?:\/\//, "").replace(/\/$/, "");

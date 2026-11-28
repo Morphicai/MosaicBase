@@ -2,7 +2,7 @@
   "name": "@mosaic-base/client-sdk",
   "version": "1.0.0",
   "description": "Mosaic Base C \u7aef\u4e1a\u52a1 SDK\uff1aHTTP\u3001\u5b58\u50a8\u3001\u52a8\u6001\u5185\u5bb9\u4e0e\u6570\u636e\u96c6\u5408\uff1b\u8ba4\u8bc1\u7531 @mosaic-base/auth-sdk \u63d0\u4f9b",
-  "author": "Optimus Team <team@example.com>",
+  "author": "Morphix",
   "license": "MIT",
   "main": "dist/index.js",
   "types": "dist/index.d.ts",

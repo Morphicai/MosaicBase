@@ -40,3 +40,83 @@
   body { @apply bg-background text-foreground; font-family: Arial, "PingFang SC", "Microsoft YaHei", sans-serif; }
   a, button, input, select { touch-action: manipulation; }
 }
+
+@layer components {
+  .rich-text-content {
+    @apply min-w-0 break-words leading-relaxed;
+  }
+  .rich-text-content > * + * {
+    @apply mt-4;
+  }
+  .rich-text-content :is(h1, h2, h3, h4) {
+    @apply font-semibold tracking-tight;
+  }
+  .rich-text-content h1 { @apply text-2xl; }
+  .rich-text-content h2 { @apply text-xl; }
+  .rich-text-content h3 { @apply text-lg; }
+  .rich-text-content ul { @apply list-disc pl-6; }
+  .rich-text-content ol { @apply list-decimal pl-6; }
+  .rich-text-content li + li { @apply mt-1; }
+  .rich-text-content blockquote { @apply border-l-2 pl-4 text-muted-foreground; }
+  .rich-text-content pre { @apply overflow-auto rounded-md bg-muted p-3 text-sm; }
+  .rich-text-content :not(pre) > code { @apply rounded bg-muted px-1; }
+  .rich-text-content a { @apply underline underline-offset-2; }
+  .rich-text-content img { @apply h-auto max-w-full rounded-md; }
+  .metadata-inline-reference {
+    @apply mx-px inline-block max-w-full cursor-grab rounded-md border border-sky-500/30 bg-sky-500/10 px-1.5 align-baseline text-xs font-medium break-all text-sky-800 select-none active:cursor-grabbing dark:text-sky-300;
+  }
+  .metadata-inline-reference.ProseMirror-selectednode { @apply outline-2 outline-offset-1 outline-sky-500; }
+  img.metadata-inline-reference { @apply block min-h-7 bg-sky-500/10 py-1; }
+}
+
+@layer components {
+  .metadata-reference {
+    @apply relative min-w-0;
+  }
+  .metadata-reference-inline {
+    display: inline;
+  }
+  .metadata-reference-inline > .metadata-reference-value {
+    @apply rounded-sm bg-sky-500/10 px-0.5 decoration-sky-500/55 decoration-dotted underline underline-offset-3 [box-decoration-break:clone];
+  }
+  .metadata-reference-image > .metadata-reference-value {
+    @apply block;
+  }
+  .metadata-reference-value[data-drag-handle] {
+    @apply cursor-grab active:cursor-grabbing;
+  }
+  .metadata-reference-actions {
+    @apply pointer-events-none absolute top-full start-0 z-10 inline-flex gap-0.5 rounded-md border bg-popover p-0.5 text-popover-foreground opacity-0 shadow-sm;
+  }
+  :is(.metadata-reference-field, .metadata-reference-image) > .metadata-reference-actions {
+    @apply top-1 end-1 start-auto;
+  }
+  .metadata-reference:hover > .metadata-reference-actions,
+  .metadata-reference:focus-within > .metadata-reference-actions {
+    @apply pointer-events-auto opacity-100;
+  }
+  @media (hover: none) {
+    .metadata-reference-actions {
+      @apply pointer-events-auto static ms-1 align-middle opacity-100;
+    }
+  }
+}
+
+@layer components {
+  .metadata-field-menu-trigger {
+    @apply pointer-events-none absolute end-1 top-1 z-10 rounded-md bg-background opacity-0;
+  }
+  .metadata-field:hover > .metadata-field-menu-trigger,
+  .metadata-field:focus-within > .metadata-field-menu-trigger,
+  .metadata-field-menu-trigger:has([data-state="open"]) {
+    @apply pointer-events-auto opacity-100;
+  }
+  .metadata-field:has(> .metadata-field-menu-trigger) :is(input[data-slot="input"], textarea[data-slot="textarea"], .tiptap) {
+    @apply pe-10;
+  }
+  @media (hover: none) {
+    .metadata-field-menu-trigger {
+      @apply pointer-events-auto opacity-100;
+    }
+  }
+}

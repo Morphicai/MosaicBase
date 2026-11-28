@@ -8,7 +8,7 @@ import { writeFile } from 'node:fs/promises';
 export async function provisionProductionStorage({ root, page, origin, portalOrigin, request, fetch, compose, enable, getCredentials, bytes, check, artifacts }) {
   await enable();
   const credentials = getCredentials();
-  const requireCore = createRequire(join(root, 'packages/optimus-api/package.json'));
+  const requireCore = createRequire(join(root, 'packages/core/package.json'));
   const { S3Client, CreateBucketCommand, ListObjectsV2Command } = requireCore('@aws-sdk/client-s3');
   const port = (await compose(['port', 'rustfs', '9000'])).stdout.trim().split(':').at(-1);
   const client = new S3Client({ endpoint: 'http://127.0.0.1:' + port, region: 'us-east-1', forcePathStyle: true, credentials, maxAttempts: 1 });

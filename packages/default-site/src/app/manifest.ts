@@ -10,7 +10,7 @@ export default async function manifest(): Promise<MetadataRoute.Manifest> {
     name: site?.name || BRAND_NAME,
     short_name: site?.name || BRAND_COMPACT_NAME,
     description: site?.description,
-    start_url: site ? `/${site.language}` : '/',
+    start_url: '/',
     display: 'standalone',
     background_color: '#ffffff',
     theme_color: BRAND_MARK.primary,

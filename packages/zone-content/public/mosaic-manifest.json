@@ -1,0 +1,16 @@
+{
+  "$comment": [
+    "声明博客的主路由；实际生效的路由由博客安装器登记。",
+    "历史语言路由和授权预览需要显式启用兼容项。"
+  ],
+
+  "manifestVersion": 1,
+  "revision": 2,
+
+  "name": "Mosaic Blog",
+
+  "entryType": "zone",
+  "pathPattern": "/blog/*",
+
+  "permissions": {}
+}

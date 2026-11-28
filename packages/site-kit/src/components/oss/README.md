@@ -171,9 +171,6 @@ Both components forward `className` unchanged, so plain Tailwind works:
 />
 ```
 
-A runnable example lives in `src/app/examples/oss-components/page.tsx` (open
-`/examples/oss-components` in development).
-
 ## Utility Functions
 
 Every helper is exported directly from `@/components/oss` (see `index.ts`); the type definitions

@@ -16,14 +16,14 @@ import assert from "node:assert/strict";
 import { randomBytes } from "node:crypto";
 import { Readable } from "node:stream";
 import { writeFile } from "node:fs/promises";
-import { runCli } from "../packages/optimus-cli/src/cli.mjs";
-import { ActorSession } from "../packages/optimus-cli/src/core/actor-session.mjs";
-import { Redactor } from "../packages/optimus-cli/src/core/output.mjs";
-import { loadTarget } from "../packages/optimus-cli/src/core/target.mjs";
+import { runCli } from "../packages/cli/src/cli.mjs";
+import { ActorSession } from "../packages/cli/src/core/actor-session.mjs";
+import { Redactor } from "../packages/cli/src/core/output.mjs";
+import { loadTarget } from "../packages/cli/src/core/target.mjs";
 import { chromium } from "playwright";
 
 const apiOrigin = required("AUTH_E2E_API_ORIGIN").replace(/\/$/, "");
-const cliEnvironment = { ...process.env, OPTIMUS_CLI_ORIGIN: apiOrigin };
+const cliEnvironment = { ...process.env, MOSAIC_CLI_ORIGIN: apiOrigin };
 const results = [];
 const providers = new Set((process.env.AUTH_E2E_PROVIDERS || "auth0").split(",").map((value) => value.trim()).filter(Boolean));
 

@@ -77,7 +77,7 @@ function buildThemeInitScript(storageKey: string, defaultTheme: Theme): string {
 export function ThemeProvider({
   children,
   defaultTheme = 'auto',
-  storageKey = 'optimus-theme',
+  storageKey = 'mosaic-theme',
 }: ThemeProviderProps) {
   const [theme, setThemeState] = useState<Theme>(defaultTheme);
   const [resolvedTheme, setResolvedTheme] = useState<'light' | 'dark'>('light');

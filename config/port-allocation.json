@@ -16,32 +16,18 @@
       "productionPublished": true
     },
     {
-      "key": "optimus-ui",
-      "class": "platform",
-      "runtimePort": 8082,
-      "reservedPort": 8083,
-      "productionPublished": false
-    },
-    {
-      "key": "optimus-api",
+      "key": "mosaic-core",
       "class": "platform",
       "runtimePort": 8084,
       "reservedPort": 8085,
       "productionPublished": false
     },
     {
-      "key": "optimus-next",
+      "key": "mosaic-portal",
       "class": "platform",
       "runtimePort": 8086,
       "reservedPort": 8087,
       "productionPublished": true
-    },
-    {
-      "key": "agent-service",
-      "class": "platform",
-      "runtimePort": 8088,
-      "reservedPort": 8089,
-      "productionPublished": false
     },
     {
       "key": "mosaic-admin",

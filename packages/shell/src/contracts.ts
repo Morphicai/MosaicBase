@@ -49,13 +49,23 @@ export interface ModuleDefinition {
   entry: string;
   expose: string;
   enabled: boolean;
+  contractMajor?: number;
+  producer?: string;
+  version?: string;
 }
+export interface RegistrySnapshot {
+  revision: number;
+  target: Target;
+  capabilities: Readonly<Record<string, ModuleDefinition>>;
+}
+export interface RegistryPair { node: RegistrySnapshot; browser: RegistrySnapshot }
 export interface Bootstrap {
   appId: string;
   target: Target;
   shell: string;
   bindings: Readonly<Record<string, string>>;
   modules: Readonly<Record<string, ModuleDefinition>>;
+  revision?: number;
 }
 export interface HostContext {
   fetch?: typeof fetch;
@@ -64,6 +74,7 @@ export interface HostContext {
   subject?: Subject;
   httpPolicies?: Readonly<Record<string, HttpPolicy>>;
   capabilityOptions?: Readonly<Record<string, unknown>>;
+  contractMajors?: Readonly<Record<string, number>>;
 }
 export interface FactoryContext {
   appId: string;
@@ -76,9 +87,24 @@ export interface FactoryContext {
 export interface Disposable { dispose?(): void | Promise<void> }
 export interface CapabilityModule { createSdk(context: FactoryContext): object | Promise<object> }
 export type LoadModule = (definition: ModuleDefinition) => Promise<unknown>;
+export interface LocaleSnapshot {
+  locale: string;
+  fallbackLocale: 'en-US';
+  supportedLocales: readonly string[];
+  source: 'preference' | 'browser' | 'fallback';
+}
+export interface LocaleReader {
+  getLocale(): string;
+  getSupportedLocales(): readonly string[];
+}
+export interface BrowserLocale extends LocaleReader {
+  setLocale(locale: string): Promise<void>;
+  subscribe(listener: (locale: string) => void): () => void;
+}
 export interface SdkRegistry {
   'platform.http': HttpService;
   'platform.storage': StorageService;
+  'platform.locale': LocaleReader | BrowserLocale;
 }
 export interface Shell {
   readonly appId: string;

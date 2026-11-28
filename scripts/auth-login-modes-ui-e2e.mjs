@@ -1,18 +1,21 @@
 #!/usr/bin/env node
-/** Actual React supplier component in the dev Portal; API is an explicitly labelled fixture. */
+/** Actual React supplier component in an isolated Next app; API is an explicitly labelled fixture. */
 import assert from 'node:assert/strict';
 import { randomUUID, randomBytes } from 'node:crypto';
+import { spawn } from 'node:child_process';
+import { once } from 'node:events';
+import { copyFile, mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { createRequire } from 'node:module';
-import { mkdir, writeFile } from 'node:fs/promises';
+import { createServer } from 'node:net';
+import { join, resolve } from 'node:path';
+import { setTimeout as delay } from 'node:timers/promises';
 import { chromium } from 'playwright';
-const require = createRequire(new URL('../packages/optimus-ui/package.json', import.meta.url));
-const expect = require('@playwright/test').expect.configure({ timeout: 15000 });
-const origin = process.env.AUTH_E2E_PORTAL_ORIGIN || 'http://localhost:8086';
-assert.ok(['localhost', '127.0.0.1'].includes(new URL(origin).hostname));
-const artifacts = '.dev/auth-acceptance/login-modes-ui'; await mkdir(artifacts, { recursive: true });
-console.log('Launching browser acceptance');
-const browser = await chromium.launch({ channel: 'chrome', headless: true, timeout: 30000 });
-console.log('Browser ready');
+import { expect as playwrightExpect } from 'playwright/test';
+const expect = playwrightExpect.configure({ timeout: 15000 });
+const root = resolve(import.meta.dirname, '..');
+const artifacts = resolve(root, '.dev/auth-acceptance/login-modes-ui'); await mkdir(artifacts, { recursive: true });
+const fixture = await mkdtemp(join(artifacts, 'fixture-'));
+let browser, server, serverLog = '';
 const checks = [], transactions = new Map();
 let signedIn = false, completeCalls = 0, beginCalls = 0, delayAuthentication = false, finishDelay;
 const config = { realmKey: 'default-client', name: 'Fixture', version: 'modes', methods: [
@@ -26,6 +29,32 @@ const config = { realmKey: 'default-client', name: 'Fixture', version: 'modes', 
   { connectionKey: 'form', kind: 'custom-form', mode: 'form', slug: 'email', icon: 'email', name: 'Standard form', displayOrder: 2, form: { version: 1, fields: [{ id: 'account', type: 'text', label: 'Form account', required: true }], actions: [{ key: 'collect', label: 'Continue form' }] } },
 ] };
 try {
+  const tcp = createServer().listen(0, '127.0.0.1');
+  await once(tcp, 'listening');
+  const port = tcp.address().port;
+  await new Promise((done, fail) => tcp.close(error => error ? fail(error) : done()));
+  const origin = 'http://127.0.0.1:' + port;
+  const routeDir = join(fixture, 'app/examples/auth-custom-ui');
+  await mkdir(routeDir, { recursive: true });
+  const source = join(root, 'examples/auth-provider-custom-ui');
+  for (const file of ['DemoPage.tsx', 'ExampleLogin.tsx', 'RenderingFailureExample.tsx']) {
+    await copyFile(join(source, file), join(routeDir, file === 'DemoPage.tsx' ? 'page.tsx' : file));
+  }
+  await writeFile(join(fixture, 'app/layout.tsx'), 'export default function Layout({ children }: { children: React.ReactNode }) { return <html lang="en"><body>{children}</body></html> }');
+  await writeFile(join(fixture, 'app/page.tsx'), 'export default function Page() { return <p>Auth test fixture</p> }');
+  const next = createRequire(import.meta.url).resolve('next/dist/bin/next');
+  server = spawn(process.execPath, [next, 'dev', '--webpack', '--hostname', '127.0.0.1', '-p', String(port)], {
+    cwd: fixture, env: { ...process.env, NEXT_TELEMETRY_DISABLED: '1' }, stdio: ['ignore', 'pipe', 'pipe'],
+  });
+  for (const stream of [server.stdout, server.stderr]) stream.on('data', data => { serverLog = (serverLog + data).slice(-6000); });
+  let ready = false;
+  for (let i = 0; i < 90 && server.exitCode === null; i++) {
+    ready = await fetch(origin, { signal: AbortSignal.timeout(1000) }).then(res => res.ok, () => false);
+    if (ready) break;
+    await delay(250);
+  }
+  assert(ready, 'Auth fixture did not start');
+  browser = await chromium.launch({ channel: process.env.AUTH_E2E_BROWSER_CHANNEL, headless: true, timeout: 30000 });
   const context = await browser.newContext(), page = await context.newPage();
   await page.route('**/auth-ui-fixture/*.svg', route => route.request().url().endsWith('broken.svg')
     ? route.fulfill({ status: 404, body: 'Missing image' })
@@ -88,12 +117,12 @@ try {
   await expect(page.locator('button[data-auth-connection="broken-logo"] svg path[fill="#F25022"]')).toHaveCount(1);
   await page.getByLabel('Preview theme').selectOption('dark');
   await expect(googleA.locator('img')).toHaveAttribute('src', '/auth-ui-fixture/dark.svg');
-  await expect(page.locator('.optimus-auth')).toHaveAttribute('data-theme', 'dark');
-  assert.equal(await page.locator('.optimus-auth').evaluate(panel => getComputedStyle(panel).backgroundColor), 'rgb(21, 28, 40)');
+  await expect(page.locator('.mosaic-auth')).toHaveAttribute('data-theme', 'dark');
+  assert.equal(await page.locator('.mosaic-auth').evaluate(panel => getComputedStyle(panel).backgroundColor), 'rgb(21, 28, 40)');
   await page.getByLabel('Preview layout').selectOption('embedded');
-  assert.equal(await page.locator('.optimus-auth').evaluate(panel => getComputedStyle(panel).borderTopWidth), '0px');
+  assert.equal(await page.locator('.mosaic-auth').evaluate(panel => getComputedStyle(panel).borderTopWidth), '0px');
   await page.setViewportSize({ width: 320, height: 760 });
-  assert.equal(await page.locator('.optimus-auth').evaluate(panel => panel.scrollWidth <= panel.clientWidth), true);
+  assert.equal(await page.locator('.mosaic-auth').evaluate(panel => panel.scrollWidth <= panel.clientWidth), true);
   await page.screenshot({ path: artifacts + '/mobile-dark-embedded.png', fullPage: true });
   await page.setViewportSize({ width: 1000, height: 900 });
   await page.getByLabel('Preview theme').selectOption('light'); await page.getByLabel('Preview layout').selectOption('card');
@@ -114,7 +143,7 @@ try {
   signedIn = false; await page.goto(origin + '/examples/auth-custom-ui');
   await select('custom'); await page.getByRole('button', { name: 'Cancel supplier login' }).click();
   await expect(page.getByRole('tablist', { name: 'Sign-in methods' })).toBeVisible();
-  await expect(page.locator('.optimus-auth').getByRole('alert')).toHaveCount(0); assert.equal(signedIn, false);
+  await expect(page.locator('.mosaic-auth').getByRole('alert')).toHaveCount(0); assert.equal(signedIn, false);
   checks.push('explicit-cancellation');
 
   await page.goto(origin + '/examples/auth-custom-ui'); await select('custom'); await page.getByRole('button', { name: 'Continue with supplier' }).click();
@@ -152,4 +181,16 @@ try {
   await writeFile(artifacts + '/report.json', JSON.stringify({ status: 'passed', apiFixture: true, checks }, null, 2));
   console.log(JSON.stringify({ status: 'passed', apiFixture: true, checks }));
   await context.close();
-} finally { finishDelay?.(); await browser.close(); }
+} catch (error) {
+  process.stderr.write(serverLog);
+  throw error;
+} finally {
+  finishDelay?.();
+  await browser?.close();
+  if (server && server.exitCode === null && server.signalCode === null) {
+    const exited = once(server, 'exit');
+    server.kill();
+    await Promise.race([exited, delay(2500)]);
+  }
+  await rm(fixture, { recursive: true, force: true });
+}

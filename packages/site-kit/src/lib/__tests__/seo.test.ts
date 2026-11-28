@@ -49,7 +49,7 @@ describe("buildRootMetadata", () => {
         expect(meta.title).toBeUndefined();
         expect(meta.description).toBeUndefined();
         expect(meta.metadataBase).toBeUndefined();
-        expect(JSON.stringify(meta)).not.toMatch(/Optimus|Morphix/); // 站点元信息不含产品品牌名，已改为只含部署者的站点名
+        expect(JSON.stringify(meta)).not.toMatch(/Mosaic|Morphix/); // 站点元信息不含产品品牌名，已改为只含部署者的站点名
     });
 
     it("never declares a canonical of its own: that belongs to each page", () => {

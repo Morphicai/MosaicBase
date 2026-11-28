@@ -3,9 +3,9 @@
 import assert from 'node:assert/strict';
 import { randomBytes } from 'node:crypto';
 import { Readable } from 'node:stream';
-import { runCli } from '../packages/optimus-cli/src/cli.mjs';
+import { runCli } from '../packages/cli/src/cli.mjs';
 
-const cliEnv = { ...process.env, OPTIMUS_CLI_ORIGIN: process.env.AUTH_E2E_API_ORIGIN || process.env.OPTIMUS_CLI_ORIGIN || 'http://localhost:8084', OPTIMUS_CLI_STATE_DIR: '.dev/auth-acceptance/form-cli-state' };
+const cliEnv = { ...process.env, MOSAIC_CLI_ORIGIN: process.env.AUTH_E2E_API_ORIGIN || process.env.MOSAIC_CLI_ORIGIN || 'http://localhost:8084', MOSAIC_CLI_STATE_DIR: '.dev/auth-acceptance/form-cli-state' };
 const realm = process.env.AUTH_E2E_REALM_KEY || 'default-client';
 let output = '';
 const code = await runCli(['auth', 'methods', '--realm', realm, '--as', 'anonymous', '--json'], {
@@ -39,11 +39,11 @@ if ((!process.env.AUTH_E2E_SUPABASE_TEST_EMAIL || !process.env.AUTH_E2E_SUPABASE
   const host = new URL(project).hostname;
   assert.ok(host.endsWith('.supabase.co') && email.connectionKey.includes(host.split('.')[0]), 'Provision only the configured Supabase test project');
   const key = process.env.AUTH_E2E_SUPABASE_SECRET_KEY;
-  const account = `optimus-form-e2e-${randomBytes(12).toString('hex')}@testing.invalid`;
+  const account = `mosaic-form-e2e-${randomBytes(12).toString('hex')}@testing.invalid`;
   const password = `Aa1!${randomBytes(24).toString('base64url')}#Z9`;
   const headers = { apikey: key, Authorization: `Bearer ${key}`, 'content-type': 'application/json' };
   const created = await fetch(project + '/auth/v1/admin/users', { method: 'POST', headers, signal: AbortSignal.timeout(15000),
-    body: JSON.stringify({ email: account, password, email_confirm: true, app_metadata: { managed_by: 'optimus-form-e2e' }, user_metadata: { full_name: 'Form acceptance fixture' } }) });
+    body: JSON.stringify({ email: account, password, email_confirm: true, app_metadata: { managed_by: 'mosaic-form-e2e' }, user_metadata: { full_name: 'Form acceptance fixture' } }) });
   const body = await created.json(); assert.ok(created.ok && body.id, `Disposable Supabase test-user provisioning failed (HTTP ${created.status})`);
   cliEnv.AUTH_E2E_SUPABASE_TEST_EMAIL = account; cliEnv.AUTH_E2E_SUPABASE_TEST_PASSWORD = password;
   cleanupUpstream = async () => {

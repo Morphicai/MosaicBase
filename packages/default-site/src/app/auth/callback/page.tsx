@@ -31,8 +31,8 @@ export default function AuthCallbackPage() {
         setMessage('Your sign-in session could not be verified. Please try again.');
         return;
       }
-      const target = safeReturnPath(window.sessionStorage.getItem('optimus:auth:return-to'));
-      window.sessionStorage.removeItem('optimus:auth:return-to');
+      const target = safeReturnPath(window.sessionStorage.getItem('mosaic:auth:return-to'));
+      window.sessionStorage.removeItem('mosaic:auth:return-to');
       window.location.replace(target);
     };
     void complete();

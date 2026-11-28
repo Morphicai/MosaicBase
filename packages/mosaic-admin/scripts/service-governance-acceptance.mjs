@@ -15,12 +15,18 @@ export async function runServiceGovernanceAcceptance({
     const entries = async () =>
         (await page.request.get(origin + "/api/services")).json();
     const row = (key) => page.getByTestId("service-row-" + key);
-    const tab = (name) => page.getByRole("tab", { name, exact: true }).click();
+    const serviceAction = async (key, name) => {
+        await row(key).getByRole("button", { name: "More actions", exact: true }).click();
+        await page.getByRole("menuitem", { name, exact: true }).click();
+    };
+    const detail = () => page.locator('[data-slot="sheet-content"]');
+    const openDetail = key => row(key).locator('#service-detail-trigger-' + key).click();
     const manualKey = "audit-" + "k".repeat(44);
     await chooseLanguage(page, "en-US");
     await page.goto(origin + "/services");
+    await page.getByRole("button", { name: "Add application", exact: true }).click();
     await page
-        .getByRole("button", { name: "Register service", exact: true })
+        .getByRole("button", { name: "Register manually", exact: true })
         .click();
     await dialog().locator("#service-key").fill(manualKey);
     await dialog()
@@ -107,9 +113,7 @@ export async function runServiceGovernanceAcceptance({
     );
     release();
     await row(manualKey).waitFor();
-    await row(manualKey)
-        .getByRole("button", { name: "Edit", exact: true })
-        .click();
+    await serviceAction(manualKey, "Edit");
     assert.equal(await dialog().locator("#service-key").isDisabled(), true);
     await dialog().locator("#service-name").fill("Edited manual service");
     await dialog()
@@ -140,9 +144,7 @@ export async function runServiceGovernanceAcceptance({
     const before = (await entries()).find(
         (entry) => entry.key === "audit-demo",
     );
-    await row("audit-demo")
-        .getByRole("button", { name: "Edit", exact: true })
-        .click();
+    await serviceAction("audit-demo", "Edit");
     await dialog()
         .locator("#service-targets")
         .fill(
@@ -165,9 +167,7 @@ export async function runServiceGovernanceAcceptance({
             );
         },
     );
-    await row("audit-demo")
-        .getByRole("button", { name: "Rollback", exact: true })
-        .click();
+    await serviceAction("audit-demo", "Rollback");
     await dialog()
         .getByRole("button", { name: "Confirm", exact: true })
         .click();
@@ -203,34 +203,22 @@ export async function runServiceGovernanceAcceptance({
         ).status(),
         200,
     );
-    await page.getByRole("button", { name: "Refresh", exact: true }).click();
-    await row(noHistory.key)
-        .getByRole("button", { name: "Rollback", exact: true })
-        .click();
-    await dialog()
-        .getByRole("button", { name: "Confirm", exact: true })
-        .click();
-    await dialog().waitFor({ state: "hidden" });
-    await check(
-        "missing Gateway history reports no rollback instead of implying a change",
-        async () => {
-            await page
-                .getByRole("status")
-                .getByText("No previous Gateway configuration is available.", {
-                    exact: true,
-                })
-                .waitFor();
-            assert.equal(
-                (await entries()).find((entry) => entry.key === noHistory.key)
-                    .gatewayConfigVersion,
-                1,
-            );
-        },
-    );
+    await page.reload();
+    await row(noHistory.key).getByRole("button", { name: "More actions", exact: true }).click();
+    await check("rollback is unavailable without a previous configuration", async () => {
+        assert.equal(await page.getByRole("menuitem", { name: "Rollback", exact: true }).count(), 0);
+        const current = (await entries()).find((entry) => entry.key === noHistory.key);
+        const response = await page.request.post(origin + "/api/services/" + noHistory.key + "/gateway/rollback", {
+            headers: { Origin: origin },
+            data: { expectedServiceId: current.id, expectedRevision: current.configurationRevision },
+        });
+        assert.equal(response.status(), 200);
+        assert.equal((await response.json()).rolledBack, false);
+    });
+    await page.keyboard.press("Escape");
 
     await page.clock.install();
     await page.reload();
-    await tab("Runtime");
     let oldArrived, releaseOld;
     const oldStarted = new Promise((resolve) => {
             oldArrived = resolve;
@@ -254,10 +242,7 @@ export async function runServiceGovernanceAcceptance({
     await oldStarted;
     await new Promise((resolve) => setTimeout(resolve, 1100));
     await command({ action: "probe" });
-    await tab("Registry");
-    await row("audit-demo")
-        .getByRole("button", { name: "Edit", exact: true })
-        .click();
+    await serviceAction("audit-demo", "Edit");
     await dialog().locator("#service-name").fill("Updated while polling");
     await dialog()
         .getByRole("button", { name: "Save service", exact: true })
@@ -277,7 +262,7 @@ export async function runServiceGovernanceAcceptance({
         (value) => new Date(value).toLocaleString("en-US"),
         freshDate,
     );
-    await tab("Runtime");
+    await openDetail("audit-demo");
     await page
         .getByTestId("service-status-audit-demo")
         .getByText(dateLabel, { exact: true })
@@ -324,10 +309,9 @@ export async function runServiceGovernanceAcceptance({
         path: join(artifacts, "services-runtime-en.png"),
         fullPage: true,
     });
-    await tab("Registry");
-    await row(manualKey)
-        .getByRole("button", { name: "Edit", exact: true })
-        .click();
+    await page.keyboard.press("Escape");
+    await detail().waitFor({state:"hidden"});
+    await serviceAction(manualKey, "Edit");
     await dialog().locator("#service-targets").fill("{broken");
     await dialog()
         .getByRole("button", { name: "Save service", exact: true })
@@ -356,6 +340,12 @@ export async function runServiceGovernanceAcceptance({
     await dialog().locator("#service-name").focus();
     await page.keyboard.press("Tab");
     assert.equal(
+        await dialog().getByRole("button", { name: "Gateway scope", exact: true })
+            .evaluate((el) => el === document.activeElement),
+        true,
+    );
+    await page.keyboard.press("Tab");
+    assert.equal(
         await dialog()
             .locator("#service-scope")
             .evaluate((el) => el === document.activeElement),
@@ -370,7 +360,7 @@ export async function runServiceGovernanceAcceptance({
     await chooseLanguage(page, "zh-CN");
     await page.goto(origin + "/services");
     await page.getByLabel("切换主题", { exact: true }).click();
-    await page.getByRole("tab", { name: "事件", exact: true }).click();
+    await openDetail("audit-demo");
     await page.screenshot({
         path: join(artifacts, "services-events-dark-zh.png"),
         fullPage: true,
@@ -384,8 +374,11 @@ export async function runServiceGovernanceAcceptance({
                     () => document.documentElement.scrollWidth <= innerWidth,
                 ),
             );
+            await page.keyboard.press("Escape");
+            await detail().waitFor({state:"hidden"});
+            await page.getByRole("button", { name: "新增应用", exact: true }).click();
             await page
-                .getByRole("button", { name: "登记服务", exact: true })
+                .getByRole("button", { name: "手动登记", exact: true })
                 .click();
             await dialog().locator("#service-key").fill("audit-mobile");
             await page.screenshot({

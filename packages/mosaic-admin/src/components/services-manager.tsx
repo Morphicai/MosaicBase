@@ -1,8 +1,11 @@
 "use client";
 import { Checkbox } from "@/components/ui/checkbox";
 import { FederationManager } from './federation-manager';
+import { ApplicationDeclarationDetails } from './application-declarations-manager';
 import { useInterfaceText } from "@/components/providers";
 import { useEffect, useRef, useState } from "react";
+import { Blocks, ChevronDown, Ellipsis, Plus, Route, Search, Server } from "lucide-react";
+import { Collapsible } from "radix-ui";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -16,6 +19,13 @@ import {
     DialogHeader,
     DialogTitle,
 } from "@/components/ui/dialog";
+import {
+    DropdownMenu,
+    DropdownMenuContent,
+    DropdownMenuItem,
+    DropdownMenuSeparator,
+    DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import {
     Table,
     TableBody,
@@ -31,11 +41,21 @@ import {
     SelectTrigger,
     SelectValue,
 } from "@/components/ui/select";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import Link from "next/link";
+import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
+import { declarationError, declarationLabel, type ApplicationDeclaration } from "@/lib/service-workspace-contract";
 import { Badge } from "@/components/ui/badge";
+import { EmptyState } from "@/components/ui/empty-state";
+import { SkeletonRegion, SkeletonRows } from "@/components/ui/skeleton";
+import { WorkspacePageHeading } from "@/components/workspace-presentation";
+import { serviceDestinations, serviceTrustLevel, serviceTrustLevels, ServiceBuiltIn, ServiceDetailsProvider, ServiceFieldTip, ServiceRouting, ServiceTrust } from "./service-directory-details";
+import { defaultServiceListView, ServiceListToolbar, type HealthStatus, type IntegrationStatus } from "./service-list-toolbar";
+import { matches } from "@mosaic-base/permission";
+import { EntityIcon } from "@/components/ui/entity-icon";
+import { IconPicker } from "@/components/ui/icon-picker";
 import zhMessages from "@/lib/messages/zh-CN.json";
 import enMessages from "@/lib/messages/en-US.json";
-import type { ServiceEntry, ServiceWorkspace } from "@/lib/service-management";
+import type { ServiceEntry, ServiceStatus, ServiceWorkspace } from "@/lib/service-management";
 import { parseRoutePattern, isReservedRootedPattern, routePatternsOverlap, simulateRouteMatch } from "@mosaic-base/common";
 const lines = (text: string) =>
     text
@@ -49,12 +69,11 @@ const metric = (source: unknown, path: string) => {
             value && typeof value === "object"
                 ? (value as Record<string, unknown>)[part]
                 : undefined;
-    return typeof value === "number" ? value : "—";
+    return typeof value === "number" ? value : null;
 };
 type Draft = {
     data: ServiceEntry;
     editing: boolean;
-    simple: boolean;
     targets: string;
     permissions: string;
     grants: string;
@@ -85,25 +104,75 @@ const editable = (s: ServiceEntry) =>
             .map((k) => [k, s[k as keyof ServiceEntry]]),
     ), ...(s.id && s.id > 0 ? { expectedServiceId: s.id, expectedRevision: s.configurationRevision } : {}) });
 const baseline = (s: ServiceEntry) => ({ expectedServiceId: s.id, expectedRevision: s.configurationRevision });
+const canEditService = (s: ServiceEntry) => !s.builtin && !s.declarationManaged;
+const canRetryInstall = (s: ServiceEntry) => !s.builtin && s.installStatus === "failed";
+
+function DetailsTrigger({ show, hide }: { show: string; hide: string }) {
+    return (
+        <Collapsible.Trigger asChild>
+            <Button type="button" size="sm" variant="outline" className="group">
+                <span className="group-data-[state=open]:hidden">{show}</span>
+                <span className="hidden group-data-[state=open]:inline">{hide}</span>
+                <ChevronDown aria-hidden="true" className="size-4 group-data-[state=open]:rotate-180" />
+            </Button>
+        </Collapsible.Trigger>
+    );
+}
+
+function DetailsPayload({ value }: { value: unknown }) {
+    return (
+        <Collapsible.Content className="min-w-0">
+            <pre className="mt-3 max-h-80 overflow-auto whitespace-pre-wrap break-all rounded-md border bg-muted/40 p-3 font-mono text-xs leading-relaxed">{JSON.stringify(value, null, 2)}</pre>
+        </Collapsible.Content>
+    );
+}
+
+function eventTime(value: string, locale: string) {
+    const date = new Date(value);
+    return Number.isNaN(date.valueOf()) ? value : new Intl.DateTimeFormat(locale, {
+        dateStyle: "medium",
+        timeStyle: "medium",
+        timeZone: "UTC",
+    }).format(date) + " UTC";
+}
+
 export function ServicesManager({
     initial,
     canWrite,
+    mfPermissions,
     locale,
+    selectedKey,
 }: {
     initial: ServiceWorkspace;
     canWrite: boolean;
+    mfPermissions: string[];
+    selectedKey?: string;
     locale: string;
 }) {
     const text = useInterfaceText();
-    const t = (locale === "zh-CN" ? zhMessages : enMessages).serviceUi;
+    const messages = locale === "zh-CN" ? zhMessages : enMessages;
+    const t = messages.serviceUi;
+    const fieldTips: Partial<Record<keyof ServiceEntry, string>> = messages.serviceFieldTips;
+    const zh = locale === "zh-CN";
+    const canReadMf = mfPermissions.some(permission => matches(permission, "platform:mf:read"));
+    const [listView, setListView] = useState(defaultServiceListView);
+    const [selection, setSelection] = useState<{ id?: number; key: string } | null>(() => {
+        const selected = selectedKey ? initial.entries.find(row => row.key === selectedKey && row.declarationOwnerId == null) : undefined;
+        return selected ? { id: selected.id, key: selected.key } : null;
+    });
+    const canReadDeployments = mfPermissions.some(permission => matches(permission, "platform:deploy:read"));
+    const detailTitleRef = useRef<HTMLHeadingElement>(null);
+    const [editingDeclaration, setEditingDeclaration] = useState(false);
+    const [originDraft, setOriginDraft] = useState<{ origin: string; source?: ApplicationDeclaration } | null>(null);
     const [data, setData] = useState(initial),
         [draft, setDraft] = useState<Draft | null>(null),
         [busy, setBusy] = useState(false),
         [error, setError] = useState(""),
         [notice, setNotice] = useState<
-            "saved" | "done" | "discovered" | "rollbackUnavailable" | null
+            "saved" | "done" | "rollbackUnavailable" | "reopened" | null
         >(null);
     const [pollError, setPollError] = useState(false);
+    const [refreshing, setRefreshing] = useState(false);
     const [probePath, setProbePath] = useState("");
     const busyRef = useRef(false),
         generationRef = useRef(0);
@@ -111,6 +180,7 @@ export function ServicesManager({
         title: string;
         action: () => Promise<unknown>;
         impactKey?: string;
+        description?: string;
     } | null>(null);
     const [impact, setImpact] = useState<
         | { state: "loading" }
@@ -150,48 +220,47 @@ export function ServicesManager({
             parsed = false;
             return null;
         });
-        if (r.status === 409) throw new Error(text("admin.applications.conflict"));
+        if (r.status === 409) {
+            if (result?.message === "APPLICATION_ORIGIN_ALREADY_REGISTERED") throw new Error(t.applicationOriginAlreadyRegistered);
+            if (path.startsWith("application-declarations") && typeof result?.message === "string" &&
+                /^(?:MF_NAMESPACE_CONFLICT|APPLICATION_(?:MANUAL_ENTRY_EXISTS|KEY_IN_USE|ORIGIN_IN_USE|KEY_CHANGED))$/.test(result.message))
+                throw new Error(declarationError(result.message, zh));
+            throw new Error(text("admin.applications.conflict"));
+        }
         if (!r.ok || !parsed)
-            throw new Error(result?.message || t.actionFailedTryAgain);
+            throw new Error(result?.message ? declarationError(result.message, zh) : t.actionFailedTryAgain);
         return result;
     }
-    async function refresh() {
-        generationRef.current++;
-        const [entries, statuses, manifests, events] = await Promise.all([
+    async function readWorkspace(): Promise<ServiceWorkspace> {
+        const [entries, statuses, manifests, events, declarations, mfRegistry] = await Promise.all([
             request<ServiceWorkspace["entries"]>("services"),
             request<ServiceWorkspace["statuses"]>("services/status"),
             request<ServiceWorkspace["manifests"]>("services/manifests"),
             request<ServiceWorkspace["events"]>("events?limit=30"),
+            request<ServiceWorkspace["declarations"]>("application-declarations"),
+            canReadMf ? request<ServiceWorkspace["mfRegistry"]>("mf/registry").catch(() => null) : null,
         ]);
-        setData({ entries, statuses, manifests, events });
+        return { entries, statuses, manifests, events, declarations, mfRegistry };
+    }
+    async function refresh() {
+        generationRef.current++;
+        setData(await readWorkspace());
         setPollError(false);
     }
     useEffect(() => {
-        let active = true,
-            running = false;
+        let active = true, running = false;
         const timer = setInterval(async () => {
             if (running || document.hidden || busyRef.current) return;
             running = true;
             const generation = generationRef.current;
             try {
-                const [statuses, manifests, events] = await Promise.all([
-                    request<ServiceWorkspace["statuses"]>("services/status"),
-                    request<ServiceWorkspace["manifests"]>(
-                        "services/manifests",
-                    ),
-                    request<ServiceWorkspace["events"]>("events?limit=30"),
-                ]);
+                const next = await readWorkspace();
                 if (
                     active &&
                     generation === generationRef.current &&
                     !busyRef.current
                 ) {
-                    setData((previous) => ({
-                        ...previous,
-                        statuses,
-                        manifests,
-                        events,
-                    }));
+                    setData(next);
                     setPollError(false);
                 }
             } catch (e) {
@@ -209,7 +278,7 @@ export function ServicesManager({
             active = false;
             clearInterval(timer);
         };
-    }, [locale]);
+    }, [locale, canReadMf]);
     async function run(action: () => Promise<void>) {
         if (busyRef.current) return;
         busyRef.current = true;
@@ -226,7 +295,7 @@ export function ServicesManager({
             setBusy(false);
         }
     }
-    function open(row?: ServiceEntry, simple = false) {
+    function open(row?: ServiceEntry, origin = "") {
         setError("");
         setDraft({
             data: row
@@ -234,22 +303,21 @@ export function ServicesManager({
                 : {
                       key: "",
                       name: "",
-                      baseUrl: "",
+                      baseUrl: origin,
                       entryType: "none",
                       enabled: true,
                       trustLevel: "third-party",
                       healthPath: "/health",
                   },
             editing: !!row,
-            simple,
             targets: JSON.stringify(row?.gatewayTargets || {}, null, 2),
             permissions: (row?.permCodes || []).join("\n"),
             grants: (row?.grants || []).join("\n"),
         });
     }
-    function confirm(title: string, action: () => Promise<unknown>, impactKey?: string) {
+    function confirm(title: string, action: () => Promise<unknown>, impactKey?: string, description?: string) {
         setError("");
-        setConfirmation({ title, action, impactKey });
+        setConfirmation({ title, action, impactKey, description });
     }
     // 影响预览:确认前加载直接引用(应用/Gateway),失败不阻塞也不伪造为空;
     // 提交仍由 action 内捕获的 expectedRevision/expectedServiceId 做 CAS,
@@ -282,7 +350,10 @@ export function ServicesManager({
     const textField = (key: keyof ServiceEntry, label: string, type = "text") =>
         draft && (
             <div key={key} className="space-y-2">
-                <Label htmlFor={`service-${key}`}>{label}</Label>
+                <div className="flex items-center gap-1">
+                    <Label htmlFor={`service-${key}`}>{label}</Label>
+                    {fieldTips[key] && <ServiceFieldTip label={label}>{fieldTips[key]}</ServiceFieldTip>}
+                </div>
                 <Input
                     id={`service-${key}`}
                     type={type}
@@ -302,44 +373,119 @@ export function ServicesManager({
                 />
             </div>
         );
+    const installLabels = new Map([
+        ["pending", t.installPending],
+        ["in_progress", t.installInProgress],
+        ["installed", t.installSucceeded],
+        ["failed", t.installFailed],
+    ]);
+    const serviceRows = data.entries.filter(row => row.declarationOwnerId == null);
+    const declaredRoutes = new Map<number, ServiceEntry[]>();
+    for (const row of data.entries) {
+        if (row.declarationOwnerId == null) continue;
+        const routes = declaredRoutes.get(row.declarationOwnerId) ?? [];
+        routes.push(row);
+        declaredRoutes.set(row.declarationOwnerId, routes);
+    }
+    const routesFor = (row: ServiceEntry) => [row, ...(row.id == null ? [] : declaredRoutes.get(row.id) ?? [])]
+        .filter(route => serviceDestinations(route, t).length > 0);
+    const statuses = new Map(data.statuses.map(status => [status.key, status]));
+    const declarations = new Map(data.declarations.map(row => [row.serviceId, row]));
+    const manifests = new Map(data.manifests.map(row => [row.key, row]));
+    const declarationFor = (row: ServiceEntry) => row.id == null ? undefined : declarations.get(row.id);
+    const statusFor = (row: ServiceEntry) => {
+        const status = statuses.get(row.key);
+        return status?.baseUrl === row.baseUrl ? status : undefined;
+    };
+    const appKeyFor = (row: ServiceEntry) => {
+        const declaration = declarationFor(row);
+        return declaration?.activeDeclaration?.appKey ?? declaration?.candidate?.declaration.appKey ?? row.key;
+    };
+    const integrationFor = (row: ServiceEntry): IntegrationStatus => {
+        if (row.enabled === false) return "disabled";
+        const declaration = declarationFor(row);
+        return declaration && !declaration.activeFingerprint ? "pending" : "enabled";
+    };
+    const healthFor = (row: ServiceEntry, status: ServiceStatus | undefined): HealthStatus | undefined =>
+        row.enabled === false ? undefined : !status ? "unprobed" : status.ok ? "healthy" : "unavailable";
+    const query = listView.query.trim().toLocaleLowerCase(locale);
+    const visibleRows = serviceRows.filter(row =>
+        (!query || [row.name, row.key, appKeyFor(row)].some(value => value.toLocaleLowerCase(locale).includes(query))) &&
+        (listView.trust === "all" || serviceTrustLevel(row) === listView.trust) &&
+        (listView.integration === "all" || integrationFor(row) === listView.integration) &&
+        (listView.health === "all" || healthFor(row, statusFor(row)) === listView.health));
+    if (listView.sort !== "default") {
+        const byName = new Intl.Collator(locale, { numeric: true, sensitivity: "base" });
+        visibleRows.sort((a, b) => {
+            if (listView.sort === "trust") {
+                const trustOrder = serviceTrustLevels.indexOf(serviceTrustLevel(a)) - serviceTrustLevels.indexOf(serviceTrustLevel(b));
+                if (trustOrder) return trustOrder;
+            }
+            const nameOrder = byName.compare(a.name, b.name);
+            return (listView.sort === "name-desc" ? -nameOrder : nameOrder) || byName.compare(a.key, b.key);
+        });
+    }
+    const selected = serviceRows.find(row => row.id === selection?.id && row.key === selection?.key);
+    const selectedDeclaration = selected && declarationFor(selected);
+    const selectedManifest = selected && !selectedDeclaration && data.manifests.find(row =>
+        row.key === selected.key && (row.hasManifest || row.pending || row.error));
+    const selectedStatus = selected && statusFor(selected);
+    const selectedEvents = selected ? data.events.filter(event => {
+        const keys = [selected.key, ...(declaredRoutes.get(selected.id ?? -1) ?? []).map(row => row.key)];
+        const target = event.payload && typeof event.payload === "object" && "key" in event.payload ? event.payload.key : event.source;
+        return typeof target === "string" && keys.includes(target);
+    }) : [];
+    const canEdit = (row: ServiceEntry) => canWrite && !row.builtin && (canEditService(row) || !!declarationFor(row));
+    function select(row: ServiceEntry, edit = false) {
+        setSelection({ key: row.key, id: row.id });
+        setEditingDeclaration(edit);
+        setError("");
+    }
+    function editService(row: ServiceEntry) {
+        if (declarationFor(row)) select(row, true);
+        else open(row);
+    }
+    function toggleAvailability(row: ServiceEntry) {
+        const declaration = declarationFor(row);
+        const enabled = row.enabled === false;
+        confirm(enabled ? t.resumeIntegration : t.pauseIntegration,
+            () => declaration
+                ? request(`application-declarations/${row.key}/enabled`, "POST", { ...baseline(row), enabled })
+                : request(`services/${row.key}`, "PUT", { ...editable(row), enabled }),
+            row.key, enabled ? t.resumeIntegrationHint : t.pauseIntegrationHint);
+    }
+    const routeCount = (row: ServiceEntry) => routesFor(row).flatMap(route => serviceDestinations(route, t));
+    function statusBadges(row: ServiceEntry, status?: ServiceStatus) {
+        const declaration = declarationFor(row);
+        const install = row.installStatus && installLabels.get(row.installStatus);
+        const integration = integrationFor(row);
+        const health = healthFor(row, status);
+        return <div className="flex flex-wrap items-center gap-1.5">
+            <Badge variant="outline">{integration === "enabled" ? t.integrationEnabled : integration === "pending" ? t.integrationPending : t.integrationDisabled}</Badge>
+            {health && <Badge variant={health === "unavailable" ? "destructive" : "secondary"}
+                className={health === "healthy" ? "bg-emerald-50 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-200" : undefined}>
+                {health === "healthy" ? t.healthy : health === "unavailable" ? t.unavailable : t.noProbe}
+            </Badge>}
+            {row.enabled !== false && declaration && declaration.state !== "active" &&
+                (declaration.activeFingerprint || declaration.state !== "pending") &&
+                <span className="text-xs text-muted-foreground">{declarationLabel(declaration, zh)}</span>}
+            {!declaration && !!manifests.get(row.key)?.error && <span className="text-xs text-muted-foreground">
+                {t.declarationUnavailable}
+            </span>}
+            {install && <Badge variant={row.installStatus === "failed" ? "destructive" : "outline"}>{install}</Badge>}
+        </div>;
+    }
     return (
         <div className="space-y-6">
-            <div className="flex flex-wrap items-start justify-between gap-4">
-                <div>
-                    <h1 className="text-2xl font-semibold tracking-tight">
-                        {t.services}
-                    </h1>
-                    <p className="mt-2 text-sm text-muted-foreground">
-                        {
-                            t.registerServicesInspectRuntimeStatusReviewDeclarationsAndManageInstallation
-                        }
-                    </p>
-                </div>
+            <WorkspacePageHeading title={t.services} description={t.description} actions={
                 <div className="flex flex-wrap gap-2">
-                    <Button
-                        variant="outline"
-                        disabled={busy}
-                        onClick={() => run(refresh)}
-                    >
-                        {t.refresh}
-                    </Button>
-                    {canWrite && (
-                        <>
-                            <Button
-                                variant="outline"
-                                disabled={busy}
-                                onClick={() => open(undefined, true)}
-                            >
-                                {t.discoverService}
-                            </Button>
-                            <Button disabled={busy} onClick={() => open()}>
-                                {t.registerService}
-                            </Button>
-                        </>
-                    )}
+                    {canReadMf && <Button asChild variant="outline"><Link href="/services/mf"><Blocks aria-hidden="true" />{t.federation}</Link></Button>}
+                    {canWrite && <Button id="service-add" disabled={busy} onClick={() => { setError(""); setOriginDraft({ origin: "" }); }}>
+                        <Plus aria-hidden="true" />{t.addApplication}
+                    </Button>}
                 </div>
-            </div>
-            {error && (
+            } />
+            {error && !selected && !draft && !confirmation && !originDraft && (
                 <p role="alert" className="text-sm text-destructive">
                     {error}
                 </p>
@@ -354,340 +500,201 @@ export function ServicesManager({
                     {t.readFailed}
                 </p>
             )}
-            <Tabs defaultValue="registry">
-                <TabsList className="h-auto max-w-full flex-wrap">
-                    <TabsTrigger value="registry">{t.registry}</TabsTrigger>
-                    <TabsTrigger value="status">{t.runtime}</TabsTrigger>
-                    <TabsTrigger value="manifests">
-                        {t.declarations}
-                    </TabsTrigger>
-                    <TabsTrigger value="events">{t.events}</TabsTrigger>
-                    <TabsTrigger value="federation">{t.federation}</TabsTrigger>
-                </TabsList>
-                <TabsContent value="registry">
-                    <Card>
-                        <CardHeader>
-                            <CardTitle>{t.registry}</CardTitle>
-                        </CardHeader>
-                        <CardContent>
-                            <div className="overflow-x-auto rounded-md border">
-                                <Table>
-                                    <TableHeader>
-                                        <TableRow>
-                                            <TableHead>{t.service}</TableHead>
-                                            <TableHead>
-                                                Scope / Gateway
-                                            </TableHead>
-                                            <TableHead>{t.entry}</TableHead>
-                                            <TableHead>
-                                                {t.trustAndGrants}
-                                            </TableHead>
-                                            <TableHead>{t.install}</TableHead>
-                                            <TableHead>{t.status}</TableHead>
-                                            {canWrite && (
-                                                <TableHead>
-                                                    {t.actions}
-                                                </TableHead>
-                                            )}
-                                        </TableRow>
-                                    </TableHeader>
-                                    <TableBody>
-                                        {data.entries.map((row) => (
-                                            <TableRow
-                                                key={row.key}
-                                                data-testid={`service-row-${row.key}`}
-                                            >
-                                                <TableCell>
-                                                    <span className="block font-medium">
-                                                        {row.name}
-                                                    </span>
-                                                    <code className="text-xs text-muted-foreground">
-                                                        {row.key}
+            <Card>
+                <CardHeader className="flex flex-wrap items-center justify-between gap-2">
+                    <CardTitle>{t.applicationList}</CardTitle>
+                    <Button size="sm" variant="outline" disabled={busy} onClick={() => void run(async () => {
+                        setRefreshing(true);
+                        try { await refresh(); } finally { setRefreshing(false); }
+                    })}>{t.refresh}</Button>
+                </CardHeader>
+                <CardContent className="space-y-3">
+                    {serviceRows.length > 0 &&
+                        <ServiceListToolbar view={listView} onChange={setListView} shown={visibleRows.length} total={serviceRows.length} t={t} />}
+                    {refreshing ? <SkeletonRegion label={text("admin.ui.loading")}><SkeletonRows /></SkeletonRegion>
+                        : serviceRows.length === 0 ? <EmptyState icon={<Server />} title={t.noServices} />
+                        : visibleRows.length === 0 ? <EmptyState icon={<Search />} title={t.noMatchingApplications} description={t.noMatchingApplicationsHint} /> : (
+                        <div className="rounded-md border">
+                            <ServiceDetailsProvider delayDuration={250}>
+                            <Table scrollLabel={t.applicationList} className="[&_td]:px-3 [&_td]:py-3 [&_th]:px-3">
+                                <TableHeader><TableRow>
+                                    <TableHead>{t.applicationColumn}</TableHead>
+                                    <TableHead>{t.status}</TableHead>
+                                    <TableHead className="hidden md:table-cell">{t.serviceAccess}</TableHead>
+                                    <TableHead className="text-right">{t.actions}</TableHead>
+                                </TableRow></TableHeader>
+                                <TableBody>{visibleRows.map(row => {
+                                    const routes = routeCount(row);
+                                    const appKey = appKeyFor(row);
+                                    const hasActions = canEdit(row) || (canWrite && canRetryInstall(row));
+                                    return <TableRow key={row.key} data-testid={`service-row-${row.key}`}>
+                                        <TableCell>
+                                            <div className="flex min-w-0 items-center gap-2.5">
+                                                <EntityIcon name={row.name?.trim() || row.key} icon={row.menuIcon} size="md" />
+                                                <div className="min-w-0">
+                                                    <div className="flex items-center gap-1">
+                                                        <Button variant="ghost" id={`service-detail-trigger-${row.key}`} type="button" aria-haspopup="dialog" onClick={() => select(row)}
+                                                            className="h-auto min-w-0 max-w-32 shrink justify-start rounded-sm p-0 text-left hover:bg-transparent hover:underline sm:max-w-52">
+                                                            <span className="truncate" title={row.name}>{row.name}</span>
+                                                        </Button>
+                                                        <ServiceTrust service={row} t={t} compact />
+                                                        {row.builtin && <ServiceBuiltIn t={t} />}
+                                                    </div>
+                                                    <code className="block max-w-32 truncate text-xs text-muted-foreground sm:max-w-52" title={appKey}>
+                                                        {appKey}
                                                     </code>
-                                                    {row.builtin && (
-                                                        <Badge
-                                                            variant="outline"
-                                                            className="ml-2"
-                                                        >
-                                                            {t.builtIn}
-                                                        </Badge>
-                                                    )}
-                                                </TableCell>
-                                                <TableCell>
-                                                    <span className="block text-sm">
-                                                        {row.scope || "—"} · v
-                                                        {row.gatewayConfigVersion ||
-                                                            1}
-                                                    </span>
-                                                    <span className="text-xs text-muted-foreground">
-                                                        {row.baseUrl}
-                                                    </span>
-                                                </TableCell>
-                                                <TableCell>
-                                                    {row.entryType || "none"}
-                                                    <span className="block text-xs text-muted-foreground">
-                                                        {row.menuTitle ||
-                                                            row.parentKey ||
-                                                            row.pathPattern}
-                                                    </span>
-                                                </TableCell>
-                                                <TableCell>
-                                                    <span className="block text-xs">
-                                                        {row.trustLevel}
-                                                    </span>
-                                                    <span className="text-xs text-muted-foreground">
-                                                        {row.grants?.join(
-                                                            ", ",
-                                                        ) || "—"}
-                                                    </span>
-                                                </TableCell>
-                                                <TableCell
-                                                    title={row.installError}
-                                                >
-                                                    <Badge
-                                                        variant={
-                                                            row.installStatus ===
-                                                            "failed"
-                                                                ? "destructive"
-                                                                : "outline"
-                                                        }
-                                                    >
-                                                        {row.installStatus ||
-                                                            "not_declared"}
-                                                    </Badge>
-                                                </TableCell>
-                                                <TableCell>
-                                                    {row.enabled !== false
-                                                        ? t.enabled
-                                                        : t.disabled}
-                                                </TableCell>
-                                                {canWrite && (
-                                                    <TableCell>
-                                                        <div className="flex flex-wrap gap-2">
-                                                            <Button
-                                                                variant="outline"
-                                                                size="sm"
-                                                                disabled={
-                                                                    busy ||
-                                                                    row.builtin
-                                                                }
-                                                                onClick={() =>
-                                                                    open(row)
-                                                                }
-                                                            >
-                                                                {t.edit}
-                                                            </Button>
-                                                            <Button
-                                                                variant="ghost"
-                                                                size="sm"
-                                                                disabled={
-                                                                    busy ||
-                                                                    row.builtin
-                                                                }
-                                                                onClick={() =>
-                                                                    confirm(
-                                                                        t.changeServiceAvailability,
-                                                                        () =>
-                                                                            request(
-                                                                                `services/${row.key}`,
-                                                                                "PUT",
-                                                                                {
-                                                                                    ...editable(
-                                                                                        row,
-                                                                                    ),
-                                                                                    enabled:
-                                                                                        row.enabled ===
-                                                                                        false,
-                                                                                },
-                                                                            ),
-                                                                        row.key,
-                                                                    )
-                                                                }
-                                                            >
-                                                                {row.enabled !==
-                                                                false
-                                                                    ? t.disable
-                                                                    : t.enable}
-                                                            </Button>
-                                                            <Button
-                                                                variant="ghost"
-                                                                size="sm"
-                                                                disabled={
-                                                                    busy ||
-                                                                    row.builtin ||
-                                                                    !row.scope
-                                                                }
-                                                                onClick={() =>
-                                                                    confirm(
-                                                                        t.rollBackGatewayConfiguration,
-                                                                        () =>
-                                                                            request(
-                                                                                `services/${row.key}/gateway/rollback`,
-                                                                                "POST",
-                                                                                baseline(row),
-                                                                            ),
-                                                                        row.key,
-                                                                    )
-                                                                }
-                                                            >
-                                                                {t.rollback}
-                                                            </Button>
-                                                            {row.installStatus ===
-                                                                "failed" && (
-                                                                <Button
-                                                                    variant="outline"
-                                                                    size="sm"
-                                                                    disabled={
-                                                                        busy
-                                                                    }
-                                                                    onClick={() =>
-                                                                        confirm(
-                                                                            t.retryInstallation,
-                                                                            () =>
-                                                                                request(
-                                                                                    `services/${row.key}/install/retry`,
-                                                                                    "POST",
-                                                                                ),
-                                                                        )
-                                                                    }
-                                                                >
-                                                                    {
-                                                                        t.retryInstallation
-                                                                    }
-                                                                </Button>
-                                                            )}
-                                                            <Button
-                                                                variant="ghost"
-                                                                size="sm"
-                                                                disabled={
-                                                                    busy ||
-                                                                    row.builtin
-                                                                }
-                                                                onClick={() =>
-                                                                    confirm(
-                                                                        t.removeServiceRegistration,
-                                                                        () =>
-                                                                            request(
-                                                                                `services/${row.key}`,
-                                                                                "DELETE",
-                                                                                baseline(row),
-                                                                            ),
-                                                                        row.key,
-                                                                    )
-                                                                }
-                                                            >
-                                                                {t.remove}
-                                                            </Button>
-                                                        </div>
-                                                    </TableCell>
-                                                )}
-                                            </TableRow>
-                                        ))}
-                                    </TableBody>
-                                </Table>
-                            </div>
-                        </CardContent>
-                    </Card>
-                </TabsContent>
-                <TabsContent value="status" className="space-y-4">
-                    <p className="text-sm text-muted-foreground">
-                        {
-                            t.refreshesEvery10SecondsHealthAndDeclarationStatusAreSeparate
-                        }
-                    </p>
-                    <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
-                        {data.statuses.map((row) => (
-                            <Card
-                                key={row.key}
-                                data-testid={`service-status-${row.key}`}
-                            >
-                                <CardHeader>
-                                    <CardTitle className="flex items-center justify-between gap-2 text-base">
-                                        {row.name}
-                                        <Badge
-                                            variant={
-                                                row.ok
-                                                    ? "outline"
-                                                    : "destructive"
-                                            }
-                                        >
-                                            {row.ok ? t.healthy : t.unavailable}
-                                        </Badge>
-                                    </CardTitle>
-                                </CardHeader>
-                                <CardContent className="space-y-3 text-sm">
-                                    <p className="break-all text-muted-foreground">
-                                        {row.baseUrl}
-                                    </p>
-                                    <dl className="grid grid-cols-2 gap-3">
-                                        <div>
-                                            <dt className="text-muted-foreground">
-                                                {t.latency}
-                                            </dt>
-                                            <dd>{row.latencyMs ?? "—"} ms</dd>
-                                        </div>
-                                        <div>
-                                            <dt className="text-muted-foreground">
-                                                RSS
-                                            </dt>
-                                            <dd>
-                                                {metric(
-                                                    row.metrics,
-                                                    "memory.rssMB",
-                                                )}{" "}
-                                                MB
-                                            </dd>
-                                        </div>
-                                        <div>
-                                            <dt className="text-muted-foreground">
-                                                {t.uptime}
-                                            </dt>
-                                            <dd>
-                                                {metric(row.metrics, "uptime")}{" "}
-                                                s
-                                            </dd>
-                                        </div>
-                                        <div>
-                                            <dt className="text-muted-foreground">
-                                                Event loop p99
-                                            </dt>
-                                            <dd>
-                                                {metric(
-                                                    row.metrics,
-                                                    "eventLoop.p99",
-                                                )}{" "}
-                                                ms
-                                            </dd>
-                                        </div>
-                                        <div>
-                                            <dt className="text-muted-foreground">
-                                                {t.recentRequests}
-                                            </dt>
-                                            <dd>
-                                                {metric(
-                                                    row.metrics,
-                                                    "requests.lastMinute.count",
-                                                )}
-                                            </dd>
-                                        </div>
-                                    </dl>
-                                    {Boolean(row.error) && (
-                                        <p className="text-destructive">
-                                            {row.error}
-                                        </p>
-                                    )}
-                                    <p className="text-xs text-muted-foreground">
-                                        {new Date(row.checkedAt).toLocaleString(
-                                            locale,
-                                        )}
-                                    </p>
-                                </CardContent>
-                            </Card>
-                        ))}
-                    </div>
-                </TabsContent>
-                <TabsContent value="manifests" className="space-y-4">
-                    {data.manifests.map((row) => (
+                                                </div>
+                                            </div>
+                                        </TableCell>
+                                        <TableCell className="whitespace-normal">{statusBadges(row, statusFor(row))}</TableCell>
+                                        <TableCell className="hidden md:table-cell">
+                                            {routes.length ? <Button variant="ghost" size="sm" className="max-w-full justify-start px-1.5" onClick={() => select(row)}>
+                                                <Route aria-hidden="true" />
+                                                <span className="max-w-40 truncate font-mono" title={routes[0]}>{routes[0]}</span>
+                                                {routes.length > 1 && <Badge variant="secondary">+{routes.length - 1}</Badge>}
+                                            </Button> : <span className="text-sm text-muted-foreground">{t.noEntrances}</span>}
+                                        </TableCell>
+                                        <TableCell className="text-right">
+                                            {hasActions && <DropdownMenu modal={false}>
+                                                <DropdownMenuTrigger asChild>
+                                                    <Button type="button" variant="ghost" size="icon-sm" disabled={busy} aria-label={t.moreActions}><Ellipsis aria-hidden="true" /></Button>
+                                                </DropdownMenuTrigger>
+                                                <DropdownMenuContent align="end">
+                                                    <DropdownMenuItem onSelect={() => select(row)}>{t.showDetails}</DropdownMenuItem>
+                                                    {canEdit(row) && <DropdownMenuItem onSelect={() => editService(row)}>{t.edit}</DropdownMenuItem>}
+                                                    {canEdit(row) && <DropdownMenuItem onSelect={() => toggleAvailability(row)}>
+                                                        {row.enabled === false ? t.resumeIntegration : t.pauseIntegration}
+                                                    </DropdownMenuItem>}
+                                                    {canWrite && canRetryInstall(row) && <DropdownMenuItem onSelect={() => confirm(
+                                                        t.retryInstallation, () => request(`services/${row.key}/install/retry`, "POST"),
+                                                    )}>{t.retryInstallation}</DropdownMenuItem>}
+                                                    {canWrite && canEditService(row) && row.gatewayRollbackAvailable && <DropdownMenuItem onSelect={() => confirm(
+                                                        t.rollBackGatewayConfiguration, () => request(`services/${row.key}/gateway/rollback`, "POST", baseline(row)), row.key,
+                                                    )}>{t.rollback}</DropdownMenuItem>}
+                                                    {canWrite && canEditService(row) && <>
+                                                        <DropdownMenuSeparator />
+                                                        <DropdownMenuItem className="text-destructive focus:text-destructive" onSelect={() => confirm(
+                                                            t.removeServiceRegistration, () => request(`services/${row.key}`, "DELETE", baseline(row)), row.key,
+                                                        )}>{t.remove}</DropdownMenuItem>
+                                                    </>}
+                                                </DropdownMenuContent>
+                                            </DropdownMenu>}
+                                        </TableCell>
+                                    </TableRow>;
+                                })}</TableBody>
+                            </Table>
+                            </ServiceDetailsProvider>
+                        </div>
+                    )}
+                </CardContent>
+            </Card>
+            <Sheet open={!!selected} onOpenChange={open => {
+                if (!open && !busy) { setSelection(null); setEditingDeclaration(false); setError(""); }
+            }}>
+                {selected && <SheetContent className="w-full gap-0 sm:max-w-2xl"
+                    onOpenAutoFocus={event => {
+                        const title = detailTitleRef.current;
+                        if (!title) return;
+                        event.preventDefault();
+                        title.focus({ preventScroll: true });
+                    }}
+                    onCloseAutoFocus={event => {
+                        const last = document.getElementById(`service-detail-trigger-${selected.key}`) ?? document.getElementById("service-list-search");
+                        if (last) { event.preventDefault(); last.focus(); }
+                    }}>
+                    <SheetHeader className="border-b px-5 pr-12 sm:px-6">
+                        <SheetTitle ref={detailTitleRef} tabIndex={-1} className="break-words text-lg focus:outline-none">{selected.name}</SheetTitle>
+                        <SheetDescription className="break-all">{selected.key} · {selected.baseUrl}</SheetDescription>
+                    </SheetHeader>
+                    <ServiceDetailsProvider delayDuration={250}>
+                    <div className="min-h-0 flex-1 space-y-5 overflow-y-auto p-5 sm:p-6">
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                            {statusBadges(selected, selectedStatus)}
+                            {canEdit(selected) && <div className="flex flex-wrap gap-2">
+                                <Button variant="outline" size="sm" disabled={busy} onClick={() => editService(selected)}>{t.edit}</Button>
+                                <Button variant="outline" size="sm" disabled={busy} onClick={() => toggleAvailability(selected)}>
+                                    {selected.enabled === false ? t.resumeIntegration : t.pauseIntegration}
+                                </Button>
+                            </div>}
+                        </div>
+                        {canReadDeployments && selectedDeclaration?.deploymentAttempt && <Button variant="outline" size="sm" asChild>
+                            <Link href={"/deployments?attempt=" + encodeURIComponent(selectedDeclaration.deploymentAttempt)}>{messages.deployUi.delivery.viewDeployment}</Link>
+                        </Button>}
+                        {error && !draft && !confirmation && !originDraft && <p role="alert" className="text-sm text-destructive">{error}</p>}
+                        {selectedDeclaration && editingDeclaration && <section className="space-y-2 rounded-lg border p-3 text-sm">
+                            <h3 className="font-medium">{t.editService}</h3>
+                            <p className="text-muted-foreground">{t.declarationEditHint}</p>
+                            <p className="break-all"><span className="text-muted-foreground">{t.declarationOrigin}: </span><code>{selectedDeclaration.origin}</code></p>
+                            {selectedDeclaration.deploymentAttempt !== null ? <p className="text-muted-foreground">{t.deploymentSourceHint}</p>
+                                : <Button size="sm" variant="outline" disabled={busy} onClick={() => {
+                                    setError(""); setOriginDraft({ origin: selectedDeclaration.origin, source: selectedDeclaration });
+                                }}>{t.changeOrigin}</Button>}
+                        </section>}
+                        <section className="space-y-2 border-b pb-4">
+                            <h3 className="text-sm font-medium">{t.serviceAccess}</h3>
+                            {routesFor(selected).length ? <div className="flex flex-wrap gap-1">
+                                {routesFor(selected).map(route => <ServiceRouting key={route.key} service={route} t={t} />)}
+                            </div> : <p className="text-sm text-muted-foreground">{t.noEntrances}</p>}
+                            {selected.enabled === false && <p className="text-xs text-muted-foreground">{t.pauseIntegrationHint}</p>}
+                        </section>
+                        <section className="space-y-2 border-b pb-4" data-testid={`service-status-${selected.key}`}>
+                            <h3 className="text-sm font-medium">{t.runtime}</h3>
+                            {selectedStatus ? <div className="space-y-2 text-sm">
+                                <dl className="flex flex-wrap gap-x-6 gap-y-2">
+                                    {[
+                                        { label: t.latency, value: selectedStatus.latencyMs, unit: "ms" },
+                                        { label: "RSS", value: metric(selectedStatus.metrics, "memory.rssMB"), unit: "MB" },
+                                        { label: t.uptime, value: metric(selectedStatus.metrics, "uptime"), unit: "s" },
+                                        { label: "Event loop p99", value: metric(selectedStatus.metrics, "eventLoop.p99"), unit: "ms" },
+                                        { label: t.recentRequests, value: metric(selectedStatus.metrics, "requests.lastMinute.count"), unit: "" },
+                                    ].filter(reading => reading.value != null).map(reading => <div key={reading.label}>
+                                        <dt className="text-muted-foreground">{reading.label}</dt><dd>{reading.value} {reading.unit}</dd>
+                                    </div>)}
+                                </dl>
+                                {selectedStatus.error && <p className="break-words text-destructive">{selectedStatus.error}</p>}
+                                <p className="text-xs text-muted-foreground">{new Date(selectedStatus.checkedAt).toLocaleString(locale)}</p>
+                            </div> : <p className="text-sm text-muted-foreground">{t.noProbe}</p>}
+                            {selected.installStatus && installLabels.has(selected.installStatus) && <div className="space-y-1">
+                                <Badge variant={selected.installStatus === "failed" ? "destructive" : "outline"}>{installLabels.get(selected.installStatus)}</Badge>
+                                {selected.installError && <p className="text-xs break-words text-destructive">{selected.installError}</p>}
+                            </div>}
+                        </section>
+                        <section className="space-y-2 border-b pb-4">
+                            <h3 className="text-sm font-medium">{t.trustAndGrants}</h3>
+                            <ServiceTrust service={selected} t={t} />
+                            {!!selected.grants?.length && <p className="break-words text-xs text-muted-foreground">{selected.grants.join(" · ")}</p>}
+                        </section>
+                        {selectedDeclaration && <ApplicationDeclarationDetails
+                            key={`${selectedDeclaration.serviceId}:${selectedDeclaration.serviceRevision}:${selectedDeclaration.candidate?.integrationFingerprint}`}
+                            row={selectedDeclaration} locale={locale} registry={data.mfRegistry} canWrite={canEdit(selected)}
+                            editing={editingDeclaration} busy={busy}
+                            onApply={grants => void run(async () => {
+                                const candidate = selectedDeclaration.candidate;
+                                if (!candidate) return;
+                                await request(`application-declarations/${selected.key}/approve`, "POST", {
+                                    expectedServiceId: selectedDeclaration.serviceId, expectedRevision: selectedDeclaration.serviceRevision,
+                                    expectedSourceRevision: selectedDeclaration.sourceRevision,
+                                    expectedDeploymentAttempt: selectedDeclaration.deploymentAttempt,
+                                    expectedFingerprint: candidate.integrationFingerprint, grants,
+                                });
+                                setEditingDeclaration(false);
+                                await refresh();
+                            })}
+                            onPublication={() => void run(async () => {
+                                await request(`application-declarations/${selected.key}/publication`, "POST", {
+                                    expectedServiceId: selectedDeclaration.serviceId, expectedRevision: selectedDeclaration.serviceRevision,
+                                    publicEnabled: !selectedDeclaration.publicEnabled,
+                                });
+                                await refresh();
+                            })}
+                        />}
+                        {canReadMf && selected.id != null && data.mfRegistry?.producers.some(producer => producer.owner === String(selected.id)) &&
+                            <FederationManager key={selected.id} permissions={mfPermissions} locale={locale} ownerId={selected.id}
+                                snapshot={data.mfRegistry} onChanged={mfRegistry => {
+                                    generationRef.current++;
+                                    setData(previous => ({ ...previous, mfRegistry: (previous.mfRegistry?.revision ?? 0) > mfRegistry.revision ? previous.mfRegistry : mfRegistry }));
+                                }} />}
+                    {selectedManifest && ((row) => (
                         <Card
                             key={String(row.key)}
                             data-testid={`service-manifest-${row.key}`}
@@ -709,21 +716,26 @@ export function ServicesManager({
                                 </CardTitle>
                             </CardHeader>
                             <CardContent className="space-y-3 text-sm">
-                                <p>
-                                    v{String(row.manifestVersion ?? "—")} ·{" "}
-                                    {String(row.fingerprint || "").slice(0, 12)}
-                                </p>
+                                {row.hasManifest && (row.manifestVersion != null || row.fingerprint) ? (
+                                    <p>{[
+                                        row.manifestVersion != null ? `v${row.manifestVersion}` : "",
+                                        typeof row.fingerprint === "string" ? row.fingerprint.slice(0, 12) : "",
+                                    ].filter(Boolean).join(" · ")}</p>
+                                ) : null}
+                                {!row.hasManifest && !row.error ? (
+                                    <p className="leading-relaxed text-muted-foreground">{t.noDeclarationHint}</p>
+                                ) : null}
                                 {Boolean(row.error) && (
                                     <p className="text-destructive">
                                         {String(row.error)}
                                     </p>
                                 )}
-                                <p className="text-xs text-muted-foreground">
-                                    {String(
-                                        row.fetchedAt || row.failedAt || "—",
-                                    )}
-                                </p>
-                                {Array.isArray(row.resources) && (
+                                {row.fetchedAt || row.failedAt ? (
+                                    <p className="text-xs text-muted-foreground">
+                                        {eventTime(String(row.fetchedAt || row.failedAt), locale)}
+                                    </p>
+                                ) : null}
+                                {Array.isArray(row.resources) && row.resources.length > 0 && (
                                     <p>
                                         {row.resources
                                             .map(
@@ -737,18 +749,10 @@ export function ServicesManager({
                                 )}
                                 {Array.isArray(row.ignoredFields) &&
                                     row.ignoredFields.length > 0 && (
-                                        <details>
-                                            <summary>
-                                                {t.ignoredAuthorityFields}
-                                            </summary>
-                                            <pre className="overflow-auto whitespace-pre-wrap text-xs">
-                                                {JSON.stringify(
-                                                    row.ignoredFields,
-                                                    null,
-                                                    2,
-                                                )}
-                                            </pre>
-                                        </details>
+                                        <Collapsible.Root>
+                                            <DetailsTrigger show={t.showIgnoredFields} hide={t.hideIgnoredFields} />
+                                            <DetailsPayload value={row.ignoredFields} />
+                                        </Collapsible.Root>
                                     )}
                                 {Boolean(row.pending) && (
                                     <>
@@ -805,65 +809,79 @@ export function ServicesManager({
                                 )}
                             </CardContent>
                         </Card>
-                    ))}
-                </TabsContent>
-                <TabsContent value="events">
-                    <Card>
-                        <CardHeader>
-                            <CardTitle>{t.recentEvents}</CardTitle>
-                        </CardHeader>
-                        <CardContent className="space-y-3">
-                            {data.events.map((row) => (
-                                <div
-                                    key={String(row.id)}
-                                    className="rounded-md border p-3"
-                                >
-                                    <p className="text-sm">
-                                        {String(row.type)} ·{" "}
-                                        {String(row.source)} ·{" "}
-                                        {String(row.by || "")}
-                                    </p>
-                                    <p className="text-xs text-muted-foreground">
-                                        {String(row.createdAt)}
-                                    </p>
-                                    <details>
-                                        <summary className="text-xs">
-                                            {t.details}
-                                        </summary>
-                                        <pre className="overflow-auto whitespace-pre-wrap text-xs">
-                                            {JSON.stringify(
-                                                row.payload,
-                                                null,
-                                                2,
-                                            )}
-                                        </pre>
-                                    </details>
-                                </div>
-                            ))}
-                            {!data.events.length && (
-                                <p className="text-sm text-muted-foreground">
-                                    {t.noEvents}
-                                </p>
-                            )}
-                        </CardContent>
-                    </Card>
-                </TabsContent>
-                <TabsContent value="federation"><FederationManager canWrite={canWrite} locale={locale} services={data.entries} /></TabsContent>
-            </Tabs>
+                    ))(selectedManifest)}
+                        <section className="space-y-2">
+                            <h3 className="text-sm font-medium">{t.recentEvents}</h3>
+                            {selectedEvents.length === 0 ? <p className="text-sm text-muted-foreground">{t.noEvents}</p> : selectedEvents.map(event =>
+                                <Collapsible.Root key={event.id} className="min-w-0 rounded-lg border p-3">
+                                    <div className="flex flex-wrap items-center justify-between gap-2">
+                                        <div className="min-w-0 text-sm break-words">
+                                            <p>{event.type}</p>
+                                            <p className="text-xs text-muted-foreground">{eventTime(event.createdAt, locale)}</p>
+                                        </div>
+                                        {event.payload != null && <DetailsTrigger show={t.showDetails} hide={t.hideDetails} />}
+                                    </div>
+                                    {event.payload != null && <DetailsPayload value={event.payload} />}
+                                </Collapsible.Root>)}
+                        </section>
+                    </div>
+                    </ServiceDetailsProvider>
+                </SheetContent>}
+            </Sheet>
+            <Dialog open={!!originDraft} onOpenChange={open => {
+                if (!open && !busy) { setOriginDraft(null); setError(""); }
+            }}>
+                <DialogContent onCloseAutoFocus={event => {
+                    if (selected || selection || draft) { event.preventDefault(); return; }
+                    const trigger = document.getElementById("service-add");
+                    if (trigger) { event.preventDefault(); trigger.focus(); }
+                }}>
+                    <DialogHeader>
+                        <DialogTitle>{originDraft?.source ? t.changeOrigin : t.addApplication}</DialogTitle>
+                        <DialogDescription>{originDraft?.source ? t.changeOriginHint : t.discoverByUrlHint}</DialogDescription>
+                    </DialogHeader>
+                    {originDraft && <form className="space-y-4" onSubmit={event => {
+                        event.preventDefault();
+                        const { origin, source } = originDraft;
+                        void run(async () => {
+                            const discovered = source
+                                ? await request<ApplicationDeclaration>(`application-declarations/${source.key}/source`, "POST", {
+                                    expectedServiceId: source.serviceId, expectedRevision: source.serviceRevision, origin: origin.trim(),
+                                })
+                                : await request<ApplicationDeclaration & { created: boolean }>("application-declarations", "POST", { origin: origin.trim() });
+                            await refresh();
+                            setSelection({ key: discovered.key, id: discovered.serviceId });
+                            setEditingDeclaration(!!source);
+                            setOriginDraft(null);
+                            if ("created" in discovered && !discovered.created) setNotice("reopened");
+                        });
+                    }}>
+                        <div className="space-y-2">
+                            <Label htmlFor="declaration-origin">{t.declarationOrigin}</Label>
+                            <Input id="declaration-origin" required type="url" placeholder="http://notes:8186"
+                                value={originDraft.origin} disabled={busy}
+                                onChange={event => setOriginDraft({ ...originDraft, origin: event.target.value })} />
+                        </div>
+                        {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
+                        <DialogFooter>
+                            {!originDraft.source && <Button variant="ghost" type="button" disabled={busy} onClick={() => {
+                                const origin = originDraft.origin.trim(); setOriginDraft(null); open(undefined, origin);
+                            }}>{t.registerService}</Button>}
+                            <Button type="submit" disabled={busy}>{busy ? t.discoveringApplication : originDraft.source ? t.discoverChanges : t.discoverApplication}</Button>
+                        </DialogFooter>
+                    </form>}
+                </DialogContent>
+            </Dialog>
             <Dialog
                 open={!!draft}
                 onOpenChange={(open) => !open && !busy && setDraft(null)}
             >
                 <DialogContent className="max-h-[85vh] overflow-y-auto w-[min(92vw,42rem)]">
                     <DialogHeader>
-                        <DialogTitle>
-                            {draft?.simple
-                                ? t.discoverService
-                                : t.serviceRegistration}
-                        </DialogTitle>
+                        <DialogTitle>{draft?.editing ? t.editService : t.serviceRegistration}</DialogTitle>
                         <DialogDescription>
                             {
-                                t.userPermissionsCodeTrustAndServiceGrantsAreSeparateBuiltInServicesAreConfiguredAtDeployment
+                                t.manualRegistrationHint
                             }
                         </DialogDescription>
                     </DialogHeader>
@@ -899,47 +917,35 @@ export function ServicesManager({
                                         throw new Error(
                                             t.serviceKeyAlreadyExists,
                                         );
-                                    if (draft.simple) {
-                                        await request(
-                                            "services/discover",
-                                            "POST",
-                                            {
-                                                key: draft.data.key,
-                                                baseUrl: draft.data.baseUrl,
-                                            },
-                                        );
-                                        setNotice("discovered");
-                                    } else {
-                                        const codes = lines(draft.permissions);
-                                        const primary =
-                                            draft.data.permCode?.trim() || null;
-                                        const body = {
-                                            ...editable(draft.data),
-                                            gatewayTargets: JSON.parse(
-                                                draft.targets || "{}",
-                                            ),
-                                            permCode: primary,
-                                            permCodes: codes.length
-                                                ? codes
-                                                : primary
-                                                ? [primary]
-                                                : null,
-                                            grants: lines(draft.grants),
-                                        };
-                                        await request(
-                                            draft.editing
-                                                ? `services/${draft.data.key}`
-                                                : "services",
-                                            draft.editing ? "PUT" : "POST",
-                                            {
-                                                ...body,
-                                                ...(draft.editing
-                                                    ? {}
-                                                    : { key: draft.data.key }),
-                                            },
-                                        );
-                                        setNotice("saved");
-                                    }
+                                    const codes = lines(draft.permissions);
+                                    const primary =
+                                        draft.data.permCode?.trim() || null;
+                                    const body = {
+                                        ...editable(draft.data),
+                                        gatewayTargets: JSON.parse(
+                                            draft.targets || "{}",
+                                        ),
+                                        permCode: primary,
+                                        permCodes: codes.length
+                                            ? codes
+                                            : primary
+                                            ? [primary]
+                                            : null,
+                                        grants: lines(draft.grants),
+                                    };
+                                    await request(
+                                        draft.editing
+                                            ? `services/${draft.data.key}`
+                                            : "services",
+                                        draft.editing ? "PUT" : "POST",
+                                        {
+                                            ...body,
+                                            ...(draft.editing
+                                                ? {}
+                                                : { key: draft.data.key }),
+                                        },
+                                    );
+                                    setNotice("saved");
                                     setDraft(null);
                                     await refresh();
                                 });
@@ -947,313 +953,297 @@ export function ServicesManager({
                         >
                             {textField("key", t.serviceKey)}
                             {textField("baseUrl", t.serviceApiRoot, "url")}
-                            {!draft.simple && (
-                                <>
-                                    <div className="grid gap-4 sm:grid-cols-2">
-                                        {textField("name", t.serviceName)}
-                                        {textField("scope", "Gateway scope")}
-                                        {textField(
-                                            "permCode",
-                                            locale === "zh-CN"
-                                                ? text(
-                                                      "admin.ui.primaryentrypermission",
-                                                  )
-                                                : "Primary entry permission",
-                                        )}
+                            <div className="grid gap-4 sm:grid-cols-2">
+                                {textField("name", t.serviceName)}
+                                {textField("scope", t.gatewayScope)}
+                                {textField(
+                                    "permCode",
+                                    locale === "zh-CN"
+                                        ? text(
+                                              "admin.ui.primaryentrypermission",
+                                          )
+                                        : "Primary entry permission",
+                                )}
 
-                                        {textField("healthPath", t.healthPath)}
-                                        {textField(
-                                            "metricsPath",
-                                            t.metricsPath,
-                                        )}
-                                        {textField(
-                                            "toolsPath",
-                                            t.toolCatalogPath,
-                                        )}
-                                        {textField(
-                                            "parentKey",
-                                            t.parentEntryKey,
-                                        )}
-                                        {textField("menuTitle", t.menuTitle)}
-                                        {textField("menuIcon", t.menuIcon)}
-                                    </div>
-                                    <Label>{t.entryType}</Label>
-                                    <Select
-                                        disabled={busy}
-                                        value={draft.data.entryType || "none"}
-                                        onValueChange={(entryType) =>
-                                            setDraft({
-                                                ...draft,
-                                                data: {
-                                                    ...draft.data,
-                                                    entryType:
-                                                        entryType as ServiceEntry["entryType"],
-                                                },
-                                            })
-                                        }
-                                    >
-                                        <SelectTrigger aria-label={t.entryType}>
-                                            <SelectValue />
-                                        </SelectTrigger>
-                                        <SelectContent>
-                                            <SelectItem value="none">
-                                                {t.noEntry}
-                                            </SelectItem>
-                                            <SelectItem value="embed">
-                                                {t.embeddedAdmin}
-                                            </SelectItem>
-                                            <SelectItem value="zone">
-                                                {t.frontendZone}
-                                            </SelectItem>
-                                        </SelectContent>
-                                    </Select>
-                                    {draft.data.entryType === "embed" &&
-                                        textField("embedUrl", t.adminEntryUrl)}
-                                    {draft.data.entryType === "zone" && (
-                                        <div className="space-y-2">
-                                            {textField("pathPattern", t.pagePrefix)}
-                                            <p className="text-xs text-muted-foreground">
-                                                {t.patternHint}
-                                            </p>
-                                            {(() => {
-                                                const pattern =
-                                                    draft.data.pathPattern?.trim() ||
-                                                    "";
-                                                if (!pattern) return null;
-                                                const invalid =
-                                                    !parseRoutePattern(pattern);
-                                                const reservedRoot =
-                                                    isReservedRootedPattern(
+                                {textField("healthPath", t.healthPath)}
+                                {textField(
+                                    "metricsPath",
+                                    t.metricsPath,
+                                )}
+                                {textField(
+                                    "toolsPath",
+                                    t.toolCatalogPath,
+                                )}
+                                {textField(
+                                    "parentKey",
+                                    t.parentEntryKey,
+                                )}
+                                {textField("menuTitle", t.menuTitle)}
+                                <IconPicker
+                                    label={t.serviceIcon}
+                                    name={draft.data.name?.trim() || draft.data.key}
+                                    value={draft.data.menuIcon}
+                                    disabled={busy}
+                                    onChange={icon => setDraft({ ...draft, data: { ...draft.data, menuIcon: icon ?? "" } })}
+                                />
+                            </div>
+                            <div className="flex items-center gap-1"><Label>{t.entryType}</Label>
+                                <ServiceFieldTip label={t.entryType}>{messages.serviceFieldTips.entryType}</ServiceFieldTip>
+                            </div>
+                            <Select
+                                disabled={busy}
+                                value={draft.data.entryType || "none"}
+                                onValueChange={(entryType) =>
+                                    setDraft({
+                                        ...draft,
+                                        data: {
+                                            ...draft.data,
+                                            entryType:
+                                                entryType as ServiceEntry["entryType"],
+                                        },
+                                    })
+                                }
+                            >
+                                <SelectTrigger aria-label={t.entryType}>
+                                    <SelectValue />
+                                </SelectTrigger>
+                                <SelectContent>
+                                    <SelectItem value="none">
+                                        {t.noEntry}
+                                    </SelectItem>
+                                    <SelectItem value="embed">
+                                        {t.embeddedAdmin}
+                                    </SelectItem>
+                                    <SelectItem value="zone">
+                                        {t.frontendZone}
+                                    </SelectItem>
+                                </SelectContent>
+                            </Select>
+                            {draft.data.entryType === "embed" &&
+                                textField("embedUrl", t.adminEntryUrl)}
+                            {draft.data.entryType === "zone" && (
+                                <div className="space-y-2">
+                                    {textField("pathPattern", t.pagePrefix)}
+                                    <p className="text-xs text-muted-foreground">
+                                        {t.patternHint}
+                                    </p>
+                                    {(() => {
+                                        const pattern =
+                                            draft.data.pathPattern?.trim() ||
+                                            "";
+                                        if (!pattern) return null;
+                                        const invalid =
+                                            !parseRoutePattern(pattern);
+                                        const reservedRoot =
+                                            isReservedRootedPattern(
+                                                pattern,
+                                            );
+                                        const shadowed =
+                                            data.entries.filter(
+                                                (row) =>
+                                                    row.key !==
+                                                        draft.data
+                                                            .key &&
+                                                    row.pathPattern &&
+                                                    routePatternsOverlap(
                                                         pattern,
-                                                    );
-                                                const shadowed =
-                                                    data.entries.filter(
-                                                        (row) =>
-                                                            row.key !==
-                                                                draft.data
-                                                                    .key &&
-                                                            row.pathPattern &&
-                                                            routePatternsOverlap(
-                                                                pattern,
-                                                                row.pathPattern,
-                                                            ),
-                                                    );
-                                                return (
-                                                    <>
-                                                        {invalid && (
-                                                            <p className="text-xs text-destructive">
-                                                                {
-                                                                    t.patternHint
-                                                                }
-                                                            </p>
-                                                        )}
-                                                        {reservedRoot && (
-                                                            <p className="text-xs text-destructive">
-                                                                {
-                                                                    t.patternReserved
-                                                                }{" "}
-                                                                {reservedRoot}
-                                                            </p>
-                                                        )}
-                                                        {shadowed.length >
-                                                            0 && (
-                                                            <p className="text-xs text-amber-600">
-                                                                {
-                                                                    t.shadowWarning
-                                                                }{" "}
-                                                                {shadowed
+                                                        row.pathPattern,
+                                                    ),
+                                            );
+                                        return (
+                                            <>
+                                                {invalid && (
+                                                    <p className="text-xs text-destructive">
+                                                        {
+                                                            t.patternHint
+                                                        }
+                                                    </p>
+                                                )}
+                                                {reservedRoot && (
+                                                    <p className="text-xs text-destructive">
+                                                        {
+                                                            t.patternReserved
+                                                        }{" "}
+                                                        {reservedRoot}
+                                                    </p>
+                                                )}
+                                                {shadowed.length >
+                                                    0 && (
+                                                    <p className="text-xs text-amber-600">
+                                                        {
+                                                            t.shadowWarning
+                                                        }{" "}
+                                                        {shadowed
+                                                            .map(
+                                                                (
+                                                                    row,
+                                                                ) =>
+                                                                    `${row.key}(${row.pathPattern})`,
+                                                            )
+                                                            .join(
+                                                                ", ",
+                                                            )}
+                                                    </p>
+                                                )}
+                                            </>
+                                        );
+                                    })()}
+                                    <div className="space-y-1">
+                                        <Input
+                                            disabled={busy}
+                                            aria-label={t.routeProbe}
+                                            placeholder={t.routeProbe}
+                                            value={probePath}
+                                            onChange={(e) =>
+                                                setProbePath(
+                                                    e.target.value,
+                                                )
+                                            }
+                                        />
+                                        {probePath
+                                            .trim()
+                                            .startsWith("/") && (
+                                            <p className="text-xs text-muted-foreground">
+                                                {(() => {
+                                                    const simulation =
+                                                        simulateRouteMatch(
+                                                            probePath.trim(),
+                                                            [
+                                                                ...data.entries
+                                                                    .filter(
+                                                                        (
+                                                                            row,
+                                                                        ) =>
+                                                                            row.key !==
+                                                                            draft
+                                                                                .data
+                                                                                .key,
+                                                                    )
                                                                     .map(
                                                                         (
                                                                             row,
                                                                         ) =>
-                                                                            `${row.key}(${row.pathPattern})`,
-                                                                    )
-                                                                    .join(
-                                                                        ", ",
-                                                                    )}
-                                                            </p>
-                                                        )}
-                                                    </>
-                                                );
-                                            })()}
-                                            <div className="space-y-1">
-                                                <Input
-                                                    disabled={busy}
-                                                    aria-label={t.routeProbe}
-                                                    placeholder={t.routeProbe}
-                                                    value={probePath}
-                                                    onChange={(e) =>
-                                                        setProbePath(
-                                                            e.target.value,
-                                                        )
-                                                    }
-                                                />
-                                                {probePath
-                                                    .trim()
-                                                    .startsWith("/") && (
-                                                    <p className="text-xs text-muted-foreground">
-                                                        {(() => {
-                                                            const simulation =
-                                                                simulateRouteMatch(
-                                                                    probePath.trim(),
-                                                                    [
-                                                                        ...data.entries
-                                                                            .filter(
-                                                                                (
-                                                                                    row,
-                                                                                ) =>
-                                                                                    row.key !==
-                                                                                    draft
-                                                                                        .data
-                                                                                        .key,
-                                                                            )
-                                                                            .map(
-                                                                                (
-                                                                                    row,
-                                                                                ) =>
-                                                                                    ({
-                                                                                        key: row.key,
-                                                                                        pathPattern:
-                                                                                            row.pathPattern ??
-                                                                                            "",
-                                                                                    }),
-                                                                            ),
-                                                                        {
-                                                                            key:
-                                                                                draft
-                                                                                    .data
-                                                                                    .key ||
-                                                                                "(draft)",
-                                                                            pathPattern:
-                                                                                draft
-                                                                                    .data
-                                                                                    .pathPattern ??
-                                                                                "",
-                                                                        },
-                                                                    ].filter(
-                                                                        (
-                                                                            row,
-                                                                        ) =>
-                                                                            row.pathPattern,
+                                                                            ({
+                                                                                key: row.key,
+                                                                                pathPattern:
+                                                                                    row.pathPattern ??
+                                                                                    "",
+                                                                            }),
                                                                     ),
-                                                                );
-                                                            if (
-                                                                simulation.reserved
-                                                            )
-                                                                return `${t.probeReserved}: ${simulation.reserved}`;
-                                                            if (
-                                                                !simulation.matchedKey
-                                                            )
-                                                                return t.probeNone;
-                                                            return `${t.probeMatched}: ${simulation.matchedKey}(${simulation.matchedPattern}${simulation.viaAsset ? " -static" : ""})`;
-                                                        })()}
-                                                    </p>
-                                                )}
-                                            </div>
-                                        </div>
-                                    )}
-                                    <Label>{t.codeTrust}</Label>
-                                    <Select
-                                        disabled={busy}
-                                        value={
-                                            draft.data.trustLevel ||
-                                            "third-party"
-                                        }
-                                        onValueChange={(trustLevel) =>
-                                            setDraft({
-                                                ...draft,
-                                                data: {
-                                                    ...draft.data,
-                                                    trustLevel,
-                                                },
-                                            })
-                                        }
-                                    >
-                                        <SelectTrigger aria-label={t.codeTrust}>
-                                            <SelectValue />
-                                        </SelectTrigger>
-                                        <SelectContent>
-                                            <SelectItem value="first-party">
-                                                first-party
-                                            </SelectItem>
-                                            <SelectItem value="second-party">
-                                                second-party
-                                            </SelectItem>
-                                            <SelectItem value="third-party">
-                                                third-party
-                                            </SelectItem>
-                                        </SelectContent>
-                                    </Select>
-                                    <div className="space-y-2">
-                                        <Label htmlFor="service-permissions">
-                                            {t.entryPermissionsOnePerLine}
-                                        </Label>
-                                        <Textarea
-                                            disabled={busy}
-                                            id="service-permissions"
-                                            value={draft.permissions}
-                                            onChange={(e) =>
-                                                setDraft({
-                                                    ...draft,
-                                                    permissions: e.target.value,
-                                                })
-                                            }
-                                        />
+                                                                {
+                                                                    key:
+                                                                        draft
+                                                                            .data
+                                                                            .key ||
+                                                                        "(draft)",
+                                                                    pathPattern:
+                                                                        draft
+                                                                            .data
+                                                                            .pathPattern ??
+                                                                        "",
+                                                                },
+                                                            ].filter(
+                                                                (
+                                                                    row,
+                                                                ) =>
+                                                                    row.pathPattern,
+                                                            ),
+                                                        );
+                                                    if (
+                                                        simulation.reserved
+                                                    )
+                                                        return `${t.probeReserved}: ${simulation.reserved}`;
+                                                    if (
+                                                        !simulation.matchedKey
+                                                    )
+                                                        return t.probeNone;
+                                                    return `${t.probeMatched}: ${simulation.matchedKey}(${simulation.matchedPattern}${simulation.viaAsset ? " -static" : ""})`;
+                                                })()}
+                                            </p>
+                                        )}
                                     </div>
-                                    <div className="space-y-2">
-                                        <Label htmlFor="service-grants">
-                                            {t.serviceGrantsOnePerLine}
-                                        </Label>
-                                        <Textarea
-                                            disabled={busy}
-                                            id="service-grants"
-                                            value={draft.grants}
-                                            onChange={(e) =>
-                                                setDraft({
-                                                    ...draft,
-                                                    grants: e.target.value,
-                                                })
-                                            }
-                                        />
-                                    </div>
-                                    <div className="space-y-2">
-                                        <Label htmlFor="service-targets">
-                                            Gateway targets (JSON)
-                                        </Label>
-                                        <Textarea
-                                            disabled={busy}
-                                            id="service-targets"
-                                            rows={6}
-                                            value={draft.targets}
-                                            onChange={(e) =>
-                                                setDraft({
-                                                    ...draft,
-                                                    targets: e.target.value,
-                                                })
-                                            }
-                                        />
-                                    </div>
-                                    <label className="flex gap-2 text-sm">
-                                        <Checkbox
-                                            disabled={busy}
-                                            checked={
-                                                draft.data.enabled !== false
-                                            }
-                                            onCheckedChange={(checked) =>
-                                                setDraft({
-                                                    ...draft,
-                                                    data: {
-                                                        ...draft.data,
-                                                        enabled:
-                                                            checked === true,
-                                                    },
-                                                })
-                                            }
-                                        />
-                                        {t.enabled}
-                                    </label>
-                                </>
+                                </div>
                             )}
+                            <Label>{t.codeTrust}</Label>
+                            <Select
+                                disabled={busy}
+                                value={
+                                    draft.data.trustLevel ||
+                                    "third-party"
+                                }
+                                onValueChange={(trustLevel) =>
+                                    setDraft({
+                                        ...draft,
+                                        data: {
+                                            ...draft.data,
+                                            trustLevel,
+                                        },
+                                    })
+                                }
+                            >
+                                <SelectTrigger aria-label={t.codeTrust}>
+                                    <SelectValue />
+                                </SelectTrigger>
+                                <SelectContent>
+                                    <SelectItem value="first-party">
+                                        {t.trustLevels["first-party"].label}
+                                    </SelectItem>
+                                    <SelectItem value="second-party">
+                                        {t.trustLevels["second-party"].label}
+                                    </SelectItem>
+                                    <SelectItem value="third-party">
+                                        {t.trustLevels["third-party"].label}
+                                    </SelectItem>
+                                </SelectContent>
+                            </Select>
+                            <div className="space-y-2">
+                                <Label htmlFor="service-permissions">
+                                    {t.entryPermissionsOnePerLine}
+                                </Label>
+                                <Textarea
+                                    disabled={busy}
+                                    id="service-permissions"
+                                    value={draft.permissions}
+                                    onChange={(e) =>
+                                        setDraft({
+                                            ...draft,
+                                            permissions: e.target.value,
+                                        })
+                                    }
+                                />
+                            </div>
+                            <div className="space-y-2">
+                                <Label htmlFor="service-grants">
+                                    {t.serviceGrantsOnePerLine}
+                                </Label>
+                                <Textarea
+                                    disabled={busy}
+                                    id="service-grants"
+                                    value={draft.grants}
+                                    onChange={(e) =>
+                                        setDraft({
+                                            ...draft,
+                                            grants: e.target.value,
+                                        })
+                                    }
+                                />
+                            </div>
+                            <div className="space-y-2">
+                                <div className="flex items-center gap-1"><Label htmlFor="service-targets">{t.gatewayTargets}</Label>
+                                    <ServiceFieldTip label={t.gatewayTargets}>{messages.serviceFieldTips.gatewayTargets}</ServiceFieldTip></div>
+                                <Textarea
+                                    disabled={busy}
+                                    id="service-targets"
+                                    rows={6}
+                                    value={draft.targets}
+                                    onChange={(e) =>
+                                        setDraft({
+                                            ...draft,
+                                            targets: e.target.value,
+                                        })
+                                    }
+                                />
+                            </div>
                             {error && (
                                 <p
                                     role="alert"
@@ -1286,7 +1276,7 @@ export function ServicesManager({
                         <DialogTitle>{confirmation?.title}</DialogTitle>
                         <DialogDescription>
                             {
-                                t.thisChangesServiceRoutingOrAvailableCapabilitiesConfirmToContinue
+                                confirmation?.description ?? t.thisChangesServiceRoutingOrAvailableCapabilitiesConfirmToContinue
                             }
                         </DialogDescription>
                     </DialogHeader>

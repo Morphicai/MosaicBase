@@ -51,7 +51,7 @@ jobs:
         run: |
           BASE="${{ github.event_name == 'pull_request' && github.event.pull_request.base.sha || 'HEAD~1' }}"
           CHANGED=$(git diff --name-only --diff-filter=ACMR "$BASE...HEAD" -- \
-            'packages/optimus-api/src/**/*.entity.ts' 'packages/optimus-api/src/migrations/**' \
+            'packages/core/src/**/*.entity.ts' 'packages/core/src/migrations/**' \
             'packages/order-service/src/**/*.entity.ts' 'packages/order-service/src/migrations/**' \
             'packages/partner-service/src/**/*.entity.ts' 'packages/partner-service/src/migrations/**' \
             'packages/marketing-service/src/**/*.entity.ts' 'packages/marketing-service/src/migrations/**' \
@@ -62,7 +62,7 @@ jobs:
               SERVICES=$(echo "$SERVICES" | node -e "const s=JSON.parse(require('fs').readFileSync(0,'utf8'));s.push('$1');process.stdout.write(JSON.stringify(s))")
             fi
           }
-          add optimus-api
+          add mosaic-core
           add order-service
           add partner-service
           add marketing-service
@@ -105,10 +105,10 @@ jobs:
       - uses: pnpm/action-setup@v4
 
       - name: 安装依赖（仅当前服务及其依赖）
-        run: pnpm install --filter "${{ matrix.service == 'optimus-api' && '@mosaic-base/core' || format('@mosaic-base/{0}', matrix.service) }}..." --frozen-lockfile
+        run: pnpm install --filter "${{ matrix.service == 'mosaic-core' && '@mosaic-base/core' || format('@mosaic-base/{0}', matrix.service) }}..." --frozen-lockfile
 
       - name: 构建迁移配置使用的workspace依赖
-        run: pnpm -r --filter "${{ matrix.service == 'optimus-api' && '@mosaic-base/core' || format('@mosaic-base/{0}', matrix.service) }}^..." --if-present run build
+        run: pnpm -r --filter "${{ matrix.service == 'mosaic-core' && '@mosaic-base/core' || format('@mosaic-base/{0}', matrix.service) }}^..." --if-present run build
 
       - name: 建表（migration:run）
         working-directory: packages/${{ matrix.service }}

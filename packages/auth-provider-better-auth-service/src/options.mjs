@@ -36,7 +36,7 @@ export function authOptions(options = {}) {
       sendOTP: data => delivery.sms(data), ...(methodConfig(settings, 'phone-otp').registrationEnabled ? { signUpOnVerification: {
         getTempEmail: phone => createHash('sha256').update(phone).digest('hex') + '@phone.invalid', getTempName: phone => phone,
       } } : {}), schema: { user: { modelName: modelName('user') } } })] : []),
-    ...(active('passkey') ? [passkey({ rpID: new URL(baseURL).hostname, rpName: 'Optimus Auth', origin: new URL(baseURL).origin,
+    ...(active('passkey') ? [passkey({ rpID: new URL(baseURL).hostname, rpName: 'Mosaic Auth', origin: new URL(baseURL).origin,
       schema: { passkey: { modelName: modelName('passkey') } } })] : []),
   ];
   return {
@@ -74,7 +74,7 @@ export function authOptions(options = {}) {
       const config = definition ? methodConfig(settings, method) : null;
       return { data: { ...session, authMethod: method || null, authMethodRevision: config ? String(config.revision) : null, ...await sessionAssurance(context.context.adapter, options.secret, session, context, method) } };
     } } } },
-    trustedOrigins: [baseURL], advanced: { cookiePrefix: 'optimus-better-auth', ipAddress: { ipAddressHeaders: ['x-optimus-client-ip'] } },
+    trustedOrigins: [baseURL], advanced: { cookiePrefix: 'mosaic-better-auth', ipAddress: { ipAddressHeaders: ['x-mosaic-client-ip'] } },
     plugins: [...plugins,
       jwt({ jwks: { keyPairConfig: { alg: 'RS256', modulusLength: 2048 } }, schema: { jwks: { modelName: modelName('jwks') } } }),
       oauthProvider({ loginPage: '/login', consentPage: '/consent', scopes: ['openid', 'profile', 'email'],

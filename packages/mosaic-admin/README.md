@@ -21,8 +21,9 @@ Copy the non-sensitive values from [.env.example](.env.example) into your local 
 | --- | --- |
 | `MOSAIC_API_URL` | Server-side base URL for Core; dev default `http://localhost:8084/api` |
 | `MOSAIC_ADMIN_PUBLIC_URL` | Canonical origin the browser uses; dev default `http://localhost:8090`; must be set explicitly in production |
+| `MOSAIC_ADMIN_DEMO_ENABLED` | Set to `true` only to expose the visual mock-up at `/demo`; off by default |
 
-The origin the browser actually uses has to match `MOSAIC_ADMIN_PUBLIC_URL`; behind HTTPS the session cookie is `Secure`. The legacy admin console still uses port 8082, and this package does not switch the production Caddy or Docker entry points.
+The origin the browser actually uses has to match `MOSAIC_ADMIN_PUBLIC_URL`; behind HTTPS the session cookie is `Secure`. The old console on port 8082 is retired.
 
 ## Pages
 
@@ -45,6 +46,19 @@ The origin the browser actually uses has to match `MOSAIC_ADMIN_PUBLIC_URL`; beh
 | `/embed/{key}` | The dynamic application menu filtered by entry permission, plus the real sub-application host |
 
 The UI language switches between local Chinese/English JSON dictionaries and is independent of the language of article content. The theme uses neutral semantic CSS variables with light and dark modes, and the logo reuses the [brand assets](../../docs/BRAND.md). Components come from the official shadcn new-york-v4 registry ([source](src/components/ui/SOURCE.md), [license](src/components/ui/LICENSE.md)) and live in `src/components/ui`; new pages reuse those components and the semantic variables in `globals.css`.
+
+Use [EntityIcon](src/components/ui/entity-icon.tsx) next to an entity name and [IconPicker](src/components/ui/icon-picker.tsx) in its edit form. Clicking the current icon opens an anchored icon grid. The grid uses icon names as accessible labels, and the trigger previews the same result as the list:
+
+```tsx
+<EntityIcon name={record.name} icon={record.icon} />
+<IconPicker name={draft.name} value={draft.icon} onChange={icon => setDraft({ ...draft, icon })} />
+```
+
+Store the icon key or `null` for automatic text fallback. For missing or unavailable keys, the display uses the first character of the name; callers can supply `fallbackText` to show up to two characters instead. Roles, article categories and the service directory use this same catalog.
+
+Use the shared [workspace headings and page skeleton](src/components/workspace-presentation.tsx) for page and card title spacing. The workspace route already provides a localized first-load skeleton. Use [SkeletonRegion and SkeletonRows](src/components/ui/skeleton.tsx) for a section that fetches data during a filter change or an explicit refresh; leave current results visible during background polling. Use [EmptyState](src/components/ui/empty-state.tsx) after a successful read with no records. Provide an icon, a short title, and a next action only when it is available. Keep errors separate from empty results.
+
+Service Management connects existing endpoints to Mosaic. It covers the service directory and routes, health checks, declaration review, change events, and MF module bindings. Deployments builds or releases an application through a configured deployment target. In MF & Applications, filter modules by Browser or Node; application bindings can reference both runtimes and are shown together.
 
 Storage uses its own `platform:storage:read` / `platform:storage:write` permissions — media access never grants connection or credential management. A connection's location is fixed once created, so test the exact candidate before you apply it explicitly. Secrets are written only when the form is submitted; read-backs and SSR props never contain the original value. Scope and deployment constraints are in the [storage guide](../../docs/STORAGE.md).
 
@@ -93,7 +107,7 @@ The Core fixture uses a full TypeScript emit so decorator metadata for TypeORM r
 
 **Content publishing.** After the first direct publish, an article opens in the editor with its real ID. Failed save, publish, translation and category requests show an error, clear the busy state and keep the input; other writes are blocked while a write is in flight. Categories use the in-app official Card/Table instead of the demo table wrapper.
 
-An *authorized preview* first saves the current body, slug and category, then issues a short-lived capability bound to that article ID and opens Portal's `/{language}/preview/{id}` (API: `/api/public/articles/preview/{id}?token=...&language=...`). Preview requires content write permission, the page is not indexed, and a missing, expired or article-mismatched identity is rejected. Changing only a draft never changes the public URL, body or translation list — publish again to affect visitors.
+The editor saves the current body, slug and category before opening an authorized preview at `/{language}/preview/{id}`. The Admin signs a short-lived token for the issuing account, article, snapshot and language. Core checks the account's current content read permission on every request to `/api/public/articles/preview/{id}?token=...&language=...`. The preview page is excluded from search indexing. Saving a draft leaves the visitor-facing URL, body and translation list at their published values.
 
 ```sh
 MOSAIC_ACCEPTANCE_PHASE=content MOSAIC_ACCEPTANCE_COMPILED=true MOSAIC_ACCEPTANCE_PRODUCTION=true mx-env run --no-global -- pnpm --filter @mosaic-base/admin test:e2e

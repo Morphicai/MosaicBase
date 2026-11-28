@@ -35,6 +35,8 @@ try {
     // Same workspace SDK links an install creates. No mocks, copied SDKs or lockfile changes.
     for (const name of [
         "admin-embed",
+        "app-build",
+        "app-runtime",
         "client-sdk",
         "permission",
         "server-sdk",
@@ -66,6 +68,9 @@ try {
             ...process.env,
             MOSAIC_ACCEPTANCE_PHASE: "app",
             MOSAIC_ACCEPTANCE_APP_PATH: directory,
+            MOSAIC_ACCEPTANCE_APP_KEY: generated.key,
+            MOSAIC_MF_EXTENSIONS: "true",
+            MOSAIC_MF_NODE_EXTENSIONS: "true",
         },
     );
     console.log(

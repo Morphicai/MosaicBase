@@ -1,5 +1,7 @@
 import type { SiteLanguages, AdminSelf, AdminUserCreateInput, AdminUserPage, AdminUserRow, AdminUserUpdateInput, ArticleDraft, ArticleInput, ContentCommand, ContentWriteResult, ArticlePage, CategoryInput, CategoryPage, CategoryRow, ClientUserDetail, ClientUserPage, MediaItem, MediaPage, PermCatalogEntry, ResolvedSiteConfig, RoleCreateInput, RolePage, RoleRow, RoleUpdateInput, SetupStatus } from "./contracts";
 import { parseManagedSite, parseSiteImpact, parseSiteWrite } from "./site-management-contract";
+import type { EditableExtensionValue, ExtensionInput } from "./content-models-contract";
+import { isEditableContentText, type EditableContentText } from "./content-references";
 export const SESSION_COOKIE = "mosaic_admin_session";
 export const LOCALE_COOKIE = "mosaic_admin_locale";
 export type LoginProtection = { challengeRequired: boolean; retryAfterSeconds: number };
@@ -45,7 +47,7 @@ export async function core<T>(path: string, token?: string, method = "GET", body
     if (path.startsWith("system/i18n/") || path.startsWith("system/storage") || path.startsWith("files/") || path === "article" || path.startsWith("article/")) {
       const error = new CoreError(response.status >= 500 ? "unavailable" : "validation", response.status >= 400 ? response.status : 502, typeof value.code === "number" ? value.code : undefined);
       const detail = value.data && typeof value.data === "object" ? value.data as Record<string, unknown> : {};
-      const reason = detail.code ?? (typeof value.code === "string" ? value.code : undefined) ?? value.msg ?? value.message;
+      const reason = detail.failureCode ?? detail.code ?? (typeof value.code === "string" ? value.code : undefined) ?? value.msg ?? value.message;
       if (typeof reason === "string" && /^[A-Z][A-Z0-9_]{2,100}$/.test(reason)) { error.failureCode = reason; error.message = reason; }
       if (typeof detail.operationId === "string" && /^[a-f0-9-]{36}$/.test(detail.operationId)) error.operationId = detail.operationId;
       throw error;
@@ -129,6 +131,9 @@ export async function articleDetail(token: string, id: string): Promise<ArticleD
     seoTitle: v.seoTitle ?? d.seoTitle,
     seoDescription: v.seoDescription ?? d.seoDescription,
     seoKeywords: v.seoKeywords ?? d.seoKeywords,
+    extensions: v.extensions,
+    metadataReferences: v.metadataReferences ?? d.metadataReferences,
+    promotionKey: v.promotionKey,
     sortWeight: Number(v.sortWeight ?? d.sortWeight) || 0,
     status: d.status || "draft",
     scheduledAt: d.scheduledAt ?? null,
@@ -399,23 +404,24 @@ export async function clientUserSetStatus(token: string, id: string, status: "ac
 
 export type I18nNamespace = { namespace: string; keyCount: number; locales: string[]; contentRevision: number };
 export type I18nNamespacesPage = { namespaces: I18nNamespace[] };
-export type I18nEntry = { id: string; namespace: string; key: string; rowRevision: number; translations: Record<string, string>; remark?: string; createDate?: string; updateDate?: string };
+export type I18nEntry = { id: string; namespace: string; key: string; rowRevision: number; translations: Record<string, EditableContentText>; remark?: string; createDate?: string; updateDate?: string; extensions?: Record<string, EditableExtensionValue> };
 export type I18nEntriesPage = { items: I18nEntry[]; total: number; page: number; pageSize: number; namespaceRevision: number; totalPages?: number };
-export type I18nMissingEntry = { entryId: string; key: string; source: string; remark?: string; rowRevision: number };
+export type I18nMissingEntry = { entryId: string; key: string; source: EditableContentText; remark?: string; rowRevision: number };
 export type I18nMissingPage = { items: I18nMissingEntry[]; total: number };
-export type I18nExportEntry = { key: string; translations: Record<string, string>; remark?: string };
-export type I18nImportEntry = { translations: Record<string, string>; remark?: string };
+export type I18nExportEntry = { key: string; translations: Record<string, EditableContentText>; remark?: string };
+export type I18nImportEntry = { translations: Record<string, EditableContentText>; remark?: string };
 export type I18nExportPayload = { namespace: string; entries: Record<string, I18nImportEntry> };
 export type I18nImportInput = I18nExportPayload & { mode: "merge" | "replace" };
 export type I18nImportResult = { created: number; updated: number; skipped: number; namespaceRevision: number };
-export type I18nImportDifference = { key: string; kind: "created" | "updated"; locales: { locale: string; before: string | null; after: string | null; kind: "added" | "changed" | "removed" }[]; remark?: { before: string | null; after: string | null } };
+export type I18nImportDifference = { key: string; kind: "created" | "updated"; locales: { locale: string; before: EditableContentText | null; after: EditableContentText | null; kind: "added" | "changed" | "removed" }[]; remark?: { before: string | null; after: string | null } };
 export type I18nImportPreview = Pick<I18nImportResult, "created" | "updated" | "skipped"> & { namespace: string; expectedNamespaceRevision: number; inputDigest: string; previewDigest: string; previewToken: string; changes: I18nImportDifference[] };
 export type I18nImportConfirmation = Pick<I18nImportPreview, "expectedNamespaceRevision" | "previewDigest" | "previewToken">;
 export const I18N_READ = "platform:i18n:read";
 export const I18N_WRITE = "platform:i18n:write";
 function i18nEntry(value: I18nEntry): I18nEntry {
-  if (!value || !/^[1-9][0-9]*$/.test(String(value.id)) || !Number.isSafeInteger(value.rowRevision) || value.rowRevision < 1 || typeof value.namespace !== "string" || typeof value.key !== "string" || !value.translations || typeof value.translations !== "object" || Array.isArray(value.translations) || Object.values(value.translations).some(text => typeof text !== "string")) throw new CoreError("unavailable");
-  return { id: String(value.id), namespace: value.namespace, key: value.key, rowRevision: value.rowRevision, translations: { ...value.translations }, remark: value.remark ?? "", createDate: value.createDate, updateDate: value.updateDate };
+  if (!value || !/^[1-9][0-9]*$/.test(String(value.id)) || !Number.isSafeInteger(value.rowRevision) || value.rowRevision < 1 || typeof value.namespace !== "string" || typeof value.key !== "string" || !value.translations || typeof value.translations !== "object" || Array.isArray(value.translations) || !Object.values(value.translations).every(isEditableContentText)) throw new CoreError("unavailable");
+  return { id: String(value.id), namespace: value.namespace, key: value.key, rowRevision: value.rowRevision, translations: { ...value.translations }, remark: value.remark ?? "", createDate: value.createDate, updateDate: value.updateDate,
+    ...(value.extensions && { extensions: value.extensions }) };
 }
 export async function i18nNamespaces(token: string): Promise<I18nNamespacesPage> {
   const rows = await core<{ namespace: string; count: number; locales: string[]; contentRevision: number }[]>("system/i18n/namespaces", token);
@@ -430,10 +436,10 @@ export async function i18nListEntries(token: string, query: { namespace: string;
   return { items: data.list.map(i18nEntry), total: data.total, page: data.page, pageSize: data.pageSize, namespaceRevision: data.namespaceRevision };
 }
 export async function i18nGetEntry(token: string, id: string): Promise<I18nEntry> { return i18nEntry(await core<I18nEntry>(`system/i18n/entries/${id}`, token)); }
-export async function i18nCreateEntry(token: string, dto: { namespace: string; key: string; translations: Record<string, string>; remark?: string }): Promise<I18nEntry> {
+export async function i18nCreateEntry(token: string, dto: { namespace: string; key: string; translations: Record<string, EditableContentText>; remark?: string } & ExtensionInput): Promise<I18nEntry> {
   return i18nEntry(await core<I18nEntry>("system/i18n/entries", token, "POST", dto));
 }
-export async function i18nUpdateEntry(token: string, id: string, dto: { expectedRevision: number; translations?: Record<string, string>; remark?: string }): Promise<I18nEntry> {
+export async function i18nUpdateEntry(token: string, id: string, dto: { expectedRevision: number; translations?: Record<string, EditableContentText>; remark?: string } & ExtensionInput): Promise<I18nEntry> {
   return i18nEntry(await core<I18nEntry>(`system/i18n/entries/${id}`, token, "PUT", dto));
 }
 export async function i18nDeleteEntry(token: string, id: string, expectedRevision: number): Promise<null> {
@@ -444,7 +450,7 @@ export async function i18nListMissing(token: string, namespace: string, locale: 
   if (!Array.isArray(items) || items.some(row => typeof row.entryId !== "string" || !/^[1-9][0-9]*$/.test(row.entryId) || !Number.isSafeInteger(row.rowRevision) || row.rowRevision < 1)) throw new CoreError("unavailable");
   return { items, total: items.length };
 }
-export async function i18nWriteTranslation(token: string, dto: { entryId: string; namespace: string; key: string; locale: string; text: string; expectedRevision: number }): Promise<I18nEntry> {
+export async function i18nWriteTranslation(token: string, dto: { entryId: string; namespace: string; key: string; locale: string; text: EditableContentText; expectedRevision: number }): Promise<I18nEntry> {
   return i18nEntry(await core<I18nEntry>("system/i18n/translation", token, "PUT", dto));
 }
 export async function i18nExport(token: string, namespace: string): Promise<I18nExportPayload> {
@@ -476,8 +482,9 @@ export async function publicFile(fileKey: string): Promise<Response> {
   if (!res.ok) throw new CoreError("unavailable");
   const type = res.headers.get("content-type") || "application/octet-stream";
   const headers: Record<string, string> = { "Content-Type": type, "X-Content-Type-Options": "nosniff", "Cache-Control": res.headers.get("cache-control") || "public, max-age=3600" };
+  const disposition = res.headers.get("content-disposition"); if (disposition) headers["Content-Disposition"] = disposition;
   const etag = res.headers.get("etag"); if (etag) headers.ETag = etag;
-  return new Response(await res.arrayBuffer(), { status: 200, headers });
+  return new Response(res.body, { status: 200, headers });
 }
 /** Registered media only; Core verifies the actor and private ownership. */
 export async function mediaContent(token: string, id: string, variant = "original"): Promise<Response> {
@@ -506,8 +513,7 @@ export function sessionHeader(token: string, maxAge: number) {
 }
 
 // ── 授权预览 token（M4） ────────────────────────────────────────────
-// HMAC(payload) = { articleId, expiresAt }。BFF 生成，Portal 校验。
-// 密钥：MOSAIC_PREVIEW_SECRET（生产必须设）；开发默认取 SESSION_COOKIE 的固定值。
+// Admin BFF 签发预览令牌，Core 校验签名、快照及签发人当前的内容读取权限。
 
 const PREVIEW_TTL_MS = 60 * 60 * 1000; // 1 小时
 
@@ -520,17 +526,19 @@ function previewSecret(): string {
 
 import { createHmac, timingSafeEqual } from "node:crypto";
 
-function signPreview(payload: { aud: "article-preview"; articleId: string; versionId: number; language: string; expiresAt: number }): string {
+export type PromotionPreviewPin = { key: string; version: number; language: string };
+
+function signPreview(payload: { aud: "article-preview"; actorId: string; articleId: string; versionId: number; language: string; expiresAt: number; promotion?: PromotionPreviewPin | null; metadata?: string | null }): string {
   const json = JSON.stringify(payload);
   const hmac = createHmac("sha256", previewSecret()).update(json).digest("base64url");
   return Buffer.from(json).toString("base64url") + "." + hmac;
 }
 
-export function createPreviewToken(articleId: string, versionId: number, language: string): string {
-  return signPreview({ aud: "article-preview", articleId: String(articleId), versionId, language, expiresAt: Date.now() + PREVIEW_TTL_MS });
+export function createPreviewToken(actorId: string, articleId: string, versionId: number, language: string, promotion?: PromotionPreviewPin | null, metadata?: string | null): string {
+  return signPreview({ promotion, metadata, aud: "article-preview", actorId, articleId: String(articleId), versionId, language, expiresAt: Date.now() + PREVIEW_TTL_MS });
 }
 
-export function verifyPreviewToken(token: string): { articleId: string; versionId: number; language: string } | null {
+export function verifyPreviewToken(token: string): { actorId: string; articleId: string; versionId: number; language: string } | null {
   try {
     const dot = token.lastIndexOf(".");
     if (dot < 1) return null;
@@ -542,11 +550,11 @@ export function verifyPreviewToken(token: string): { articleId: string; versionI
     const actual = Buffer.from(sig, "base64url");
     if (actual.length !== expected.length || !timingSafeEqual(actual, expected)) return null;
     const payload = JSON.parse(json);
-    if (payload.aud !== "article-preview" || typeof payload.articleId !== "string" || !/^[1-9][0-9]*$/.test(payload.articleId) || !Number.isSafeInteger(payload.versionId) || payload.versionId < 1 || typeof payload.language !== "string" || !/^[a-z]{2,3}(-[A-Za-z0-9]{2,8})?$/.test(payload.language)) return null;
+    if (payload.aud !== "article-preview" || typeof payload.articleId !== "string" || !/^[1-9][0-9]*$/.test(payload.articleId) || !Number.isSafeInteger(payload.versionId) || payload.versionId < 1 || typeof payload.language !== "string" || canonicalLanguageTag(payload.language) !== payload.language) return null;
     const expiresAt = Number(payload.expiresAt);
-    if (!payload.articleId || !Number.isFinite(expiresAt)) return null;
+    if (typeof payload.actorId !== "string" || !/^[1-9][0-9]*$/.test(payload.actorId) || !Number.isFinite(expiresAt)) return null;
     if (Date.now() > expiresAt) return null;
-    return { articleId: payload.articleId, versionId: payload.versionId, language: payload.language };
+    return { actorId: payload.actorId, articleId: payload.articleId, versionId: payload.versionId, language: payload.language };
   } catch { return null; }
 }
 export function tokenAge(token: string) {
@@ -559,3 +567,4 @@ async function contentWrite(path: string, token: string, method: string, body: u
   if (!value || !Number.isSafeInteger(value.id) || !Number.isSafeInteger(value.editRevision) || value.editRevision < 1 || (value.versionId !== null && !Number.isSafeInteger(value.versionId)) || typeof value.available !== "boolean" || typeof value.language !== "string" || typeof value.translationGroup !== "string" || typeof value.status !== "string") throw new CoreError("unavailable");
   return value;
 }
+import { canonicalLanguageTag } from "@mosaic-base/site-contract";

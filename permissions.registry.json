@@ -2,18 +2,18 @@
   "$comment": [
     "权限 namespace 归属与无代码资源例外清单。",
     "",
-    "资源与动作的事实源是各应用声明：平台使用 packages/platform-permissions，子应用使用各自的 optimus-manifest.json。",
+    "资源与动作的事实源是各应用声明：平台使用 packages/platform-permissions，子应用使用各自的 mosaic-manifest.json。",
     "本文件不重复登记有代码资源，避免 purpose / owners / actions 产生第二个会漂的事实源。",
     "",
     "规则(由 scripts/check-perm-codes.mjs 强制):",
-    "  - namespace 必须属于唯一 owner 包；",
+    "  - namespace 必须属于唯一 owner（packages/ 下的目录名）；",
     "  - 有代码资源必须出现在对应应用 catalog/manifest；",
     "  - exceptions 只用于没有可扫描后端代码的资源，例如纯前端子应用入口。",
     "  - 同一 catalog/manifest 中的资源声明就是显式共用依据。"
   ],
   "namespaces": {
     "platform": {
-      "owner": "optimus-api",
+      "owner": "core",
       "purpose": "平台基础能力。只有主服务能声明"
     },
     "partner-service": {
@@ -29,7 +29,7 @@
       "purpose": "订单与支付回调。namespace 与服务目录 key 同名"
     },
     "deploy": {
-      "owner": "optimus-api",
+      "owner": "core",
       "purpose": "部署触发授权码 deploy:{env}:{app}(三段式例外:env/app 为登记数据,按存在性校验)"
     }
   },

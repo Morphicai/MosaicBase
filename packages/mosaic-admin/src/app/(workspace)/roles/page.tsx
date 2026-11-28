@@ -29,5 +29,5 @@ export default async function RolesPage({ searchParams }: { searchParams: Promis
 
   const canWrite = entry.user.perms.some(p => matches(p, "platform:role:write"));
   const canPermWrite = entry.user.perms.some(p => matches(p, "platform:permission:write"));
-  return <RolesManager initial={data} canWrite={canWrite} canPermWrite={canPermWrite} />;
+  return <RolesManager initial={data} canWrite={canWrite} canPermWrite={canPermWrite} canGrantSensitive={Number(entry.user.type) === 0} />;
 }

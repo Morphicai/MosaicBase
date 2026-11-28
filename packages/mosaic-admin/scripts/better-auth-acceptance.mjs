@@ -55,7 +55,7 @@ export async function runBetterAuthAcceptance({
         secret: randomBytes(32).toString("hex"),
         clientSecret: randomBytes(32).toString("hex"),
         managementKey: randomBytes(32).toString("hex"),
-        clientId: "optimus-broker",
+        clientId: "mosaic-broker",
         redirectUri: apiOrigin + "/api/auth/callback",
     };
     const storedSecret = randomBytes(32).toString("hex");
@@ -525,7 +525,7 @@ export async function runBetterAuthAcceptance({
         const raw = decodeURIComponent(cookie.value), token = raw.startsWith('Bearer ') ? raw : 'Bearer ' + raw;
         siteFixture = await provisionDefaultSite({ apiUrl: apiOrigin + '/api', token, origin: portalOrigin, serviceKey: 'supplier-default-site',
             getIdentity: serviceKey => command({ action: 'service-identity', serviceKey }) });
-        portal = spawn(process.execPath, [join(root, 'packages/optimus-next/dist/main.js'), '--dev'], {
+        portal = spawn(process.execPath, [join(root, 'packages/portal/dist/main.js'), '--dev'], {
             cwd: root, env: { ...process.env, ...siteFixture.environment, PORT: String(portalPort), MOSAIC_LISTEN_HOST: '127.0.0.1', MOSAIC_AUTH_REALM: portalRealmKey,
                 MOSAIC_SITE_OUTPUT_DIR: '.next/auth-supplier-' + randomUUID() }, stdio: ['ignore', 'ignore', 'ignore'],
         });
@@ -804,7 +804,7 @@ export async function runBetterAuthAcceptance({
             return route.abort();
         });
         await user.evaluate(() =>
-            sessionStorage.setItem("optimus:auth:return-to", "/\\outside.test"),
+            sessionStorage.setItem("mosaic:auth:return-to", "/\\outside.test"),
         );
         await user.goto(portalOrigin + "/auth/callback");
         await check(

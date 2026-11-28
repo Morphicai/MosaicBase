@@ -10,11 +10,11 @@ import { createConnection } from 'typeorm';
 import { migrateProvider } from '../migrate.mjs';
 import { createBetterAuthProvider } from '../service.mjs';
 import { providerHttpServer } from '../server.mjs';
-import { ApiClient } from '../../../optimus-cli/src/core/request.mjs';
-import { ActorSession } from '../../../optimus-cli/src/core/actor-session.mjs';
-import { Redactor } from '../../../optimus-cli/src/core/output.mjs';
-import { runCli } from '../../../optimus-cli/src/cli.mjs';
-const load = createRequire(resolve('../optimus-api/package.json')), apiRoot = resolve('../optimus-api/dist/src');
+import { ApiClient } from '../../../cli/src/core/request.mjs';
+import { ActorSession } from '../../../cli/src/core/actor-session.mjs';
+import { Redactor } from '../../../cli/src/core/output.mjs';
+import { runCli } from '../../../cli/src/cli.mjs';
+const load = createRequire(resolve('../core/package.json')), apiRoot = resolve('../core/dist/src');
 const api = path => load(join(apiRoot, path));
 const { Test } = load('@nestjs/testing'), { ConfigService } = load('@nestjs/config'), { JwtService } = load('@nestjs/jwt');
 const { UnauthorizedException, ForbiddenException } = load('@nestjs/common');
@@ -28,7 +28,7 @@ test('management → runtime → directory → publication → exact method → 
   const baseURL = `http://127.0.0.1:${supplierPort}`, clientSecret = randomBytes(32).toString('hex'), managementKey = randomBytes(32).toString('hex');
   await migrateProvider({ databaseConfig: { type: 'better-sqlite3', database: sqlitePath } });
   const messages = [];
-  const supplier = await createBetterAuthProvider({ baseURL, secret: randomBytes(32).toString('hex'), clientId: 'optimus-broker', clientSecret, managementKey, redirectUri: 'http://localhost:8084/api/auth/callback', sqlitePath,
+  const supplier = await createBetterAuthProvider({ baseURL, secret: randomBytes(32).toString('hex'), clientId: 'mosaic-broker', clientSecret, managementKey, redirectUri: 'http://localhost:8084/api/auth/callback', sqlitePath,
     rateLimit: { enabled: false }, mailTransport: { sendMail: async message => messages.push(message) } });
   const server = providerHttpServer(supplier, { baseURL }); await new Promise(resolve => server.listen(supplierPort, '127.0.0.1', resolve));
   let database, app;
@@ -43,7 +43,7 @@ test('management → runtime → directory → publication → exact method → 
     database = await createConnection({ ...createDatabaseConfig({ entities: [User, Domain, Realm, Connection, Binding, External, Canonical, Identifier, Audit, Local, Transaction, Session, Credential, Integration, Run, Plan, Service], synchronize: true }), name: 'managed-ba-' + randomBytes(4).toString('hex') });
     const repo = type => database.getRepository(type), logs = [], operationLogs = { createLog: async value => { logs.push(value); } };
     const deployment = { AUTH_SECRET_ENCRYPTION_KEY: randomBytes(32).toString('base64'), AUTH_IDENTIFIER_LOOKUP_KEY: randomBytes(32).toString('base64'), CLIENT_USER_JWT_SECRET: 'fixture-session-signing-secret',
-      AUTH_DEFAULT_BETTER_AUTH_URL: baseURL, AUTH_DEFAULT_BETTER_AUTH_CLIENT_ID: 'optimus-broker', AUTH_DEFAULT_BETTER_AUTH_CLIENT_SECRET: clientSecret, AUTH_DEFAULT_BETTER_AUTH_MANAGEMENT_KEY: managementKey };
+      AUTH_DEFAULT_BETTER_AUTH_URL: baseURL, AUTH_DEFAULT_BETTER_AUTH_CLIENT_ID: 'mosaic-broker', AUTH_DEFAULT_BETTER_AUTH_CLIENT_SECRET: clientSecret, AUTH_DEFAULT_BETTER_AUTH_MANAGEMENT_KEY: managementKey };
     const config = { get: (key, fallback) => deployment[key] ?? fallback };
     const Catalog = api('system/client-auth/onboarding/provider-onboarding.registry.js').ProviderOnboardingRegistry, catalog = new Catalog();
     const Credentials = api('system/client-auth/auth-credential.service.js').AuthCredentialService, credentials = new Credentials(repo(Credential), config, operationLogs);
@@ -107,7 +107,7 @@ test('management → runtime → directory → publication → exact method → 
     const session = await client.request('GET', '/api/auth/session'); assert.equal(session.data.authenticated, true); const userId = session.data.user.userId; assert.match(userId, /^[0-9a-f-]{36}$/);
     await actor.run(async () => {}, { load: false });
     let output = '';
-    const env = { OPTIMUS_CLI_ORIGIN: origin, OPTIMUS_CLI_TARGET: target.name, OPTIMUS_CLI_STATE_DIR: target.stateDirectory };
+    const env = { MOSAIC_CLI_ORIGIN: origin, MOSAIC_CLI_TARGET: target.name, MOSAIC_CLI_STATE_DIR: target.stateDirectory };
     const cli = async args => { output = ''; assert.equal(await runCli([...args, '--as', 'user', '--json'], { env, stdout: { write: chunk => { output += chunk; } } }), 0); const result = JSON.parse(output); assert.equal(result.businessCode, 200); return result.data; };
     assert.equal((await cli(['auth', 'session'])).user.userId, userId); assert.equal((await cli(['auth', 'refresh'])).user.userId, userId);
     await cli(['auth', 'logout']); assert.equal((await cli(['auth', 'session'])).authenticated, false);
@@ -189,7 +189,7 @@ test('management → runtime → directory → publication → exact method → 
     try {
       await second.change('delivery-mail', mailConfig); await second.change('email-otp', { enabled: true });
       const baseAdapter = catalog.get('better-auth');
-      catalog.register({ ...baseAdapter, manifest: { ...baseAdapter.manifest, providerKind: 'custom-auth', identityEvidenceCapability: { protocol: 'optimus-oidc-evidence/v1', sources: { email: 'custom-email', phone: 'custom-phone' } } } });
+      catalog.register({ ...baseAdapter, manifest: { ...baseAdapter.manifest, providerKind: 'custom-auth', identityEvidenceCapability: { protocol: 'mosaic-oidc-evidence/v1', sources: { email: 'custom-email', phone: 'custom-phone' } } } });
       const secondSource = await adminCall('POST', '/api/auth/onboarding/sources', { providerKind: 'custom-auth', displayName: 'Second Supplier', values: { serviceUrl: second.baseURL, clientId: second.options.clientId, clientSecret: second.options.clientSecret, redirectUri: second.options.redirectUri } });
       const secondRoot = '/api/auth/onboarding/integrations/' + secondSource.sourceKey;
       const secondPath = await adminCall('POST', secondRoot + '/methods/email-otp/import', {});

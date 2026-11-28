@@ -2,6 +2,8 @@ import test, { before, after, beforeEach } from "node:test";
 import assert from "node:assert/strict";
 import { createServer } from "node:http";
 import { handleApi } from "../src/lib/server-api";
+import { parseSiteWrite } from "../src/lib/site-management-contract";
+import { defaultSiteConfig } from "@mosaic-base/site-contract";
 
 let upstream: ReturnType<typeof createServer>, permissions: string[], writes: Array<{ path: string; body: any }>, reads: string[], conflict: boolean;
 const previous = Object.fromEntries(["MOSAIC_API_URL", "MOSAIC_ADMIN_PUBLIC_URL"].map(key => [key, process.env[key]]));
@@ -19,7 +21,7 @@ before(async () => {
     if (conflict) { res.writeHead(409, { "Content-Type": "application/json" }); res.end(JSON.stringify({ statusCode: 409, code: "I18N_REVISION_CONFLICT", message: "I18N_REVISION_CONFLICT", private: "not-forwarded" })); return; }
     if (path.endsWith("/import/preview")) return send({ namespace: "portal", ...proof, inputDigest: "b".repeat(64), changes: [], created: 1, updated: 0, skipped: 0 });
     if (path.endsWith("/import")) return send({ created: 1, updated: 0, skipped: 0, namespaceRevision: 6 });
-    return send(req.method === "DELETE" ? null : row);
+    return send(req.method === "DELETE" ? null : { ...row, translations: body.translations ?? row.translations });
   });
   await new Promise<void>(resolve => upstream.listen(0, "127.0.0.1", resolve));
   process.env.MOSAIC_API_URL = `http://127.0.0.1:${(upstream.address() as { port: number }).port}/api`;
@@ -41,6 +43,30 @@ test("entry writes/delete require a captured revision and refuse injected identi
   assert.equal(writes[0].body.expectedRevision, 1); assert.deepEqual(reads, []);
   assert.equal((await call("i18n/entries/7", "DELETE", { expectedRevision: 2 })).status, 200);
   assert.deepEqual(writes[1], { path: "/api/system/i18n/entries/7", body: { expectedRevision: 2 } });
+});
+test("translation authoring expressions round-trip through the entry BFF", async () => {
+  const value = { kind: "text", parts: ["Register for ", { kind: "ref", scope: "shared", group: "events.ai-workshop", field: "name" }] };
+  const change = { expectedRevision: 2, translations: { "en-US": value, "zh-CN": "{{events.ai-workshop.name}}" } };
+  const response = await call("i18n/entries/7", "PUT", change);
+  assert.equal(response.status, 200);
+  assert.deepEqual((await response.json()).translations, change.translations);
+  assert.deepEqual(writes[0].body, change);
+});
+test("a referenced site name can be saved without a literal while other copy remains validated", () => {
+  const fixture = defaultSiteConfig();
+  const copy = { ...fixture.copy, "fr-FR": { name: "", description: " Présentation ", seo: { title: "", description: "" } } };
+  const input = { config: { ...fixture, enabledLanguages: [...fixture.enabledLanguages, "fr-FR"], copy },
+    expectedPresentationRevision: 2, expectedPolicyRevision: 4 };
+  const metadataReferences = { "copy.fr-FR.name": { kind: "ref", scope: "shared", group: "site.brand", field: "name" } };
+  assert.throws(() => parseSiteWrite(input), /site.copy.fr-FR.name/);
+  const saved = parseSiteWrite({ ...input, metadataReferences }, true);
+  assert.deepEqual(saved.metadataReferences, metadataReferences);
+  assert.equal(saved.config.copy["fr-FR"].name, fixture.copy["en-US"].name);
+  assert.equal(saved.config.copy["fr-FR"].description, "Présentation");
+  assert.equal(copy["fr-FR"].name, "");
+  assert.throws(() => parseSiteWrite({ ...input, config: { ...input.config, copy: {
+    ...copy, "fr-FR": { ...copy["fr-FR"], description: 42 },
+  } }, metadataReferences }), /site.copy.fr-FR.description/);
 });
 test("preview/commit use distinct exact allowlists and preserve dictionary keys", async () => {
   assert.equal((await call("i18n/import", "POST", file)).status, 400);

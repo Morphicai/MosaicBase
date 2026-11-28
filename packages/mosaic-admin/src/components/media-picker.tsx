@@ -12,6 +12,8 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigge
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Input } from "@/components/ui/input";
 import { Alert, AlertDescription } from "@/components/ui/alert";
+import { EmptyState } from "@/components/ui/empty-state";
+import { Skeleton, SkeletonRegion } from "@/components/ui/skeleton";
 import type { MediaItem, MediaPage, MediaPick } from "@/lib/contracts";
 import type { InterfaceKey } from "@/lib/interface-text";
 
@@ -287,15 +289,12 @@ export function MediaUpload({ canWrite, onUploaded, purpose = "media" }: { canWr
 }
 
 /* ── 媒体网格（列表页用） ────────────────────────────────────────── */
-export function MediaGrid({ page, canWrite, currentAdminId, onDeleted }: { page: MediaPage; canWrite: boolean; currentAdminId: string; onDeleted?: () => void }) {
+export function MediaGrid({ page, canWrite, currentAdminId, onDeleted, filtered }: { page: MediaPage; canWrite: boolean; currentAdminId: string; onDeleted?: () => void; filtered?: boolean }) {
   const text = useInterfaceText();
   if (!page.items.length) {
     return (
-      <div className="rounded-lg border border-dashed bg-muted/20 px-6 py-16 text-center">
-        <ImageIcon className="mx-auto size-8 text-muted-foreground" />
-        <p className="mt-3 text-sm font-medium">{text("admin.ui.nofilesyet")}</p>
-        <p className="mt-1 text-xs text-muted-foreground">{text("admin.ui.uploadanimagetouseitin")}</p>
-      </div>
+      <EmptyState icon={<ImageIcon />} title={text(filtered ? "admin.ui.nomatchingfiles" : "admin.ui.nofilesyet")}
+        description={!filtered && canWrite ? text("admin.ui.uploadanimagetouseitin") : undefined} />
     );
   }
   return (
@@ -306,12 +305,14 @@ export function MediaGrid({ page, canWrite, currentAdminId, onDeleted }: { page:
 }
 
 /* ── 媒体选择器 Drawer（编辑器/站点配置使用） ────────────────────── */
-export function MediaPicker({ open, onOpenChange, onPick, canWrite, restoreFocus, purpose }: {
+export function MediaPicker({ open, onOpenChange, onPick, canWrite, restoreFocus, purpose, kind = "image", listOnly = false }: {
   open: boolean;
   onOpenChange: (v: boolean) => void;
   onPick: (pick: MediaPick) => void;
   canWrite: boolean;
-  purpose: "article-image" | "site-brand";
+  purpose: UploadJob["purpose"];
+  kind?: "image" | "video" | "audio" | "file";
+  listOnly?: boolean;
   /** 关闭后把焦点交给调用方（如正文编辑器），而不是还给触发按钮。 */
   restoreFocus?: () => void;
 }) {
@@ -352,20 +353,26 @@ export function MediaPicker({ open, onOpenChange, onPick, canWrite, restoreFocus
         </DialogHeader>
         <div className="space-y-4">
           <div className="flex flex-wrap items-center gap-2">
-            <Input placeholder={text("admin.ui.searchfilenames")} value={keyword} onChange={e => setKeyword(e.target.value)} onKeyDown={e => { if (e.key === "Enter") search(); }} className="h-9 min-w-0 flex-1 sm:max-w-xs" aria-label={text("admin.ui.searchmedia")} />
+            <Input placeholder={text("admin.ui.searchfilenames")} value={keyword} onChange={e => setKeyword(e.target.value)} onKeyDown={e => { if (e.key === "Enter") { e.preventDefault(); search(); } }} className="h-9 min-w-0 flex-1 sm:max-w-xs" aria-label={text("admin.ui.searchmedia")} />
             <Button size="sm" variant="outline" onClick={search}>{text("admin.ui.filter")}</Button>
-            <div className="ml-auto max-w-full"><MediaUpload canWrite={canWrite} purpose={purpose} onUploaded={() => void load()} /></div>
+            {!listOnly && <div className="ml-auto max-w-full"><MediaUpload canWrite={canWrite} purpose={purpose} onUploaded={() => void load()} /></div>}
           </div>
           {error && <Alert variant="destructive"><AlertDescription>{error} <Button variant="outline" size="sm" disabled={loading} onClick={() => void load()}>{text("admin.media.retry")}</Button></AlertDescription></Alert>}
-          {!page ? (
-            <p className="py-12 text-center text-sm text-muted-foreground">{error ? text("admin.media.loadfailed") : text("admin.ui.loading")}</p>
-          ) : (
+          {loading || (!page && !error) ? (
+            <SkeletonRegion label={text("admin.ui.loading")}>
+              <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+                {[0, 1, 2, 3].map(index => <Skeleton key={index} className="h-28" />)}
+              </div>
+            </SkeletonRegion>
+          ) : !page ? null : (
             <>
-            {page.items.length === 0 && <p className="py-12 text-center text-sm text-muted-foreground">{applied ? text("admin.ui.nomatchingfiles") : text("admin.ui.yourmedialibraryisemptyuploadan")}</p>}
+            {!error && page.items.length === 0 && <EmptyState compact icon={<ImageIcon />}
+              title={text(applied ? "admin.ui.nomatchingfiles" : "admin.ui.nofilesyet")}
+              description={!applied && canWrite ? text("admin.ui.uploadanimagetouseitin") : undefined} />}
             <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
               {page.items.map(m => (
-                <Button variant="ghost" key={m.id} type="button" disabled={m.status !== "ready" || !storageAvailable(m) || m.accessType === "private" || kindOf(m.mimeType) !== "image"}
-                  title={m.accessType === "private" || kindOf(m.mimeType) !== "image" ? text("admin.media.publicimagesonly") : undefined}
+                <Button variant="ghost" key={m.id} type="button" disabled={m.status !== "ready" || !storageAvailable(m) || m.accessType === "private" || (kind !== "file" && kindOf(m.mimeType) !== kind)}
+                  title={m.accessType === "private" || (kind !== "file" && kindOf(m.mimeType) !== kind) ? text(kind === "image" ? "admin.media.publicimagesonly" : "admin.content.editor.publicmedia") : undefined}
                   onClick={() => { onPick({ fileKey: m.fileKey, url: m.url, alt: altFromName(m.fileName), mimeType: m.mimeType }); onOpenChange(false); }}
                   className="group relative h-auto flex-col items-stretch gap-0 overflow-hidden whitespace-normal rounded-md border bg-muted/30 p-0 text-left transition-colors hover:border-primary/50 hover:bg-accent/50 disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:border-border disabled:hover:bg-muted/30">
                   <div className="flex h-24 items-center justify-center bg-muted/40">

@@ -5,7 +5,7 @@ import { ApiOperation, ApiTags } from "@nestjs/swagger";
 import { AllowAnonymous } from "../shared/decorators/auth.decorators";
 import { ServiceInstallEntity } from "./entities/service-install.entity";
 
-/** 与 optimus-manifest.json 里 install.version 保持一致,判等只看这个数值 */
+/** 与 mosaic-manifest.json 里 install.version 保持一致,判等只看这个数值 */
 const CURRENT_INSTALL_VERSION = 1;
 const SELF_KEY = "partner-service";
 
@@ -26,7 +26,7 @@ export class InstallController {
         private readonly repo: Repository<ServiceInstallEntity>,
     ) {}
 
-    @Post(".well-known/optimus-install")
+    @Post(".well-known/mosaic-install")
     @ApiOperation({ summary: "子应用安装端点(平台 Install_Reconciler 调用)" })
     @AllowAnonymous("internal")
     async install(): Promise<{ ok: true }> {

@@ -2,10 +2,10 @@ import type { Bootstrap, Disposable, LoadModule, ShellOptions } from './contract
 
 type Instance = object & Disposable;
 type Job = { controller: AbortController; result: Promise<Instance> };
-export function createManager({ bootstrap, loadModule, contextFor, timeoutMs, report }: {
+export function createManager({ bootstrap, loadModule, contextFor, timeoutMs, report, contractMajors }: {
   bootstrap: Bootstrap; loadModule: LoadModule;
   contextFor: (key: string, signal: AbortSignal) => unknown;
-  timeoutMs: number; report?: ShellOptions['report'];
+  timeoutMs: number; report?: ShellOptions['report']; contractMajors?: Readonly<Record<string, number>>;
 }) {
   const jobs = new Map<string, Job>();
   const created: Array<{ key: string; sdk: Instance; job: Job }> = [];
@@ -14,9 +14,11 @@ export function createManager({ bootstrap, loadModule, contextFor, timeoutMs, re
     if (closed) return Promise.reject(new Error('Shell scope is closed'));
     const existing = jobs.get(key);
     if (existing) return existing.result;
-    const definition = bootstrap.modules[bootstrap.bindings[key]];
+    const definition = Object.hasOwn(bootstrap.bindings, key) ? bootstrap.modules[bootstrap.bindings[key]] : undefined;
     if (!definition?.enabled || definition.target !== bootstrap.target)
       return Promise.reject(new Error(`Capability is missing, disabled or has wrong target: ${key}`));
+    if (contractMajors && Object.hasOwn(contractMajors, key) && contractMajors[key] !== definition.contractMajor)
+      return Promise.reject(new Error(`Capability contract is incompatible: ${key}`));
     const controller = new AbortController();
     const job = { controller } as Job;
     const aborted = new Promise<never>((_, reject) => {

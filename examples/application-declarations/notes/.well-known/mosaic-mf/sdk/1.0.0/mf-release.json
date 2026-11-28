@@ -1,0 +1,37 @@
+{
+  "releaseVersion": 1,
+  "producer": "app.mosaic-notes.sdk",
+  "version": "1.0.0",
+  "targets": {
+    "browser": {
+      "files": {
+        "__federation_expose_personal.748e957be892c44fd18f.js": "4136df7d5027c63825d2603d1c66b9b9a60b74bed08e28acc35285fd89ecb083",
+        "mf-manifest.json": "6104977e3668695523e60c1b970064d6b4f734a74139dfb863b5c7e6b5d4ec03",
+        "remoteEntry.js": "02aeb2771ef32866f1a5f0db3d91c262a4ead7f1dc507bea3360c2363ead1358"
+      },
+      "manifest": "mf-manifest.json",
+      "digest": "ff7a161050af0fc05cf2cee15c2ea997d16e4eba3583d815c30cfb747c4ae79f"
+    },
+    "node": {
+      "files": {
+        "__federation_expose_personal.d2985d6425f1d22d8af0.js": "0f173235c6a5cf08cda9f67b0e08ecc03c3b27305ab17de00b4bf33f446f9365",
+        "mf-manifest.json": "9cdadbeb6b90a40d05266b3dd97be12061f111294a40e8a172cb82d33d103486",
+        "remoteEntry.js": "89bdd435340f2002ce4fc6657857e3acc4f2c47d13aef05ed9b04fbb0076eb6e"
+      },
+      "manifest": "mf-manifest.json",
+      "digest": "d94cecfb7a262d094298dd1698c517b0ba48be00ad349214a68d0a144fb54ec9"
+    }
+  },
+  "capabilities": [
+    {
+      "id": "app.mosaic-notes.personal",
+      "major": 1,
+      "description": "Read the current user's notes.",
+      "usage": "Set scope to notes and call list().",
+      "exposes": {
+        "browser": "./personal",
+        "node": "./personal"
+      }
+    }
+  ]
+}

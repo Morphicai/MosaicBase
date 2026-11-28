@@ -1,19 +1,28 @@
-# Mosaic Site — the default site on Mosaic Shell
+# Mosaic Default Site
 
-Mosaic Site is the default customer-facing site and the reference for how an application plugs into the platform. The package is `@mosaic-base/default-site` (directory `packages/default-site`), and it runs as a standalone Next application with a home page, a bilingual blog, docs/search, media display, previews, SEO and an optional sign-in UI. It obtains its SDKs through the current application's Shell/MF mappings instead of bundling the default platform SDKs. Portal owns the server-side entry: the two can run as one process or as separate processes, and Shell itself requires neither the pages nor the layouts.
+The bundled home is `/`. Portal passes original paths to registered applications, including any language routes an application expressly declares. The default site links and indexes concrete entries. It reads the visitor's saved language or browser preference and otherwise falls back to English. Its language menu saves the choice and updates server-rendered content without reloading the document. The default language in site configuration is still used for missing localized brand copy.
+
+Mosaic Default Site is the bundled customer-facing site and a reference for how an application plugs into the platform. The package is `@mosaic-base/default-site` (directory `packages/default-site`), and it runs as a standalone Next application with a configurable home, site navigation, localized 404, SEO, sign-in and a profile. Blog, docs, previews and marketing pages are independent applications. The default site obtains its SDKs by capability ID through the global registry. Portal owns the public entry and proxies to this app’s private runtime. Shell itself requires neither the pages nor the layouts.
 
 ## Capabilities it consumes
 
 | Capability | What the site uses it for |
 | --- | --- |
 | `site.config` | Site branding, SEO and language on every SSR pass; page headers update on browser soft navigation |
-| `content.articles` | Published lists and detail, draft previews with an explicitly authorized token, live docs examples |
-| `i18n.messages` | SSR with TTL 0, blog and 404 copy; a separate CSR example, per-language caching and explicit clearing |
-| `content.dynamic` | Marketing components reading existing public dictionary content; on failure the page keeps the copy it was given |
+| `platform.locale` | Request preference and enabled options, plus same-origin save and subscriptions in the browser |
+| `i18n.messages` | Optional CMS overrides of the built-in 404 copy |
+| `content.dynamic` | Published `home.*` entries such as the title, introduction and highlights; otherwise the home uses brand copy and available app links |
 | `auth.client` | The selected browser/Node Auth MF, sign-in/profile and real identity-expiry notifications |
-| `platform.http` / `platform.storage` | The selected base MFs; public reads carry no identity, and user caches are scoped by application/realm/userId |
+| `platform.http` | Base provider for these SDKs; public reads carry no identity |
 
-`src/platform/server.ts` reads the authorized application mapping and the request-scoped Shell/SDK at startup. `src/platform/browser.tsx` (the `SiteRuntime`) handles optional Auth, rebuilding after identity changes, capability acquisition and error recovery — it uses the official Shell interfaces rather than a second Shell implementation. The asynchronous `getSdk` stays available for on-demand capabilities, and the generic `ShellProvider`/`useSdk` suits locally preloaded regions; an optional module must never delay the SSR body of the whole page.
+The site has no article or blog page and does not load `content.articles`. Site Kit
+supplies `localStorage` for the Browser storage provider, which Shell uses for SDK
+scopes and identity cleanup.
+
+Applications can consume site-defined public models through `content.entries`.
+See the [content SDK guide](../../docs/SDK.md#site-defined-content).
+
+The `site-kit` server adapter reads the authorized registry snapshot and creates request-scoped SDKs. Its browser `SiteRuntime` uses the same revision for optional Auth, capability acquisition and recovery after identity changes. The default site's account menu and profile use the server-verified session during the first browser handoff. A failed verification or a changed identity removes that projection. The account entry opens a login dialog in place; `/auth` is the standalone fallback. Normal Next navigation within the app and document navigation between Zones use no custom page transition.
 
 Pages, navigation, theme UI, language URLs and application data display belong to this package. Media uses the URLs of real uploaded assets — there is no separate media SDK without consumers. The public SDK creates and disposes a Shell per read, and React's cache only merges work inside a single render; completed article or site reads are never cached across requests. Authentication is isolated per request. When an optional browser capability fails, the SSR body survives with a retry offered, and no stale private profile is shown while the identity is unknown.
 
@@ -37,29 +46,30 @@ pnpm --filter @mosaic-base/default-site build
 pnpm --filter @mosaic-base/portal build
 ```
 
-Only browser MF artifacts belong in `public/mf`; Node artifacts stay on internal HTTP addresses. For development you can start a loopback Node source with `node examples/shell-consumer/scripts/serve-node-mf.mjs`: Shell at `/mf/shell`, content and translations at `/mf/i18n`, auth at `/mf/auth`, each ending in `mf-manifest.json`. The standard Compose setup serves Node artifacts from Core's private network at `/_mosaic/mf/node/{producer}/` and needs no extra artifact service.
+Core ingests official MF packages and retains published Browser and Node artifacts.
+Portal serves the Browser artifacts from the same-origin `/mf/<digest>/` path.
+Default Site does not host these assets and does not need its own MF mappings.
 
 ## Configuration and startup
 
-The standard Compose and Zeabur Core entry points create the initial sub-modules, their owning services and the application mapping for the default site, preserving selections already saved in the admin console. For an independent development run or a custom composition, register them under **Services → MF & applications** in the admin console. Grant the owning service `shell-config:read` explicitly; service-derived secrets are placed in the process environment by the deployer only and must never enter an MF form or a public configuration.
+The Compose bootstrap registers the renderer as `mosaic-default-site` and gives
+it an identity with `shell-config:read`. Set `MOSAIC_API_URL`, `MOSAIC_APP_ID`,
+`MOSAIC_SERVICE_KEY` and `MOSAIC_SERVICE_IDENTITY_SECRET_FILE` for an independent
+installation. The protected file holds only the renderer service's key. Its
+customer Auth realm defaults to `default-client`. Set a consistent public
+Portal URL on Core and Portal for same-origin writes. For more details see
+[MF registry setup](../../docs/MF_REGISTRY.md).
 
-| MF producer | expose / mapping |
-| --- | --- |
-| Shell | `./runtime` (the site Shell); `./http` → `platform.http`; `./storage` → browser `platform.storage` |
-| Content and translations | `./site` → `site.config`; `./articles` → `content.articles`; `./sdk` → `i18n.messages`; `./dynamic` → `content.dynamic` |
-| Auth | `./sdk` → `auth.client`; configured per browser/node artifact |
+Standard Compose starts `default-site` on private port 8184. Reach it through Portal on 8086.
+For source development, run `pnpm dev:site` and configure Portal with
+`MOSAIC_SITE_URL=http://127.0.0.1:8184`, or use `pnpm dev:cms` to start both. For production
+outside Compose, use [Dockerfile.default-site](../../Dockerfile.default-site) and set
+`MOSAIC_SITE_URL` to the private renderer origin in Core and Portal.
 
-Browser addresses come from this site's `/mf/shell/`, `/mf/content/` and `/mf/auth/`. Node addresses use the internal source, and a single application registers its node and browser mappings separately. Server-side, provide `MOSAIC_API_URL`, `MOSAIC_APP_ID` (default `mosaic-site`), `MOSAIC_SERVICE_KEY` and `MOSAIC_SERVICE_IDENTITY_SECRET` (or `MOSAIC_SERVICE_IDENTITY_SECRET_FILE`, read by the server only); `MOSAIC_AUTH_REALM` is optional and defaults to `default-client`. Inject real values through a protected environment.
+`MOSAIC_SITE_OUTPUT_DIR` points acceptance runs at a separate Next output directory. Admin saves
+do not hot-swap an existing instance: restart the site to pick up a new registry revision.
 
-By default the site starts from Portal on port 8086:
-
-```sh
-pnpm --filter @mosaic-base/portal start
-```
-
-For development use Portal's dev command; the standalone site's `dev`/`start` defaults to 8184 and is meant to be combined with Portal's `MOSAIC_SITE_URL`. `MOSAIC_SITE_OUTPUT_DIR` points acceptance runs at a separate Next output directory. Admin saves do not hot-swap an existing instance — a Node restart picks up new configuration, and hydration uses the browser projection of that same configuration batch.
-
-Authentication, cookies and redirect boundaries are covered in [application authentication](docs/AUTH_USAGE.md). A public page does not initialize Auth just because a sign-in entry is mounted: the module is assembled only when a login, an authentication/profile route or an already server-verified identity requires it. Removing the Auth mapping still lets anonymous visitors read public content; profile pages need Auth configured explicitly.
+Authentication, cookies and redirect boundaries are covered in [application authentication](docs/AUTH_USAGE.md). A public page does not initialize Auth just because a sign-in entry is mounted: the module is assembled only when a login, an authentication/profile route or an already server-verified identity requires it. An unavailable Auth SDK still lets anonymous visitors read public content; profile pages need Auth configured explicitly.
 
 ## Verify
 
@@ -68,9 +78,9 @@ pnpm --filter @mosaic-base/default-site typecheck
 pnpm --filter @mosaic-base/default-site exec jest --config jest.config.cjs --runInBand
 pnpm --filter @mosaic-base/default-site check:doc-examples --compile-only
 pnpm --filter @mosaic-base/core exec tsc -p tsconfig.build.json
-node packages/default-site/scripts/acceptance.mjs
+node scripts/mf-registry-image-acceptance.mjs
 ```
 
-The acceptance script reuses a real Core with the real Setup/admin API, local password/session handling and file storage. It copies the site source and the Portal build into a temporary whitelisted directory, builds the current production site there and runs both the default composition and the standalone renderer; Next never reads the experience `.env.local` and never overwrites an existing `.next`. It creates only its own temporary SQLite database, files, logs and processes, cleans up afterwards and leaves experience data untouched. Coverage includes publish/withdraw/missing translation, authorized previews, PNG bytes and private denial, translation SSR/CSR, sign-in/renewal/cross-tab sign-out, the standalone renderer, bilingual docs and real MF examples. Results and screenshots land in the ignored `packages/default-site/artifacts/site-shell-closure`, including real capability failures, explicit retries, theme switching and narrow-screen recovery in both languages.
+The [registry image acceptance](../../docs/MF_REGISTRY.md#verify-locally) verifies the standalone renderer with real Core and Portal containers, full-page Auth and callback. The source acceptance covers the independent deployment blog while this renderer is stopped. Both suites create temporary data and leave the experience environment untouched.
 
-The TypeScript shown in the docs comes from `src/components/docs/examples.ts`, and the same code is compiled by `check:doc-examples`. Run its real-read check with an isolated `MOSAIC_API_URL` plus application and service identity. Page content, directory and search all come from the same bilingual catalog — there is no restored static sample search or placeholder page. Legacy SDK delegations without real consumers and three outdated API debug pages were removed; the docs keep only real interface examples.
+`check:doc-examples` compiles the [retained documentation examples](../../examples/mosaic-official-docs/src/components/docs/examples.ts). The real-read check needs an isolated API URL plus the application's service identity. The default site has no `/docs` route; the independent [official site](https://github.com/Morphicai/mosaic-site) maintains the public documents and runnable examples.

@@ -3,11 +3,17 @@
 **/dist
 **/build
 **/.next
+packages/default-site/public/mf
+packages/zone-content/public/mf
+**/.next-content-*
+packages/.content-build-*
 **/.turbo
 **/.cache
+.pnpm-store
 **/coverage
 **/test-results
 **/playwright-report
+scripts/fixtures/managed-content-site
 
 # No local configuration, credentials, sessions or runtime state enters the context.
 **/.env
@@ -43,6 +49,9 @@
 .agents
 .claude
 .codex
+.dev
+.deploy-sidecars
+tmp
 .idea
 .vscode
 openspec
@@ -54,6 +63,9 @@ openspec
 deploy/*
 !deploy/entrypoint
 !deploy/runtime
+!deploy/storage
+deploy/storage/*
+!deploy/storage/rustfs-entrypoint.sh
 docs
 **/*.md
 **/test

@@ -9,29 +9,27 @@ implementation status in the [overall status table](PUBLIC_BUILD_REQUIREMENTS.md
 
 | Capability | Default CMS production combination | Local development and optional combinations | Source entry point |
 | --- | --- | --- | --- |
-| Platform data | SQLite on a dedicated named volume | SQLite; MySQL requires explicit configuration, PostgreSQL is not in the current runtime support promise | [database config factory](../packages/database-config/src/database-config.factory.ts) |
-| Object storage | `local`, media volume, originals and thumbnails really written to disk | Optional RustFS, R2, Supabase S3, AWS S3, TOS and Aliyun OSS; cloud acceptance is separate. Memory does not persist | [storage support boundary](STORAGE.md), [local storage](../packages/optimus-api/src/system/oss/local-storage.service.ts) |
-| Cache and auth state | Ordinary cache in memory, auth state in the database, persisted with SQLite | Redis can be selected explicitly; an auth-state failure rejects requests and never degrades to memory | [CACHE](CACHE.md), [cache factory](../packages/optimus-api/src/system/cache/cache.factory.ts) |
+| Platform data | `mosaic_platform` on PostgreSQL 15, managed by TypeORM | Source mode uses SQLite by default or runs the full stack against PostgreSQL with `pnpm dev:cms --postgres` | [database config factory](../packages/database-config/src/database-config.factory.ts) |
+| Content and media metadata | `mosaic_content` on the same PostgreSQL instance, with a separate login | Payload SQLite is available for isolated experiments | [Core content engine](../packages/core/src/system/content-engine/content-engine.service.ts) |
+| Object storage | `local`, media volume, originals and thumbnails really written to disk | Optional RustFS, R2, Supabase S3, AWS S3, TOS and Aliyun OSS; cloud acceptance is separate. Memory does not persist | [storage support boundary](STORAGE.md), [local storage](../packages/core/src/system/oss/local-storage.service.ts) |
+| Cache and auth state | Ordinary cache in memory, auth state in the platform database | Redis can be selected explicitly; an auth-state failure rejects requests and never degrades to memory | [CACHE](CACHE.md), [cache factory](../packages/core/src/system/cache/cache.factory.ts) |
 | Identity and permissions | Core keeps platform accounts, sessions and authorization | External auth providers supply assertions; they never replace the platform's permission decision | [AUTH_ARCHITECTURE](AUTH_ARCHITECTURE.md) |
 | Application routing | Portal/Admin → Core Gateway → registered applications | Zone pages and the controlled admin iframe; the full module loader is not complete | [Gateway](GATEWAY_SCOPE_ROUTING.md), [application onboarding](APPLICATIONS.md) |
 | Application data | Each application's own database and migrations | Notes is a standalone SQLite reference; it never reads platform tables directly | [Notes](../examples/mosaic-notes/README.md) |
 
-[CMS Compose](../docker-compose.cms.yml) is the default installation: Core, Portal and
-mosaic-admin, no Redis. The legacy `optimus-ui` and the business-service
-sources are not part of the current default install; the stale legacy production topology was
-removed during configuration cleanup (Git history keeps the original). The platform actually tested today is Linux
-arm64: a configuration factory supporting an engine or an image building successfully does not
-mean that combination has passed application-level acceptance.
+[CMS Compose](../docker-compose.cms.yml) starts Core, Portal, Default Site, Admin and private
+PostgreSQL. The [external PostgreSQL override](../docker-compose.external-postgres.yml) uses the same
+application images against an operator-provisioned instance.
 
 The full MySQL migration path runs: schema differences between entities and migrations were closed
 by a single convergence migration, fresh and incremental databases both report `schema:log` as
 "up to date", and CI is green — evidence in the
 [open-source readiness archive](../openspec/changes/archive/2026-10-21-public-build-open-source-readiness/tasks.md).
-Acceptance of the default SQLite/RustFS combination does not replace that MySQL schema check.
+That check applies to the TypeORM platform schema. Complete content mode uses PostgreSQL.
 
 ## Data and configuration lifecycle
 
-Core runs normal TypeORM version migrations before listening, with `DB_SYNCHRONIZE=false`.
+Core runs TypeORM platform migrations and versioned PostgreSQL content migrations before listening.
 Applications maintain their own migrations; platform migrations never write business tables for
 them. A failed database connection is never a reason to switch to SQLite — the configuration
 factory picks SQLite only when no external database is configured.
@@ -41,9 +39,9 @@ paths and startup commands are in [ENVIRONMENT](ENVIRONMENT.md); container volum
 key requirements are in [SELF_HOSTING](SELF_HOSTING.md). Restarts and container rebuilds keep the
 original secrets, especially the credential-encryption and identifier-lookup keys.
 
-Keeping the database and media volumes keeps data across container rebuilds — that is not
-cross-instance recovery. Full backup/restore is still deferred: memory storage, a throwaway
-acceptance database or local uploads are not a deliverable recovery story.
+Keep both database dumps, media bytes and the original encryption keys to recover an installation
+elsewhere. The [recovery procedure](SELF_HOSTING.md#persistence-stop-and-recovery) covers the paired dumps and
+checks for credentials, permissions and media readback.
 
 ## Extending and verifying
 

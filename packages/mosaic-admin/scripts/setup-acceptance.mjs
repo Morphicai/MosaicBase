@@ -10,7 +10,7 @@ import { runAdminSessionAcceptance } from './admin-session-acceptance.mjs';
 
 const root = resolve(import.meta.dirname, '../../..');
 const adminDir = join(root, 'packages/mosaic-admin');
-const apiDir = join(root, 'packages/optimus-api');
+const apiDir = join(root, 'packages/core');
 const requireAdmin = createRequire(join(adminDir, 'package.json'));
 const requireApi = createRequire(join(apiDir, 'package.json'));
 const { chromium, expect } = requireAdmin('@playwright/test');

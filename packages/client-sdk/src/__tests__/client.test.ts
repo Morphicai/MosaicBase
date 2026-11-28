@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { createOptimusClient } from "../index";
+import { createMosaicClient } from "../index";
 
 function http(user: string) {
   const requests: Array<{ method: string; url: string; body?: unknown }> = [];
@@ -19,15 +19,15 @@ function http(user: string) {
 test("business clients isolate configuration and storage namespaces", async () => {
   const firstHttp = http("first");
   const secondHttp = http("second");
-  const first = createOptimusClient({ appId: "first-app", http: firstHttp as any });
-  const second = createOptimusClient({ appId: "second-app", http: secondHttp as any });
+  const first = createMosaicClient({ appId: "first-app", http: firstHttp as any });
+  const second = createMosaicClient({ appId: "second-app", http: secondHttp as any });
   assert.notEqual(first.http, second.http);
   assert.notEqual(first.localStorage, second.localStorage);
   assert.equal(firstHttp.requests.length, 0);
 });
 
 test("business SDK has no Auth API or provider bridge", () => {
-  const client = createOptimusClient();
+  const client = createMosaicClient();
   assert.equal("auth" in client, false);
   assert.equal("article" in client, true);
 });

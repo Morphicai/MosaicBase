@@ -3,7 +3,7 @@
   "license": "MIT",
   "private": true,
     "types": "contracts.d.ts",
-  "version": "0.1.0",
+  "version": "1.0.0",
   "type": "module",
   "engines": {
     "node": ">=22.13.0"
@@ -14,11 +14,15 @@
     "test": "node --test tests/*.test.mjs"
   },
   "dependencies": {
-        "@mosaic-base/shell": "workspace:*",
-        "@mosaic-base/auth-sdk": "workspace:*",
+    "@mosaic-base/app-runtime": "workspace:*",
+    "@mosaic-base/shell": "workspace:*",
+    "@mosaic-base/auth-sdk": "workspace:*",
     "@mosaic-base/admin-embed": "workspace:*",
     "@mosaic-base/client-sdk": "workspace:*",
     "@mosaic-base/permission": "workspace:*",
     "@mosaic-base/server-sdk": "workspace:*"
+  },
+  "devDependencies": {
+    "@mosaic-base/app-build": "workspace:*"
   }
 }

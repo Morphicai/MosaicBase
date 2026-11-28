@@ -10,11 +10,13 @@
 
 当前默认组合的依赖安全处置、分发材料与CI基线已有[内部验收](../../openspec/changes/archive/2026-10-21-public-build-open-source-readiness/verification.md)；发布剩余为私密报告渠道启用(已选定GitHub Private Vulnerability Reporting)、同版公网演示与候选整体验收，按[部署后置决策](ITERATION_DIRECTION_20261021.md)在最终环节执行；额外后台功能按产品范围继续跟踪。具体范围与证据以各板块链接的独立验收记录为准。
 
-无头基座已按当前[应用接入](../APPLICATIONS.md)交付独立Shell、MF管理、认证、默认站/服务端Portal及Notes用户CRUD。默认无Redis生产组合、分端资源和本地双HTTPS安装/重建已有[独立验收](../../openspec/changes/archive/2026-10-17-headless-capability-foundation/verification-p6.md)；仓库外制品、实际公网与整版发布仍单独验证。
+无头基座已按当前[应用接入](../APPLICATIONS.md)交付独立Shell、MF管理、认证、默认站/服务端Portal及Notes用户CRUD。默认无Redis生产组合、分端资源和本地双HTTPS安装/重建已有[独立验收](../../openspec/changes/archive/2026-10-17-headless-capability-foundation/verification-p6.md)；T17 的仓库外制品与独立部署也已[验收归档](../../openspec/changes/archive/2026-10-19-external-application-delivery/verification.md)。实际公网与整版发布仍单独验证。
 
 文章编辑/发布安全与词条、站点、MF配置安全已完成当前验收，详见[业务改进方案](../history/research/BUSINESS_IMPROVEMENT_PLAN_2026-10-19.md)。仓库外应用/package/MF制品、管理员会话与受限恢复、按应用运维与真实工作台也已闭环归档（含同版--with-notes生产组合42/42与迟到诊断端到端），验收记录见[执行计划](EXECUTION_PLAN.md)与[OpenSpec归档](../../openspec/changes/archive)；不以仓库内示例代替外部交付。
 
 ## 当前后台与 C 端
+
+本地默认站、内容发布与可选博客的同版验收见[内部交付指南](../RELEASING.md#verify-internal-delivery-to-an-existing-app)。
 
 新后台是 [mosaic-admin](../../packages/mosaic-admin/README.md)，入口为 8090，采用 Next App Router、应用内官方 shadcn 组件、本地中英文 JSON 与浅深主题。已有内容编辑/发布、真实媒体上传与选取、通用站点配置、文章译文、账号与角色、C 端用户管理。
 
@@ -39,9 +41,9 @@
 
 合伙人、营销和订单业务暂为“敬请期待”：保留源码，停止默认服务登记，后台菜单与服务目录均不展示，后续逐个完成业务和界面验收再开放。旧“演示活动”已移除，嵌入协议的独立开发示例为 `examples/mosaic-service`。其他显式登记的应用仍通过通用服务目录接入。
 
-功能边界与去向仍以 [后台功能参考表](ADMIN_MIGRATION_REFERENCE.md) 为准。旧后台保留未覆盖的业务，不恢复被否决的 `optimus-admin` 或自建 UI 组件包。iframe 接入不表示 module loader 或 Auth Core 独立部署已经完成。
+功能边界与去向仍以 [后台功能参考表](ADMIN_MIGRATION_REFERENCE.md) 为准。旧后台已退役，尚未迁移的旧业务不属于当前交付，不恢复被否决的 `mosaic-admin` 或自建 UI 组件包。iframe 接入不表示 module loader 或 Auth Core 独立部署已经完成。
 
-C 端保留已有视觉和固定导航。首页、博客列表/详情、元信息、sitemap/robots 读取公开配置和已发布内容，译文分别发布；未发布内容不进入公开读取。词条 SDK 只在部分动态文案与文档示例接入；没有把全部页面改为后台词条或可配置导航。首页/页脚的个性化内容属于内容层，站点配置只保留通用品牌、默认 SEO 和语言设置。
+C 端由 Portal 按服务目录分发；默认站承载首页、认证和站点级入口，博客与文档由内容 Zone 承载，营销页面由独立 Zone 承载。导航按服务登记组合，Zone 按需部署，见 [应用接入](../APPLICATIONS.md) 和 [自部署指南](../SELF_HOSTING.md)。首页、博客与站点元信息读取公开配置和已发布内容；未发布内容不进入公开读取。
 
 `/docs`提供中英安装/Setup、SDK与开发部署说明，同一正文目录驱动导航、搜索与章节锚点，文章/词条保留真实SSR/CSR示例，接口入口见[SDK指南](../SDK.md)。本地体验站的Mosaic理念博客通过正常CMS发布，图像和正文真实可读，内容源是可选择的运营资料，不由Setup导入。两项交付与限制见主需求T14/T15；C端Zone已有 Notes 完整业务参考，仓库外扩展仍按T17单独验证。
 
@@ -68,6 +70,6 @@ C 端保留已有视觉和固定导航。首页、博客列表/详情、元信�
 
 ## 后续开发与发布
 
-剩余范围和完成状态只维护在[主需求§9](../PUBLIC_BUILD_REQUIREMENTS.md#9-整体任务进度)，不在本页另列进度表。恢复开发按[执行计划](EXECUTION_PLAN.md#7-恢复开发入口)推进T17仓库外应用/package/MF交付；Shell、默认站、Notes用户流程及生产组合已完成[当前验收](../../openspec/changes/archive/2026-10-17-headless-capability-foundation/verification-p6.md)。
+剩余范围和整体状态以[主需求§9](../PUBLIC_BUILD_REQUIREMENTS.md#9-整体任务进度)为准；恢复开发按[执行计划](EXECUTION_PLAN.md#7-恢复开发入口)定位当前变更。
 
 公开源码、安全报告渠道、公网演示与统一候选分别按[开源与发布指南](../RELEASING.md)验收。已有Setup、后台与容器持久化不重复开发；完整跨实例恢复和其它延期业务保留原限制。

@@ -37,16 +37,10 @@ test("generation creates an independent source package without data, secrets or 
             out: "packages/journal",
             repository,
         });
-        assert.equal(
-            JSON.parse(readFileSync(join(result.path, "mosaic-app.json"))).key,
-            "audit-journal",
-        );
-        assert.equal(
-            JSON.parse(readFileSync(join(result.path, "registration.json")))
-                .admin.gatewayTargets.admin.serviceKey,
-            "audit-journal",
-        );
-        for (const path of [".env", "node_modules", "data"])
+        const declaration = readFileSync(join(result.path, "app.mosaic.mjs"), "utf8");
+        assert.match(declaration, /appKey: "audit-journal"/);
+        assert.match(declaration, /type: 'admin', scope: "journal-admin"/);
+        for (const path of [".env", "node_modules", "data", "registration.json", "mosaic-app.json"])
             assert.equal(existsSync(join(result.path, path)), false);
         writeFileSync(join(result.path, "owned.txt"), "preserve");
         assert.throws(

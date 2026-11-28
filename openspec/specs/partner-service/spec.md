@@ -7,14 +7,14 @@
 ## Requirements
 
 ### Requirement: 独立进程承载合伙人/积分/外部任务三域
-partner-service SHALL 作为独立于 optimus-api 的 Nest 进程运行,承载合伙人档案与层级、渠道管理、积分账本(事件溯源)、外部任务提交与审核发放四类能力,通过服务目录接入平台,数据库连接可指向与 optimus-api 相同的 MySQL 实例。
+partner-service SHALL 作为独立于 mosaic-core 的 Nest 进程运行,承载合伙人档案与层级、渠道管理、积分账本(事件溯源)、外部任务提交与审核发放四类能力,通过服务目录接入平台,数据库连接可指向与 mosaic-core 相同的 MySQL 实例。
 
 #### Scenario: 独立启动
 - **WHEN** 执行 partner-service 的 dev 启动命令
-- **THEN** 服务在独立端口(8100)监听,不依赖 optimus-api 进程存活即可启动成功；8101 保留给本地 admin-app 开发，不是生产浏览器入口
+- **THEN** 服务在独立端口(8100)监听,不依赖 mosaic-core 进程存活即可启动成功；8101 保留给本地 admin-app 开发，不是生产浏览器入口
 
 #### Scenario: 与主服务共库不冲突
-- **WHEN** partner-service 和 optimus-api 同时运行并各自对合伙人相关表发起读写
+- **WHEN** partner-service 和 mosaic-core 同时运行并各自对合伙人相关表发起读写
 - **THEN** 两边的操作互不产生连接层面的异常,数据一致可见
 
 ### Requirement: 服务目录动态接入
@@ -26,8 +26,8 @@ partner-service 完成独立业务验收并决定开放后 SHALL 显式登记为
 - **THEN** 授权菜单出现对应入口，点击后通过 `/embed/:serviceKey` 加载管理页
 
 #### Scenario: 握手拿到身份
-- **WHEN** 已显式登记并获授权的 partner-service 管理页在 iframe 中发出 `optimus:ready`
-- **THEN** 收到基座回传的 `optimus:handshake`，payload 含服务限定的短期 token/user/perms，可调用自身接口
+- **WHEN** 已显式登记并获授权的 partner-service 管理页在 iframe 中发出 `mosaic:ready`
+- **THEN** 收到基座回传的 `mosaic:handshake`，payload 含服务限定的短期 token/user/perms，可调用自身接口
 
 #### Scenario: 业务延期
 - **WHEN** 当前平台启动或完成 Setup
@@ -86,15 +86,15 @@ partner-service 的 ADMIN 类接口 SHALL 通过调用主服务 `POST /auth/intr
 - **THEN** 两者均正常返回,不再出现因表不存在导致的 500
 
 ### Requirement: C 端主站的 API 请求正确路由到新服务
-`optimus-next` 的 API 代理 SHALL 按服务目录里登记的 API 路径前缀,把落在这些前缀内的请求转发到 partner-service,而不是继续硬编码转发到 optimus-api;未命中任何登记前缀的请求 SHALL 维持转发到 optimus-api 的原有行为。
+`mosaic-portal` 的 API 代理 SHALL 按服务目录里登记的 API 路径前缀,把落在这些前缀内的请求转发到 partner-service,而不是继续硬编码转发到 mosaic-core;未命中任何登记前缀的请求 SHALL 维持转发到 mosaic-core 的原有行为。
 
 #### Scenario: 已登记前缀的请求分流到新服务
 - **WHEN** 浏览器请求 `/api/biz/partner/profile` 或 `/api/biz/points/me`
-- **THEN** 请求被转发到 partner-service 而不是 optimus-api,响应内容与迁移前一致
+- **THEN** 请求被转发到 partner-service 而不是 mosaic-core,响应内容与迁移前一致
 
 #### Scenario: 未登记前缀的请求不受影响
 - **WHEN** 浏览器请求一个不属于任何已登记 `apiPathPrefixes` 的路径(如 `/api/client-user/profile`)
-- **THEN** 请求仍按原有行为转发到 optimus-api
+- **THEN** 请求仍按原有行为转发到 mosaic-core
 
 #### Scenario: 真实生产页面功能不回归
 - **WHEN** 已登录且已是合伙人身份的用户打开 `/profile` 页面

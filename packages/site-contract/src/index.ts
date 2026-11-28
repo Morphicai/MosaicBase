@@ -20,15 +20,26 @@ import { BRAND_NAME, BRAND_DESCRIPTION } from "@mosaic-base/brand";
  * 让仍存它们的旧 JSON 在写入时立即失败，而不是被静默吞掉。
  */
 export type LanguageCode = string;
+export const MAX_LANGUAGE_TAG_LENGTH = 128;
 
-/** 与 `op_sys_article.language` 同一套写法：`zh-CN` / `en-US`。 */
-const LANGUAGE_PATTERN = /^[a-z]{2}(-[A-Z]{2})?$/;
+/** Canonical Unicode locale identifier for runtime-managed content languages. */
+export function canonicalLanguageTag(value: unknown): LanguageCode | undefined {
+    if (typeof value !== "string") return undefined;
+    const tag = value.trim();
+    if (tag.length > MAX_LANGUAGE_TAG_LENGTH) return undefined;
+    try {
+        const canonical = Intl.getCanonicalLocales(tag)[0];
+        return canonical.length <= MAX_LANGUAGE_TAG_LENGTH ? canonical : undefined;
+    } catch {
+        return undefined;
+    }
+}
 
 /**
  * 首页展示条目可选用的图标：现有首页用到的 18 个 lucide 图标名。
  *
  * 本契约瘦身之后这些图标类型不再参与 `SiteConfig` / `ResolvedSiteConfig`，
- * 但仍导出供前台（`@mosaic-base/optimus-next`、mosaic-admin）继续使用——
+ * 但仍导出供前台（`@mosaic-base/mosaic-portal`、mosaic-admin）继续使用——
  * 它们在「首页内容」这种*另一份*契约里活着，本仓库不替你重写那一份。
  */
 export const SITE_ICONS = [
@@ -221,10 +232,18 @@ export function safeSiteUrl(
 }
 
 function language(value: unknown, path: string): LanguageCode {
-    const code = text(value, path, 16, true);
-    if (!LANGUAGE_PATTERN.test(code))
-        throw Error(`${path} must be a language code such as zh-CN`);
+    const code = canonicalLanguageTag(value);
+    if (!code) throw Error(`${path} must be a language tag such as sr-Latn`);
     return code;
+}
+
+function configuredLanguages(value: unknown): LanguageCode[] {
+    if (!Array.isArray(value) || !value.length)
+        throw Error("site.enabledLanguages must list at least one language");
+    const enabled = value.map((item, i) => language(item, `site.enabledLanguages.${i}`));
+    if (new Set(enabled).size !== enabled.length)
+        throw Error("site.enabledLanguages contains duplicates");
+    return enabled;
 }
 
 /** 一段与语言绑定的文案；`path` 已含语言段，便于定位是哪种语言写错了。 */
@@ -277,13 +296,7 @@ export function parseSiteConfig(value: unknown): SiteConfig {
         );
     const seo = record(data.seo, ["imageUrl"], "site.seo");
 
-    if (!Array.isArray(data.enabledLanguages) || !data.enabledLanguages.length)
-        throw Error("site.enabledLanguages must list at least one language");
-    const enabledLanguages = data.enabledLanguages.map((item, i) =>
-        language(item, `site.enabledLanguages.${i}`),
-    );
-    if (new Set(enabledLanguages).size !== enabledLanguages.length)
-        throw Error("site.enabledLanguages contains duplicates");
+    const enabledLanguages = configuredLanguages(data.enabledLanguages);
     const defaultLanguage = language(
         data.defaultLanguage,
         "site.defaultLanguage",
@@ -293,10 +306,13 @@ export function parseSiteConfig(value: unknown): SiteConfig {
 
     const copyData = record(data.copy, Object.keys(data.copy as object), "site.copy");
     const copy: Record<LanguageCode, LocalizedCopy> = {};
-    for (const code of Object.keys(copyData)) {
+    for (const [tag, value] of Object.entries(copyData)) {
+        const code = language(tag, `site.copy.${tag}`);
         if (!enabledLanguages.includes(code))
             throw Error(`site.copy contains undeclared language: ${code}`);
-        copy[code] = localizedCopy(copyData[code], `site.copy.${code}`);
+        if (Object.prototype.hasOwnProperty.call(copy, code))
+            throw Error(`site.copy contains duplicate language: ${code}`);
+        copy[code] = localizedCopy(value, `site.copy.${tag}`);
     }
     if (!copy[defaultLanguage])
         throw Error(
@@ -324,9 +340,10 @@ export function resolveSiteConfig(
     config: SiteConfig,
     language?: string,
 ): ResolvedSiteConfig {
-    const requested = language?.trim() || config.defaultLanguage;
-    if (!config.enabledLanguages.includes(requested))
-        throw Error(`site.language is not enabled: ${requested}`);
+    const input = typeof language === "string" ? language.trim() : language;
+    const requested = input === undefined || input === "" ? config.defaultLanguage : canonicalLanguageTag(input);
+    if (!requested || !config.enabledLanguages.includes(requested))
+        throw Error(`site.language is not enabled: ${requested ?? "invalid language tag"}`);
     const copy = config.copy[requested];
     const used = copy ?? config.copy[config.defaultLanguage];
     return {
@@ -396,12 +413,46 @@ export function parseResolvedSiteConfig(value: unknown): ResolvedSiteConfig {
         },
         language: language(data.language, "site.language"),
         copyMissing: data.copyMissing,
-        enabledLanguages: (() => {
-            if (!Array.isArray(data.enabledLanguages) || !data.enabledLanguages.length)
-                throw Error("site.enabledLanguages must list at least one language");
-            return data.enabledLanguages.map((item, i) =>
-                language(item, `site.enabledLanguages.${i}`),
-            );
-        })(),
+        enabledLanguages: configuredLanguages(data.enabledLanguages),
     };
+}
+
+export * from "./content-references";
+
+export type MetadataScalar = "text" | "number" | "boolean" | "link";
+
+/** Convert a projected metadata value where the consumer knows the expected type. */
+export function convertMetadataValue(value: unknown, target: "text" | "link"): string | undefined;
+export function convertMetadataValue(value: unknown, target: "number"): number | undefined;
+export function convertMetadataValue(value: unknown, target: "boolean"): boolean | undefined;
+export function convertMetadataValue(value: unknown, target: MetadataScalar): string | number | boolean | undefined;
+export function convertMetadataValue(value: unknown, target: MetadataScalar) {
+    const text = typeof value === "string" ? value.trim() : undefined;
+    switch (target) {
+        case "text":
+            if (typeof value === "string" || typeof value === "boolean" || typeof value === "number" && Number.isFinite(value)) {
+                return String(value);
+            }
+            return undefined;
+        case "number":
+            if (typeof value === "number" && Number.isFinite(value)) return value;
+            if (text && /^-?(?:0|[1-9]\d*)(?:\.\d+)?$/.test(text)) {
+                const parsed = Number(text);
+                return Number.isFinite(parsed) ? parsed : undefined;
+            }
+            return undefined;
+        case "boolean":
+            if (typeof value === "boolean") return value;
+            if (text === "true" || text === "false") return text === "true";
+            return undefined;
+        case "link": {
+            const url = value && typeof value === "object" && Object.prototype.hasOwnProperty.call(value, "url")
+                ? (value as { url: unknown }).url : text;
+            if (typeof url !== "string" || !url) return undefined;
+            if (!/^https?:\/\//i.test(url) && !(url.startsWith("/") && !url.startsWith("//"))) return undefined;
+            try {
+                return safeSiteUrl(url, "metadata");
+            } catch { return undefined; }
+        }
+    }
 }

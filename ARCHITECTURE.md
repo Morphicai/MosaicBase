@@ -8,7 +8,7 @@
 
 Mosaic Shell is a standalone micro-frontend provider and assembler; HTTP and storage are optional
 capabilities, and applications obtain the domain SDK they need by capability name. The reference
-site lives in `packages/default-site`; the Portal lives in `packages/optimus-next` and is
+site lives in `packages/default-site`; the Portal lives in `packages/portal` and is
 server-side entry only; the admin console owns MF modules and each application's browser/Node
 mapping. Design boundaries are recorded in the
 [headless capability foundation change](openspec/changes/archive/2026-10-17-headless-capability-foundation/design.md);
@@ -35,7 +35,7 @@ boundaries defined here.
                        └───────────────┬─────────────────────┘
                                        ▼
                         ┌───────────────────────────────────┐
-                        │ optimus-api  L1                    │
+                        │ mosaic-core  L1                    │
                         │ Gateway + platform capabilities    │
                         │ scope/target, C-site auth, perms,  │
                         │ access logs                        │
@@ -61,17 +61,16 @@ boundaries defined here.
   service-to-service calls never treat a business host/port as an entry point.
 ```
 
-The default CMS composition is Core + Portal + mosaic-admin, with database, auth state and media on
+The default CMS composition is Core + Portal + Default Site + mosaic-admin, with database, auth state and media on
 persistent volumes; Redis is optional; business services are separate processes started on demand.
-The legacy `optimus-ui` and the Caddy deployment shape still exist for history/development use and
-are not the current default console. Order/marketing/partner call examples in this document describe
+Order/marketing/partner call examples in this document describe
 the integration contract; they do not mean those deferred businesses are open by default. Public
 documentation and package entry points: the [SDK guide](docs/SDK.md).
 
 ## 2. What each layer does and what it depends on
 
-The developer invocation entry point [`@mosaic-base/cli`](packages/optimus-cli/README.md) lives in
-`packages/optimus-cli` and ships as one Node ESM package with generic Gateway API commands and
+The developer invocation entry point [`@mosaic-base/cli`](packages/cli/README.md) lives in
+`packages/cli` and ships as one Node ESM package with generic Gateway API commands and
 convenient Auth modules. The flow is: development agent → CLI → the current dev Gateway →
 platform/business services. The CLI imports no business entities, bypasses no guards and never
 talks to business ports directly. Short-lived Cookie/Bearer sessions for each actor under the same
@@ -88,13 +87,13 @@ cookie for the current Gateway from a normal local Chrome profile, verifies it a
 session endpoint and stores it for the actor. Browser cookies are never the CLI's identity
 decision; a failed import never overwrites an existing actor, and the CLI never accepts cookies for
 Google sites. The path from configuration to a usable setup:
-[`packages/optimus-cli/GOOGLE_SETUP.md`](packages/optimus-cli/GOOGLE_SETUP.md).
+[`packages/cli/GOOGLE_SETUP.md`](packages/cli/GOOGLE_SETUP.md).
 
 ### L0 — access and rendering
 
 Members: `default-site` (the platform default site), `shell` (headless MF host),
-`optimus-next` (server-side Portal only), `mosaic-admin`, Zone apps and controlled admin iframes;
-the legacy `optimus-ui` keeps the historical business it alone covers. Module/wujie/native runtime
+`mosaic-portal` (server-side Portal only), `mosaic-admin`, Zone apps and controlled admin iframes;
+Module/wujie/native runtime
 shapes are delivered by their own changes — the existence of a protocol never means it is
 implemented.
 
@@ -107,7 +106,7 @@ host/port.
 
 Dependencies on L1:
 
-- `optimus-next` (Portal) provides API/Zone/Cookie and renderer integration only; `default-site` owns
+- `mosaic-portal` (Portal) provides API/Zone/Cookie and renderer integration only; `default-site` owns
   pages, SSR/SEO and language rules and consumes the selected MF through Shell. By default both run
   in one process; an external renderer can be deployed separately. The Zone catalog returns
   `key/pathPattern` only — never internal addresses.
@@ -143,7 +142,7 @@ platform — L0 never registers business routes one by one.
 
 ### L1 — platform capabilities
 
-Core members: `optimus-api` (platform controllers + Gateway), the service catalog, simple MF/app
+Core members: `mosaic-core` (platform controllers + Gateway), the service catalog, simple MF/app
 mapping, users/roles/permissions, authentication introspection, logging/errors, storage and the
 generic SDK.
 
@@ -202,7 +201,7 @@ runtime; the code's controllers are the source of truth for business routes.
 
 ### C-site authentication (current implementation)
 
-The platform's C-site Auth Core currently runs inside `optimus-api` and owns realms/domains,
+The platform's C-site Auth Core currently runs inside `mosaic-core` and owns realms/domains,
 integrations, connections, the identity directory and revocable sessions. Providers only supply
 proof for the current authentication; business foreign keys reference the stable user UUID. Better
 Auth is an independent provider microservice, Auth0 and Supabase use their own adapters, and
@@ -287,7 +286,7 @@ key stays in L1, and the target service decides from the grant whether to allow 
    Core/Gateway; an optional reverse proxy fronts those entry points. Business services are never
    directly exposed to the site. The legacy Caddy example's consolidated entry does not make it a
    required process of the default CMS.
-2. `optimus-next` sends only API/Zone requests to the Gateway and never returns business target
+2. `mosaic-portal` sends only API/Zone requests to the Gateway and never returns business target
    addresses to the browser.
 3. L2 service ports are not published to the public network; even if a port were accidentally
    reachable, the production boundary still rejects requests without a valid Gateway context.

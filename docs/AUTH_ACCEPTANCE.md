@@ -1,6 +1,6 @@
 # Auth 验收指南
 
-Agent 负责选择调用、核对状态和判断业务结果；[Optimus CLI](../packages/optimus-cli/README.md) 提供稳定 HTTP/SDK 调用。普通验证可使用当前 dev，不要求接入 CI 或创建固定场景引擎。
+Agent 负责选择调用、核对状态和判断业务结果；[Mosaic CLI](../packages/cli/README.md) 提供稳定 HTTP/SDK 调用。普通验证可使用当前 dev，不要求接入 CI 或创建固定场景引擎。
 
 ## 证据范围
 
@@ -15,9 +15,9 @@ Agent 负责选择调用、核对状态和判断业务结果；[Optimus CLI](../
 ## 可复用入口
 
 ```sh
-pnpm --silent optimus auth methods --realm default-client --json
-pnpm --silent optimus auth session --as user-a --json
-pnpm --silent optimus api call GET /api/auth/realms/default-client/public-config --as anonymous --json
+pnpm --silent mosaic auth methods --realm default-client --json
+pnpm --silent mosaic auth session --as user-a --json
+pnpm --silent mosaic api call GET /api/auth/realms/default-client/public-config --as anonymous --json
 pnpm --filter @mosaic-base/auth-provider-contract test
 pnpm --filter @mosaic-base/auth-sdk test
 pnpm --filter @mosaic-base/auth-ui test

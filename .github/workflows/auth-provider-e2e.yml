@@ -51,8 +51,8 @@ jobs:
           export AUTH_SECRET_ENCRYPTION_KEY="$(openssl rand -base64 32)"
           export AUTH_IDENTIFIER_LOOKUP_KEY="$(openssl rand -base64 32)"
           DATABASE_PROVIDER=sqlite SQLITE_DATABASE_PATH=/tmp/auth-provider-e2e.sqlite CACHE_PROVIDER=memory \
-          NODE_ENV=e2e BYPASS_CAPTCHA=true APP_PORT=8084 pnpm --filter @mosaic-base/core start > /tmp/optimus-api.log 2>&1 &
-          echo $! > /tmp/optimus-api.pid
+          NODE_ENV=e2e BYPASS_CAPTCHA=true APP_PORT=8084 pnpm --filter @mosaic-base/core start > /tmp/mosaic-core.log 2>&1 &
+          echo $! > /tmp/mosaic-core.pid
       - name: Wait for platform API
         run: |
           for i in $(seq 1 45); do curl -fsS http://127.0.0.1:8084/api/health >/dev/null && exit 0; sleep 2; done
@@ -64,4 +64,4 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: auth-provider-e2e-logs
-          path: /tmp/optimus-*.log
+          path: /tmp/mosaic-*.log

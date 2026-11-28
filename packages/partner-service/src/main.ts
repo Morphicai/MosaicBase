@@ -21,16 +21,16 @@ async function bootstrap() {
         if (process.env.NODE_ENV !== "production") return next();
         const context = verifyGatewayContext(
             {
-                context: headerValue(req.headers["x-optimus-gateway-context"]),
-                signature: headerValue(req.headers["x-optimus-gateway-signature"]),
+                context: headerValue(req.headers["x-mosaic-gateway-context"]),
+                signature: headerValue(req.headers["x-mosaic-gateway-signature"]),
             },
             process.env.SERVICE_TOKEN_SECRET,
             { audience: "partner-service" },
         );
         if (context) return next();
-        const internalSecret = process.env.OPTIMUS_INTERNAL_CALL_SECRET;
-        const supplied = headerValue(req.headers["x-optimus-internal-secret"]);
-        if (internalSecret && supplied === internalSecret && ["/health", "/metrics-lite", "/.well-known/optimus-manifest"].includes(req.path)) {
+        const internalSecret = process.env.MOSAIC_INTERNAL_CALL_SECRET;
+        const supplied = headerValue(req.headers["x-mosaic-internal-secret"]);
+        if (internalSecret && supplied === internalSecret && ["/health", "/metrics-lite", "/.well-known/mosaic-manifest"].includes(req.path)) {
             return next();
         }
         return res.status(404).json({ code: 404, msg: "Not found" });
@@ -45,7 +45,7 @@ async function bootstrap() {
             method: req.method,
             path: req.path,
             status: res.statusCode,
-            requestId: headerValue(req.headers["x-optimus-request-id"] || req.headers["x-request-id"]),
+            requestId: headerValue(req.headers["x-mosaic-request-id"] || req.headers["x-request-id"]),
             traceparent: headerValue(req.headers.traceparent),
             durationMs: Date.now() - started,
         })));

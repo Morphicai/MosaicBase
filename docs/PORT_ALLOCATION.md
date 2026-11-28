@@ -12,7 +12,7 @@
    sidecar or future use. A service that is not running never hands its reserved port to someone
    else.
 2. **Allocation is not exposure.** The browser entries of the default CMS deployment are
-   mosaic-admin `:8090` and optimus-next `:8086`. The legacy Caddy `:8080` belongs to a different,
+   Mosaic Admin `:8090` and Mosaic Portal `:8086`. The legacy Caddy `:8080` belongs to a different,
    reserved deployment shape and is not part of the default CMS. L2/demo listen ports are used
    only on the container network; browsers reach them through the Gateway at `/api/{scope}`,
    `/admin/{scope}` and `/{scope}`.
@@ -29,11 +29,9 @@
 | Application | Main port | Reserved port | Exposure in the default CMS Compose |
 | --- | ---: | ---: | --- |
 | Caddy admin entry | 8080 | 8081 | not in the default CMS stack |
-| optimus-ui | 8082 | 8083 | not exposed directly |
-| optimus-api / Gateway | 8084 | 8085 | not exposed directly (loopback, probes and same-host consumers) |
-| optimus-next | 8086 | 8087 | 8086 |
-| agent-service | 8088 | 8089 | not exposed directly |
-| mosaic-admin | 8090 | 8091 | 8090, loopback by default |
+| Mosaic Core / Gateway | 8084 | 8085 | loopback, probes and same-host consumers |
+| Mosaic Portal | 8086 | 8087 | 8086, loopback by default |
+| Mosaic Admin | 8090 | 8091 | 8090, loopback by default |
 
 ### L2 business services: 8100–8179
 
@@ -53,7 +51,7 @@ Further L2 services take the next free even slot.
 | Application | Main port | Reserved port |
 | --- | ---: | ---: |
 | mosaic-shell-consumer-example | 8182 | 8183 |
-| mosaic-default-site (standalone) | 8184 | 8185 |
+| mosaic-default-site (private, reachable through Portal) | 8184 | 8185 |
 | mosaic-notes | 8186 | 8187 |
 
 ### Development tools and infrastructure
@@ -71,7 +69,6 @@ The repository does not track `.env`, so local overrides are yours to manage. Se
 to the values in their `.env.example` and to the code defaults when no override is set:
 
 ```dotenv
-AGENT_SERVICE_PORT=8088
 PARTNER_SERVICE_BASE_URL=http://localhost:8100
 MARKETING_SERVICE_BASE_URL=http://localhost:8102
 ORDER_SERVICE_BASE_URL=http://localhost:8104
@@ -93,7 +90,7 @@ node --test scripts/check-port-allocation.test.mjs
 docker compose -f docker-compose.cms.yml config --quiet
 ```
 
-[CMS Compose](../docker-compose.cms.yml) publishes only 8086 and 8090 and binds them to loopback
-by default. The registry describes
-application slots — actual exposure is decided by the Compose file you choose. L2 services must not
-bypass the Gateway through host port mappings.
+[CMS Compose](../docker-compose.cms.yml) binds 8084, 8086 and 8090 to loopback by default. Only
+Portal and Admin are browser entries. The registry describes application slots; the selected
+Compose file decides actual exposure. L2 services must not bypass the Gateway through host port
+mappings.

@@ -122,13 +122,12 @@ again. Success is still confirmed by reading the platform session.
 
 - The normal project sign-in page: `http://localhost:8086/auth` (the dev Portal), reading the real
   Realm public configuration.
-- The developer showcase page: `http://localhost:8086/examples/auth-custom-ui`, which can switch
-  theme and `card`/`embedded`. It reads the real catalog too — an example that is not registered
-  in the catalog never becomes a production login path.
+- The [developer fixture](../examples/auth-provider-custom-ui/README.md) switches theme and
+  `card`/`embedded` in the isolated browser test.
 - `pnpm --filter @mosaic-base/auth-ui test` — SSR, field rendering, logos, application overrides
   and theme checks.
-- `node scripts/auth-login-modes-ui-e2e.mjs` — a real page plus an explicitly labelled API
-  fixture, covering logos, same-slug paths, custom components, cancellation, late responses,
+- `node scripts/auth-login-modes-ui-e2e.mjs` — starts a local Next app with the real Auth SDK and
+  components and an API fixture, covering logos, same-slug paths, cancellation, late responses,
   failures and retry.
 - `node scripts/auth-form-ui-e2e.mjs` — live dev email/username switching and a fixture multi-step
   form.

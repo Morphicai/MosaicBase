@@ -2,7 +2,7 @@
   "name": "@mosaic-base/permission",
   "version": "1.0.0",
   "description": "Mosaic Base 权限判定核心：三段式权限码的解析、通配匹配与判定，零运行时依赖",
-  "author": "Optimus Team <team@example.com>",
+  "author": "Morphix",
   "license": "MIT",
   "main": "dist/index.js",
   "types": "dist/index.d.ts",

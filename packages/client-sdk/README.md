@@ -2,7 +2,7 @@
 
 Business SDK for Mosaic Base: articles, site configuration, collections, dynamic content, i18n and HTTP requests. Authentication is provided by the independent `@mosaic-base/auth-sdk`; this package does not expose an Auth client or Provider bridge.
 
-Current source/build availability and package selection are documented in the [SDK guide](../../docs/SDK.md). Do not assume a public npm release exists for this source version. Portal's `/docs/sdk` provides bilingual capability examples; the displayed snippets are compiled and exercised by `pnpm --filter @mosaic-base/default-site check:doc-examples`.
+Current source/build availability and package selection are documented in the [SDK guide](../../docs/SDK.md). Do not assume a public npm release exists for this source version. The [Mosaic official site](https://github.com/Morphicai/mosaic-site) provides bilingual capability examples at `/docs/sdk` and compiles them with `pnpm check:examples`.
 
 Runtime domain SDKs are delivered by the selected browser/Node MF. The package organizes implementation and types; new business pages obtain instances through Shell, rather than constructing a default aggregate. Build with `pnpm --filter @mosaic-base/client-sdk build:mf`.
 
@@ -12,6 +12,7 @@ Runtime domain SDKs are delivered by the selected browser/Node MF. The package o
 | `./articles` | `content.articles` |
 | `./sdk` | `i18n.messages` |
 | `./dynamic` | `content.dynamic` |
+| `./entries` | `content.entries` |
 
 ```ts
 // After declaring the application's capability contracts:
@@ -60,9 +61,9 @@ reader.clearCache();
 
 In SSR, inject an absolute API URL into a request/operation-scoped Shell; public readers omit identity. The anonymous API is `GET /api/i18n/:namespace?locale=en-US`, returning `{code:200,data:{namespace,locale,messages}}`. Blank or missing target text falls back to `zh-CN`; a blank source omits the key. Missing namespaces return 404. API failures reject so the application can show its built-in copy. Cached data expires after the configured TTL. Languages and namespaces never share cache entries.
 
-The Portal's `/docs/sdk/i18n` contains separate live SSR and CSR examples. Its server reader uses `cacheTtlMs: 0` with request-local memoization; its browser reader uses the default 60-second TTL and a scoped refresh action. Saving in the admin does not invalidate caches in other applications. `refresh(namespace, locale)` bypasses only the selected cache and pending request, leaving other scopes intact. Clearing or refreshing during an in-flight request prevents its older response from repopulating the new cache; the original caller may still receive its snapshot. See the [translation guide](../../docs/TRANSLATIONS.md).
+Saving in the admin does not invalidate caches in other applications. `refresh(namespace, locale)` bypasses only the selected cache and pending request, leaving other scopes intact. Clearing or refreshing during an in-flight request prevents its older response from repopulating the new cache; the original caller may still receive its snapshot. See the [translation guide](../../docs/TRANSLATIONS.md).
 
-The Portal's [live documentation page](<../zone-content/src/app/(docs)/docs/sdk/i18n/page.tsx>) demonstrates the same reader as the blog search field. Only selected frontend copy uses managed entries. AI translation is deferred.
+The official site's `/docs/sdk/i18n` page demonstrates public translation reads with local fallback. Only selected frontend copy uses managed entries. AI translation is deferred.
 
 Export and import use the same JSON file:
 

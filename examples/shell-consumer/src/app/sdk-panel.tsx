@@ -1,7 +1,7 @@
 'use client';
 import { useEffect, useRef, useState } from 'react';
 import { ShellProvider, useSdk } from '@mosaic-base/shell/react';
-import { createModuleLoader, startShell, readPublicBootstrap } from '@mosaic-base/shell/bootstrap';
+import { createModuleLoader, startShell } from '@mosaic-base/shell/bootstrap';
 import type { Bootstrap, Shell } from '@mosaic-base/shell/contracts';
 import type { Messages } from '../contracts';
 
@@ -13,8 +13,8 @@ export function BrowserEntry(props: { bootstrap: Bootstrap; initialMessages: Mes
     setShell(undefined); setError(undefined);
     loader ??= createModuleLoader({ target: 'browser' });
     (async () => {
-      // Initial hydration uses SSR's projection. Explicit restart reads current config.
-      const bootstrap = attempt === 0 ? props.bootstrap : await readPublicBootstrap(props.bootstrap.appId);
+      // The document uses the SSR revision even when a failed module is retried.
+      const bootstrap = props.bootstrap;
       return startShell({ bootstrap, loader: loader!, host: { apiBaseUrl: new URL('/api', location.origin).href } });
     })().then(value => {
       current = value;

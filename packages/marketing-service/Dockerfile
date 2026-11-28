@@ -1,6 +1,6 @@
 # marketing-service 独立镜像。
 #
-# 与 partner-service/Dockerfile 同一套模式(同为从 optimus-api 拆出的业务子服务、
+# 与 partner-service/Dockerfile 同一套模式(同为从 mosaic-core 拆出的业务子服务、
 # 同样的 nest build + admin-app 双构建产物结构),真实 workspace 依赖同样是
 # database-config/platform-client/permission/server-sdk/service-auth-guard 五个(见 package.json
 # dependencies 字段),不是 common——照抄 partner-service 早期版本的错误会导致

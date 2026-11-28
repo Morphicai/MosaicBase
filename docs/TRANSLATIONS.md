@@ -7,9 +7,10 @@ separately, and AI translation is not available yet.
 
 ## Languages and fallback
 
-- Language codes are `xx` or `xx-YY` forms such as `zh-CN`, `en-US` and `ja-JP`. The editor lists
-  the site's enabled languages plus languages already used in the namespace, and accepts manual
-  additions.
+- The editor lists the site's enabled languages and languages already used in the namespace. It
+  also accepts manual language tags such as `ar`, `ja-JP` and `sr-Latn`. Imports and edits store
+  canonical Unicode locale identifiers. Including two spellings of the same language, such as
+  `iw` and `he`, in one entry returns a validation error.
 - When a target translation is empty or blank, the `zh-CN` source text for that key is used; if
   the source is empty too, the key is omitted. This rule is independent of the site default
   language. An omitted locale means `zh-CN` — applications should pass their current language
@@ -44,6 +45,12 @@ Management paths are relative to Core's `/api/system/i18n`; the Admin's same-ori
 Single-language tools bind to the real `entryId`: after a same-named key is deleted and recreated,
 the old identifier and revision cannot write into the new row. Revision metadata survives the
 deletion of the last entry, while reading an empty namespace returns `404`.
+
+On the PostgreSQL content runtime, select **Use metadata** in a language field to reuse a
+published source. The edit and export payloads preserve the reference. The public endpoint
+resolves the selected translation's reference, and returns a string under the normal fallback rule.
+New HTTP requests see the published value. A client using the SDK's in-memory cache can call
+`refresh(namespace, locale)` to read the current value.
 
 ## Preview before importing
 
@@ -102,6 +109,13 @@ const latest = await reader.refresh('portal', locale);
 // Use reader.clearCache() only when you intentionally drop every loaded scope.
 ```
 
+When a public application follows the Portal preference, resolve the language through the separate
+[`platform.locale` capability](SDK.md#public-language-preference) and pass its `getLocale()` result
+to `load`, `t` or `refresh`. An application can instead explicitly use the article or route language.
+Keep `en-US` enabled if English should also be available for localized business data. English is
+the preference fallback when a browser language cannot be matched; missing individual translation
+keys still follow the source-text rule above.
+
 The default cache is isolated per namespace/locale with a 60-second TTL and merges identical
 in-flight reads; `cacheTtlMs` overrides it. `refresh(namespace, locale)` reloads only that scope,
 bypassing both the stale cache and any stale in-flight reuse, and leaves other scopes alone. Older
@@ -110,14 +124,12 @@ network failures throw; an empty result is never cached as a success.
 
 The server creates a Shell per request or operation with an absolute API address and
 `'i18n.messages': {cacheTtlMs: 0}`, disposing it at the end. The default site uses TTL 0 with
-request-local memoization, so a new SSR request reads the current copy. The browser example uses
-the default TTL and offers a "refresh current language" action; an Admin save does not push updates
-to every open application. See the [SDK guide](SDK.md) for assembly.
+request-local memoization, so a new SSR request reads the current copy. An Admin save does not push
+updates to every open application. See the [SDK guide](SDK.md) for assembly.
 
-Visit `/docs/sdk/i18n?locale=en-US` (use `zh-CN` for Chinese): the SSR text is in the raw HTML,
-while the CSR page performs its own anonymous read, language switch, refresh and retry. The blog
-search hint consumes the same namespace. See the
-[SSR page](<../packages/zone-content/src/app/(docs)/docs/sdk/i18n/page.tsx>),
-[CSR demo](<../packages/zone-content/src/app/(docs)/docs/sdk/i18n/i18n-client-demo.tsx>),
-[SSR reader](../packages/site-kit/src/lib/cms-text.ts) and the
+The [Mosaic official site](https://github.com/Morphicai/mosaic-site) owns the
+`/docs/sdk/i18n?locale=en-US` example (use `zh-CN` for Chinese). When connected, the SSR
+example uses the server SDK, and the client example calls the site's own public endpoint.
+Without a platform connection, both label their local copy. For the platform default site's
+implementation, see the [SSR reader](../packages/site-kit/src/lib/cms-text.ts) and the
 [package README](../packages/client-sdk/README.md).

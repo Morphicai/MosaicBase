@@ -4,6 +4,8 @@ import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
+import { EmptyState } from "@/components/ui/empty-state";
+import { WorkspacePageHeading } from "@/components/workspace-presentation";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import Link from "next/link";
 import { FileText, PenLine, Plus } from "lucide-react";
@@ -25,7 +27,8 @@ export default async function ArticlesPage({ searchParams }: { searchParams: Pro
   if (!entry.user) return null;
   if (!entry.user.perms.some(p => matches(p, "platform:content:read"))) return <StatusPanel t={t} kind="forbidden" />;
   const params = new URLSearchParams(Object.entries(input).flatMap(([k,v]) => typeof v === "string" ? [[k,v]] : []));
-  for (const key of ["status", "language", "categoryCode"]) if (params.get(key) === "all") params.delete(key);
+  for (const key of ["status", "categoryCode"]) if (params.get(key) === "all") params.delete(key);
+  if (params.get("language") === "*") params.delete("language");
   let result, categories;
   const languages = await siteLanguages();
   const langLabel = (code: string) => ({ "zh-CN": "中文", "en-US": "English" } as Record<string, string>)[code] ?? code;
@@ -39,12 +42,14 @@ export default async function ArticlesPage({ searchParams }: { searchParams: Pro
   walkCategories(categories.items);
   const href = (page: number) => { const query = new URLSearchParams(params); query.set("page", String(page)); return "/articles?" + query; };
   const canWrite = entry.user.perms.some(p => matches(p, "platform:content:write"));
-  return <div className="space-y-6"><div className="flex items-start justify-between gap-3"><div><h2 className="text-2xl font-semibold tracking-tight">{t.articles}</h2><p className="mt-2 text-sm text-muted-foreground">{t.contentDescription}</p></div>
-    {canWrite && <Button asChild size="sm"><Link href="/articles/editor/new"><Plus className="size-4" />{text("admin.ui.newarticle")}</Link></Button>}
-  </div>
+  const filtered = ["keyword", "status", "language", "categoryCode"].some(key => Boolean(params.get(key)));
+  return <div className="space-y-6">
+    <WorkspacePageHeading title={t.articles} description={t.contentDescription} actions={
+      canWrite && <Button asChild size="sm"><Link href="/articles/editor/new"><Plus className="size-4" />{text("admin.ui.newarticle")}</Link></Button>
+    } />
     <form action="/articles" method="get" className="flex flex-wrap items-center gap-3"><Input name="keyword" aria-label={t.keyword} placeholder={t.keyword} defaultValue={params.get("keyword") || ""} maxLength={100} className="w-full sm:w-60" />
       <Select name="status" defaultValue={params.get("status") || "all"}><SelectTrigger aria-label={t.status} className="w-auto min-w-36"><SelectValue /></SelectTrigger><SelectContent position="popper"><SelectItem value="all">{t.allStatus}</SelectItem>{["draft","published","archived"].map(s => <SelectItem value={s} key={s}>{t[s as "draft"]}</SelectItem>)}</SelectContent></Select>
-      <Select name="language" defaultValue={params.get("language") || "all"}><SelectTrigger aria-label={t.contentLanguage} className="w-auto min-w-36"><SelectValue /></SelectTrigger><SelectContent position="popper"><SelectItem value="all">{t.allLanguages}</SelectItem>{languages.enabledLanguages.map(code => <SelectItem value={code} key={code}>{langLabel(code)}</SelectItem>)}</SelectContent></Select>
+      <Select name="language" defaultValue={params.get("language") || "*"}><SelectTrigger aria-label={t.contentLanguage} className="w-auto min-w-36"><SelectValue /></SelectTrigger><SelectContent position="popper"><SelectItem value="*">{t.allLanguages}</SelectItem>{languages.enabledLanguages.map(code => <SelectItem value={code} key={code}>{langLabel(code)}</SelectItem>)}</SelectContent></Select>
       <Select name="categoryCode" defaultValue={params.get("categoryCode") || "all"}><SelectTrigger aria-label={text("admin.ui.categories")} className="w-auto min-w-36"><SelectValue /></SelectTrigger><SelectContent position="popper"><SelectItem value="all">{text("admin.content.allcategories")}</SelectItem>{categoryOptions.map(category => <SelectItem value={category.code} key={category.code}>{category.name}</SelectItem>)}</SelectContent></Select>
       <Button type="submit">{t.search}</Button>
     </form>
@@ -61,7 +66,7 @@ export default async function ArticlesPage({ searchParams }: { searchParams: Pro
           : <Link key={code} href={`/articles/editor/${item.id}`} className={cls + " hover:bg-accent"} title={text("admin.ui.missingopenthesourcearticletocreate", {value: langLabel(code)})}>{langLabel(code)} {text("admin.ui.missing2")}</Link>;
       })}</div></TableCell><TableCell className="text-xs text-muted-foreground">{item.updateDate ? new Date(item.updateDate).toLocaleDateString(locale) : "—"}</TableCell>
 <TableCell className="text-right pr-4">{canWrite && <Button size="icon" variant="ghost" asChild aria-label={text("admin.ui.edit2", {value: item.title || item.slug})}><Link href={`/articles/editor/${item.id}`}><PenLine className="size-4" /></Link></Button>}</TableCell>
-</TableRow>)}</TableBody></Table> : <div className="flex flex-col items-center gap-3 px-6 py-16 text-center"><FileText className="size-8 text-muted-foreground" /><h3 className="font-semibold">{t.empty}</h3><p className="text-sm text-muted-foreground">{t.emptyDescription}</p></div>}</CardContent></Card>
+</TableRow>)}</TableBody></Table> : <EmptyState className="mx-6" icon={<FileText />} title={filtered ? text("admin.ui.nomatchingrecords") : t.empty} description={filtered ? t.emptyDescription : undefined} />}</CardContent></Card>
     <div className="flex flex-wrap items-center justify-between gap-3 text-sm"><p className="text-muted-foreground">{result.total} {t.total}</p><div className="flex items-center gap-3">{result.page > 1 && <Button variant="outline" size="sm" asChild><Link href={href(result.page - 1)}>{t.previous}</Link></Button>}<span>{t.page} {result.page} / {Math.max(1,result.totalPages)}</span>{result.page < result.totalPages && <Button variant="outline" size="sm" asChild><Link href={href(result.page + 1)}>{t.next}</Link></Button>}</div></div>
   </div>;
 }

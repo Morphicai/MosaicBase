@@ -7,7 +7,7 @@ import { join, resolve, dirname } from 'node:path';
 import { tmpdir } from 'node:os';
 
 const root = resolve(import.meta.dirname, '..');
-const requireApi = createRequire(join(root, 'packages/optimus-api/package.json'));
+const requireApi = createRequire(join(root, 'packages/core/package.json'));
 requireApi('reflect-metadata');
 const { createConnection } = requireApi('typeorm');
 const { ConfigService } = requireApi('@nestjs/config');
@@ -19,7 +19,7 @@ const { AdminSessionService } = requireApi('./dist/src/system/user/admin-session
 const { AuthStateEntryEntity } = requireApi('./dist/src/system/cache/auth-state-entry.entity.js');
 const { DatabaseAuthStateService } = requireApi('./dist/src/system/cache/database-auth-state.service.js');
 const { RedisCacheService } = requireApi('@mosaic-base/cache-redis');
-const migrationPath = join(root, 'packages/optimus-api/dist/src/migrations');
+const migrationPath = join(root, 'packages/core/dist/src/migrations');
 const migrations = readdirSync(migrationPath).filter(name => /^\d{13}-.+\.js$/.test(name)).sort().flatMap(name => Object.values(requireApi(join(migrationPath, name))));
 const recovery = migrations.find(value => value.name === 'AdminPasswordRecovery1792700000000');
 assert(recovery, 'Build the current Core first');

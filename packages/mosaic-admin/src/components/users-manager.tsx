@@ -1,6 +1,8 @@
 "use client";
 import { useInterfaceText, useInterfaceLocale } from "@/components/providers";
-import { useState, useMemo, useRef } from "react";
+import { useState, useTransition, useRef } from "react";
+import { EmptyState } from "@/components/ui/empty-state";
+import { SkeletonRegion, SkeletonRows } from "@/components/ui/skeleton";
 import { useRouter } from "next/navigation";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { AlertDialog, AlertDialogContent, AlertDialogHeader, AlertDialogTitle, AlertDialogDescription, AlertDialogFooter, AlertDialogCancel, AlertDialogAction } from "@/components/ui/alert-dialog";
@@ -32,6 +34,7 @@ export function UsersManager({ initial, roles, currentUserId, isSuperAdmin, canW
   const text = useInterfaceText();
   const locale = useInterfaceLocale();
   const router = useRouter();
+  const [browsing, startBrowse] = useTransition();
   const deleteTrigger = useRef<HTMLButtonElement | null>(null);
   const [resetting, setResetting] = useState<AdminUserRow | null>(null);
   const [temporaryPassword, setTemporaryPassword] = useState("");
@@ -91,7 +94,7 @@ export function UsersManager({ initial, roles, currentUserId, isSuperAdmin, canW
   }
 
   const items = initial.items;
-  const empty = useMemo(() => items.length === 0, [items]);
+  const empty = items.length === 0;
 
   async function request(url: string, options: RequestInit = {}, kind: "create" | "update" | "status" | "reset" | "delete" = "update") {
     setError(""); setNotice("");
@@ -106,7 +109,7 @@ export function UsersManager({ initial, roles, currentUserId, isSuperAdmin, canW
     if (form.account.trim()) q.set("account", form.account.trim());
     if (form.status) q.set("status", form.status);
     for (const [k, v] of Object.entries(params)) q.set(k, v);
-    router.push(`/users?${q.toString()}`);
+    startBrowse(() => router.push(`/users?${q.toString()}`));
   }
 
   async function createAccount() {
@@ -176,9 +179,11 @@ export function UsersManager({ initial, roles, currentUserId, isSuperAdmin, canW
   async function openSsoIdentities(row: AdminUserRow) {
     setError(""); setNotice("");
     setSsoFor(row); setSsoList(null);
+    setPending("sso-load");
     setSsoForm({ connectionKey: ssoConnections?.[0]?.connectionKey || "", issuer: "", subject: "" });
     try { setSsoList(await loadSsoIdentities(String(row.id))); }
     catch (loadError) { setError(loadError instanceof Error ? loadError.message : text("admin.users.ssoloadfailed")); }
+    finally { setPending(null); }
   }
 
   async function registerSsoIdentity() {
@@ -238,6 +243,8 @@ export function UsersManager({ initial, roles, currentUserId, isSuperAdmin, canW
           {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
           {notice && <p role="status" className="text-sm text-emerald-600 dark:text-emerald-400">{notice}</p>}
 
+          {browsing ? <SkeletonRegion label={text("admin.ui.loading")}><SkeletonRows /></SkeletonRegion>
+            : empty ? <EmptyState icon={<Search />} title={text("admin.ui.nomatchingrecords")} /> : (
           <div className="rounded-md border overflow-hidden">
             <Table>
               <TableHeader>
@@ -250,9 +257,7 @@ export function UsersManager({ initial, roles, currentUserId, isSuperAdmin, canW
                 </TableRow>
               </TableHeader>
               <TableBody>
-                {empty ? (
-                  <TableRow><TableCell colSpan={5} className="py-8 text-center text-muted-foreground">{text("admin.ui.nomatchingrecords")}</TableCell></TableRow>
-                ) : items.map((row) => (
+                {items.map((row) => (
                   <TableRow key={row.id}>
                     <TableCell className="font-medium">
                       {row.account}
@@ -306,6 +311,7 @@ export function UsersManager({ initial, roles, currentUserId, isSuperAdmin, canW
               </TableBody>
             </Table>
           </div>
+          )}
 
           <div className="flex items-center justify-between text-sm text-muted-foreground">
             <span>{text("admin.pagination.records", { count: initial.total })}</span>
@@ -339,7 +345,7 @@ export function UsersManager({ initial, roles, currentUserId, isSuperAdmin, canW
                 </TableHeader>
                 <TableBody>
                   {invitations.length === 0 ? (
-                    <TableRow><TableCell colSpan={5} className="py-8 text-center text-muted-foreground">{text("admin.invitations.empty")}</TableCell></TableRow>
+                    <TableRow><TableCell colSpan={5} className="p-3"><EmptyState compact icon={<Fingerprint />} title={text("admin.invitations.empty")} /></TableCell></TableRow>
                   ) : invitations.map((row) => (
                     <TableRow key={row.invitationId}>
                       <TableCell className="font-medium">{row.email}</TableCell>
@@ -353,7 +359,7 @@ export function UsersManager({ initial, roles, currentUserId, isSuperAdmin, canW
                       <TableCell>
                         <Badge variant={row.status === "accepted" ? "default" : row.status === "pending" ? "secondary" : "outline"}
                           className={row.status === "accepted" ? "bg-emerald-500/20 text-emerald-700 hover:bg-emerald-500/20 dark:text-emerald-300" : undefined}>
-                          {text(`admin.invitations.status.${row.status}` as never)}
+                          {text(`admin.invitations.status.${row.status.replaceAll("_", "")}` as never)}
                         </Badge>
                         <span className="block text-xs text-muted-foreground" title={text("admin.invitations.expiresat", { time: new Date(row.expiresAt).toLocaleString(locale) })}>{new Date(row.expiresAt).toLocaleDateString(locale)}</span>
                       </TableCell>
@@ -524,9 +530,9 @@ export function UsersManager({ initial, roles, currentUserId, isSuperAdmin, canW
               </TableHeader>
               <TableBody>
                 {ssoList === null ? (
-                  <TableRow><TableCell colSpan={4} className="py-6 text-center text-muted-foreground"><Loader2 className="inline size-4 animate-spin" /></TableCell></TableRow>
+                  pending === "sso-load" && <TableRow><TableCell colSpan={4} className="p-3"><SkeletonRegion label={text("admin.ui.loading")}><SkeletonRows rows={1} /></SkeletonRegion></TableCell></TableRow>
                 ) : ssoList.length === 0 ? (
-                  <TableRow><TableCell colSpan={4} className="py-6 text-center text-muted-foreground">{text("admin.users.ssoempty")}</TableCell></TableRow>
+                  <TableRow><TableCell colSpan={4} className="p-3"><EmptyState compact icon={<Fingerprint />} title={text("admin.users.ssoempty")} /></TableCell></TableRow>
                 ) : ssoList.map((identity) => (
                   <TableRow key={identity.adminIdentityId}>
                     <TableCell className="font-medium">{ssoConnections?.find((option) => option.connectionKey === identity.connectionKey)?.displayName || identity.connectionKey || "-"}</TableCell>

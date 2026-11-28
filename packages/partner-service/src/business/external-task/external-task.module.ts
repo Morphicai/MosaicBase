@@ -8,7 +8,7 @@ import { PointsEngineModule } from "../points-engine/points-engine.module";
 import { PartnerModule } from "../partner/partner.module";
 
 // OSS 存储不随迁移复制(见 design.md 3.5 节),ExternalTaskController 改成
-// HTTP 调 optimus-api 的 POST /files/client-upload,不再需要 OssModule
+// HTTP 调 mosaic-core 的 POST /files/client-upload,不再需要 OssModule
 @Module({
     imports: [
         TypeOrmModule.forFeature([ExternalTaskSubmissionEntity]),

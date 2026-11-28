@@ -1,20 +1,51 @@
+import { Suspense } from "react";
 import { redirect } from "next/navigation";
 import { matches } from "@mosaic-base/permission";
-import { dictionary } from "@/lib/dictionary";
+import { dictionary, type Dictionary } from "@/lib/dictionary";
 import { requireAdmin, sessionToken } from "@/lib/session";
-import { CoreError } from "@/lib/core";
+import { core, CoreError } from "@/lib/core";
 import { deployWorkspace } from "@/lib/deploy-management";
+import type { ApplicationDeclaration } from "@/lib/service-workspace-contract";
 import { StatusPanel } from "@/components/status-panel";
 import { DeploymentsManager } from "@/components/deployments-manager";
 
+import { WorkspacePageSkeleton } from "@/components/workspace-presentation";
+
 export async function generateMetadata() { const { t } = await dictionary(); return { title: t.deployUi.deployments.title }; }
-export default async function DeploymentsPage() {
+export default async function DeploymentsPage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   const [{ t, locale }, entry] = await Promise.all([dictionary(), requireAdmin()]);
   if (!entry.user) return <StatusPanel t={t} />;
   if (!entry.user.perms.some(held => matches(held, "platform:deploy:read"))) return <StatusPanel t={t} kind="forbidden" />;
+  const token = (await sessionToken())!;
+  const query = await searchParams;
+  const selection = { selectedId: typeof query.app === "string" ? query.app : undefined,
+    selectedEnv: typeof query.env === "string" ? query.env : undefined,
+    selectedTarget: typeof query.target === "string" && query.target ? query.target : undefined,
+    selectedAttempt: typeof query.attempt === "string" ? query.attempt : undefined, showHistory: query.view === "history",
+    registerRepository: typeof query.register === "string" && /^[0-9a-f-]{36}$/.test(query.register) ? query.register : undefined };
+  return (
+    <Suspense fallback={<WorkspacePageSkeleton label={t.deployUi.common.loading} panels={2} />}>
+      <WorkspaceContent token={token} locale={locale} t={t} permissions={entry.user.perms} selection={selection} />
+    </Suspense>
+  );
+}
+
+async function WorkspaceContent({ token, locale, t, permissions, selection }: {
+  token: string;
+  locale: string;
+  t: Dictionary;
+  permissions: string[];
+  selection: { selectedId?: string; selectedEnv?: string; selectedTarget?: string; selectedAttempt?: string; showHistory: boolean; registerRepository?: string };
+}) {
   try {
-    const workspace = await deployWorkspace((await sessionToken())!);
-    return <DeploymentsManager initial={workspace} locale={locale} canWrite={entry.user.perms.some(held => matches(held, "platform:deploy:write"))} />;
+    const canReadServices = permissions.some(held => matches(held, "platform:service:read"));
+    const [data, declarations] = await Promise.all([
+      deployWorkspace(token),
+      canReadServices ? core<ApplicationDeclaration[]>("system/application-declarations", token).catch(() => []) : null,
+    ]);
+    return <DeploymentsManager initial={data} locale={locale} permissions={permissions} declarations={declarations} {...selection} />;
+  } catch (error) {
+    if (error instanceof CoreError && error.kind === "unauthenticated") redirect("/login");
+    return <StatusPanel t={t} kind={error instanceof CoreError && error.kind === "forbidden" ? "forbidden" : "unavailable"} retry="/deployments" />;
   }
-  catch (error) { if (error instanceof CoreError && error.kind === "unauthenticated") redirect("/login"); return <StatusPanel t={t} kind={error instanceof CoreError && error.kind === "forbidden" ? "forbidden" : "unavailable"} retry="/deployments" />; }
 }

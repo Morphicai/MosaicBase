@@ -1,5 +1,5 @@
 /**
- * Public, framework-neutral contract for Optimus' built-in password Provider.
+ * Public, framework-neutral contract for Mosaic' built-in password Provider.
  *
  * It deliberately describes only user-visible policy. Password hashing,
  * rate limits, anti-enumeration responses and transaction TTL stay server

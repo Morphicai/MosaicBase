@@ -1,6 +1,6 @@
-# Optional C-end zone businesses (blog/docs/demos + marketing pages). The default CMS
-# remains three application services; this overlay adds the two independent zone images.
-#   docker compose -f docker-compose.cms.yml -f docker-compose.zones.yml up -d --build
+# Compatibility only for existing installations (old blog/docs/demos + marketing).
+# Set MOSAIC_LEGACY_CONTENT_IMAGE to the previously deployed Content image.
+# The current Content source builds a blog only; it cannot rebuild the legacy image.
 #
 # How it wires in: setting MOSAIC_ZONE_*_BASE_URL makes Core's default composition
 # (deploy/runtime/composition.mjs) register the 13 catalog rows (zoneRows single source)
@@ -18,10 +18,7 @@ services:
       - zone-marketing-identity:/data/identities/zone-marketing
 
   zone-content:
-    build:
-      context: .
-      dockerfile: packages/zone-content/Dockerfile
-    image: mosaic/zone-content:latest
+    image: ${MOSAIC_LEGACY_CONTENT_IMAGE:?Set the retained legacy Content image}
     restart: unless-stopped
     networks: [cms]
     depends_on:
@@ -34,7 +31,7 @@ services:
       MOSAIC_SERVICE_KEY: zone-content
       MOSAIC_SERVICE_IDENTITY_SECRET_FILE: /run/mosaic-identity/secret
       # SSR 导航/sitemap 读 Core 内部匿名的 zone 路由投影,生产必须带内部调用密钥(同 Portal)
-      OPTIMUS_INTERNAL_CALL_SECRET: ${OPTIMUS_INTERNAL_CALL_SECRET}
+      MOSAIC_INTERNAL_CALL_SECRET: ${MOSAIC_INTERNAL_CALL_SECRET}
     volumes:
       - zone-content-identity:/run/mosaic-identity:ro
     healthcheck:
@@ -60,7 +57,7 @@ services:
       MOSAIC_APP_ID: zone-marketing
       MOSAIC_SERVICE_KEY: zone-marketing
       MOSAIC_SERVICE_IDENTITY_SECRET_FILE: /run/mosaic-identity/secret
-      OPTIMUS_INTERNAL_CALL_SECRET: ${OPTIMUS_INTERNAL_CALL_SECRET}
+      MOSAIC_INTERNAL_CALL_SECRET: ${MOSAIC_INTERNAL_CALL_SECRET}
     volumes:
       - zone-marketing-identity:/run/mosaic-identity:ro
     healthcheck:

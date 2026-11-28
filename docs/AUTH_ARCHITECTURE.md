@@ -11,8 +11,8 @@ Three statements set the direction for the whole cluster:
   deployment may run to gain a hosted method catalog (OTP, passkeys, social sign-in). It is not
   the platform's identity core and no platform capability depends on it.
 - **The identity model lives in Core.** Accounts, identity domains, sessions and the RCAM
-  ownership rules are implemented in `packages/optimus-api` (package `@mosaic-base/core`,
-  directory name `optimus-api` is legacy).
+  ownership rules are implemented in `packages/core` (package `@mosaic-base/core`,
+  directory name `mosaic-core` is legacy).
 
 ## Scope and responsibilities
 
@@ -98,7 +98,7 @@ flowchart TD
 ```
 
 Current physical shape: the orchestration layer and the provider implementations both live inside
-`optimus-api`; the SDK and contract packages are already independent. The application and SDK
+`mosaic-core`; the SDK and contract packages are already independent. The application and SDK
 layers are the consumption surface — their shape is expected to stay stable — so changes
 concentrate in the orchestration layer and the Admin console.
 
@@ -241,7 +241,7 @@ application row's `completionPolicyRef` lane (client → `client-jit` issues a s
 `admin-prebind` issues a one-time ticket). There is no branch on an application key value
 anywhere, and the browser cannot forge any of it.
 
-Implementation: `packages/optimus-api/src/system/client-auth/providers/auth-provider-runtime.service.ts`
+Implementation: `packages/core/src/system/client-auth/providers/auth-provider-runtime.service.ts`
 (`start()`, `challengeStatus()`, `completeTransaction()`).
 
 ## SDK, UI and SSR

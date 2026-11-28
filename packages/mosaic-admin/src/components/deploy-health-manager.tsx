@@ -1,10 +1,14 @@
 "use client";
 import { useRef, useState } from "react";
-import { Activity, Loader2, RefreshCw, Server, TriangleAlert } from "lucide-react";
+import Link from "next/link";
+import { Activity, ArrowRight, RefreshCw, Rocket, Server } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { EmptyState } from "@/components/ui/empty-state";
+import { SkeletonRegion, SkeletonRows } from "@/components/ui/skeleton";
+import { WorkspacePageHeading } from "@/components/workspace-presentation";
 import zh from "@/lib/messages/zh-CN.json";
 import en from "@/lib/messages/en-US.json";
 import type { HealthOverview, ProbeSummaryItem } from "@/lib/deploy-management";
@@ -39,7 +43,7 @@ export function DeployHealthManager({ initial, canWrite, locale }: { initial: He
   const t = (locale === "zh-CN" ? zh : en).deployUi;
   const [overview, setOverview] = useState(initial);
   const [probe, setProbe] = useState<ProbeSummaryItem[] | null>(null);
-  const [busy, setBusy] = useState(false);
+  const [pending, setPending] = useState<"refresh" | "probe" | null>(null);
   const [error, setError] = useState<string | null>(null);
   const errorRef = useRef<HTMLDivElement>(null);
   const date = (value: string | null) =>
@@ -47,73 +51,71 @@ export function DeployHealthManager({ initial, canWrite, locale }: { initial: He
   const message = (code: string) => (t.errors as Record<string, string>)[code] || (t.errors as Record<string, string>)[code.split(":")[0]] || t.errors.FAILED;
   const stateLabel = (state: string) => (t.states as Record<string, string>)[state] || state;
 
-  async function run(work: () => Promise<void>) {
-    if (busy) return;
-    setBusy(true); setError(null);
+  async function run(kind: "refresh" | "probe", work: () => Promise<void>) {
+    if (pending) return;
+    setPending(kind); setError(null);
     try { await work(); }
     catch (failure) {
       setError(failure instanceof RequestFailure ? message(failure.detail.code) : t.errors.FAILED);
       setTimeout(() => errorRef.current?.focus(), 0);
-    } finally { setBusy(false); }
+    } finally { setPending(null); }
   }
 
-  const refresh = () => run(async () => { setOverview(await request<HealthOverview>("health/overview")); });
-  const probeNow = () => run(async () => {
+  const refresh = () => run("refresh", async () => { setOverview(await request<HealthOverview>("health/overview")); });
+  const probeNow = () => run("probe", async () => {
     setProbe(await request<ProbeSummaryItem[]>("health/probe", "POST"));
     setOverview(await request<HealthOverview>("health/overview"));
   });
 
   return (
-    <div className="space-y-6 p-6">
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div>
-          <h1 className="text-2xl font-semibold tracking-tight">{t.health.title}</h1>
-          <p className="text-sm text-muted-foreground">{t.health.description}</p>
-          <p className="mt-1 text-xs text-muted-foreground">{t.health.generatedAt}: {date(overview.generatedAt)}</p>
-        </div>
-        <div className="flex gap-2">
-          <Button variant="outline" size="sm" onClick={refresh}><RefreshCw className="size-4" />{t.common.refresh}</Button>
-          {canWrite && <Button size="sm" onClick={probeNow} disabled={busy}>{busy ? <Loader2 className="size-4 animate-spin" /> : <Activity className="size-4" />}{t.health.probeNow}</Button>}
-        </div>
-      </div>
+    <div className="space-y-6">
+      <WorkspacePageHeading title={t.health.title} description={t.health.description} actions={
+        <>
+          <Button variant="outline" size="sm" onClick={refresh} disabled={pending !== null}><RefreshCw className="size-4" />{t.common.refresh}</Button>
+          {canWrite && <Button size="sm" onClick={probeNow} disabled={pending !== null || overview.targets.length === 0}><Activity className="size-4" />{t.health.probeNow}</Button>}
+        </>
+      }>
+        <p className="text-xs leading-relaxed text-muted-foreground">{t.health.generatedAt}: <time dateTime={overview.generatedAt}>{date(overview.generatedAt)}</time></p>
+      </WorkspacePageHeading>
       {!canWrite && <Alert><AlertDescription>{t.readOnly}</AlertDescription></Alert>}
       {error && <Alert variant="destructive"><AlertDescription ref={errorRef} tabIndex={-1}>{error}</AlertDescription></Alert>}
 
-      {probe && (
+      {(pending === "probe" || probe) && (
         <Card>
           <CardHeader><CardTitle>{t.health.probeResult}</CardTitle></CardHeader>
           <CardContent className="space-y-2">
-            {probe.map((item) => (
+            {pending === "probe" ? <SkeletonRegion label={t.health.probing}><SkeletonRows rows={1} /></SkeletonRegion> : probe?.map((item) => (
               <div key={item.targetId} className="flex flex-wrap items-center gap-2 text-sm">
                 <Badge variant={item.ok ? "default" : "destructive"}>{item.ok ? t.health.probedOk : t.health.probedFailed}</Badge>
                 <span className="font-medium">{item.name}</span>
                 {!item.ok && item.reason && <span className="text-xs text-muted-foreground">{item.reason}</span>}
-                {item.alerted && <Badge variant="secondary">{t.health.alerted}</Badge>}
-                {item.alertError && (
-                  <span className="inline-flex items-center gap-1 text-xs text-destructive"><TriangleAlert className="size-3.5" />{t.health.alertError}: {item.alertError}</span>
-                )}
               </div>
             ))}
           </CardContent>
         </Card>
       )}
 
-      {overview.targets.length === 0 ? <p className="text-sm text-muted-foreground">{t.health.noTargets}</p> : (
+      {pending === "refresh" ? <Card><CardContent><SkeletonRegion label={t.health.loading}><SkeletonRows /></SkeletonRegion></CardContent></Card>
+        : overview.targets.length === 0 ? (
+          <EmptyState icon={<Activity />} title={t.health.noTargets} description={t.health.emptyHint} action={
+            <Button asChild variant="outline" size="sm"><Link href="/deploy-targets">{t.health.viewTargets}<ArrowRight className="size-4" /></Link></Button>
+          } />
+        ) : (
         overview.targets.map((target) => (
           <Card key={target.targetId}>
             <CardHeader className="flex flex-row items-center justify-between space-y-0">
-              <div>
-                <CardTitle className="inline-flex items-center gap-2">
+              <div className="min-w-0 space-y-2">
+                <CardTitle className="flex flex-wrap items-center gap-2 leading-snug">
                   <Server className="size-4 text-muted-foreground" />{target.name}
                   <Badge variant={target.state === "active" ? "default" : "secondary"}>{target.state === "active" ? t.targets.stateActive : t.targets.stateDisabled}</Badge>
                   <Badge variant={target.lastProbeOk ? "default" : "destructive"}>{target.lastProbeOk ? t.health.probeOk : t.health.probeBad}</Badge>
                 </CardTitle>
-                <CardDescription className="font-mono text-xs">{target.driverKey} · {target.baseUrl} · {t.health.lastProbe}: {date(target.lastProbeAt)}</CardDescription>
+                <CardDescription className="text-xs leading-relaxed [overflow-wrap:anywhere]">{target.driverKey} · {target.baseUrl} · {t.health.lastProbe}: {date(target.lastProbeAt)}</CardDescription>
               </div>
             </CardHeader>
             <CardContent>
               <p className="mb-2 text-xs font-semibold uppercase tracking-wider text-muted-foreground/70">{t.health.deployments}</p>
-              {target.deployments.length === 0 ? <p className="text-sm text-muted-foreground">{t.health.noDeployments}</p> : (
+              {target.deployments.length === 0 ? <EmptyState compact icon={<Rocket />} title={t.health.noDeployments} description={t.health.deploymentsHint} /> : (
                 <div className="space-y-2">
                   {target.deployments.map((deployment) => (
                     <div key={deployment.deploymentId} className="flex flex-wrap items-center gap-2 rounded-md border px-3 py-2 text-sm">
@@ -128,7 +130,6 @@ export function DeployHealthManager({ initial, canWrite, locale }: { initial: He
                           {stateLabel(deployment.state)}
                         </Badge>
                       )}
-                      {deployment.state === "unknown" && !deployment.isStale && <Badge variant="outline">{t.states.unknown}</Badge>}
                       {deployment.isDeploying && <Badge variant="secondary">{t.deployments.isDeploying}</Badge>}
                       <span className="text-xs text-muted-foreground">{t.deployments.checkedAt}: {date(deployment.checkedAt)}</span>
                       {deployment.resolvedUrl && (

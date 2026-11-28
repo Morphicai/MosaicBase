@@ -25,7 +25,7 @@ import { createDatabaseConfig } from "../database-config.factory";
  * database-config.sqlite-primary-key-fixup.ts 头注释"为什么能跨 pnpm
  * 隔离的 typeorm 副本生效"），而且它扫描的是**当时已注册的全部**
  * increment/rowid 主键列，不按 `options.entities` 过滤——这不是本文件
- * 测试的局限，而是真实生产场景的必然设计：optimus-api/partner-service/
+ * 测试的局限，而是真实生产场景的必然设计：mosaic-core/partner-service/
  * marketing-service 传给 `entities` 的都是 glob 字符串（例如
  * `${__dirname}/**\/*.entity{.ts,.js}`），不是已解析的 entity 类数组，
  * `createDatabaseConfig()` 执行时根本拿不到具体的 entity 类列表可供过滤，

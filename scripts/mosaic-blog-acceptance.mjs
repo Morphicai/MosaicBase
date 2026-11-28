@@ -7,8 +7,8 @@ import { tmpdir } from 'node:os';
 import { chromium } from 'playwright';
 import { articles } from '../content/mosaic-blog/articles.mjs';
 const root = resolve(import.meta.dirname, '..');
-const { createOptimusClient } = createRequire(join(root, 'packages/client-sdk/package.json'))('./dist/index.js');
-const client = createOptimusClient({ apiBaseUrl: 'http://localhost:8084/api', appId: 'editorial-acceptance' });
+const { createMosaicClient } = createRequire(join(root, 'packages/client-sdk/package.json'))('./dist/index.js');
+const client = createMosaicClient({ apiBaseUrl: 'http://localhost:8084/api', appId: 'editorial-acceptance' });
 const origin = 'http://localhost:8086';
 if (process.argv[2] === 'draft') {
   for (const article of articles) for (const locale of ['zh-CN', 'en-US']) assert.equal(await client.article.getBySlug(article.slug, locale), null);

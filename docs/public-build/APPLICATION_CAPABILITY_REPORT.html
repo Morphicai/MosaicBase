@@ -1,0 +1,408 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>应用、MF 包、模块与能力 · Mosaic Base 架构报告</title>
+<style>
+  /* ============================================================
+     色板：CSS 变量一处定义，全文引用。
+     主色/辅色按主题语义更换（如"组合"用 靛→青 渐变），其余不动。
+     ============================================================ */
+  :root {
+    --bg: #f7f8fb;
+    --surface: #ffffff;
+    --ink: #1a2233;        /* 正文主色 */
+    --ink-2: #4a5568;      /* 正文次色 */
+    --ink-3: #62707f;      /* 弱化文字（WCAG AA ≥4.5 下限，勿再调浅） */
+    --line: #e4e8f0;       /* 分隔线 */
+    --accent: #4f46e5;     /* 主色 */
+    --accent-2: #0d9488;   /* 辅色（装饰/大字） */
+    --accent-2-ink: #0f766e; /* 辅色文字变体：soft 底色上正文用（AA ≥4.5） */
+    --accent-soft: #eef0ff;
+    --teal-soft: #e6f7f5;
+    --warn-bg: #fff7ed;
+    --warn-line: #fdba74;
+    --code-bg: #101828;
+    --code-ink: #d7e0f0;
+    --code-dim: #8b98ad;
+    --radius: 14px;
+    --shadow: 0 1px 2px rgba(16,24,40,.05), 0 8px 24px -12px rgba(16,24,40,.12);
+    --mono: ui-monospace, "SF Mono", SFMono-Regular, Menlo, Consolas, monospace;
+  }
+  * { box-sizing: border-box; }
+  html { scroll-behavior: smooth; }
+  body {
+    margin: 0; background: var(--bg); color: var(--ink);
+    font: 16px/1.75 -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+    -webkit-font-smoothing: antialiased;
+  }
+  .wrap { max-width: 1060px; margin: 0 auto; padding: 0 28px; }
+  code, .mono { font-family: var(--mono); font-size: .86em; }
+  p code, li code, td code { background: var(--accent-soft); color: var(--accent); padding: .12em .42em; border-radius: 6px; }
+  a { color: var(--accent); text-decoration: none; }
+  a:hover { text-decoration: underline; }
+  h1, h2, h3 { line-height: 1.35; letter-spacing: -.01em; }
+  section { padding: 64px 0 8px; }
+
+  /* ---------- Hero：标题 + 一句话定位 + 徽章 + 锚点导航 ---------- */
+  .hero {
+    padding: 76px 0 56px;
+    background:
+      radial-gradient(1100px 420px at 82% -60px, rgba(13,148,136,.14), transparent 62%),
+      radial-gradient(900px 420px at 8% -110px, rgba(79,70,229,.16), transparent 60%),
+      var(--surface);
+    border-bottom: 1px solid var(--line);
+  }
+  .eyebrow {
+    display: inline-flex; align-items: center; gap: 8px;
+    font-size: 13px; font-weight: 600; letter-spacing: .08em;
+    color: var(--accent); text-transform: uppercase;
+  }
+  .eyebrow::before { content: ""; width: 22px; height: 2px; border-radius: 2px; background: linear-gradient(90deg, var(--accent), var(--accent-2)); }
+  .hero h1 { margin: 14px 0 6px; font-size: clamp(34px, 5vw, 52px); font-weight: 800; }
+  .hero h1 .grad {
+    background: linear-gradient(92deg, var(--accent) 10%, var(--accent-2) 90%);
+    -webkit-background-clip: text; background-clip: text; color: transparent;
+  }
+  .hero .tagline { font-size: 19px; color: var(--ink-2); max-width: 46em; margin: 10px 0 0; }
+  .hero .tagline strong { color: var(--ink); }
+  .badges { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 26px; }
+  .badge { font-size: 13px; font-weight: 600; padding: 6px 13px; border-radius: 999px; background: var(--surface); border: 1px solid var(--line); color: var(--ink-2); }
+  .badge.hot { background: var(--accent-soft); border-color: #c9cdfb; color: var(--accent); }
+  .badge.teal { background: var(--teal-soft); border-color: #b7e6df; color: var(--accent-2-ink); }
+  nav.toc { margin-top: 34px; display: flex; flex-wrap: wrap; gap: 6px 22px; font-size: 14.5px; font-weight: 600; }
+  nav.toc a { color: var(--ink-2); }
+  nav.toc a:hover { color: var(--accent); text-decoration: none; }
+
+  /* ---------- 小节头：编号 + 标题 + 一句副题 ---------- */
+  .sec-head { display: flex; align-items: baseline; gap: 14px; margin-bottom: 8px; }
+  .sec-num { font-family: var(--mono); font-size: 14px; font-weight: 700; color: var(--accent); background: var(--accent-soft); border-radius: 8px; padding: 3px 10px; }
+  h2 { font-size: 27px; margin: 0; }
+  .sec-sub { color: var(--ink-3); margin: 4px 0 26px; font-size: 15px; }
+
+  /* ---------- 卡片网格：问题/场景/机制 ---------- */
+  .grid { display: grid; gap: 16px; }
+  .grid.c2 { grid-template-columns: repeat(2, 1fr); }
+  .grid.c3 { grid-template-columns: repeat(3, 1fr); }
+  .card { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 22px 24px; box-shadow: var(--shadow); }
+  .card h3 { margin: 0 0 8px; font-size: 17px; }
+  .card p { margin: 0; color: var(--ink-2); font-size: 14.5px; }
+  .card .k { display: inline-block; font-family: var(--mono); font-size: 12px; font-weight: 700; color: var(--accent-2-ink); background: var(--teal-soft); border-radius: 6px; padding: 2px 8px; margin-bottom: 10px; }
+
+  /* ---------- callout 强调块：accent=信息 / warn=警示/红线 ---------- */
+  .callout { border-radius: var(--radius); padding: 18px 22px; margin: 22px 0; border: 1px solid var(--line); background: var(--surface); font-size: 15px; color: var(--ink-2); }
+  .callout strong { color: var(--ink); }
+  .callout.accent { background: var(--accent-soft); border-color: #d4d7fb; }
+  .callout.warn { background: var(--warn-bg); border-color: var(--warn-line); }
+
+  /* ---------- 代码块：深底 + 三级手工着色（.k 键名 / .s 字符串 / .c 注释） ---------- */
+  pre { margin: 16px 0; padding: 18px 20px; border-radius: 12px; background: var(--code-bg); color: var(--code-ink); font-family: var(--mono); font-size: 13.5px; line-height: 1.7; overflow-x: auto; }
+  pre .c { color: var(--code-dim); }
+  pre .k { color: #93c5fd; }
+  pre .s { color: #86efac; }
+  .file-label { display: inline-block; font-family: var(--mono); font-size: 12px; color: var(--ink-3); margin: 18px 0 -6px; font-weight: 600; }
+
+  /* ---------- 表格：映射/对比/速查 ---------- */
+  table { width: 100%; border-collapse: collapse; margin: 18px 0; font-size: 14.5px; background: var(--surface); border-radius: var(--radius); overflow: hidden; border: 1px solid var(--line); }
+  th { text-align: left; font-size: 12.5px; letter-spacing: .05em; text-transform: uppercase; color: var(--ink-3); background: #fbfcfe; }
+  th, td { padding: 12px 16px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  tr:last-child td { border-bottom: none; }
+  td { color: var(--ink-2); }
+  td strong { color: var(--ink); }
+
+  /* ---------- 链式流程图：组合链/数据流/迁移步骤（flex stage + 箭头） ---------- */
+  .chain { display: flex; flex-wrap: wrap; align-items: stretch; gap: 10px; margin: 22px 0 8px; }
+  .chain .stage { flex: 1 1 150px; min-width: 150px; background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 14px 14px 12px; }
+  .chain .stage .p { font-family: var(--mono); font-size: 11px; font-weight: 700; color: var(--ink-3); }
+  .chain .stage .t { font-weight: 700; font-size: 14.5px; margin: 2px 0 4px; }
+  .chain .stage .d { font-size: 12.5px; color: var(--ink-3); line-height: 1.55; }
+  .chain .stage.final { border-color: #c9cdfb; background: var(--accent-soft); }
+  .chain .arrow { align-self: center; color: var(--ink-3); font-size: 18px; flex: 0 0 auto; }
+  .chain-note { font-size: 13px; color: var(--ink-3); margin: 6px 0 0; }
+
+  /* ============================================================
+     分层架构图：CSS grid 层栈。
+     每层 = 色块角色标签（.lv）+ 内容卡（.body）；层间 .depbar 虚线表达依赖方向。
+     目的：看清职责拆分 + 依赖方向（防循环依赖），不是装饰。
+     层数、文案按方案改；色标语义：产品层亮、能力层深、契约层灰。
+     ============================================================ */
+  .layers { margin: 26px 0 6px; display: grid; gap: 12px; }
+  .layer { display: grid; grid-template-columns: 130px 1fr; gap: 18px; align-items: stretch; }
+  .layer .lv { display: flex; flex-direction: column; justify-content: center; align-items: center; border-radius: 12px; padding: 14px 8px; color: #fff; text-align: center; }
+  .layer .lv b { font-family: var(--mono); font-size: 17px; }
+  .layer .lv span { font-size: 11.5px; opacity: .85; margin-top: 2px; }
+  .lv.l3 { background: linear-gradient(135deg, #4f46e5, #4338ca); }
+  .lv.l2 { background: linear-gradient(135deg, #0f766e, #115e59); }
+  .lv.l1 { background: linear-gradient(135deg, #334155, #1e293b); }
+  .lv.l0 { background: linear-gradient(135deg, #64748b, #475569); }
+  .layer .body { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 15px 20px; display: flex; flex-direction: column; justify-content: center; }
+  .layer .body .pkg { font-family: var(--mono); font-size: 13px; font-weight: 700; color: var(--ink); }
+  .layer .body .desc { font-size: 13.5px; color: var(--ink-2); margin-top: 3px; }
+  .layer .body .desc code { font-size: 12.5px; }
+  .depbar { margin: 4px 0 0 148px; display: flex; gap: 10px; align-items: center; font-size: 12.5px; color: var(--ink-3); }
+  .depbar .line { flex: 1; height: 2px; background: repeating-linear-gradient(90deg, var(--ink-3) 0 6px, transparent 6px 12px); opacity: .5; }
+  /* 外部资源/边界区：虚线警示框，表示"只经某层访问" */
+  .extbar { margin: 16px 0 0; border: 1.5px dashed var(--warn-line); background: var(--warn-bg); border-radius: 12px; padding: 14px 20px; font-size: 13.5px; color: var(--ink-2); }
+  .extbar b { color: var(--ink); }
+
+  /* ---------- 三列流程/边界卡：pill 表达状态语义（.no 红 / .yes 绿） ---------- */
+  .vflow { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 12px; margin: 22px 0; }
+  .vflow .step { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 18px 20px; }
+  .vflow .step h4 { margin: 0 0 6px; font-size: 15px; }
+  .vflow .step p { margin: 0; font-size: 13px; color: var(--ink-3); line-height: 1.6; }
+  .vflow .step .pill { display: inline-block; font-family: var(--mono); font-size: 11px; font-weight: 700; border-radius: 999px; padding: 2px 9px; margin-bottom: 8px; }
+  .pill.no { background: #fee2e2; color: #b91c1c; }
+  .pill.yes { background: var(--teal-soft); color: var(--accent-2-ink); }
+
+  /* ---------- 分波路线：左色条区分波次 ---------- */
+  .waves { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; margin: 22px 0; }
+  .wave { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 22px 24px; position: relative; overflow: hidden; }
+  .wave::before { content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: 5px; }
+  .wave.a::before { background: var(--accent); }
+  .wave.b::before { background: var(--accent-2); }
+  .wave.c::before { background: var(--ink-3); }
+  .wave .wh { font-family: var(--mono); font-size: 12px; font-weight: 700; letter-spacing: .06em; color: var(--ink-3); }
+  .wave h3 { margin: 4px 0 10px; font-size: 17px; }
+  .wave ul { margin: 0; padding-left: 18px; color: var(--ink-2); font-size: 13.5px; line-height: 1.9; }
+  .wave .st { margin-top: 12px; font-size: 12px; font-weight: 700; }
+  .st.doing { color: var(--accent); }
+  .st.next { color: var(--ink-3); }
+
+  /* ---------- 证据引用：断言挂 file:line（证据文化核心件） ---------- */
+  .ref { font-family: var(--mono); font-size: 12px; color: var(--ink-3); white-space: nowrap; }
+
+  /* ---------- tag 云：用标签堆当论据（如"没有它要重写的清单"） ---------- */
+  .tags { display: flex; flex-wrap: wrap; gap: 8px; margin: 12px 0; }
+  .tag { font-family: var(--mono); font-size: 12.5px; padding: 4px 10px; border-radius: 8px; background: var(--accent-soft); color: var(--accent); border: 1px solid #d4d7fb; }
+  .tag.bad { background: #fee2e2; color: #b91c1c; border-color: #fecaca; }
+  .tag.new { background: var(--teal-soft); color: var(--accent-2-ink); border-color: #b7e6df; }
+
+  /* ---------- KPI 数字条：验证数字一眼可见（.v.ok 绿 / .v.bad 红） ---------- */
+  .kpi { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; margin: 20px 0; }
+  .kpi .k { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 16px 18px; text-align: center; }
+  .kpi .v { font-family: var(--mono); font-size: 26px; font-weight: 800; }
+  .kpi .v.ok { color: var(--accent-2-ink); }
+  .kpi .v.bad { color: #b91c1c; }
+  .kpi .lab { font-size: 12.5px; color: var(--ink-3); margin-top: 4px; }
+
+  footer { margin-top: 72px; padding: 36px 0 56px; border-top: 1px solid var(--line); background: var(--surface); color: var(--ink-3); font-size: 13.5px; }
+  footer .cols { display: flex; flex-wrap: wrap; gap: 24px 48px; justify-content: space-between; }
+  footer b { color: var(--ink-2); }
+
+  /* 响应式：小屏堆叠、隐藏链式箭头 */
+  @media (max-width: 860px) {
+    .grid.c3, .grid.c2, .waves, .vflow, .kpi { grid-template-columns: 1fr; }
+    .layer { grid-template-columns: 92px 1fr; gap: 12px; }
+    .depbar { margin-left: 104px; }
+    .chain .arrow { display: none; }
+    section { padding-top: 48px; }
+  }
+</style>
+</head>
+<body>
+
+<header class="hero">
+  <div class="wrap">
+    <div class="eyebrow">MOSAIC BASE · 历史架构报告</div>
+    <div class="callout"><strong>流程已更新：</strong>本文保留原来的审核方案供追溯。现行设计派生应用命名空间、自动校验并直接管理包版本启停，见 <a href="../APPLICATION_CAPABILITY_MODEL.md">当前应用与能力模型</a>。</div>
+    <h1>应用、MF 包、<span class="grad">模块与能力</span></h1>
+    <p class="tagline">以 Mosaic Notes 为例，看清一个应用如何把能力交给其他应用使用，以及在放行远程代码前，平台和管理员各自需要判断什么。</p>
+    <div class="badges" aria-label="报告范围">
+      <span class="badge hot">历史实现</span><span class="badge teal">审核优化建议</span><span class="badge">2026-11-20</span>
+    </div>
+    <nav class="toc" aria-label="报告目录">
+      <a href="#problem">01 核心问题</a><a href="#solution">02 术语与例子</a><a href="#arch">03 职责与边界</a>
+      <a href="#flow">04 接入到消费</a><a href="#roadmap">05 审核依据</a><a href="#takeaway">06 结论与证据</a>
+    </nav>
+  </div>
+</header>
+
+<main>
+<section id="problem">
+  <div class="wrap">
+    <div class="sec-head"><span class="sec-num">01</span><h2>保留发布把关，减少重复操作</h2></div>
+    <p class="sec-sub">先明确操作对象，再判断每一步是否提供了新的信息。</p>
+    <div class="grid c3">
+      <div class="card"><span class="k">接入</span><h3>应用登记的是入口</h3><p>名称、简介和能力说明可自动发现。批准应用接入决定页面、API、后台入口和服务授权是否生效。</p></div>
+      <div class="card"><span class="k">消费</span><h3>消费方请求的是能力</h3><p>应用通过稳定的能力 ID 拿到 SDK。发布和回退以整个 MF 包为单位。</p></div>
+      <div class="card" style="border-color:var(--warn-line);background:var(--warn-bg)"><span class="k">发布</span><h3>审核决定是否信任这份代码</h3><p>摘要绑定具体制品；上线前还应看到可信构建来源和真实消费结果。两条自由文本不能代替这些证据。</p></div>
+    </div>
+    <div class="callout accent"><strong>建议：</strong>Browser 和 Node 各自留下证据；对于可信业务构建，让有发布权限的人在版本页核对后确认一次启用。<a href="#roadmap">查看分场景策略</a>。</div>
+  </div>
+</section>
+
+<section id="solution">
+  <div class="wrap">
+    <div class="sec-head"><span class="sec-num">02</span><h2>同一个应用，可以发布多个能力</h2></div>
+    <p class="sec-sub">以 Mosaic Notes 为例：它有自己的数据与入口，也发布了一个管理个人笔记的 SDK。窄屏上可横向滚动表格。</p>
+    <div style="overflow-x:auto" tabindex="0" role="region" aria-label="对象对照表">
+      <table style="min-width:610px">
+        <colgroup><col style="width:135px"><col><col style="width:39%"></colgroup>
+        <thead><tr><th scope="col">对象</th><th scope="col">它回答什么</th><th scope="col">Notes 示例</th></tr></thead>
+        <tbody>
+          <tr><th scope="row">应用 / 服务实例</th><td>谁拥有业务？<code>appKey</code> 标识应用，<code>serviceId</code> 标识当前登记实例。</td><td>Mosaic Notes，<code>mosaic-notes</code></td></tr>
+          <tr><th scope="row">应用入口</th><td>请求如何进入应用？入口由 Gateway 路由。</td><td><code>/notes/*</code>、<code>/api/notes/*</code>，后台入口 <code>/manage</code></td></tr>
+          <tr><th scope="row">MF 包 / 发行版本</th><td>哪些能力一起启停和回退？<code>producer</code> 是包标识，发行把能力清单和各端摘要固定下来。</td><td><code style="overflow-wrap:anywhere">app.mosaic-notes.sdk</code> · <code>1.0.0</code></td></tr>
+          <tr><th scope="row">能力</th><td>消费方按什么名字调用？能力 ID 稳定，契约主版本与可用运行端描述兼容范围。</td><td><code style="overflow-wrap:anywhere">app.mosaic-notes.personal</code> · 契约 <code>v1</code></td></tr>
+          <tr><th scope="row">模块 / 制品</th><td>代码实际在哪里？模块是包内的可执行导出；制品是一端的清单、入口和代码文件。</td><td>Browser 和 Node 都导出 <code>./personal</code>，各有一份构建和摘要。</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <h3 style="margin:26px 0 4px;font-size:18px">消费方只需要请求稳定的能力 ID</h3>
+    <span class="file-label">Shell SDK · 已启动的消费环境</span>
+    <pre style="overflow:auto"><code>const sdk = await shell.getSdk('app.mosaic-notes.personal');
+const notes = await sdk.list();</code></pre>
+    <p class="chain-note">包版本 <code>1.0.0</code>、能力契约 <code>v1</code>、注册表的全局修订是三个不同的值。应用可以只消费能力，例如 Default Site 消费平台能力；无需为每个应用配置 MF 映射。</p>
+    <p class="chain-note">开发时，<code>mosaic.app.yaml</code> 描述部署。可选构建工具从 <code>app.mosaic.mjs</code> 生成应用声明 <code>/.well-known/mosaic-manifest</code> 和引用的 <code>mf-release.json</code>；应用也可自行提供合规的 JSON 和制品。<a href="#evidence-model">定义依据</a></p>
+  </div>
+</section>
+
+<section id="arch">
+  <div class="wrap">
+    <div class="sec-head"><span class="sec-num">03</span><h2>消费方通过注册表找到实现</h2></div>
+    <p class="sec-sub">从消费方往下看，依赖的是契约与已生效记录；发布者无需直接知道有哪些应用消费它。</p>
+    <div class="layers" aria-label="从消费应用到制品的依赖关系">
+      <div class="layer"><div class="lv l3"><b>消费方</b><span>应用 / Shell</span></div><div class="body"><div class="pkg">shell.getSdk(能力 ID)</div><div class="desc">业务代码指定要用的能力。Shell 读取快照，选择当前运行端的模块，再调用 <code>createSdk(context)</code>。</div></div></div>
+      <div class="depbar"><span>▼ 按 ID 和当前运行端解析</span><div class="line"></div></div>
+      <div class="layer"><div class="lv l1"><b>注册表</b><span>Core</span></div><div class="body"><div class="pkg">能力 ID → 包的生效版本 → 模块导出</div><div class="desc">Core 维护归属、版本及全局快照。Browser 公开投影与 Node 受保护投影来自同一套版本选择。</div></div></div>
+      <div class="depbar"><span>▼ 按摘要与导出路径加载对应制品</span><div class="line"></div></div>
+      <div class="layer"><div class="lv l0"><b>制品层</b><span>Browser / Node</span></div><div class="body"><div class="pkg">Portal 分发 Browser 制品 · Core 提供 Node 制品</div><div class="desc">业务应用发布自己的包；Shell、Auth SDK 与 Client SDK 构建各自的内置能力。Core 从可信平台构建导入内置制品。</div></div></div>
+    </div>
+    <div class="extbar"><b>业务数据仍由应用持有：</b>Notes SDK 走 Notes API，API 继续校验会话、用户和资源。Node 制品读取凭据只控制能否取得代码。</div>
+    <div class="vflow" aria-label="保证与边界">
+      <div class="step"><span class="pill no">运行边界</span><h4>MF 加载没有沙箱</h4><p>Browser 代码在消费页面环境执行，Node 代码在消费进程中运行。</p></div>
+      <div class="step"><span class="pill yes">调用边界</span><h4>业务授权继续生效</h4><p>应用入口授权、Node 制品读取、业务数据访问分别由各自的规则决定。</p></div>
+      <div class="step"><span class="pill no">生效边界</span><h4>启用不等于已加载</h4><p>停用改变后续快照。已有页面或进程不会因此卸载已运行的代码。</p></div>
+    </div>
+  </div>
+</section>
+
+<section id="flow">
+  <div class="wrap">
+    <div class="sec-head"><span class="sec-num">04</span><h2>发现、导入、审核、启用各管一步</h2></div>
+    <p class="sec-sub">这是业务应用在当前管理后台的流程。图中的注册表属于 Core，单列是为了说明何时写入待审核发行、何时更新生效快照。</p>
+    <figure style="margin:0 auto 24px;max-width:960px">
+      <div style="overflow-x:auto" tabindex="0" role="region" aria-label="可横向滚动的 MF 接入时序图">
+        <div style="min-width:720px">
+<svg id="my-svg" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="-16 -12 1165 840" width="100%" style="display:block;height:auto" role="img" aria-label="业务 MF 时序：发现声明、批准接入、导入、审核、启用、消费"><g><line id="actor4" x1="1057" y1="78" x2="1057" y2="2000" class="actor-line 200" stroke-width="0.5px" stroke="#999" name="S" data-et="life-line" data-id="S"/><g id="root-4" data-look="neo" data-et="participant" data-type="participant" data-id="S"><rect x="992" y="0" fill="#eaeaea" stroke="#666" width="130" height="78" name="S" rx="6" ry="6" class="actor actor-top" data-look="neo" filter="url(#my-svg-drop-shadow)"/><text x="1057" y="39" dominant-baseline="central" alignment-baseline="central" class="actor actor-box" style="text-anchor: middle; font-size: 16px; font-weight: 400;"><tspan x="1057" dy="0">消费方 Shell</tspan></text></g></g><g><line id="actor3" x1="781" y1="78" x2="781" y2="2000" class="actor-line 200" stroke-width="0.5px" stroke="#999" name="R" data-et="life-line" data-id="R"/><g id="root-3" data-look="neo" data-et="participant" data-type="participant" data-id="R"><rect x="716" y="0" fill="#eaeaea" stroke="#666" width="130" height="78" name="R" rx="6" ry="6" class="actor actor-top" data-look="neo" filter="url(#my-svg-drop-shadow)"/><text x="781" y="39" dominant-baseline="central" alignment-baseline="central" class="actor actor-box" style="text-anchor: middle; font-size: 16px; font-weight: 400;"><tspan x="781" dy="0">MF 注册表</tspan></text></g></g><g><line id="actor2" x1="603" y1="78" x2="603" y2="2000" class="actor-line 200" stroke-width="0.5px" stroke="#999" name="A" data-et="life-line" data-id="A"/><g id="root-2" data-look="neo" data-et="participant" data-type="participant" data-id="A"><rect x="538" y="0" fill="#eaeaea" stroke="#666" width="130" height="78" name="A" rx="6" ry="6" class="actor actor-top" data-look="neo" filter="url(#my-svg-drop-shadow)"/><text x="603" y="39" dominant-baseline="central" alignment-baseline="central" class="actor actor-box" style="text-anchor: middle; font-size: 16px; font-weight: 400;"><tspan x="603" dy="0">发布应用</tspan></text></g></g><g><line id="actor1" x1="309" y1="78" x2="309" y2="2000" class="actor-line 200" stroke-width="0.5px" stroke="#999" name="C" data-et="life-line" data-id="C"/><g id="root-1" data-look="neo" data-et="participant" data-type="participant" data-id="C"><rect x="244" y="0" fill="#eaeaea" stroke="#666" width="130" height="78" name="C" rx="6" ry="6" class="actor actor-top" data-look="neo" filter="url(#my-svg-drop-shadow)"/><text x="309" y="39" dominant-baseline="central" alignment-baseline="central" class="actor actor-box" style="text-anchor: middle; font-size: 16px; font-weight: 400;"><tspan x="309" dy="0">Core</tspan></text></g></g><g><line id="actor0" x1="65" y1="78" x2="65" y2="2000" class="actor-line 200" stroke-width="0.5px" stroke="#999" name="O" data-et="life-line" data-id="O"/><g id="root-0" data-look="neo" data-et="participant" data-type="participant" data-id="O"><rect x="0" y="0" fill="#eaeaea" stroke="#666" width="130" height="78" name="O" rx="6" ry="6" class="actor actor-top" data-look="neo" filter="url(#my-svg-drop-shadow)"/><text x="65" y="39" dominant-baseline="central" alignment-baseline="central" class="actor actor-box" style="text-anchor: middle; font-size: 16px; font-weight: 400;"><tspan x="65" dy="0">管理员</tspan></text></g></g><style>#my-svg{font-size:16px;fill:#1a2233;}@keyframes edge-animation-frame{from{stroke-dashoffset:0;}}@keyframes dash{to{stroke-dashoffset:0;}}#my-svg .edge-animation-slow{stroke-dasharray:9,5!important;stroke-dashoffset:900;animation:dash 50s linear infinite;stroke-linecap:round;}#my-svg .edge-animation-fast{stroke-dasharray:9,5!important;stroke-dashoffset:900;animation:dash 20s linear infinite;stroke-linecap:round;}#my-svg .error-icon{fill:hsl(52.9411764706, 100%, 100%);}#my-svg .error-text{fill:#000000;stroke:#000000;}#my-svg .edge-thickness-normal{stroke-width:1px;}#my-svg .edge-thickness-thick{stroke-width:3.5px;}#my-svg .edge-pattern-solid{stroke-dasharray:0;}#my-svg .edge-thickness-invisible{stroke-width:0;fill:none;}#my-svg .edge-pattern-dashed{stroke-dasharray:3;}#my-svg .edge-pattern-dotted{stroke-dasharray:2;}#my-svg .marker{fill:#4a5568;stroke:#4a5568;}#my-svg .marker.cross{stroke:#4a5568;}#my-svg svg{font-size:16px;}#my-svg p{margin:0;}#my-svg .actor{stroke:#c9cdfb;fill:#eef0ff;stroke-width:1;}#my-svg rect.actor.outer-path[data-look="neo"]{filter:drop-shadow( 1px 2px 2px rgba(185,185,185,1));}#my-svg rect.note[data-look="neo"]{stroke:hsl(52.6829268293, 60%, 73.9215686275%);fill:#fff5ad;filter:drop-shadow( 1px 2px 2px rgba(185,185,185,1));}#my-svg text.actor&gt;tspan{fill:#1a2233;stroke:none;}#my-svg .actor-line{stroke:#c9cdfb;}#my-svg .innerArc{stroke-width:1.5;stroke-dasharray:none;}#my-svg .messageLine0{stroke-width:1.5;stroke-dasharray:none;stroke:#48546a;}#my-svg .messageLine1{stroke-width:1.5;stroke-dasharray:2,2;stroke:#48546a;}#my-svg [id$="-arrowhead"] path{fill:#48546a;stroke:#48546a;}#my-svg .sequenceNumber{fill:#b5aa97;}#my-svg [id$="-sequencenumber"]{fill:#48546a;}#my-svg [id$="-crosshead"] path{fill:#48546a;stroke:#48546a;}#my-svg .messageText{fill:#1a2233;stroke:none;}#my-svg .labelBox{stroke:#c9cdfb;fill:#eef0ff;filter:drop-shadow( 1px 2px 2px rgba(185,185,185,1));}#my-svg .labelText,#my-svg .labelText&gt;tspan{fill:#1a2233;stroke:none;}#my-svg .loopText,#my-svg .loopText&gt;tspan{fill:#1a2233;stroke:none;}#my-svg .sectionTitle,#my-svg .sectionTitle&gt;tspan{fill:#1a2233;stroke:none;}#my-svg .loopLine{stroke-width:2px;stroke-dasharray:2,2;stroke:#c9cdfb;fill:#c9cdfb;}#my-svg .note{stroke:hsl(52.6829268293, 60%, 73.9215686275%);fill:#fff5ad;}#my-svg .noteText,#my-svg .noteText&gt;tspan{fill:#333;stroke:none;}#my-svg .activation0{fill:#eef0ff;stroke:hsl(112.9411764706, 100%, 86.6666666667%);}#my-svg .activation1{fill:#eef0ff;stroke:hsl(112.9411764706, 100%, 86.6666666667%);}#my-svg .activation2{fill:#eef0ff;stroke:hsl(112.9411764706, 100%, 86.6666666667%);}#my-svg .actorPopupMenu{position:absolute;}#my-svg .actorPopupMenuPanel{position:absolute;fill:#eef0ff;box-shadow:0px 8px 16px 0px rgba(0,0,0,0.2);filter:drop-shadow(3px 5px 2px rgb(0 0 0 / 0.4));}#my-svg .actor-man circle,#my-svg line{fill:#eef0ff;stroke-width:2px;}#my-svg g rect.rect{filter:drop-shadow( 1px 2px 2px rgba(185,185,185,1));stroke:#a5a8db;}#my-svg .node .neo-node{stroke:#a5a8db;}#my-svg [data-look="neo"].node rect,#my-svg [data-look="neo"].cluster rect,#my-svg [data-look="neo"].node polygon{stroke:url(#my-svg-gradient);filter:drop-shadow( 1px 2px 2px rgba(185,185,185,1));}#my-svg [data-look="neo"].swimlane.cluster rect{filter:none;}#my-svg [data-look="neo"].node path{stroke:url(#my-svg-gradient);stroke-width:1px;}#my-svg [data-look="neo"].node .outer-path{filter:drop-shadow( 1px 2px 2px rgba(185,185,185,1));}#my-svg [data-look="neo"].node .neo-line path{stroke:#a5a8db;filter:none;}#my-svg [data-look="neo"].node circle{stroke:url(#my-svg-gradient);filter:drop-shadow( 1px 2px 2px rgba(185,185,185,1));}#my-svg [data-look="neo"].node circle .state-start{fill:#000000;}#my-svg [data-look="neo"].icon-shape .icon{fill:url(#my-svg-gradient);filter:drop-shadow( 1px 2px 2px rgba(185,185,185,1));}#my-svg [data-look="neo"].icon-shape .icon-neo path{stroke:url(#my-svg-gradient);filter:drop-shadow( 1px 2px 2px rgba(185,185,185,1));}#my-svg :root{--mermaid-font-family:"trebuchet ms",verdana,arial,sans-serif;}</style><g/><defs><symbol id="my-svg-computer" width="24" height="24"><path transform="scale(.5)" d="M2 2v13h20v-13h-20zm18 11h-16v-9h16v9zm-10.228 6l.466-1h3.524l.467 1h-4.457zm14.228 3h-24l2-6h2.104l-1.33 4h18.45l-1.297-4h2.073l2 6zm-5-10h-14v-7h14v7z"/></symbol></defs><defs><symbol id="my-svg-database" fill-rule="evenodd" clip-rule="evenodd"><path transform="scale(.5)" d="M12.258.001l.256.004.255.005.253.008.251.01.249.012.247.015.246.016.242.019.241.02.239.023.236.024.233.027.231.028.229.031.225.032.223.034.22.036.217.038.214.04.211.041.208.043.205.045.201.046.198.048.194.05.191.051.187.053.183.054.18.056.175.057.172.059.168.06.163.061.16.063.155.064.15.066.074.033.073.033.071.034.07.034.069.035.068.035.067.035.066.035.064.036.064.036.062.036.06.036.06.037.058.037.058.037.055.038.055.038.053.038.052.038.051.039.05.039.048.039.047.039.045.04.044.04.043.04.041.04.04.041.039.041.037.041.036.041.034.041.033.042.032.042.03.042.029.042.027.042.026.043.024.043.023.043.021.043.02.043.018.044.017.043.015.044.013.044.012.044.011.045.009.044.007.045.006.045.004.045.002.045.001.045v17l-.001.045-.002.045-.004.045-.006.045-.007.045-.009.044-.011.045-.012.044-.013.044-.015.044-.017.043-.018.044-.02.043-.021.043-.023.043-.024.043-.026.043-.027.042-.029.042-.03.042-.032.042-.033.042-.034.041-.036.041-.037.041-.039.041-.04.041-.041.04-.043.04-.044.04-.045.04-.047.039-.048.039-.05.039-.051.039-.052.038-.053.038-.055.038-.055.038-.058.037-.058.037-.06.037-.06.036-.062.036-.064.036-.064.036-.066.035-.067.035-.068.035-.069.035-.07.034-.071.034-.073.033-.074.033-.15.066-.155.064-.16.063-.163.061-.168.06-.172.059-.175.057-.18.056-.183.054-.187.053-.191.051-.194.05-.198.048-.201.046-.205.045-.208.043-.211.041-.214.04-.217.038-.22.036-.223.034-.225.032-.229.031-.231.028-.233.027-.236.024-.239.023-.241.02-.242.019-.246.016-.247.015-.249.012-.251.01-.253.008-.255.005-.256.004-.258.001-.258-.001-.256-.004-.255-.005-.253-.008-.251-.01-.249-.012-.247-.015-.245-.016-.243-.019-.241-.02-.238-.023-.236-.024-.234-.027-.231-.028-.228-.031-.226-.032-.223-.034-.22-.036-.217-.038-.214-.04-.211-.041-.208-.043-.204-.045-.201-.046-.198-.048-.195-.05-.19-.051-.187-.053-.184-.054-.179-.056-.176-.057-.172-.059-.167-.06-.164-.061-.159-.063-.155-.064-.151-.066-.074-.033-.072-.033-.072-.034-.07-.034-.069-.035-.068-.035-.067-.035-.066-.035-.064-.036-.063-.036-.062-.036-.061-.036-.06-.037-.058-.037-.057-.037-.056-.038-.055-.038-.053-.038-.052-.038-.051-.039-.049-.039-.049-.039-.046-.039-.046-.04-.044-.04-.043-.04-.041-.04-.04-.041-.039-.041-.037-.041-.036-.041-.034-.041-.033-.042-.032-.042-.03-.042-.029-.042-.027-.042-.026-.043-.024-.043-.023-.043-.021-.043-.02-.043-.018-.044-.017-.043-.015-.044-.013-.044-.012-.044-.011-.045-.009-.044-.007-.045-.006-.045-.004-.045-.002-.045-.001-.045v-17l.001-.045.002-.045.004-.045.006-.045.007-.045.009-.044.011-.045.012-.044.013-.044.015-.044.017-.043.018-.044.02-.043.021-.043.023-.043.024-.043.026-.043.027-.042.029-.042.03-.042.032-.042.033-.042.034-.041.036-.041.037-.041.039-.041.04-.041.041-.04.043-.04.044-.04.046-.04.046-.039.049-.039.049-.039.051-.039.052-.038.053-.038.055-.038.056-.038.057-.037.058-.037.06-.037.061-.036.062-.036.063-.036.064-.036.066-.035.067-.035.068-.035.069-.035.07-.034.072-.034.072-.033.074-.033.151-.066.155-.064.159-.063.164-.061.167-.06.172-.059.176-.057.179-.056.184-.054.187-.053.19-.051.195-.05.198-.048.201-.046.204-.045.208-.043.211-.041.214-.04.217-.038.22-.036.223-.034.226-.032.228-.031.231-.028.234-.027.236-.024.238-.023.241-.02.243-.019.245-.016.247-.015.249-.012.251-.01.253-.008.255-.005.256-.004.258-.001.258.001zm-9.258 20.499v.01l.001.021.003.021.004.022.005.021.006.022.007.022.009.023.01.022.011.023.012.023.013.023.015.023.016.024.017.023.018.024.019.024.021.024.022.025.023.024.024.025.052.049.056.05.061.051.066.051.07.051.075.051.079.052.084.052.088.052.092.052.097.052.102.051.105.052.11.052.114.051.119.051.123.051.127.05.131.05.135.05.139.048.144.049.147.047.152.047.155.047.16.045.163.045.167.043.171.043.176.041.178.041.183.039.187.039.19.037.194.035.197.035.202.033.204.031.209.03.212.029.216.027.219.025.222.024.226.021.23.02.233.018.236.016.24.015.243.012.246.01.249.008.253.005.256.004.259.001.26-.001.257-.004.254-.005.25-.008.247-.011.244-.012.241-.014.237-.016.233-.018.231-.021.226-.021.224-.024.22-.026.216-.027.212-.028.21-.031.205-.031.202-.034.198-.034.194-.036.191-.037.187-.039.183-.04.179-.04.175-.042.172-.043.168-.044.163-.045.16-.046.155-.046.152-.047.148-.048.143-.049.139-.049.136-.05.131-.05.126-.05.123-.051.118-.052.114-.051.11-.052.106-.052.101-.052.096-.052.092-.052.088-.053.083-.051.079-.052.074-.052.07-.051.065-.051.06-.051.056-.05.051-.05.023-.024.023-.025.021-.024.02-.024.019-.024.018-.024.017-.024.015-.023.014-.024.013-.023.012-.023.01-.023.01-.022.008-.022.006-.022.006-.022.004-.022.004-.021.001-.021.001-.021v-4.127l-.077.055-.08.053-.083.054-.085.053-.087.052-.09.052-.093.051-.095.05-.097.05-.1.049-.102.049-.105.048-.106.047-.109.047-.111.046-.114.045-.115.045-.118.044-.12.043-.122.042-.124.042-.126.041-.128.04-.13.04-.132.038-.134.038-.135.037-.138.037-.139.035-.142.035-.143.034-.144.033-.147.032-.148.031-.15.03-.151.03-.153.029-.154.027-.156.027-.158.026-.159.025-.161.024-.162.023-.163.022-.165.021-.166.02-.167.019-.169.018-.169.017-.171.016-.173.015-.173.014-.175.013-.175.012-.177.011-.178.01-.179.008-.179.008-.181.006-.182.005-.182.004-.184.003-.184.002h-.37l-.184-.002-.184-.003-.182-.004-.182-.005-.181-.006-.179-.008-.179-.008-.178-.01-.176-.011-.176-.012-.175-.013-.173-.014-.172-.015-.171-.016-.17-.017-.169-.018-.167-.019-.166-.02-.165-.021-.163-.022-.162-.023-.161-.024-.159-.025-.157-.026-.156-.027-.155-.027-.153-.029-.151-.03-.15-.03-.148-.031-.146-.032-.145-.033-.143-.034-.141-.035-.14-.035-.137-.037-.136-.037-.134-.038-.132-.038-.13-.04-.128-.04-.126-.041-.124-.042-.122-.042-.12-.044-.117-.043-.116-.045-.113-.045-.112-.046-.109-.047-.106-.047-.105-.048-.102-.049-.1-.049-.097-.05-.095-.05-.093-.052-.09-.051-.087-.052-.085-.053-.083-.054-.08-.054-.077-.054v4.127zm0-5.654v.011l.001.021.003.021.004.021.005.022.006.022.007.022.009.022.01.022.011.023.012.023.013.023.015.024.016.023.017.024.018.024.019.024.021.024.022.024.023.025.024.024.052.05.056.05.061.05.066.051.07.051.075.052.079.051.084.052.088.052.092.052.097.052.102.052.105.052.11.051.114.051.119.052.123.05.127.051.131.05.135.049.139.049.144.048.147.048.152.047.155.046.16.045.163.045.167.044.171.042.176.042.178.04.183.04.187.038.19.037.194.036.197.034.202.033.204.032.209.03.212.028.216.027.219.025.222.024.226.022.23.02.233.018.236.016.24.014.243.012.246.01.249.008.253.006.256.003.259.001.26-.001.257-.003.254-.006.25-.008.247-.01.244-.012.241-.015.237-.016.233-.018.231-.02.226-.022.224-.024.22-.025.216-.027.212-.029.21-.03.205-.032.202-.033.198-.035.194-.036.191-.037.187-.039.183-.039.179-.041.175-.042.172-.043.168-.044.163-.045.16-.045.155-.047.152-.047.148-.048.143-.048.139-.05.136-.049.131-.05.126-.051.123-.051.118-.051.114-.052.11-.052.106-.052.101-.052.096-.052.092-.052.088-.052.083-.052.079-.052.074-.051.07-.052.065-.051.06-.05.056-.051.051-.049.023-.025.023-.024.021-.025.02-.024.019-.024.018-.024.017-.024.015-.023.014-.023.013-.024.012-.022.01-.023.01-.023.008-.022.006-.022.006-.022.004-.021.004-.022.001-.021.001-.021v-4.139l-.077.054-.08.054-.083.054-.085.052-.087.053-.09.051-.093.051-.095.051-.097.05-.1.049-.102.049-.105.048-.106.047-.109.047-.111.046-.114.045-.115.044-.118.044-.12.044-.122.042-.124.042-.126.041-.128.04-.13.039-.132.039-.134.038-.135.037-.138.036-.139.036-.142.035-.143.033-.144.033-.147.033-.148.031-.15.03-.151.03-.153.028-.154.028-.156.027-.158.026-.159.025-.161.024-.162.023-.163.022-.165.021-.166.02-.167.019-.169.018-.169.017-.171.016-.173.015-.173.014-.175.013-.175.012-.177.011-.178.009-.179.009-.179.007-.181.007-.182.005-.182.004-.184.003-.184.002h-.37l-.184-.002-.184-.003-.182-.004-.182-.005-.181-.007-.179-.007-.179-.009-.178-.009-.176-.011-.176-.012-.175-.013-.173-.014-.172-.015-.171-.016-.17-.017-.169-.018-.167-.019-.166-.02-.165-.021-.163-.022-.162-.023-.161-.024-.159-.025-.157-.026-.156-.027-.155-.028-.153-.028-.151-.03-.15-.03-.148-.031-.146-.033-.145-.033-.143-.033-.141-.035-.14-.036-.137-.036-.136-.037-.134-.038-.132-.039-.13-.039-.128-.04-.126-.041-.124-.042-.122-.043-.12-.043-.117-.044-.116-.044-.113-.046-.112-.046-.109-.046-.106-.047-.105-.048-.102-.049-.1-.049-.097-.05-.095-.051-.093-.051-.09-.051-.087-.053-.085-.052-.083-.054-.08-.054-.077-.054v4.139zm0-5.666v.011l.001.02.003.022.004.021.005.022.006.021.007.022.009.023.01.022.011.023.012.023.013.023.015.023.016.024.017.024.018.023.019.024.021.025.022.024.023.024.024.025.052.05.056.05.061.05.066.051.07.051.075.052.079.051.084.052.088.052.092.052.097.052.102.052.105.051.11.052.114.051.119.051.123.051.127.05.131.05.135.05.139.049.144.048.147.048.152.047.155.046.16.045.163.045.167.043.171.043.176.042.178.04.183.04.187.038.19.037.194.036.197.034.202.033.204.032.209.03.212.028.216.027.219.025.222.024.226.021.23.02.233.018.236.017.24.014.243.012.246.01.249.008.253.006.256.003.259.001.26-.001.257-.003.254-.006.25-.008.247-.01.244-.013.241-.014.237-.016.233-.018.231-.02.226-.022.224-.024.22-.025.216-.027.212-.029.21-.03.205-.032.202-.033.198-.035.194-.036.191-.037.187-.039.183-.039.179-.041.175-.042.172-.043.168-.044.163-.045.16-.045.155-.047.152-.047.148-.048.143-.049.139-.049.136-.049.131-.051.126-.05.123-.051.118-.052.114-.051.11-.052.106-.052.101-.052.096-.052.092-.052.088-.052.083-.052.079-.052.074-.052.07-.051.065-.051.06-.051.056-.05.051-.049.023-.025.023-.025.021-.024.02-.024.019-.024.018-.024.017-.024.015-.023.014-.024.013-.023.012-.023.01-.022.01-.023.008-.022.006-.022.006-.022.004-.022.004-.021.001-.021.001-.021v-4.153l-.077.054-.08.054-.083.053-.085.053-.087.053-.09.051-.093.051-.095.051-.097.05-.1.049-.102.048-.105.048-.106.048-.109.046-.111.046-.114.046-.115.044-.118.044-.12.043-.122.043-.124.042-.126.041-.128.04-.13.039-.132.039-.134.038-.135.037-.138.036-.139.036-.142.034-.143.034-.144.033-.147.032-.148.032-.15.03-.151.03-.153.028-.154.028-.156.027-.158.026-.159.024-.161.024-.162.023-.163.023-.165.021-.166.02-.167.019-.169.018-.169.017-.171.016-.173.015-.173.014-.175.013-.175.012-.177.01-.178.01-.179.009-.179.007-.181.006-.182.006-.182.004-.184.003-.184.001-.185.001-.185-.001-.184-.001-.184-.003-.182-.004-.182-.006-.181-.006-.179-.007-.179-.009-.178-.01-.176-.01-.176-.012-.175-.013-.173-.014-.172-.015-.171-.016-.17-.017-.169-.018-.167-.019-.166-.02-.165-.021-.163-.023-.162-.023-.161-.024-.159-.024-.157-.026-.156-.027-.155-.028-.153-.028-.151-.03-.15-.03-.148-.032-.146-.032-.145-.033-.143-.034-.141-.034-.14-.036-.137-.036-.136-.037-.134-.038-.132-.039-.13-.039-.128-.041-.126-.041-.124-.041-.122-.043-.12-.043-.117-.044-.116-.044-.113-.046-.112-.046-.109-.046-.106-.048-.105-.048-.102-.048-.1-.05-.097-.049-.095-.051-.093-.051-.09-.052-.087-.052-.085-.053-.083-.053-.08-.054-.077-.054v4.153zm8.74-8.179l-.257.004-.254.005-.25.008-.247.011-.244.012-.241.014-.237.016-.233.018-.231.021-.226.022-.224.023-.22.026-.216.027-.212.028-.21.031-.205.032-.202.033-.198.034-.194.036-.191.038-.187.038-.183.04-.179.041-.175.042-.172.043-.168.043-.163.045-.16.046-.155.046-.152.048-.148.048-.143.048-.139.049-.136.05-.131.05-.126.051-.123.051-.118.051-.114.052-.11.052-.106.052-.101.052-.096.052-.092.052-.088.052-.083.052-.079.052-.074.051-.07.052-.065.051-.06.05-.056.05-.051.05-.023.025-.023.024-.021.024-.02.025-.019.024-.018.024-.017.023-.015.024-.014.023-.013.023-.012.023-.01.023-.01.022-.008.022-.006.023-.006.021-.004.022-.004.021-.001.021-.001.021.001.021.001.021.004.021.004.022.006.021.006.023.008.022.01.022.01.023.012.023.013.023.014.023.015.024.017.023.018.024.019.024.02.025.021.024.023.024.023.025.051.05.056.05.06.05.065.051.07.052.074.051.079.052.083.052.088.052.092.052.096.052.101.052.106.052.11.052.114.052.118.051.123.051.126.051.131.05.136.05.139.049.143.048.148.048.152.048.155.046.16.046.163.045.168.043.172.043.175.042.179.041.183.04.187.038.191.038.194.036.198.034.202.033.205.032.21.031.212.028.216.027.22.026.224.023.226.022.231.021.233.018.237.016.241.014.244.012.247.011.25.008.254.005.257.004.26.001.26-.001.257-.004.254-.005.25-.008.247-.011.244-.012.241-.014.237-.016.233-.018.231-.021.226-.022.224-.023.22-.026.216-.027.212-.028.21-.031.205-.032.202-.033.198-.034.194-.036.191-.038.187-.038.183-.04.179-.041.175-.042.172-.043.168-.043.163-.045.16-.046.155-.046.152-.048.148-.048.143-.048.139-.049.136-.05.131-.05.126-.051.123-.051.118-.051.114-.052.11-.052.106-.052.101-.052.096-.052.092-.052.088-.052.083-.052.079-.052.074-.051.07-.052.065-.051.06-.05.056-.05.051-.05.023-.025.023-.024.021-.024.02-.025.019-.024.018-.024.017-.023.015-.024.014-.023.013-.023.012-.023.01-.023.01-.022.008-.022.006-.023.006-.021.004-.022.004-.021.001-.021.001-.021-.001-.021-.001-.021-.004-.021-.004-.022-.006-.021-.006-.023-.008-.022-.01-.022-.01-.023-.012-.023-.013-.023-.014-.023-.015-.024-.017-.023-.018-.024-.019-.024-.02-.025-.021-.024-.023-.024-.023-.025-.051-.05-.056-.05-.06-.05-.065-.051-.07-.052-.074-.051-.079-.052-.083-.052-.088-.052-.092-.052-.096-.052-.101-.052-.106-.052-.11-.052-.114-.052-.118-.051-.123-.051-.126-.051-.131-.05-.136-.05-.139-.049-.143-.048-.148-.048-.152-.048-.155-.046-.16-.046-.163-.045-.168-.043-.172-.043-.175-.042-.179-.041-.183-.04-.187-.038-.191-.038-.194-.036-.198-.034-.202-.033-.205-.032-.21-.031-.212-.028-.216-.027-.22-.026-.224-.023-.226-.022-.231-.021-.233-.018-.237-.016-.241-.014-.244-.012-.247-.011-.25-.008-.254-.005-.257-.004-.26-.001-.26.001z"/></symbol></defs><defs><symbol id="my-svg-clock" width="24" height="24"><path transform="scale(.5)" d="M12 2c5.514 0 10 4.486 10 10s-4.486 10-10 10-10-4.486-10-10 4.486-10 10-10zm0-2c-6.627 0-12 5.373-12 12s5.373 12 12 12 12-5.373 12-12-5.373-12-12-12zm5.848 12.459c.202.038.202.333.001.372-1.907.361-6.045 1.111-6.547 1.111-.719 0-1.301-.582-1.301-1.301 0-.512.77-5.447 1.125-7.445.034-.192.312-.181.343.014l.985 6.238 5.394 1.011z"/></symbol></defs><defs><marker id="my-svg-arrowhead" refX="7.9" refY="5" markerUnits="userSpaceOnUse" markerWidth="12" markerHeight="12" orient="auto-start-reverse"><path d="M -1 0 L 10 5 L 0 10 z"/></marker></defs><defs><marker id="my-svg-crosshead" markerWidth="15" markerHeight="8" orient="auto" refX="4" refY="4.5"><path fill="none" stroke="#000000" stroke-width="1pt" d="M 1,2 L 6,7 M 6,2 L 1,7" style="stroke-dasharray: 0, 0;"/></marker></defs><defs><marker id="my-svg-filled-head" refX="15.5" refY="7" markerWidth="20" markerHeight="28" orient="auto"><path d="M 18,7 L9,13 L14,7 L9,1 Z"/></marker></defs><defs><marker id="my-svg-sequencenumber" refX="15" refY="15" markerWidth="60" markerHeight="40" orient="auto"><circle cx="15" cy="15" r="6"/></marker></defs><defs><marker id="my-svg-solidTopArrowHead" refX="7.9" refY="7.25" markerUnits="userSpaceOnUse" markerWidth="12" markerHeight="12" orient="auto-start-reverse"><path d="M 0 0 L 10 8 L 0 8 z"/></marker></defs><defs><marker id="my-svg-solidBottomArrowHead" refX="7.9" refY="0.75" markerUnits="userSpaceOnUse" markerWidth="12" markerHeight="12" orient="auto-start-reverse"><path d="M 0 0 L 10 0 L 0 8 z"/></marker></defs><defs><marker id="my-svg-stickTopArrowHead" refX="7.5" refY="7" markerUnits="userSpaceOnUse" markerWidth="12" markerHeight="12" orient="auto-start-reverse"><path d="M 0 0 L 7 7" stroke="black" stroke-width="1.5" fill="none"/></marker></defs><defs><marker id="my-svg-stickBottomArrowHead" refX="7.5" refY="0" markerUnits="userSpaceOnUse" markerWidth="12" markerHeight="12" orient="auto-start-reverse"><path d="M 0 7 L 7 0" stroke="black" stroke-width="1.5" fill="none"/></marker></defs><defs><filter id="my-svg-drop-shadow" height="130%" width="130%"><feDropShadow dx="4" dy="4" stdDeviation="0" flood-opacity="0.06" flood-color="#FFFFFF"/></filter></defs><text x="184" y="93" text-anchor="middle" dominant-baseline="middle" alignment-baseline="middle" class="messageText" dy="1em" style="font-size: 16px; font-weight: 400;">① 输入应用 URL</text><line x1="66" y1="132" x2="302" y2="132" class="messageLine0" data-et="message" data-id="i0" data-from="O" data-to="C" stroke-width="2" stroke="none" marker-end="url(#my-svg-arrowhead)" style="fill: none;"/><text x="453" y="147" text-anchor="middle" dominant-baseline="middle" alignment-baseline="middle" class="messageText" dy="1em" style="font-size: 16px; font-weight: 400;">读取应用声明和 MF 发布 JSON</text><line x1="310" y1="186" x2="596" y2="186" class="messageLine0" data-et="message" data-id="i1" data-from="C" data-to="A" stroke-width="2" stroke="none" marker-end="url(#my-svg-arrowhead)" style="fill: none;"/><text x="190" y="201" text-anchor="middle" dominant-baseline="middle" alignment-baseline="middle" class="messageText" dy="1em" style="font-size: 16px; font-weight: 400;">显示应用简介与能力清单</text><line x1="308" y1="240" x2="72" y2="240" class="messageLine1" data-et="message" data-id="i2" data-from="C" data-to="O" stroke-width="2" stroke="none" marker-end="url(#my-svg-arrowhead)" style="stroke-dasharray: 3, 3; fill: none;"/><text x="184" y="255" text-anchor="middle" dominant-baseline="middle" alignment-baseline="middle" class="messageText" dy="1em" style="font-size: 16px; font-weight: 400;">② 批准入口与服务授权</text><line x1="66" y1="294" x2="302" y2="294" class="messageLine0" data-et="message" data-id="i3" data-from="O" data-to="C" stroke-width="2" stroke="none" marker-end="url(#my-svg-arrowhead)" style="fill: none;"/><text x="184" y="309" text-anchor="middle" dominant-baseline="middle" alignment-baseline="middle" class="messageText" dy="1em" style="font-size: 16px; font-weight: 400;">③ 允许导入制品</text><line x1="66" y1="348" x2="302" y2="348" class="messageLine0" data-et="message" data-id="i4" data-from="O" data-to="C" stroke-width="2" stroke="none" marker-end="url(#my-svg-arrowhead)" style="fill: none;"/><text x="453" y="363" text-anchor="middle" dominant-baseline="middle" alignment-baseline="middle" class="messageText" dy="1em" style="font-size: 16px; font-weight: 400;">拉取并校验各端制品</text><line x1="310" y1="402" x2="596" y2="402" class="messageLine0" data-et="message" data-id="i5" data-from="C" data-to="A" stroke-width="2" stroke="none" marker-end="url(#my-svg-arrowhead)" style="fill: none;"/><text x="542" y="417" text-anchor="middle" dominant-baseline="middle" alignment-baseline="middle" class="messageText" dy="1em" style="font-size: 16px; font-weight: 400;">登记待审核发行</text><line x1="310" y1="456" x2="774" y2="456" class="messageLine0" data-et="message" data-id="i6" data-from="C" data-to="R" stroke-width="2" stroke="none" marker-end="url(#my-svg-arrowhead)" style="fill: none;"/><text x="420" y="471" text-anchor="middle" dominant-baseline="middle" alignment-baseline="middle" class="messageText" dy="1em" style="font-size: 16px; font-weight: 400;">④ 记录各端审核与摘要</text><line x1="66" y1="510" x2="774" y2="510" class="messageLine0" data-et="message" data-id="i7" data-from="O" data-to="R" stroke-width="2" stroke="none" marker-end="url(#my-svg-arrowhead)" style="fill: none;"/><text x="420" y="525" text-anchor="middle" dominant-baseline="middle" alignment-baseline="middle" class="messageText" dy="1em" style="font-size: 16px; font-weight: 400;">⑤ 启用整个发行版本</text><line x1="66" y1="564" x2="774" y2="564" class="messageLine0" data-et="message" data-id="i8" data-from="O" data-to="R" stroke-width="2" stroke="none" marker-end="url(#my-svg-arrowhead)" style="fill: none;"/><text x="922" y="579" text-anchor="middle" dominant-baseline="middle" alignment-baseline="middle" class="messageText" dy="1em" style="font-size: 16px; font-weight: 400;">⑥ 读取当前运行端的快照</text><line x1="1056" y1="618" x2="788" y2="618" class="messageLine0" data-et="message" data-id="i9" data-from="S" data-to="R" stroke-width="2" stroke="none" marker-end="url(#my-svg-arrowhead)" style="fill: none;"/><text x="916" y="633" text-anchor="middle" dominant-baseline="middle" alignment-baseline="middle" class="messageText" dy="1em" style="font-size: 16px; font-weight: 400;">返回已生效的模块地址和导出</text><line x1="782" y1="672" x2="1050" y2="672" class="messageLine1" data-et="message" data-id="i10" data-from="R" data-to="S" stroke-width="2" stroke="none" marker-end="url(#my-svg-arrowhead)" style="stroke-dasharray: 3, 3; fill: none;"/><text x="1058" y="687" text-anchor="middle" dominant-baseline="middle" alignment-baseline="middle" class="messageText" dy="1em" style="font-size: 16px; font-weight: 400;">加载模块并创建 SDK</text><path d="M 1058,726 C 1118,716 1118,756 1058,746" class="messageLine0" data-et="message" data-id="i11" data-from="S" data-to="S" stroke-width="2" stroke="none" marker-end="url(#my-svg-arrowhead)" style="fill: none;"/></svg>
+        </div>
+      </div>
+      <figcaption class="chain-note">图：业务应用的 MF 从发现到消费。小屏可横向滚动，步骤说明见下表。</figcaption>
+    </figure>
+    <div style="overflow-x:auto" tabindex="0" role="region" aria-label="时序步骤说明">
+      <table>
+        <thead><tr><th scope="col">步骤</th><th scope="col">为什么有这一步</th></tr></thead>
+        <tbody>
+          <tr><th scope="row">① 发现声明</th><td>只读同源 JSON，先让管理员看到应用名称、简介和能力。不会下载代码或登记发行。</td></tr>
+          <tr><th scope="row">② 批准接入</th><td>明确允许哪些入口和服务授权生效。应用可接入但不提供 MF。</td></tr>
+          <tr><th scope="row">③ 导入制品</th><td>授权 Core 拉取，并自动核对发布归属、清单结构、目标端、导出和摘要。校验后登记为候选。</td></tr>
+          <tr><th scope="row">④ 审核</th><td>把管理员的决定绑到包、版本、运行端和摘要。目前系统只校验证据备注的格式，不验证测试是否发生。</td></tr>
+          <tr><th scope="row">⑤ 启用</th><td>所有声明端均获批、制品仍有效、修订未过期才能选中整个版本。业务发行首次启用还须检查发布授权和应用接入。</td></tr>
+          <tr><th scope="row">⑥ 消费</th><td>Shell 从对应端的快照解析能力，下载模块并初始化 SDK；实际调用仍由消费方发起。</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p class="chain-note">接入批准和启用是两种操作。Core 的 API 允许先获准导入再批准接入，但在接入生效前不能首次启用。内置包走可信平台导入路径，无需逐端点审。<a href="#evidence-flow">流程依据</a></p>
+  </div>
+</section>
+
+<section id="roadmap">
+  <div class="wrap">
+    <div class="sec-head"><span class="sec-num">05</span><h2>Browser、Node 分别验证，可信版本一次确认</h2></div>
+    <p class="sec-sub">以下是优化建议。现有后台仍按目标端记录人工审批；审核与启用权限分开，但不强制由两个人执行。窄屏上可横向滚动证据表。</p>
+    <div class="callout accent"><strong>审核对象：</strong>即将启用的包版本 + 运行端 + 制品摘要。摘要能回答“是不是这份文件”；构建记录与消费验收才能回答“这份文件是否可信、是否符合预期”。</div>
+    <h3 style="margin:26px 0 4px;font-size:18px">一份足以复核的审核证据</h3>
+    <div style="overflow-x:auto" tabindex="0" role="region" aria-label="审核证据对照表">
+      <table style="min-width:610px">
+        <colgroup><col style="width:135px"><col><col style="width:44%"></colgroup>
+        <thead><tr><th scope="col">要确认什么</th><th scope="col">依据</th><th scope="col">Notes 验收示例</th></tr></thead>
+        <tbody>
+          <tr><th scope="row">来源与变更</th><td>受控构建记录能把提交、产物摘要与变更说明对应起来；标出依赖与权限变化。</td><td>同一构建记录列出 Notes 两端摘要，说明笔记请求或登录行为有什么变化。</td></tr>
+          <tr><th scope="row">Browser 消费</th><td>在真实浏览器宿主加载 SDK，覆盖身份校验和代表性操作。</td><td>打开 <code>/notes/mine</code> 测试读写自己的笔记，确认匿名或越权请求被拒绝。</td></tr>
+          <tr><th scope="row">Node 消费</th><td>用受保护的制品入口在真实 Node 宿主加载，覆盖授权拒绝和请求隔离。</td><td>授权宿主能读取当前用户笔记，未授权消费者拿不到私有制品，两个用户的请求不串数据。</td></tr>
+          <tr><th scope="row">影响与回退</th><td>列出受影响的能力、运行端、兼容性和可选的回退目标。</td><td>若没有可回退版本，可停用该包；已运行的消费方仍需重新加载。</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <div class="waves">
+      <div class="wave a"><div class="wh">内置</div><h3>沿用可信平台发布</h3><ul><li>继续由平台构建和受控导入提供内置版本。</li></ul><div class="st doing">当前已有</div></div>
+      <div class="wave b"><div class="wh">可信业务</div><h3>证据就绪后确认一次</h3><ul><li>版本页汇总各端与摘要对应的 CI 结果；发布者能打开报告复核，再由有发布权限的操作者确认启用。</li></ul><div class="st next">建议</div></div>
+      <div class="wave c"><div class="wh">外部扩展</div><h3>信息不足时保留显式审核</h3><ul><li>核对来源与实测结果；无法信任 Node 代码时先保持关闭。只需交换数据时可考虑 HTTP 集成。</li></ul><div class="st next">建议</div></div>
+    </div>
+    <div class="callout accent"><strong>将来的验收标准：</strong>审核者看得到两端的摘要和真实消费结果；任何一端缺证据或摘要不匹配都不能用可信流程放行。一个具备所需权限的操作者可在同一版本页完成确认。</div>
+  </div>
+</section>
+
+<section id="takeaway">
+  <div class="wrap">
+    <div class="sec-head"><span class="sec-num">06</span><h2>带走的三句话</h2></div>
+    <ol>
+      <li>应用接入管理入口；MF 发布以包为单位，消费以能力 ID 为单位。</li>
+      <li>平台自动校验制品，审核者判断来源和真实消费结果，启用再切换注册表版本。</li>
+      <li>保留分端证据；对可信构建合并人工确认。这个优化还没有改到运行流程里。</li>
+    </ol>
+    <h3 style="margin:30px 0 4px;font-size:18px">证据索引</h3>
+    <ul>
+      <li id="evidence-model"><a href="../APPLICATION_CAPABILITY_MODEL.md">应用与能力模型</a>与 <a href="../../examples/mosaic-notes/app.mosaic.mjs">Notes 声明</a>：业务入口、包与能力 ID 的实际定义。</li>
+      <li><a href="../../packages/shell/src/manager.ts">Shell 加载逻辑</a>和 <a href="../../packages/core/src/system/federation/capability-registry.contract.ts">官方能力映射</a>：契约版本、按端加载、内置发布归属。</li>
+      <li id="evidence-flow"><a href="../../packages/core/src/system/service-ops/manifest/application-mf-preview.ts">MF 预览实现</a>与 <a href="../../packages/core/src/system/federation/capability-discovery.service.ts">制品导入实现</a>：说明读取与制品获取的边界。</li>
+      <li><a href="../../packages/core/src/system/federation/capability-registry.service.ts">注册表服务</a>的 <code>submit</code>、<code>review</code>、<code>select</code> 与 <a href="../../packages/mosaic-admin/src/components/federation-manager.tsx">审核对话框</a>：当前校验、证据字段、审批与启用。</li>
+      <li><a href="../../openspec/specs/capability-module-management/spec.md">MF 注册表规格</a>与 <a href="../MF_REGISTRY.md">操作指南</a>：规范、命令与验收入口。</li>
+    </ul>
+  </div>
+</section>
+</main>
+
+<footer>
+  <div class="wrap cols">
+    <div><b>Mosaic Base</b> · 应用与能力模型<br>说明当前实现，分开标记审核优化建议。</div>
+    <div>2026-11-20 · 中文架构报告<br>单文件离线阅读</div>
+  </div>
+</footer>
+
+<!-- 自 lint：只读检查，输出到 console，不修改任何内容（DO NOT EDIT）。
+     [lint:err] 残留占位符 / 坏锚点 / 重复 id / 图片分层图 —— 交付前必须清零
+     [lint:warn] 预算超标（diagrams.md §0）—— 拆图或删段，不硬塞 -->
+<script>
+(() => {
+  const errs = [], warns = [];
+  document.querySelectorAll('body *:not(script):not(style)').forEach(el => {
+    if (el.children.length) return;
+    const m = el.textContent.match(/\{\{[^}]*\}\}/);
+    if (m) errs.push(`残留占位符 ${m[0]} @ <${el.tagName.toLowerCase()} class="${el.className}">`);
+  });
+  const ids = new Set();
+  document.querySelectorAll('[id]').forEach(el => {
+    if (ids.has(el.id)) errs.push(`重复 id #${el.id}`);
+    ids.add(el.id);
+  });
+  document.querySelectorAll('a[href^="#"]').forEach(a => {
+    if (!document.getElementById(a.getAttribute('href').slice(1)))
+      errs.push(`坏锚点 ${a.getAttribute('href')} @ toc/正文`);
+  });
+  if (document.querySelector('.layers img'))
+    errs.push('分层图使用了 <img>——按 diagrams.md §1 用 CSS 层栈，不用图片');
+  const layers = document.querySelectorAll('.layers .layer').length;
+  if (layers > 6) warns.push(`分层图 ${layers} 层 > 6：拆"总览 + 单层放大"两张`);
+  document.querySelectorAll('.chain').forEach((c, i) => {
+    const n = c.querySelectorAll('.stage').length;
+    if (n > 6) warns.push(`链式 ${i + 1} 有 ${n} 段 > 6：拆两条链或降为有序列表`);
+  });
+  document.querySelectorAll('table').forEach((t, i) => {
+    const cols = t.rows[0] ? t.rows[0].cells.length : 0;
+    if (cols > 4) warns.push(`表 ${i + 1} 有 ${cols} 列 > 4：拆表或转卡片`);
+  });
+  document.querySelectorAll('.vflow').forEach((v, i) => {
+    const n = v.querySelectorAll('.step').length;
+    if (n !== 3) warns.push(`vflow ${i + 1} 有 ${n} 卡（固定 3）：多出的风险进正文列表`);
+  });
+  errs.forEach(e => console.error('[lint:err]', e));
+  warns.forEach(w => console.warn('[lint:warn]', w));
+  console.log(`[architecture-report lint] ${errs.length} err · ${warns.length} warn` +
+    (errs.length || warns.length ? '（交付前需清零；模板态的占位符报告属正常）' : '——干净，可交付'));
+})();
+</script>
+
+</body>
+</html>

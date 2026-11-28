@@ -1,7 +1,7 @@
 /**
  * platform-client 单测：node 原生 test runner，构建后跑 dist（与 server-sdk 同款）。
  * 只测封装自己的行为——契约解包、字段归一、错误分界、缓存。
- * 平台侧的上传/短链逻辑由 optimus-api 的测试覆盖。
+ * 平台侧的上传/短链逻辑由 mosaic-core 的测试覆盖。
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";

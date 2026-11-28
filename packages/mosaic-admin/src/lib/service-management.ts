@@ -1,9 +1,13 @@
+import type { ApplicationDeclaration, MfRegistry } from "./service-workspace-contract";
 import { core, CoreError } from "./core";
 import { matches } from "@mosaic-base/permission";
 export type ServiceEntry = {
     id?: number;
     configurationRevision?: number;
     builtin?: boolean;
+    declarationManaged?: boolean;
+    declarationOwnerId?: number | null;
+    gatewayRollbackAvailable?: boolean;
     key: string;
     name: string;
     baseUrl: string;
@@ -50,11 +54,14 @@ export type ServiceWorkspace = {
     statuses: ServiceStatus[];
     manifests: Array<Record<string, unknown>>;
     events: ServiceEvent[];
+    declarations: ApplicationDeclaration[];
+    mfRegistry: MfRegistry | null;
 };
 export async function serviceWorkspace(
     token: string,
+    canReadMf: boolean,
 ): Promise<ServiceWorkspace> {
-    const [entries, statuses, manifests, events] = await Promise.all([
+    const [entries, statuses, manifests, events, declarations, mfRegistry] = await Promise.all([
         core<ServiceEntry[]>("system/services", token),
         core<ServiceStatus[]>("system/services/status", token),
         core<Array<Record<string, unknown>>>(
@@ -62,20 +69,21 @@ export async function serviceWorkspace(
             token,
         ),
         core<ServiceEvent[]>("system/events?limit=30", token),
+        core<ApplicationDeclaration[]>("system/application-declarations", token),
+        canReadMf ? core<MfRegistry>("system/mf/registry", token).catch(() => null) : null,
     ]);
-    return { entries, statuses, manifests, events };
+    return { entries, statuses, manifests, events, declarations, mfRegistry };
 }
 const key = "[a-z][a-z0-9-]{0,49}";
 const routes: Array<[string, string, string]> = [
-    ["GET", "federation/modules", "system/federation/modules"],
-    ["POST", "federation/modules", "system/federation/modules"],
-    ["GET", `federation/modules/${key}`, ""],
-    ["PUT", `federation/modules/${key}`, ""],
-    ["DELETE", `federation/modules/${key}`, ""],
-    ["GET", "federation/applications", "system/federation/applications"],
-    ["GET", `federation/applications/${key}`, ""],
-    ["PUT", `federation/applications/${key}`, ""],
-    ["DELETE", `federation/applications/${key}`, ""],
+    ["GET", "mf/registry", "system/mf/registry"],
+    ["POST", "mf/selection", "system/mf/selection"],
+    ["POST", "mf/identities", "system/mf/identities"],
+    ["POST", "mf/identities/revoke", "system/mf/identities/revoke"],
+    ["GET", "application-declarations", "system/application-declarations"],
+    ["GET", `application-declarations/${key}`, ""],
+    ["POST", "application-declarations", "system/application-declarations"],
+    ["POST", `application-declarations/${key}/(approve|enabled|publication|source)`, ""],
     ["GET", "services", "system/services"],
     ["GET", "services/status", "system/services/status"],
     ["GET", "services/manifests", "system/services/manifests"],
@@ -109,7 +117,10 @@ export async function serviceManagement(
     // 但它是 POST,跨站Origin检查不能因为"按读授权"就被跳过
     const diagnose = request.method === "POST" && new RegExp(`^service-applications/${key}/diagnose$`).test(route);
     const read = request.method === "GET" || diagnose,
-        permission = read ? "platform:service:read" : "platform:service:write";
+        permission = route === "mf/registry" ? "platform:mf:read"
+            : route === "mf/selection" ? "platform:mf:activate"
+            : route.startsWith("mf/identities") ? "platform:mf:grant"
+            : read ? "platform:service:read" : "platform:service:write";
     if (!user.perms.some((p) => matches(p, permission)))
         throw new CoreError("forbidden", 403);
     if (request.method !== "GET" && request.headers.get("origin") !== origin)
@@ -135,7 +146,6 @@ export async function serviceManagement(
         }
     }
     if (diagnose && body && Object.keys(body).length) throw new CoreError("validation", 400);
-    if (!read && route.startsWith("federation/")) body = federationWrite(route, request.method, body);
     if (!read && ((new RegExp(`^services/${key}$`).test(route) && ["PUT", "DELETE"].includes(request.method)) || /\/(gateway\/rollback|manifest\/(approve|reject))$/.test(route))) {
         const input = body as Record<string, unknown> | undefined;
         if (!input || !Number.isSafeInteger(input.expectedRevision) || Number(input.expectedRevision) < 1 || Number(input.expectedRevision) >= 2147483647 || !Number.isSafeInteger(input.expectedServiceId) || Number(input.expectedServiceId) < 1) throw new CoreError("validation",400);
@@ -153,26 +163,4 @@ export async function serviceManagement(
         path += `?limit=${limit}`;
     }
     return Response.json(await core(path, token, request.method, body), { headers: {"Cache-Control":"no-store"} });
-}
-
-function federationWrite(route: string, method: string, value: unknown) {
-    const record = (value: unknown): Record<string, unknown> => {
-        if (!value || typeof value !== "object" || Array.isArray(value)) throw new CoreError("validation", 400);
-        return value as Record<string, unknown>;
-    };
-    const input = record(value), isModule = route.startsWith("federation/modules"), createModule = isModule && method === "POST";
-    const fields = method === "DELETE" ? ["expectedRevision"] : isModule ? ["key", "name", "target", "entry", "expose", "enabled", ...(!createModule ? ["expectedRevision"] : [])] : ["appId", "name", "enabled", "ownerServiceKey", "entryServiceKeys", "browser", "node", "expectedRevision"];
-    if (Object.keys(input).some(key => !fields.includes(key))) throw new CoreError("validation", 400);
-    if (!createModule && (!Number.isSafeInteger(input.expectedRevision) || Number(input.expectedRevision) < (!isModule && method === "PUT" ? 0 : 1) || Number(input.expectedRevision) >= 2147483647)) throw new CoreError("validation", 400);
-    if (!isModule && method === "PUT") {
-        if (input.entryServiceKeys !== undefined && (!Array.isArray(input.entryServiceKeys) || input.entryServiceKeys.length > 32 || input.entryServiceKeys.some(value => typeof value !== "string" || !/^[a-z][a-z0-9-]{0,49}$/.test(value)))) throw new CoreError("validation", 400);
-        for (const target of ["browser", "node"]) {
-            if (target === "node" && input.node === null) continue;
-            const part = record(input[target]);
-            if (Object.keys(part).some(key => !["shell", "bindings"].includes(key)) || typeof part.shell !== "string") throw new CoreError("validation", 400);
-            const bindings = record(part.bindings);
-            if (Object.keys(bindings).length > 100 || Object.entries(bindings).some(([capability, module]) => !/^[a-z][a-zA-Z0-9_.-]{0,99}$/.test(capability) || typeof module !== "string")) throw new CoreError("validation", 400);
-        }
-    }
-    return input;
 }

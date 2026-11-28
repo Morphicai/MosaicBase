@@ -15,10 +15,8 @@ const head = (locale, title) =>
     `<!doctype html><html lang="${locale}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${escape(
         title,
     )}</title><style>${style}</style></head>`;
-export function browserPolicy(bootstrap) {
-    // Origins come from the validated browser projection, never from a visitor's URL.
-    const sources = [...new Set(Object.values(bootstrap.modules).map(module => new URL(module.entry).origin))].join(" ");
-    return `default-src 'self'; script-src 'self' ${sources}; style-src 'unsafe-inline'; connect-src 'self' ${sources}; base-uri 'none'; frame-ancestors 'self'`;
+export function browserPolicy() {
+    return "default-src 'self'; script-src 'self'; style-src 'unsafe-inline'; connect-src 'self'; base-uri 'none'; frame-ancestors 'self'";
 }
 export function renderPublic({ locale, scope, rows, site, labels }) {
     const zh = locale === "zh-CN";
@@ -77,7 +75,7 @@ async function request(path,method='GET',body){const response=await fetch(path,{
 async function load(){const result=await request('./api/notes');rows=result.items;canWrite=result.canWrite===true;}
 async function run(action){if(busy)return;busy=true;failure=null;render();try{await action();}catch(error){failure=error.message==='denied'?'denied':'failed';}finally{busy=false;render();}}
 $('editor').onsubmit=e=>{e.preventDefault();void run(async()=>{await request('./api/notes'+(editing?'/'+editing:''),editing?'PUT':'POST',{title:$('title').value,body:$('body').value,published:$('published').checked});clear();await load();});};$('cancel').onclick=()=>{clear();failure=null;render();};$('reload').onclick=()=>void run(load);
-render();try{context=await OptimusAdminEmbed.init({baseOrigin:new URL(document.baseURI).origin,timeoutMs:10000});OptimusAdminEmbed.onTokenRefresh(token=>{context.token=token;});OptimusAdminEmbed.onContextChange(value=>{context={...context,...value};render();});await run(load);}catch{failure='failed';render();}
+render();try{context=await MosaicAdminEmbed.init({baseOrigin:new URL(document.baseURI).origin,timeoutMs:10000});MosaicAdminEmbed.onTokenRefresh(token=>{context.token=token;});MosaicAdminEmbed.onContextChange(value=>{context={...context,...value};render();});await run(load);}catch{failure='failed';render();}
 })();
 </script></body></html>`;
 }

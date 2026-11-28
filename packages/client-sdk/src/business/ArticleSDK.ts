@@ -15,7 +15,10 @@ export interface ArticleTranslation {
     slug: string;
 }
 
+export type PublishedPromotion = { title: string; body: string; actionLabel?: string; actionHref?: string; language: string };
+
 export interface Article {
+    promotion?: PublishedPromotion | null;
     id: string;
     title: string;
     slug: string;
@@ -37,6 +40,7 @@ export interface Article {
         name: string;
         code: string; // 后端返回包含 code 字段
         description?: string;
+        extensions?: Record<string, string | number | boolean>;
         config?: any;
         isBuiltIn?: boolean;
         sortWeight?: number;
@@ -54,6 +58,7 @@ export interface Article {
     seoTitle?: string;
     seoDescription?: string;
     seoKeywords?: string;
+    extensions?: Record<string, string | number | boolean>;
 }
 
 export interface ArticleListQuery {
@@ -66,6 +71,7 @@ export interface ArticleListQuery {
     pageSize?: number;
     categoryId?: number; // 已废弃，推荐使用 categoryCode
     categoryCode?: string; // 分类标识符，支持查询子分类
+    categoryScope?: "exact" | "tree"; // 默认 tree；exact 不含子分类
     tag?: string;
     status?: Article["status"]; // 注意：公开接口会自动过滤为 published，此参数通常无需设置
     keyword?: string;
@@ -160,7 +166,7 @@ export class ArticleSDK {
             if (response?.code !== 200 || !response.data || !response.data.status) throw new Error('Invalid preview response');
             return response.data;
         } catch (error) {
-            if ([401, 404].includes((error as { status?: number }).status || 0)) return null;
+            if ([401, 403, 404].includes((error as { status?: number }).status || 0)) return null;
             throw error;
         }
     }

@@ -34,7 +34,11 @@
     "**/*.ts",
     "**/*.tsx",
     ".next/types/**/*.ts",
-    ".next/dev/types/**/*.ts"
+    ".next/dev/types/**/*.ts",
+    ".next/deploy-real-acceptance/types/**/*.ts",
+    ".next/deploy-real-acceptance/dev/types/**/*.ts",
+    ".next/foundation-c1493682-690f-4f6d-8cde-73dbb367fa8b/types/**/*.ts",
+    ".next/foundation-c1493682-690f-4f6d-8cde-73dbb367fa8b/dev/types/**/*.ts"
   ],
   "exclude": [
     "node_modules",

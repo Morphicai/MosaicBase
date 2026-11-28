@@ -1,7 +1,7 @@
 # gateway-topology Specification
 
 ## Purpose
-定义 Optimus 的统一入口拓扑：L0 只连接 `optimus-api` Gateway，Gateway 使用服务目录中的
+定义 Mosaic 的统一入口拓扑：L0 只连接 `mosaic-core` Gateway，Gateway 使用服务目录中的
 `serviceKey -> scope -> target` 路由，L2 服务端口不作为公网入口。
 
 ## Requirements

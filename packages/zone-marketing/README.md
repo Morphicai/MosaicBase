@@ -1,5 +1,8 @@
 # @mosaic-base/zone-marketing
 
+这是旧官网的兼容站点，不由日常 C 端开发入口启动。产品和案例的维护入口已迁到
+[mosaic-site](https://github.com/Morphicai/mosaic-site)；旧定价和组件展示不属于新官网。
+
 可选业务 zone:营销页集(产品 / 用例 / 定价 / 组件展示)。Mosaic 自有业务,从参考站壳(`@mosaic-base/default-site`)迁出的独立 Next 应用,页面通过服务目录注册的 `pathPattern` 由 Portal 分发——属于参考组合示例,不进默认最小组合。
 
 ## 注册契约
@@ -30,7 +33,7 @@
 
 | 变量 | 必填 | 说明 |
 | --- | --- | --- |
-| `MOSAIC_API_URL` | 是 | Core(optimus-api)基址,如 `http://localhost:8084/api` |
+| `MOSAIC_API_URL` | 是 | Core(mosaic-core)基址,如 `http://localhost:8084/api` |
 | `MOSAIC_SERVICE_KEY` | 是 | 本服务身份标识(如 `zone-marketing`) |
 | `MOSAIC_SERVICE_IDENTITY_SECRET` 或 `MOSAIC_SERVICE_IDENTITY_SECRET_FILE` | 是 | 服务身份密钥(值不入库、不进文档) |
 | `MOSAIC_APP_ID` | 是 | shell bootstrap 的应用标识(如 `zone-marketing`) |
@@ -56,4 +59,4 @@ pnpm --filter @mosaic-base/zone-marketing dev   # http://localhost:8112
 
 - 页面集:`src/app/{products,use-cases,pricing,components}/**`。注意 `src/app/components/` 是"组件展示"**页面**,与 `src/components/`(组件目录)不是一回事。
 - 专属组件:`src/components/marketing/**`(Hero/FeatureGrid/StatsSection/CTASection);设计系统组件在 `@mosaic-base/site-kit/ui`。
-- 营销页无语言前缀,不需要语言重定向 proxy;`src/app/design-system-demo`、`src/app/examples/**`(含 oss 组件展示页)、`src/app/auth-modal-demo`、`src/app/debug-login` 留在壳,不在本包。
+- 营销页无语言前缀。设计系统、认证和 OSS 的旧演示页不属于这个应用。

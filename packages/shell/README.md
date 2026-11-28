@@ -1,6 +1,6 @@
 # Mosaic Shell
 
-Shell is a standalone headless host: it loads MF SDKs according to the application mapping, reuses the instances of the current scope and disposes them when the scope ends. Base `http`/`storage` are optional; domain capabilities come from separate MFs. The Mosaic Site front end and the Notes example already consume capabilities through the browser/Node MFs — the admin console maintains the modules and application mappings, and Portal provides the server-side entry. The boundaries for delivering artifacts outside the repository and for real public deployments are in [application integration](../../docs/APPLICATIONS.md).
+Shell is a headless runtime library: it loads MF SDKs from a global registry snapshot, reuses instances within a scope and disposes them when the scope ends. There is no Shell page, service or port. It produces the runtime and the shared HTTP, locale and key/value storage providers; Auth, site configuration, translations and content come from separate SDKs. See the [MF capability catalog](../../docs/SDK.md#mf-capability-catalog) for the exact exports, asset hosts and consumers.
 
 From the repository root:
 
@@ -9,7 +9,7 @@ pnpm --filter @mosaic-base/shell build:mf
 pnpm --filter @mosaic-base/client-sdk build:mf
 pnpm --filter @mosaic-base/auth-sdk build:mf
 pnpm --filter @mosaic-base/shell-consumer-example build
-node examples/shell-consumer/scripts/acceptance.mjs
+node scripts/mf-registry-acceptance.mjs
 ```
 
 Prerequisites and data boundaries for the acceptance run are in the [minimal host example](../../examples/shell-consumer/README.md). There is no public npm or image publishing commitment.
@@ -19,10 +19,13 @@ Prerequisites and data boundaries for the acceptance run are in the [minimal hos
 | Entry | Purpose |
 | --- | --- |
 | `@mosaic-base/shell` / `contracts` | Transport, factory, configuration, host and the extensible `SdkRegistry` types; no domain implementations |
-| `@mosaic-base/shell/bootstrap` | The official browser MF adapter, `startShell` and `readPublicBootstrap`, consuming Core's current application projection |
+| `@mosaic-base/shell/bootstrap` | The official browser MF adapter, `startShell` and `readPublicBootstrap`, consuming Core's public registry projection |
 | `@mosaic-base/shell/node` | The native Node loading adapter; a producer's Webpack plugin does not register itself in a host without Webpack |
 | `@mosaic-base/shell/react` | `ShellProvider` preloading and `useSdk`; React is provided by the host |
-| MF `./runtime` / `./http` / `./storage` | Per-target factories, built into `dist/mf/browser` and `dist/mf/node` |
+| MF `./runtime` | The official `platform.shell` capability; a host starts it with `startShell` |
+| MF `./http` | Optional `platform.http` transport for SDK factories |
+| MF `./locale` | Optional `platform.locale`; request snapshot on Node, read/set/subscribe in Browser |
+| MF `./storage` | Optional `platform.storage` backed by a host adapter. Both artifacts export it; the official registry offers it only in Browser. |
 
 An MF registration key does not have to equal the producer name: the adapter reads the real producer name from the manifest and hands it to the official Runtime. Node producers build with the async-node/Node plugin; their production output contains minified code and async chunks and must never be copied into a browser `public` directory. References: [MF Runtime](https://module-federation.io/guide/runtime/runtime-api) and the [Node plugin](https://module-federation.io/plugin/plugins/).
 
@@ -46,15 +49,11 @@ Domain type extensions live in the [host contracts](../../examples/shell-consume
 
 The React provider only handles preloading, errors and retries — it does not own Shell teardown; the host disposes instances and abandons stale business requests. Place the provider around interactive regions so independent SSR bodies survive. Identity notifications, context rebuilding and two-tab wiring for the Auth domain are in [AuthSDK](../auth-sdk/README.md); Shell does not embed an Auth protocol.
 
-## Admin configuration and how it takes effect
+## Registry and lifecycle
 
-The **MF & applications** area of a service workspace maintains each entry's key/name/target/manifest/expose/enabled state and per-target capability mappings, reusing the service read/write permissions; deleting a module that is still referenced returns 409. The public `/api/public/shell/:appId/bootstrap` returns only the browser fields that are needed, while `/api/internal/shell/:appId/bootstrap` requires the current service identity, an explicit `shell-config:read` grant and a matching application owner, and additionally returns that host's node/browser selection. Private secrets never enter a module form or a public projection.
+`readPublicBootstrap(appId)` reads `/api/public/mf/registry` and adds the host's application ID locally. On Node, use Server SDK's `getRegistrySnapshot()` with a service identity holding `shell-config:read`, then `bindRegistryPair(snapshot, appId)`. The Node process pins that pair; pass only its Browser result to the page. The same document uses it for hydration, locale and late Auth. Pure Browser documents read the current revision at startup.
 
-The management API is `/api/system/federation`; the admin BFF calls it as `/api/federation`. Module and application reads include `rowRevision`: a module `POST` submits business fields only, while module `PUT` and module/application `DELETE` must carry the `expectedRevision` captured at edit time — application `PUT` requires it too, explicitly `0` when it does not exist. Application business fields are `name`/`enabled`/`ownerServiceKey`/`browser`/`node`, and the per-target selection is `{ shell, bindings }`. After a deletion the last control revision of that key is kept, so re-registering the key does not revive an old page's baseline. Control revisions are not stored in the application's business mapping and never appear in a public or server-side bootstrap.
-
-A stale baseline returns 409 and keeps the admin's input, which can be compared and explicitly resolved in favor of the server value — nothing auto-fills the latest revision or retries over it. Deleting an application removes its mappings, after which unreferenced modules can be deleted; deletion also compares the current revision. Deployment compositions only initialize missing applications and modules, so restarts preserve the selections administrators saved. Revisions are concurrency control, not an MF semantic version or a compatibility certification.
-
-Node reads the configuration once at startup, SSR creates an SDK per request, and first-paint hydration uses the same batch of browser selections. Explicitly restarting a browser application reads the latest configuration; a changed producer entry address still needs a full refresh or a Node restart — no hot swap. Saving, loading at runtime and service health are separate signals: disabling a module cannot retract JavaScript that is already loaded and never replaces backend authorization. Usage steps are in the [example](../../examples/shell-consumer/README.md).
+The registry groups activation and rollback by producer package. Existing Node processes stay on their pinned revision; restarting the process picks up the active release. See [the registry guide](../../docs/MF_REGISTRY.md) for publishing, approved private Node transports, and protected built-ins.
 
 ## Verify
 

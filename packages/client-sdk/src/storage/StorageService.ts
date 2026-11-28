@@ -19,7 +19,7 @@ export class StorageService {
   private encrypt: boolean;
 
   constructor(options: StorageOptions = {}) {
-    this.prefix = options.prefix || 'optimus_';
+    this.prefix = options.prefix || 'mosaic_';
     this.encrypt = options.encrypt || false;
   }
 

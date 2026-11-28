@@ -1,4 +1,4 @@
-# Optional independent reference business. The default CMS remains three application services.
+# Optional reference application; approve its private origin in Services → Declarations.
 services:
   core:
     environment:
@@ -19,6 +19,7 @@ services:
       MOSAIC_NOTES_LISTEN_HOST: 0.0.0.0
       MOSAIC_NOTES_API_URL: http://core:8084/api
       MOSAIC_NOTES_IDENTITY_SECRET_FILE: /run/mosaic-identity/secret
+      MOSAIC_MF_CREDENTIAL: ${MOSAIC_NOTES_MF_CREDENTIAL:-}
       MOSAIC_NOTES_DATABASE_PATH: /data/notes/notes.sqlite
     volumes:
       - notes-data:/data/notes

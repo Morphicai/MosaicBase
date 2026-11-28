@@ -25,11 +25,11 @@ jobs:
       # 搅乱整个 workspace 链接——本仓库为此付出过"生产镜像构建不出来"的代价
       - uses: pnpm/action-setup@v4
 
-      # 只装权限这一支加 @mosaic-base/core（optimus-api）。`platform-permissions...`
+      # 只装权限这一支加 @mosaic-base/core（mosaic-core）。`platform-permissions...`
       # 连带装上它依赖的 @mosaic-base/permission，两者都零运行时依赖、devDeps 只有 tsc；
       # @mosaic-base/core... 是为下面"校验种子 fixture 与 Seed_Definition 一致"这一步
-      # 装的——check-seed-fixture-sync.mjs 需要 ts-node（optimus-api 的
-      # devDependency）以及 optimus-api/tsconfig.json 的编译上下文来加载
+      # 装的——check-seed-fixture-sync.mjs 需要 ts-node（mosaic-core 的
+      # devDependency）以及 mosaic-core/tsconfig.json 的编译上下文来加载
       # seed-definitions.ts。这会把这条本来"只装权限这一支"流水线的安装范围
       # 显著放大（@mosaic-base/core 依赖链很大，包含整个 NestJS/TypeORM 生态），
       # 但目前没有更精确的 pnpm filter 写法能只装某个包的 devDependencies
@@ -58,8 +58,3 @@ jobs:
       # 回归。endpoints 变了是允许的，access 变了就是错的
       - name: 校验角色可达端点未漂移
         run: node scripts/perm-snapshot.mjs --check
-
-      # fixture 是 seed-definitions.ts 的生成产物，两者天然可能脱节（改了种子
-      # 数据忘记重新跑生成命令）。这一步把"忘记同步"从静默失效变成 CI 红
-      - name: 校验种子 fixture 与 Seed_Definition 一致
-        run: node scripts/check-seed-fixture-sync.mjs

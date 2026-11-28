@@ -11,6 +11,7 @@ export {
     routePatternsOverlap,
     matchShellReservedRoute,
     isReservedRootedPattern,
+    isPrivateApplicationDiscoveryPath,
     splitPath,
     SHELL_RESERVED_ROUTES,
     ROUTE_PATTERN_MAX_LENGTH,

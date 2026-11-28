@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { defaultSiteConfig, resolveSiteConfig } from "@mosaic-base/site-contract";
-import { createOptimusClient } from "../index";
+import { createMosaicClient } from "../index";
 import { SiteSDK } from "../business/SiteSDK";
 import type { BaseHttpService } from "../http/BaseHttpService";
 
@@ -95,6 +95,6 @@ test("a response that breaks the contract is reported, not passed on", async () 
 });
 
 test("the business client exposes the site configuration client", () => {
-    const client = createOptimusClient({ http: http(() => ({})) as never });
+    const client = createMosaicClient({ http: http(() => ({})) as never });
     assert.equal(client.site instanceof SiteSDK, true);
 });

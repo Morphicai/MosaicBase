@@ -1,9 +1,9 @@
 import 'server-only';
-import { startShell } from '@mosaic-base/shell/bootstrap';
+import { bindRegistryPair, startShell } from '@mosaic-base/shell/bootstrap';
 import { createNodeModuleLoader } from '@mosaic-base/shell/node';
-import type { Bootstrap, Target } from '@mosaic-base/shell/contracts';
+import type { Bootstrap, RegistryPair } from '@mosaic-base/shell/contracts';
 import type {} from './contracts';
-import { OptimusServerSdk } from '@mosaic-base/server-sdk';
+import { MosaicServerSdk } from '@mosaic-base/server-sdk';
 import type { ServerAuthClient } from '@mosaic-base/auth-sdk';
 import type { renewServerSession } from '@mosaic-base/auth-sdk';
 
@@ -18,15 +18,9 @@ export function initializeShellHost() {
   startup ??= (async () => {
     if (!apiBaseUrl || !process.env.MOSAIC_SHELL_SERVICE_KEY || !process.env.MOSAIC_SHELL_SERVICE_IDENTITY_SECRET)
       throw new Error('Shell host API and service identity must be configured');
-    const sdk = new OptimusServerSdk({ baseUrl: apiBaseUrl, serviceKey: process.env.MOSAIC_SHELL_SERVICE_KEY,
+    const sdk = new MosaicServerSdk({ baseUrl: apiBaseUrl, serviceKey: process.env.MOSAIC_SHELL_SERVICE_KEY,
       serviceIdentitySecret: process.env.MOSAIC_SHELL_SERVICE_IDENTITY_SECRET });
-    const response = await fetch(`${apiBaseUrl.replace(/\/$/, '')}/internal/shell/${encodeURIComponent(appId)}/bootstrap`, {
-      headers: { Authorization: `Bearer ${sdk.getServiceToken()}`, 'x-optimus-audience': 'optimus-internal' }, cache: 'no-store', signal: AbortSignal.timeout(10_000),
-    });
-    if (!response.ok) throw new Error(`Node bootstrap HTTP ${response.status}`);
-    const result = await response.json();
-    if (result.code !== 200 || result.data?.node?.appId !== appId || result.data?.browser?.appId !== appId) throw new Error('Invalid Node bootstrap');
-    return result.data;
+    return bindRegistryPair(await sdk.getRegistrySnapshot<RegistryPair>(), appId);
   })();
   return startup;
 }
@@ -48,7 +42,7 @@ export function apiTarget() {
 export async function authNodeModule() {
   const { node } = await initializeShellHost();
   const key = node.bindings['auth.client'];
-  if (!key) throw new Error('Application has no Auth MF mapping');
+  if (!key) throw new Error('The Auth capability is unavailable');
   return loader.load(node.modules[key]) as Promise<{ renewServerSession: typeof renewServerSession }>;
 }
 

@@ -2,8 +2,12 @@
 import { cookies } from "next/headers";
 import type { AdminSelf } from "./contracts";
 
+export function demoEnabled(): boolean {
+  return process.env.MOSAIC_ADMIN_DEMO_ENABLED === "true";
+}
+
 export async function demoMode(): Promise<boolean> {
-  return (await cookies()).get("mosaic_admin_demo")?.value === "1";
+  return demoEnabled() && (await cookies()).get("mosaic_admin_demo")?.value === "1";
 }
 
 export const demoUser: AdminSelf = {

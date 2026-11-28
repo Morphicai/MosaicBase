@@ -3,7 +3,7 @@
  * 架构约束检查。两条规则，都来自 partner-service 拆分时真实踩过的坑：
  *
  * 1. **裸写 HTTP 调平台接口** —— `@mosaic-base/server-sdk` 早就写好了 introspect 封装，
- *    partner-service 接入时还是自己重写了一份裸 fetch；`optimus-api-client.ts`
+ *    partner-service 接入时还是自己重写了一份裸 fetch；`core-api-client.ts`
  *    是同一个故事。文档里写"要复用"不够，下一个新服务大概率还会再发明一次轮子
  * 2. **跨业务域 `@InjectRepository` 别人的 entity** —— 同一个服务里能跑，一旦分属
  *    不同仓库/进程，**编译期直接断**。partner 至今还在注入 points-engine 的
@@ -58,20 +58,20 @@ const RULES = [
  * 不在扫描范围内的路径。
  *
  * 判据是"这段代码是不是平台自己"，不是分层：
- * - optimus-api 定义这些路由，platform-client/server-sdk 是被认可的那份实现
- * - client-sdk / optimus-ui / optimus-next 是平台自己交付的接入层，浏览器侧
+ * - mosaic-core 定义这些路由，platform-client/server-sdk 是被认可的那份实现
+ * - client-sdk / mosaic-admin / mosaic-portal 是平台自己交付的接入层，浏览器侧
  *   本来就要发 HTTP，且与平台同属一个团队，不存在跨团队契约问题
  *
  * **反过来说，没列在这里的包一律在范围内**——新拆的业务服务自动被覆盖，
  * 不需要谁记得回来加一行。
  */
 const OUT_OF_SCOPE = [
-    "packages/optimus-api/",
+    "packages/core/",
     "packages/platform-client/",
     "packages/server-sdk/",
     "packages/client-sdk/",
-    "packages/optimus-ui/",
-    "packages/optimus-next/",
+    "packages/mosaic-admin/",
+    "packages/portal/",
     "scripts/check-sdk-usage.mjs",
 ];
 
@@ -223,7 +223,7 @@ function scanWholeTree() {
 
 /**
  * 增量扫描：只看 diff 里的**新增行**。
- * 存量违规（partner-service 的 optimus-api-client.ts、zone-content 的 activity-api.ts）
+ * 存量违规（如 partner-service 的 core-api-client.ts）
  * 只要没被改动就不会出现在 diff 里——堵新增和清存量是两件事，混在一起会让
  * 规则上线当天就被整体关掉。
  */

@@ -2,7 +2,7 @@
   "name": "@mosaic-base/common",
   "version": "1.0.0",
   "description": "Mosaic Base 项目通用工具库",
-  "author": "Optimus Team <team@example.com>",
+  "author": "Morphix",
   "license": "MIT",
   "main": "dist/index.js",
   "types": "dist/index.d.ts",

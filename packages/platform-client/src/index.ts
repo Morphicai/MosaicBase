@@ -1,8 +1,8 @@
 /**
- * Optimus 平台能力的服务端客户端。
+ * Mosaic 平台能力的服务端客户端。
  *
  * 解决的问题是"每个子服务读一遍 controller 源码，自己写一份 fetch 封装"——
- * partner-service 的 `shared/utils/optimus-api-client.ts` 就是那个第一个实例。
+ * partner-service 的 `shared/utils/core-api-client.ts` 就是那个第一个实例。
  * 这里把契约（路径、请求体格式、响应解包、字段名不一致）收在一处，消费方装包即用。
  *
  * 零第三方依赖（Node 18+ 原生 fetch/FormData/Blob），和 `@mosaic-base/server-sdk` 一样
@@ -52,7 +52,7 @@ export class PlatformApiError extends Error {
 }
 
 export interface PlatformClientOptions {
-    /** 平台 API 地址，如 `http://optimus-api:8084/api` */
+    /** 平台 API 地址，如 `http://mosaic-core:8084/api` */
     baseUrl: string;
     /** 常规请求超时（ms），默认 10s */
     timeoutMs?: number;

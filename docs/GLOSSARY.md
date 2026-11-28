@@ -8,8 +8,8 @@ contracts are defined in [ARCHITECTURE](../ARCHITECTURE.md); naming rules in [NA
 | Term | Meaning |
 | --- | --- |
 | **Mosaic Base** | The product. Short name **Mosaic**. A self-hostable application platform with a built-in CMS. |
-| **Core** | The platform service (`packages/optimus-api`, package `@mosaic-base/core`), port 8084. Hosts the Gateway and all platform capabilities. Directory names (`optimus-api`, `optimus-next`) are legacy and do not match package names — mapping table in [NAMING](NAMING.md). |
-| **Portal** | The server-side entry for the public site (`packages/optimus-next`, `@mosaic-base/portal`), port 8086. Proxies API/Zone traffic to the Gateway; owns SSR wiring. |
+| **Core** | The platform service (`packages/core`, package `@mosaic-base/core`), port 8084. Hosts the Gateway and all platform capabilities. Directory names (`mosaic-core`, `mosaic-portal`) are legacy and do not match package names — mapping table in [NAMING](NAMING.md). |
+| **Portal** | The server-side entry for the public site (`packages/portal`, `@mosaic-base/portal`), port 8086. Proxies API/Zone traffic to the Gateway; owns SSR wiring. |
 | **Admin** | The management console (`packages/mosaic-admin`, `@mosaic-base/admin`), port 8090. Users/roles, identity workspace, content, media, i18n, service catalog. |
 | **BFF** | Backend-for-frontend: the Admin's server layer that constrains management calls before they reach the Gateway. |
 
@@ -33,12 +33,16 @@ contracts are defined in [ARCHITECTURE](../ARCHITECTURE.md); naming rules in [NA
 | **Grant** | A capability permission from one service to another, checked on internal calls via `@RequireGrant`. |
 | **Service Client** | The SDK for L2→L2 / L2→L1 calls through the Internal Plane: token audience, idempotency keys, requestId/traceparent. Never call another service's port directly. |
 
-## Frontend composition
+## Runtime composition
+
+See the [application and capability model](APPLICATION_CAPABILITY_MODEL.md) for the registry objects and release flow.
 
 | Term | Meaning |
 | --- | --- |
-| **MF** | Module Federation: runtime composition of independently built frontend modules. |
-| **Shell** | The headless MF host (`packages/shell`): loads MF modules per the admin-maintained mappings and injects request/storage context. |
+| **MF** | Module Federation: runtime loading of separately built Browser or Node modules. |
+| **MF package** | The versioned release unit, identified by a `producer` key in the global registry. One package can contain several capabilities, released together. |
+| **MF capability** | The named contract consumed by ID, such as `content.articles`. Its implementation comes from an MF export for the current runtime target. |
+| **Shell** | The headless MF host library (`packages/shell`): resolves capabilities from the global registry snapshot and injects runtime context. |
 | **Zone** | An embedded, separately-documented frontend surface routed by Portal (path prefix). Independent from MF modules. |
 | **Default site** | `packages/default-site`: the public-facing site consuming platform capabilities via Shell/MF — the working example of an L0 consumer. |
 

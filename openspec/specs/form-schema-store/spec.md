@@ -6,19 +6,19 @@
 
 ## Requirements
 ### Requirement: 表单定义管理
-系统 SHALL 提供表单定义的增删改查接口，管理接口以类级 `@PermResource("platform:form")` 保护——读接口要 `platform:form:read`，写接口要 `platform:form:write`。每个定义包含：名称、唯一 slug、schema（JSON）、启用状态、schema 版本号；schema 每次修改版本号 SHALL 递增。
+系统 SHALL 在内容引擎管理表单名称、唯一 slug、可校验的结构、启用状态和版本。读取与写入 SHALL 检查对应表单权限；启用或变更公开表单须发布明确的结构版本，保存草稿不改变公开表单。提交记录仍由表单服务管理。
 
 #### Scenario: 创建并启用一个表单
-- **WHEN** 持有 platform:form:write 的用户创建定义并置为启用
+- **WHEN** 具备适用权限的管理员创建定义并发布为启用
 - **THEN** 列表可见该定义，公开填报地址按 slug 可访问
 
 #### Scenario: 无权限管理被拒
-- **WHEN** 不持有对应 platform:form 码的用户调用任一管理接口
+- **WHEN** 不持有对应表单权限的用户调用任一管理接口
 - **THEN** 返回 403
 
 #### Scenario: schema 修改递增版本
-- **WHEN** 修改某定义的 schema 并保存
-- **THEN** 该定义的 schema_version 加一，已存在的数据行不受影响
+- **WHEN** 管理员保存表单结构修改为草稿并随后发布
+- **THEN** 草稿不改变可填结构，发布后新提交绑定新版本，已存在数据行仍按旧版解释
 
 ### Requirement: 公开填报
 系统 SHALL 提供匿名可用的填报接口：按 slug 获取**已启用**定义的 schema、向已启用定义提交数据。未启用或不存在的 slug SHALL 一律返回 404，不暴露存在性。
@@ -39,9 +39,12 @@
 - **THEN** 返回 429，该次数据不落库
 
 ### Requirement: 数据行冻结版本
-每条提交数据 SHALL 记录提交时刻的 schema_version；数据查询接口 SHALL 随行返回该版本号，使历史数据始终按提交当时的表单结构解释。
+每条提交数据 SHALL 记录服务端接受该提交时实际用于校验的不可变结构版本。查询接口 SHALL 随行返回该版本，旧版本在有提交引用时不可清理。若提交引用的已展示结构已被新版替代，接口 SHALL 提示刷新确认，不使用新结构静默解释旧输入。
 
 #### Scenario: 定义修改后旧数据仍可读
-- **WHEN** 表单已有 v1 提交数据，schema 改为 v2 后查询数据
+- **WHEN** 表单已有 v1 提交数据，发布 v2 后查询数据
 - **THEN** 旧行标记 v1、按 v1 结构展示，新提交标记 v2
 
+#### Scenario: 填报期间发布新结构
+- **WHEN** 用户打开 v1，管理员发布 v2 后用户提交 v1 表单
+- **THEN** 系统提示刷新确认，不写入绑定错误版本的数据

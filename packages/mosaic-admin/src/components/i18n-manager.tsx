@@ -1,31 +1,44 @@
 "use client";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { LanguagePicker } from "@/components/language-picker";
+import { useEffect, useMemo, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
+import { Languages } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
-import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
+import { Card, CardContent } from "@/components/ui/card";
+import { EmptyState } from "@/components/ui/empty-state";
+import { SkeletonRegion, SkeletonRows } from "@/components/ui/skeleton";
+import { WorkspacePageHeading, WorkspaceSectionHeading } from "@/components/workspace-presentation";
+import { SystemContentValues } from "@/components/system-content-values";
+import { ContentReferenceField } from "@/components/content-reference-field";
+import { referenceSummary } from "@/lib/content-references";
+import { useInterfaceText } from "@/components/providers";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Badge } from "@/components/ui/badge";
 import type { Dictionary } from "@/lib/dictionary";
+import type { ExtensionInput, SystemContentFields } from "@/lib/content-models-contract";
+import { isContentReference, type EditableContentText } from "@/lib/content-references";
 import type { I18nEntriesPage, I18nEntry, I18nMissingPage, I18nNamespace, I18nExportPayload, I18nImportResult, I18nImportPreview, I18nImportInput } from "@/lib/core";
 
-type Props = { t: Dictionary["i18nUi"]; enabledLanguages: string[]; namespaces: I18nNamespace[]; entries: I18nEntriesPage | null; missing: I18nMissingPage | null; currentNamespace: string; currentKeyword: string; currentLocale: string; canWrite: boolean };
-type Draft = { id?: string; rowRevision?: number; namespace: string; key: string; translations: Record<string, string>; remark: string };
+type Props = { t: Dictionary["i18nUi"]; enabledLanguages: string[]; defaultLanguage: string; namespaces: I18nNamespace[]; entries: I18nEntriesPage | null; missing: I18nMissingPage | null; currentNamespace: string; currentKeyword: string; currentLocale: string; extensionSchema?: SystemContentFields; canWrite: boolean };
+type Draft = { id?: string; rowRevision?: number; namespace: string; key: string; translations: I18nEntry["translations"]; remark: string; extensions?: I18nEntry["extensions"]; extensionChanges?: ExtensionInput };
 class ActionError extends Error { constructor(message: string, public status = 0, public code = "") { super(message); } }
 const NS = /^[a-z][a-z0-9-]{0,63}$/;
 const KEY = /^[a-zA-Z][a-zA-Z0-9._-]{0,127}$/;
-const LOCALE = /^[a-z]{2}(-[A-Z]{2})?$/;
 
-export function I18nManager({ t, enabledLanguages, namespaces, entries, missing, currentNamespace, currentKeyword, currentLocale, canWrite }: Props) {
+export function I18nManager({ t, enabledLanguages, defaultLanguage, namespaces, entries, missing, currentNamespace, currentKeyword, currentLocale, extensionSchema, canWrite }: Props) {
   const router = useRouter();
+  const text = useInterfaceText();
+  const [browsing, startBrowse] = useTransition();
   const [keyword, setKeyword] = useState(currentKeyword);
   const [draft, setDraft] = useState<Draft | null>(null);
+  const previousLiterals = useRef<Record<string, string>>({});
   const [addedLocales, setAddedLocales] = useState<string[]>([]);
-  const [newLocale, setNewLocale] = useState("");
+  const [draftLocale, setDraftLocale] = useState("");
   const [deleting, setDeleting] = useState<I18nEntry | null>(null);
   const [importOpen, setImportOpen] = useState(false);
   const [importText, setImportText] = useState("");
@@ -41,7 +54,14 @@ export function I18nManager({ t, enabledLanguages, namespaces, entries, missing,
   const busy = useRef(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState<null | { kind: "saved" | "deleted"; namespace: string } | { kind: "imported"; result: I18nImportResult; namespace: string }>(null);
-  const languages = useMemo(() => Array.from(new Set(["zh-CN", ...enabledLanguages, ...(namespaces.find(ns => ns.namespace === currentNamespace)?.locales || []), ...addedLocales, ...Object.keys(draft?.translations || {})])), [enabledLanguages, namespaces, currentNamespace, addedLocales, draft]);
+  const languages = useMemo(() => Array.from(new Set([defaultLanguage, ...enabledLanguages, ...(namespaces.find(ns => ns.namespace === currentNamespace)?.locales || []), ...addedLocales, ...Object.keys(draft?.translations || {})])), [defaultLanguage, enabledLanguages, namespaces, currentNamespace, addedLocales, draft]);
+  const selectedLocale = [draftLocale, currentLocale, defaultLanguage].find(locale => languages.includes(locale)) ?? defaultLanguage;
+  const selectedValue = draft?.translations[selectedLocale];
+  const selectedLiteral = typeof selectedValue === "string" ? selectedValue : previousLiterals.current[selectedLocale] ?? "";
+
+  function changeTranslation(next: EditableContentText) {
+    setDraft(current => current && { ...current, translations: { ...current.translations, [selectedLocale]: next } });
+  }
 
   useEffect(() => {
     generation.current++; activeRequest.current?.abort(); activeRequest.current = null; busy.current = false;
@@ -54,7 +74,7 @@ export function I18nManager({ t, enabledLanguages, namespaces, entries, missing,
     if (extra.keyword !== undefined) setKeyword(extra.keyword);
     const q = new URLSearchParams({ namespace: currentNamespace, keyword, locale: currentLocale, page: "1", ...extra });
     for (const [key, value] of [...q]) if (!value) q.delete(key);
-    router.push(`/i18n?${q}`);
+    startBrowse(() => router.push(`/i18n?${q}`));
   }
   async function request<T>(url: string, method = "GET", body?: unknown): Promise<T> {
     const current = generation.current, controller = activeRequest.current ?? new AbortController();
@@ -92,9 +112,13 @@ export function I18nManager({ t, enabledLanguages, namespaces, entries, missing,
   async function reviewLatest(id: string) { await run(async () => { setLatest(await request<I18nEntry>(`/api/i18n/entries/${id}`)); }); }
   function adoptLatest() {
     if (!latest) return;
-    if (draft) setDraft({ ...latest, translations: { ...latest.translations }, remark: latest.remark || "" });
+    if (draft) {
+      previousLiterals.current = {};
+      setDraft({ ...latest, translations: { ...latest.translations }, remark: latest.remark || "" });
+      router.refresh();
+    }
     else if (deleting) setDeleting(latest);
-    resetReview(); setError(""); setAddedLocales([]); setNewLocale("");
+    resetReview(); setError(""); setAddedLocales([]); setDraftLocale("");
   }
   function reviewPanel(id?: string) {
     if (!conflict || !id) return null;
@@ -104,7 +128,7 @@ export function I18nManager({ t, enabledLanguages, namespaces, entries, missing,
       <Button variant="outline" disabled={pending} onClick={() => reviewLatest(id)}>{t.reviewLatest}</Button>
       {latest && <>
         <div className="overflow-x-auto"><Table><TableHeader><TableRow><TableHead>{t.locale}</TableHead><TableHead>{t.yourValue}</TableHead><TableHead>{t.serverValue}</TableHead></TableRow></TableHeader><TableBody>
-          {[...new Set([...Object.keys(local), ...Object.keys(latest.translations)])].sort().map(locale => <TableRow key={locale}><TableCell>{locale}</TableCell><TableCell className="max-w-56 break-words whitespace-pre-wrap">{local[locale] || "—"}</TableCell><TableCell className="max-w-56 break-words whitespace-pre-wrap">{latest.translations[locale] || "—"}</TableCell></TableRow>)}
+          {[...new Set([...Object.keys(local), ...Object.keys(latest.translations)])].sort().map(locale => <TableRow key={locale}><TableCell>{locale}</TableCell><TableCell className="max-w-56 break-words whitespace-pre-wrap">{referenceSummary(local[locale]) || "—"}</TableCell><TableCell className="max-w-56 break-words whitespace-pre-wrap">{referenceSummary(latest.translations[locale]) || "—"}</TableCell></TableRow>)}
           <TableRow><TableCell>{t.remark}</TableCell><TableCell className="break-words">{draft?.remark ?? deleting?.remark ?? "—"}</TableCell><TableCell className="break-words">{latest.remark || "—"}</TableCell></TableRow>
         </TableBody></Table></div>
         <div className="flex flex-wrap gap-2"><Button variant="outline" disabled={pending} onClick={() => { setLatest(null); setError(t.conflict); }}>{t.keepInput}</Button><Button disabled={pending} onClick={adoptLatest}>{t.useServer}</Button></div>
@@ -112,20 +136,25 @@ export function I18nManager({ t, enabledLanguages, namespaces, entries, missing,
     </div>;
   }
   function create(namespace: string) {
-    resetReview(); setError(""); setNotice(null); setAddedLocales([]); setNewLocale("");
+    previousLiterals.current = {};
+    resetReview(); setError(""); setNotice(null); setAddedLocales([]); setDraftLocale("");
     setDraft({ namespace, key: "", translations: {}, remark: "" });
   }
   function edit(entry: I18nEntry) {
-    resetReview(); setError(""); setNewLocale(""); setAddedLocales([]);
+    previousLiterals.current = {};
+    resetReview(); setError(""); setDraftLocale(""); setAddedLocales([]);
     setDraft({ ...entry, translations: { ...entry.translations }, remark: entry.remark || "" });
   }
   async function save() {
     if (!draft || !canWrite) return;
     await run(async () => {
       if (!NS.test(draft.namespace) || !KEY.test(draft.key)) throw new Error(t.invalidInput);
-      const translations = Object.fromEntries(Object.entries(draft.translations).filter(([, value]) => value.trim()));
+      const translations = Object.fromEntries(Object.entries(draft.translations).filter(([, value]) => typeof value !== "string" || value.trim()));
       if (!Object.keys(translations).length) throw new Error(t.requiredSource);
-      await request(draft.id ? `/api/i18n/entries/${draft.id}` : "/api/i18n/entries", draft.id ? "PUT" : "POST", draft.id ? { expectedRevision: draft.rowRevision, translations, remark: draft.remark } : { namespace: draft.namespace, key: draft.key, translations, remark: draft.remark });
+      await request(draft.id ? `/api/i18n/entries/${draft.id}` : "/api/i18n/entries", draft.id ? "PUT" : "POST", {
+        ...(draft.id ? { expectedRevision: draft.rowRevision } : { namespace: draft.namespace, key: draft.key }),
+        translations, remark: draft.remark, ...draft.extensionChanges,
+      });
       setDraft(null); setNotice({ kind: "saved", namespace: draft.namespace }); navigate({ namespace: draft.namespace, keyword: "" }); router.refresh();
     });
   }
@@ -165,18 +194,17 @@ export function I18nManager({ t, enabledLanguages, namespaces, entries, missing,
   const diffPages = Math.max(1, Math.ceil(diffRows.length / 50));
   const pages = Math.max(1, Math.ceil((entries?.total || 0) / (entries?.pageSize || 50)));
   return <div className="space-y-6">
-    <div className="flex flex-wrap items-start justify-between gap-4">
-      <div><h1 className="text-2xl font-semibold tracking-tight">{t.title}</h1><p className="mt-2 text-sm text-muted-foreground">{t.description}</p></div>
-      <div className="flex flex-wrap gap-2">
+    <WorkspacePageHeading title={t.title} description={t.description} actions={
+      <>
         {!canWrite && <Badge variant="secondary">{t.readOnly}</Badge>}
         <Button variant="outline" onClick={exportFile} disabled={!currentNamespace || pending}>{t.export}</Button>
         {canWrite && <><Button variant="outline" disabled={pending} onClick={event => { opener.current = event.currentTarget; setImportText(""); setImportPreview(null); resetReview(); setError(""); setImportOpen(true); }}>{t.import}</Button><Button disabled={pending} onClick={event => { opener.current = event.currentTarget; create(currentNamespace); }}>{t.newEntry}</Button></>}
-      </div>
-    </div>
+      </>
+    } />
     {error && !draft && !deleting && !importOpen && <p role="alert" className="text-sm text-destructive">{error}</p>}
     {notice && <p role="status" className="text-sm">{notice.kind === "imported" ? `${t.imported}: ${t.created} ${notice.result.created}, ${t.updated} ${notice.result.updated}, ${t.skipped} ${notice.result.skipped}` : t[notice.kind]}</p>}
     <Card>
-      <CardHeader><CardTitle>{t.namespace}</CardTitle><CardDescription>{currentNamespace || t.chooseNamespace}</CardDescription></CardHeader>
+      <WorkspaceSectionHeading title={t.namespace} description={currentNamespace || undefined} />
       <CardContent className="space-y-4">
         <div className="flex flex-wrap items-center gap-2">
           <Select disabled={pending} value={currentNamespace || undefined} onValueChange={namespace => { setKeyword(""); navigate({ namespace, keyword: "", locale: "" }); }}>
@@ -188,18 +216,22 @@ export function I18nManager({ t, enabledLanguages, namespaces, entries, missing,
             <Input aria-label={t.search} placeholder={t.searchHint} value={keyword} onChange={event => setKeyword(event.target.value)} disabled={!currentNamespace || pending} />
             <Button variant="outline" disabled={!currentNamespace || pending}>{t.search}</Button>
           </form>
-          <Select disabled={pending} value={currentLocale || "all"} onValueChange={locale => navigate({ locale: locale === "all" ? "" : locale })}>
+          <Select disabled={pending} value={currentLocale || "*"} onValueChange={locale => navigate({ locale: locale === "*" ? "" : locale })}>
             <SelectTrigger className="w-full sm:w-44" aria-label={t.locale}><SelectValue /></SelectTrigger>
-            <SelectContent><SelectItem value="all">{t.allLanguages}</SelectItem>{languages.map(locale => <SelectItem key={locale} value={locale}>{locale}</SelectItem>)}</SelectContent>
+            <SelectContent><SelectItem value="*">{t.allLanguages}</SelectItem>{languages.map(locale => <SelectItem key={locale} value={locale}>{locale}</SelectItem>)}</SelectContent>
           </Select>
         </div>
         {missing && missing.total > 0 && <p className="text-sm text-muted-foreground">{currentLocale}: {missing.total} {t.missing}</p>}
-        {!entries?.items.length ? <p className="py-8 text-center text-sm text-muted-foreground">{currentNamespace ? t.empty : t.chooseNamespace}</p> : <>
+        {browsing ? <SkeletonRegion label={text("admin.ui.loading")}><SkeletonRows /></SkeletonRegion>
+          : !entries?.items.length ? <EmptyState icon={<Languages />} title={currentNamespace ? t.empty : t.chooseNamespace} /> : <>
           <div className="overflow-x-auto rounded-md border"><Table>
             <TableHeader><TableRow><TableHead>{t.key}</TableHead>{languages.map(locale => <TableHead key={locale}>{locale}</TableHead>)}<TableHead>{t.remark}</TableHead>{canWrite && <TableHead />}</TableRow></TableHeader>
             <TableBody>{entries.items.map(entry => <TableRow key={entry.id} data-testid={`i18n-row-${entry.key}`}>
               <TableCell className="font-mono text-xs whitespace-nowrap">{entry.key}</TableCell>
-              {languages.map(locale => <TableCell key={locale} className="max-w-64"><span className="line-clamp-2" title={entry.translations[locale]}>{entry.translations[locale]?.trim() || <Badge variant="outline">{t.missing}</Badge>}</span></TableCell>)}
+              {languages.map(locale => {
+                const content = referenceSummary(entry.translations[locale]).trim();
+                return <TableCell key={locale} className="max-w-64"><span className="line-clamp-2" title={content}>{content || <Badge variant="outline">{t.missing}</Badge>}</span></TableCell>;
+              })}
               <TableCell className="max-w-48"><span className="line-clamp-2">{entry.remark || "—"}</span></TableCell>
               {canWrite && <TableCell><div className="flex gap-2"><Button variant="ghost" size="sm" disabled={pending} onClick={event => { opener.current = event.currentTarget; edit(entry); }}>{t.edit}</Button><Button variant="ghost" size="sm" disabled={pending} onClick={event => { opener.current = event.currentTarget; resetReview(); setError(""); setDeleting(entry); }}>{t.delete}</Button></div></TableCell>}
             </TableRow>)}</TableBody>
@@ -213,9 +245,38 @@ export function I18nManager({ t, enabledLanguages, namespaces, entries, missing,
       {draft && !latest && <fieldset disabled={pending || !canWrite} className="space-y-4">
         <div className="space-y-2"><Label htmlFor="i18n-ns">{t.namespace}</Label><Input id="i18n-ns" value={draft.namespace} disabled={!!draft.id} onChange={e => setDraft({ ...draft, namespace: e.target.value })} /></div>
         <div className="space-y-2"><Label htmlFor="i18n-key">{t.key}</Label><Input id="i18n-key" value={draft.key} disabled={!!draft.id} placeholder="blog.searchButton" onChange={e => setDraft({ ...draft, key: e.target.value })} /></div>
-        {languages.map(locale => <div key={locale} className="space-y-2"><Label htmlFor={`i18n-value-${locale}`}>{locale}</Label><Textarea id={`i18n-value-${locale}`} value={draft.translations[locale] || ""} onChange={e => setDraft({ ...draft, translations: { ...draft.translations, [locale]: e.target.value } })} /></div>)}
-        <div className="flex items-end gap-2"><div className="flex-1 space-y-2"><Label htmlFor="i18n-add-locale">{t.addLanguage}</Label><Input id="i18n-add-locale" value={newLocale} placeholder={t.languageHint} onChange={e => setNewLocale(e.target.value)} /></div><Button variant="outline" onClick={() => { if (!LOCALE.test(newLocale)) { setError(t.invalidLanguage); return; } setAddedLocales([...addedLocales, newLocale]); setNewLocale(""); setError(""); }}>{t.addLanguage}</Button></div>
+        <div className="flex flex-wrap items-end gap-2">
+          <div className="min-w-48 flex-1 space-y-2">
+            <Label htmlFor="i18n-draft-locale">{text("admin.site.languagechoose")}</Label>
+            <LanguagePicker id="i18n-draft-locale" label={text("admin.site.languagechoose")} tags={languages} value={selectedLocale}
+              enabled={enabledLanguages} defaultLanguage={defaultLanguage} onChange={setDraftLocale} disabled={pending || !canWrite} />
+          </div>
+          <LanguagePicker label={t.addLanguage} exclude={languages} disabled={pending || !canWrite} onChange={locale => {
+            setAddedLocales(locales => [...locales, locale]); setDraftLocale(locale);
+          }} />
+        </div>
+        <div className="space-y-2">
+          <Label htmlFor={`i18n-value-${selectedLocale}`}>{selectedLocale}</Label>
+          <ContentReferenceField key={selectedLocale} target={{ path: `translations.${selectedLocale}`, field: { type: "text" },
+            locale: enabledLanguages.includes(selectedLocale) ? selectedLocale : defaultLanguage, languages: enabledLanguages }}
+            reference={isContentReference(selectedValue) ? selectedValue : undefined}
+            onReferenceChange={next => {
+              if (next && typeof selectedValue === "string") previousLiterals.current[selectedLocale] = selectedValue;
+              changeTranslation(next ?? selectedLiteral);
+            }} directText={selectedLiteral} multiline disabled={pending || !canWrite}>
+            <Textarea id={`i18n-value-${selectedLocale}`} value={selectedLiteral} onChange={e => changeTranslation(e.target.value)} />
+          </ContentReferenceField>
+        </div>
         <div className="space-y-2"><Label htmlFor="i18n-remark">{t.remark}</Label><Input id="i18n-remark" maxLength={255} value={draft.remark} onChange={e => setDraft({ ...draft, remark: e.target.value })} /></div>
+        {extensionSchema && <SystemContentValues fields={extensionSchema.fields}
+          values={{ ...draft.extensions, ...draft.extensionChanges?.extensions }} disabled={pending || !canWrite}
+          language={defaultLanguage} languages={enabledLanguages}
+          onChange={(key, value) => setDraft({
+            ...draft, extensionChanges: {
+              expectedDefinitionRevision: draft.extensionChanges?.expectedDefinitionRevision ?? extensionSchema.definitionRevision,
+              extensions: { ...draft.extensionChanges?.extensions, [key]: value },
+            },
+          })} />}
       </fieldset>}
       {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
       {reviewPanel(draft?.id)}
@@ -237,7 +298,7 @@ export function I18nManager({ t, enabledLanguages, namespaces, entries, missing,
         <p className="text-sm">{t.created}: {importPreview.created} · {t.updated}: {importPreview.updated} · {t.skipped}: {importPreview.skipped}</p>
         {diffRows.some(row => row.removed) && <p role="status" className="text-sm text-destructive">{t.removalWarning}</p>}
         {!diffRows.length ? <p className="text-sm text-muted-foreground">{t.noChanges}</p> : <>
-          <div className="overflow-x-auto"><Table><TableHeader><TableRow><TableHead>{t.key}</TableHead><TableHead>{t.locale}</TableHead><TableHead>{t.beforeImport}</TableHead><TableHead>{t.afterImport}</TableHead></TableRow></TableHeader><TableBody>{diffRows.slice((diffPage - 1) * 50, diffPage * 50).map((row, index) => <TableRow key={index}><TableCell className="font-mono text-xs">{row.key}</TableCell><TableCell>{row.field}</TableCell><TableCell className="max-w-64 whitespace-pre-wrap break-words">{row.before === null ? "—" : row.before || t.emptyValue}</TableCell><TableCell className="max-w-64 whitespace-pre-wrap break-words">{row.after === null ? <Badge variant="destructive">{t.removed}</Badge> : row.after || t.emptyValue}</TableCell></TableRow>)}</TableBody></Table></div>
+          <div className="overflow-x-auto"><Table><TableHeader><TableRow><TableHead>{t.key}</TableHead><TableHead>{t.locale}</TableHead><TableHead>{t.beforeImport}</TableHead><TableHead>{t.afterImport}</TableHead></TableRow></TableHeader><TableBody>{diffRows.slice((diffPage - 1) * 50, diffPage * 50).map((row, index) => <TableRow key={index}><TableCell className="font-mono text-xs">{row.key}</TableCell><TableCell>{row.field}</TableCell><TableCell className="max-w-64 whitespace-pre-wrap break-words">{row.before === null ? "—" : referenceSummary(row.before) || t.emptyValue}</TableCell><TableCell className="max-w-64 whitespace-pre-wrap break-words">{row.after === null ? <Badge variant="destructive">{t.removed}</Badge> : referenceSummary(row.after) || t.emptyValue}</TableCell></TableRow>)}</TableBody></Table></div>
           <div className="flex flex-wrap items-center justify-between gap-2 text-sm"><span>{t.page} {diffPage}/{diffPages} · {diffRows.length}</span><div className="flex gap-2"><Button variant="outline" size="sm" disabled={pending || diffPage <= 1} onClick={() => setDiffPage(page => page - 1)}>{t.previous}</Button><Button variant="outline" size="sm" disabled={pending || diffPage >= diffPages} onClick={() => setDiffPage(page => page + 1)}>{t.next}</Button></div></div>
         </>}
       </section>}

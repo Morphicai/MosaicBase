@@ -24,7 +24,7 @@ function AuthPageInner() {
         identifierFirst
         onSuccess={() => { window.location.assign(returnTo); }}
         onRedirect={(authorizationUrl) => {
-          window.sessionStorage.setItem('optimus:auth:return-to', returnTo);
+          window.sessionStorage.setItem('mosaic:auth:return-to', returnTo);
           window.location.assign(authorizationUrl);
         }}
       />

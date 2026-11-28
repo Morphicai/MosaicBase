@@ -9,7 +9,7 @@ function host(exception: unknown) {
         status: jest.fn().mockReturnThis(),
         json: jest.fn((value) => { body.value = value; }),
     };
-    const request = { headers: { "x-optimus-request-id": "request-1" } };
+    const request = { headers: { "x-mosaic-request-id": "request-1" } };
     new GatewayExceptionFilter().catch(exception, {
         switchToHttp: () => ({ getResponse: () => response, getRequest: () => request }),
     } as any);

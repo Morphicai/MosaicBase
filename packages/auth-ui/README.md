@@ -20,6 +20,11 @@ import { AuthProvider, AuthPanel } from '@mosaic-base/auth-ui';
 - `AuthProvider` must receive `client` explicitly (it may be `null` during SSR/bootstrap); it never creates a default SDK instance, and the host owns disposal.
 - SSR does not create custom authentication transactions, and the SDK does not depend on React or the browser.
 
+Put AuthPanel inside an application-owned dialog when you need in-page sign-in. The
+[deployed blog example](../../examples/deploy-platform-blog/README.md#review-reader-comments)
+uses the public Shell bootstrap and the SDK-selected Auth client with same-origin credentials.
+The application owns opening, focus, closing, and refresh of its business UI after session verification.
+
 The full contract, examples and acceptance are in [presentation and customization](../../docs/AUTH_UI_PRESENTATION.md) and [the three login modes](../../docs/AUTH_LOGIN_MODES_DESIGN.md).
 
 Verify with:

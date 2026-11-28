@@ -1,0 +1,27 @@
+{
+  "name": "@mosaic-base/app-runtime",
+  "version": "0.1.0",
+  "description": "Mosaic application and federated SDK declaration contracts",
+  "license": "MIT",
+  "private": true,
+  "engines": { "node": ">=22.12" },
+  "main": "index.js",
+  "types": "index.d.ts",
+  "typesVersions": { "*": { "protocol": ["protocol.d.ts"], "server": ["server.d.ts"] } },
+  "exports": {
+    ".": { "types": "./index.d.ts", "default": "./index.js" },
+    "./protocol": {
+      "types": "./protocol.d.ts",
+      "require": "./protocol.cjs",
+      "import": "./protocol.mjs"
+    },
+    "./server": { "types": "./server.d.ts", "default": "./server.mjs" },
+    "./schemas/*": "./schemas/*"
+  },
+  "files": ["index.js", "index.d.ts", "protocol.cjs", "protocol.mjs", "protocol.d.ts", "server.mjs", "server.d.ts", "schemas"],
+  "scripts": {
+    "build": "node -e \"require('./protocol.cjs')\"",
+    "test": "node --test tests/*.test.mjs"
+  },
+  "dependencies": { "ajv": "8.17.1" }
+}

@@ -2,14 +2,14 @@
 /**
  * partner-service 迁移闭环自动化验证脚本。
  *
- * 打的是真实跑着的 dev 实例(optimus-api:8084、optimus-next:8086 的 C 端代理、
- * partner-service:8100),不是 mock,也不是 optimus-api 自带的那套会自己拉起
+ * 打的是真实跑着的 dev 实例(mosaic-core:8084、mosaic-portal:8086 的 C 端代理、
+ * partner-service:8100),不是 mock,也不是 mosaic-core 自带的那套会自己拉起
  * 独立测试进程+隔离数据库的 e2e 框架(test/jest-e2e.json)——那套是单服务
  * 隔离测试,这里要验证的是"服务目录 + C 端代理分流 + introspect 鉴权"这套
  * 跨服务基建在真实多进程场景下是否真的接好了,用它反而验证不到点子上。
  *
  * 覆盖范围:
- *   A. C 端闭环,全程走 optimus-next 真实代理(不是直连 8100,证明
+ *   A. C 端闭环,全程走 mosaic-portal 真实代理(不是直连 8100,证明
  *      apiPathPrefixes 分流生效):注册→登录→加入合伙人→查档案→查积分→
  *      提交外部任务
  *   B. 管理端闭环,直连 partner-service(embed 管理页本来就是同源直连,
@@ -17,7 +17,7 @@
  *      审核通过→确认积分发放、dashboard 统计(曾经的 500 路径)
  *   C. 交叉验证:管理端审核通过后,C 端再查一次积分,确认账本是同一份
  *      (不是两边各算各的)
- *   D. 渠道管理(C 端,经代理):创建推广渠道(真打 optimus-api 短链服务,
+ *   D. 渠道管理(C 端,经代理):创建推广渠道(真打 mosaic-core 短链服务,
  *      不是 mock)→查列表→禁用→再查确认状态,而不是被物理删除
  *   E. 管理端合伙人详情/备注/渠道列表(经 Gateway):改备注→详情接口确认→
  *      按 partnerId 查渠道列表确认能看到 D 里创建的渠道
@@ -27,7 +27,7 @@
  *   G. 外部任务驳回流程(审核通过之外的另一条分支,此前只测过 approve):
  *      再提交一条→管理端 reject→确认状态 REJECTED 且没有发放积分
  *
- * 最初写这个脚本是为了给 Group 6(删 optimus-api 原代码)做闭环证据,
+ * 最初写这个脚本是为了给 Group 6(删 mosaic-core 原代码)做闭环证据,
  * 现在覆盖面已经扩到 Group 8 验收要求的大部分功能等价性检查,可以作为
  * 常规回归脚本长期留着复用。
  *
@@ -37,10 +37,10 @@
  */
 import mysql from "mysql2/promise";
 
-const GATEWAY = (process.env.OPTIMUS_GATEWAY_URL || "http://localhost:8084").replace(/\/api\/?$/, "").replace(/\/$/, "");
-const OPTIMUS_API = `${GATEWAY}/api`;
+const GATEWAY = (process.env.MOSAIC_GATEWAY_URL || "http://localhost:8084").replace(/\/api\/?$/, "").replace(/\/$/, "");
+const MOSAIC_CORE = `${GATEWAY}/api`;
 // 直接请求 Gateway Public/Admin/Internal Plane，避免验证脚本掩盖绕过 Gateway 的问题。
-const OPTIMUS_NEXT = `${GATEWAY}/api`;
+const MOSAIC_PORTAL = `${GATEWAY}/api`;
 const ADMIN = `${GATEWAY}/admin/partner`;
 const INTERNAL = `${GATEWAY}/internal/partner`;
 
@@ -60,7 +60,7 @@ const DB_CONFIG = {
     port: Number(process.env.DATABASE_PORT || 3306),
     user: process.env.DATABASE_USER || "root",
     password: need("DATABASE_PASSWORD"),
-    database: process.env.DATABASE_NAME || "optimus",
+    database: process.env.DATABASE_NAME || "mosaic",
 };
 
 const failures = [];
@@ -95,11 +95,11 @@ async function main() {
     let channelId = null;
     let secondSubmissionId = null;
 
-    console.log("== A. C 端闭环(全程走 optimus-next:8086 真实代理) ==");
+    console.log("== A. C 端闭环(全程走 mosaic-portal:8086 真实代理) ==");
 
     // 通过内置用户名密码 Provider 注册并拿到平台 Cookie
     {
-        const res = await fetch(`${OPTIMUS_NEXT}/api/auth/realms/default-client/connections/username-password/register`, {
+        const res = await fetch(`${MOSAIC_PORTAL}/api/auth/realms/default-client/connections/username-password/register`, {
             method: "POST",
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify({ username, password }),
@@ -116,7 +116,7 @@ async function main() {
 
     // 加入合伙人(经代理分流到 partner-service)
     {
-        const res = await fetch(`${OPTIMUS_NEXT}/partner/join`, {
+        const res = await fetch(`${MOSAIC_PORTAL}/partner/join`, {
             method: "POST",
             headers: { "Content-Type": "application/json", Cookie: clientCookie },
             body: JSON.stringify({ teamName: "闭环验证队", userRegisterTime: ts }),
@@ -129,21 +129,21 @@ async function main() {
 
     // 查档案(经代理)
     {
-        const res = await fetch(`${OPTIMUS_NEXT}/partner/profile`, { headers: { Cookie: clientCookie } });
+        const res = await fetch(`${MOSAIC_PORTAL}/partner/profile`, { headers: { Cookie: clientCookie } });
         const body = await json(res);
         assert(body.code === 200 && body?.data?.totalMira === "300", "profile 经代理返回正确的 totalMira(300,注册积分)", body);
     }
 
     // 查积分(经代理)
     {
-        const res = await fetch(`${OPTIMUS_NEXT}/points/me?includeDetail=true`, { headers: { Cookie: clientCookie } });
+        const res = await fetch(`${MOSAIC_PORTAL}/points/me?includeDetail=true`, { headers: { Cookie: clientCookie } });
         const body = await json(res);
         assert(body.code === 200 && body?.data?.totalPoints === 300, "points/me 经代理返回正确的 totalPoints(300)", body);
     }
 
     // 提交外部任务(经代理)
     {
-        const res = await fetch(`${OPTIMUS_NEXT}/partner/external-task/submit`, {
+        const res = await fetch(`${MOSAIC_PORTAL}/partner/external-task/submit`, {
             method: "POST",
             headers: { "Content-Type": "application/json", Cookie: clientCookie },
             body: JSON.stringify({
@@ -159,9 +159,9 @@ async function main() {
 
     console.log("== B. 管理端闭环(经 Gateway Admin Plane) ==");
 
-    // 管理员登录拿 token(走 optimus-api,dev 模式验证码不校验内容只要非空)
+    // 管理员登录拿 token(走 mosaic-core,dev 模式验证码不校验内容只要非空)
     {
-        const res = await fetch(`${OPTIMUS_API}/login`, {
+        const res = await fetch(`${MOSAIC_CORE}/login`, {
             method: "POST",
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify({
@@ -246,7 +246,7 @@ async function main() {
 
     console.log("== C. 交叉验证:管理端审核通过后,C 端账本是否同步更新 ==");
     {
-        const res = await fetch(`${OPTIMUS_NEXT}/points/me?includeDetail=true`, { headers: { Cookie: clientCookie } });
+        const res = await fetch(`${MOSAIC_PORTAL}/points/me?includeDetail=true`, { headers: { Cookie: clientCookie } });
         const body = await json(res);
         assert(
             body.code === 200 && body?.data?.totalPoints === 2300,
@@ -257,9 +257,9 @@ async function main() {
         assert(hasExternalTask, "积分明细里能看到 EXTERNAL_TASK 事件,证明是同一份账本,不是管理端各算各的");
     }
 
-    console.log("== D. 渠道管理(C 端经代理,创建时真打 optimus-api 短链服务) ==");
+    console.log("== D. 渠道管理(C 端经代理,创建时真打 mosaic-core 短链服务) ==");
     {
-        const createRes = await fetch(`${OPTIMUS_NEXT}/partner/channels`, {
+        const createRes = await fetch(`${MOSAIC_PORTAL}/partner/channels`, {
             method: "POST",
             headers: { "Content-Type": "application/json", Cookie: clientCookie },
             body: JSON.stringify({ name: "闭环验证渠道" }),
@@ -268,22 +268,22 @@ async function main() {
         channelId = createBody?.data?.id;
         assert(
             createBody.code === 200 && !!channelId && !!createBody?.data?.shortUrl,
-            "创建渠道成功且拿到短链 token(真实调用了 optimus-api 短链服务)",
+            "创建渠道成功且拿到短链 token(真实调用了 mosaic-core 短链服务)",
             createBody,
         );
 
-        const listRes = await fetch(`${OPTIMUS_NEXT}/partner/channels`, { headers: { Cookie: clientCookie } });
+        const listRes = await fetch(`${MOSAIC_PORTAL}/partner/channels`, { headers: { Cookie: clientCookie } });
         const listBody = await json(listRes);
         const created = (listBody?.data || []).find((c) => c.id === channelId);
         assert(listBody.code === 200 && !!created, "渠道列表能查到刚创建的渠道", { found: !!created });
 
-        const disableRes = await fetch(`${OPTIMUS_NEXT}/partner/channels/${channelId}/disable`, {
+        const disableRes = await fetch(`${MOSAIC_PORTAL}/partner/channels/${channelId}/disable`, {
             method: "PUT",
             headers: { Cookie: clientCookie },
         });
         assert((await json(disableRes)).code === 200, "禁用渠道请求成功");
 
-        const listRes2 = await fetch(`${OPTIMUS_NEXT}/partner/channels`, { headers: { Cookie: clientCookie } });
+        const listRes2 = await fetch(`${MOSAIC_PORTAL}/partner/channels`, { headers: { Cookie: clientCookie } });
         const listBody2 = await json(listRes2);
         const disabled = (listBody2?.data || []).find((c) => c.id === channelId);
         assert(
@@ -322,13 +322,13 @@ async function main() {
 
     console.log("== F. 团队查询 depth 参数(验证 Group 7 修的 getTeamMembers level 硬编码 bug) ==");
     {
-        const res1 = await fetch(`${OPTIMUS_NEXT}/partner/team?depth=1&page=1&pageSize=10`, {
+        const res1 = await fetch(`${MOSAIC_PORTAL}/partner/team?depth=1&page=1&pageSize=10`, {
             headers: { Cookie: clientCookie },
         });
         const body1 = await json(res1);
         assert(body1.code === 200 && Array.isArray(body1?.data?.items), "depth=1 正常返回(无下线,列表为空数组)", body1?.data);
 
-        const res2 = await fetch(`${OPTIMUS_NEXT}/partner/team?depth=2&page=1&pageSize=10`, {
+        const res2 = await fetch(`${MOSAIC_PORTAL}/partner/team?depth=2&page=1&pageSize=10`, {
             headers: { Cookie: clientCookie },
         });
         const body2 = await json(res2);
@@ -341,7 +341,7 @@ async function main() {
 
     console.log("== G. 外部任务驳回流程(此前只测过 approve,reject 是另一条分支) ==");
     {
-        const submitRes = await fetch(`${OPTIMUS_NEXT}/partner/external-task/submit`, {
+        const submitRes = await fetch(`${MOSAIC_PORTAL}/partner/external-task/submit`, {
             method: "POST",
             headers: { "Content-Type": "application/json", Cookie: clientCookie },
             body: JSON.stringify({
@@ -371,7 +371,7 @@ async function main() {
         const rejectBody = await json(rejectRes);
         assert(rejectBody.success === true && rejectBody?.data?.status === "REJECTED", "驳回请求成功且状态变为 REJECTED", rejectBody);
 
-        const pointsRes = await fetch(`${OPTIMUS_NEXT}/points/me`, { headers: { Cookie: clientCookie } });
+        const pointsRes = await fetch(`${MOSAIC_PORTAL}/points/me`, { headers: { Cookie: clientCookie } });
         const pointsBody = await json(pointsRes);
         assert(
             pointsBody?.data?.totalPoints === 2300,

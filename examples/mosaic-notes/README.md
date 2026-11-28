@@ -6,7 +6,7 @@ This example requires Node22.13+ with the experimental `node:sqlite` API (verifi
 
 ## Start
 
-From the repository root, install workspace dependencies, then build Core, the Shell/Auth/content MF producers, ServerSDK and permission packages using the [default site prerequisites](../../packages/default-site/README.md). Build this application with `pnpm --filter @mosaic-base/notes-example build`. Register the entries and MF mappings below before using its pages. Run `mx-env run --no-global -- pnpm --filter @mosaic-base/notes-example start` with these values configured through your protected environment editor:
+From the repository root, install workspace dependencies, then build Core, the Shell/Auth/content MF producers, ServerSDK and permission packages using the [default site prerequisites](../../packages/default-site/README.md). Build this application with `pnpm --filter @mosaic-base/notes-example build`. Register the private origin, approve its declaration, and activate the discovered MF package as described below. Run `mx-env run --no-global -- pnpm --filter @mosaic-base/notes-example start` with these values configured through your protected environment editor:
 
 | Key | Purpose |
 | --- | --- |
@@ -18,73 +18,46 @@ From the repository root, install workspace dependencies, then build Core, the S
 | `MOSAIC_NOTES_AUTH_REALM` | Auth realm, default `default-client`; use the same realm in the main site |
 | `MOSAIC_NOTES_IDENTITY_SECRET_FILE` | Alternative dedicated read-only identity file used by Compose; never a shared master key |
 | `MOSAIC_NOTES_LISTEN_HOST` | Default loopback; container deployment explicitly selects `0.0.0.0` |
-| `PORT` | Internal listening port, default8186 |
+| `PORT` | Internal listening port, default 8186 |
+| `MOSAIC_MF_CREDENTIAL` | Node consumption credential for the Notes capability |
 
-Keys/scopes accept lowercase slugs up to44 characters so an `-admin` entry fits the platform50-character bound. See [key distribution](../../docs/THIRD_PARTY_ONBOARDING.md#how-the-keys-are-delivered). Keep the internal port private; the example listens on loopback. Health, manifest and idempotent schema-install endpoints are infrastructure endpoints, not public business APIs. For the optional container deployment use [the Notes Compose overlay](../../docker-compose.notes.yml): Core creates its initial mappings and serves Node artifacts on the private network; Notes keeps its own data and dedicated identity volumes. The current install protocol has no remote installer identity; do not expose these endpoints by publishing the raw port.
+Keys/scopes accept lowercase slugs up to44 characters so an `-admin` entry fits the platform50-character bound. See [key distribution](../../docs/THIRD_PARTY_ONBOARDING.md#how-the-keys-are-delivered). Keep the internal port private; the example listens on loopback. Health, manifest and idempotent schema-install endpoints are infrastructure endpoints, not public business APIs. For the optional container deployment use [the Notes Compose overlay](../../docker-compose.notes.yml): Notes keeps its own data and dedicated identity volumes. Set up the MF release and Node grant separately before using private pages. The current install protocol has no remote installer identity; do not expose these endpoints by publishing the raw port.
 
-## Register two entries for one application
+## Discover and approve the application
 
-The current registry has one entry type per row. Register the public Zone and its separate administration entry, both targeting the same service. No Core business route edits are needed.
+Build from [app.mosaic.mjs](app.mosaic.mjs). Open **Services → Add application**
+and enter an origin reachable by Core, for example
+`http://127.0.0.1:8186` for two local processes or `http://notes:8186` in
+Compose. Mosaic discovers `mosaic-notes` from the declaration. Check the three candidate entries and
+approve the requested `auth:introspect` and `shell-config:read` grants.
+Approve `mosaic-notes:notes:read` and `mosaic-notes:notes:write` separately for
+the operators who use the embedded admin page.
 
-```json
-{
-  "key":"mosaic-notes","name":"Mosaic Notes","baseUrl":"http://127.0.0.1:8186",
-  "scope":"notes","entryType":"zone","pathPattern":"/notes/*","enabled":true,
-  "healthPath":"/health","trustLevel":"third-party","grants":["auth:introspect","shell-config:read"],
-  "gatewayTargets":{
-    "page":{"serviceKey":"mosaic-notes","basePath":""},
-    "publicApi":{"serviceKey":"mosaic-notes","basePath":"/public"},
-    "internal":{"serviceKey":"mosaic-notes","basePath":""}
-  }
-}
-```
-
-```json
-{
-  "key":"mosaic-notes-admin","name":"Notes administration","baseUrl":"http://127.0.0.1:8186/manage",
-  "scope":"notes-admin","entryType":"embed","embedUrl":"http://127.0.0.1:8186/manage/",
-  "menuTitle":"Notes","permCode":"mosaic-notes:notes:read","enabled":true,
-  "healthPath":"/health","trustLevel":"third-party","grants":[],
-  "gatewayTargets":{"admin":{"serviceKey":"mosaic-notes","basePath":"/manage"}}
-}
-```
-
-Use the actual protected service management API or `/services` editor. These addresses describe the example's local runtime, not public browser URLs. Review the actual root and `/manage` manifests in Administration; grant the owner service `auth:introspect` and `shell-config:read` and operators only the required `mosaic-notes:notes:read/write` permissions. The application verifies signed Gateway Plane/audience plus the actual delegated identity on every management API call. Read permission does not grant write permission.
-
-The public URL is Portal's `/notes`; published data is `/api/notes/notes`. The private UI is `/notes/mine` or `/notes/mine/:id`; its authenticated API is `/api/notes/mine` or `/api/notes/mine/:id`. The administration URL is `/embed/mosaic-notes-admin`. The Portal discovers Zone entries with its current60-second TTL; restarting Portal or waiting for the next directory refresh makes a newly registered prefix visible. Once forwarded, each Gateway request checks current enablement, so a cached page route cannot bypass application disablement.
+The public entry is `/notes`, with `/api/notes/notes` for published data.
+The private UI and API use `/notes/mine` and `/api/notes/mine`. Open the
+approved administration entry from the Admin navigation. Portal caches route
+discovery for up to 60 seconds; Gateway checks enablement on requests.
 
 ## Select the Shell and MF capabilities
 
-In the MF/application editor register this application ID as the owner service key (`mosaic-notes` by default), with that service as owner. Configure both browser and Node selections; an entry and an application mapping are separate from service registration.
+Notes provides `app.mosaic-notes.personal` from the producer
+`app.mosaic-notes.sdk`, exposing `./personal` in both runtimes. The capability
+description and targets appear automatically in the application details. After
+approving integration, Core automatically discovers the package under
+`app.mosaic-notes`. Select the verified release in the [MF registry](../../docs/MF_REGISTRY.md)
+to enable Browser and Node together. Only external Node hosts loading that private
+SDK need a separate consumer credential. Notes serves its own Browser UI
+bundle at `/notes/assets/notes.js` and reads the SDK from the registry.
 
-| Capability | Producer / expose | Target |
-| --- | --- | --- |
-| Shell entry | shell / `./runtime` | browser and Node |
-| `platform.http` | shell / `./http` | browser and Node |
-| `platform.storage` | shell / `./storage` | browser, optional |
-| `auth.client` | auth / `./sdk` | browser and Node |
-| `site.config` | content / `./site` | browser and Node |
-| `i18n.messages` | content / `./sdk` | browser and Node |
-| `notes.personal` | notes / `./sdk` | browser and Node |
-
-Browser entries use the public application path, for example `https://site.example/notes/mf/notes/mf-manifest.json`; replace `notes` after `mf/` with `shell`, `auth` or `content` for the other producers. Notes serves only browser distributions through this route. Its application bundle is `/notes/assets/notes.js`.
-
-Node entries use an internal artifact origin. For local development `node examples/shell-consumer/scripts/serve-node-mf.mjs` serves the built distributions on loopback and prints its dynamic origin; it includes `/mf/notes/mf-manifest.json`, `/mf/shell/…`, `/mf/auth/…` and `/mf/i18n/…` for content. Node artifacts are never exposed through the public Zone. Private-page CSP admits the selected browser manifest origins; a separate chunk CDN must also be allowed explicitly by the application. The standard container delivery uses Core’s private `/_mosaic/mf/node/` paths. The local helper is not a required production service.
-
-A process selects its Node configuration and the matching safe browser projection on first use. New requests get fresh Shell/SDK instances and request-local access credentials. Restart Notes to adopt saved Node mappings; no version checks, implicit SDK fallback or live replacement is performed.
-
-Other consumers can map the business SDK to `notes.personal` and use it like an ordinary object. The workspace package supplies types, not a second runtime implementation:
+Node pins one registry revision and passes its matching Browser projection into each page. External apps can import the types and request the same capability:
 
 ```ts
 import type {} from '@mosaic-base/notes-example';
-// shell is the current application's initialized Shell.
-const notes = await shell.getSdk('notes.personal');
+const notes = await shell.getSdk('app.mosaic-notes.personal');
 const created = await notes.create({ title: 'My note', body: 'Private content' });
-await notes.update(created.id, { title: 'Updated', body: 'Saved content' });
-await notes.remove(created.id);
 ```
 
-The host explicitly supplies `capabilityOptions['notes.personal'] = { scope: 'notes' }`. Browser policy for this capability is `credentials: 'same-origin'`; a server consumer forwards only the current request's access Cookie to this capability. These settings are not authority: the backend independently verifies the selected realm and derives the user from the actual session.
+Set `capabilityOptions['app.mosaic-notes.personal'] = { scope: 'notes' }`. Browser and Node separately supply current user session context only for that capability. Core's registry access grants apply to code; the Notes API still verifies its own realm and user on each request.
 
 ## Behavior and data
 
@@ -98,6 +71,6 @@ Private users create/read/update/delete their own notes. Every operation constra
 
 Anonymous private-page access goes through `/auth?redirect=…` and returns to the same safe path/query after login. Portal renews expired access at its writable GET/HEAD boundary; Gateway removes refresh/admin Cookies before Notes receives the request. APIs do not implicitly refresh or replay writes. Browser identity invalidation hides private content, retires the old Shell, and rechecks the platform; logout in another tab also revokes subsequent backend access. Missing records return404, application failure returns502/503, and disabling the owner service closes existing page/API/asset/admin routes without deleting data.
 
-Use `?locale=en-US` or `?locale=zh-CN` when entering Notes, preserve it on app links, and return through the matching `/{locale}` home. Theme follows the default site's existing public `optimus-theme` preference key (`light`, `dark`, `auto`); this is a preference protocol, not a credential store. Zone navigation starts a new document/runtime and does not share a parent React context. Keep its database directory with the application deployment. Stopping or removing a directory entry does not delete this file. Full backups/multi-node operation are outside this reference.
+Use `?locale=en-US` or `?locale=zh-CN` when entering Notes, preserve it on app links, and return through the matching `/{locale}` home. Theme follows the default site's existing public `mosaic-theme` preference key (`light`, `dark`, `auto`); this is a preference protocol, not a credential store. Zone navigation starts a new document/runtime and does not share a parent React context. Keep its database directory with the application deployment. Stopping or removing a directory entry does not delete this file. Full backups/multi-node operation are outside this reference.
 
-Run `pnpm --filter @mosaic-base/notes-example test`, then `node examples/mosaic-notes/acceptance.mjs` after the prerequisite production builds. The latter uses real Core, Portal/default site, MF producers and browser users to verify private CRUD/SSR/authorization/renewal/restarts/failure/disable. Evidence is written to the ignored `examples/mosaic-notes/artifacts/p5` directory. No experience database or private environment file is read. The isolated platform/browser integration is `MOSAIC_ACCEPTANCE_COMPILED=true MOSAIC_ACCEPTANCE_PHASE=app MOSAIC_ACCEPTANCE_PRODUCTION=true mx-env run --no-global -- node packages/mosaic-admin/scripts/foundation-acceptance.mjs`; build Core before this command. It creates its own platform and application databases, ports and secrets, and never writes an existing site.
+Run `pnpm --filter @mosaic-base/notes-example test` and the [registry acceptance](../../docs/MF_REGISTRY.md#verify-locally). The latter verifies the real Notes module in an independent Browser and Node consumer, release rollback and private file revocation against a fresh temporary Core. The feature flags remain off on default installations.

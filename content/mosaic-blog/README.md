@@ -22,7 +22,7 @@ If browser commands time out, refresh the Administration tab and verify `invento
 
 `preview` checks all six authorized drafts and image loading at desktop and narrow widths. Signed URLs stay in process memory and are omitted from reports. `publish` checks the prepared article identity, publishes the collection, then archives only exact source-confirmed old demo entries. Unrelated content is preserved. Public delivery and source-byte verification are separate acceptance checks. Running this tool is an editorial mutation and should target only an authorized local site.
 
-The retirement list is limited to the bilingual `welcome-to-morphix` [seed definition](../../packages/optimus-api/src/shared/database/seed-definitions.ts), `m2-editor-loop` from the [editor acceptance](../../openspec/changes/archive/2026-10-09-public-build-m2-article-editor/verification.md), and `docker-clean-install-1` from the [installation acceptance](../../openspec/changes/archive/2026-10-09-public-build-t02-docker-install/verification.md). It archives, rather than deletes, articles and leaves the old categories/media in place.
+The retirement list is limited to the bilingual `welcome-to-morphix` [seed definition](../../packages/core/src/shared/database/seed-definitions.ts), `m2-editor-loop` from the [editor acceptance](../../openspec/changes/archive/2026-10-09-public-build-m2-article-editor/verification.md), and `docker-clean-install-1` from the [installation acceptance](../../openspec/changes/archive/2026-10-09-public-build-t02-docker-install/verification.md). It archives, rather than deletes, articles and leaves the old categories/media in place.
 
 ```sh
 node scripts/mosaic-blog-acceptance.mjs draft  # before publication: no anonymous draft access

@@ -12,7 +12,7 @@ import type { TypeOrmModuleOptions } from "@nestjs/typeorm";
  *
  * `synchronize` 的值完全来自调用方传入的 `synchronize` 参数——本函数内部
  * 绝不读取 `DB_SYNCHRONIZE` 环境变量或任何 YAML 配置来决定这个值。三个服务
- * 现状对这个值的决策逻辑完全不同（optimus-api 按环境变量+环境区分默认值，
+ * 现状对这个值的决策逻辑完全不同（mosaic-core 按环境变量+环境区分默认值，
  * partner-service/marketing-service 硬编码 false），共享包假设一个通用
  * 逻辑会导致迁移后行为回归（Requirement 1.7）。未传时默认 false，这是最
  * 安全的默认值（Requirement 1.8）。
@@ -30,7 +30,7 @@ export function buildMysqlConfig(synchronize?: boolean, migrations?: TypeOrmModu
         port: parseInt(process.env.DATABASE_PORT || "3306", 10),
         username: process.env.DATABASE_USERNAME || "root",
         password: process.env.DATABASE_PASSWORD,
-        database: process.env.DATABASE_NAME || "optimus",
+        database: process.env.DATABASE_NAME || "mosaic",
         keepConnectionAlive: true,
         connectTimeout: 60000, // 60秒连接超时
         timeout: 60000, // 60秒查询超时

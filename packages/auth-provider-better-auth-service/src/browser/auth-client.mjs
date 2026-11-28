@@ -2,7 +2,7 @@ import { createAuthClient } from 'better-auth/client';
 import { passkeyClient } from '@better-auth/passkey/client';
 const client = createAuthClient({ plugins: [passkeyClient()] });
 const content = document.querySelector('#content'), error = document.querySelector('#error'), status = document.querySelector('#status');
-const params = new URLSearchParams(location.search), selected = params.get('optimus_method');
+const params = new URLSearchParams(location.search), selected = params.get('mosaic_method');
 const authorizationParams = new URLSearchParams(params); authorizationParams.delete('error'); authorizationParams.delete('error_description');
 const signedQuery = location.pathname === '/login' && params.has('client_id') && params.has('response_type') ? authorizationParams.toString() : '';
 let directory;
@@ -144,7 +144,7 @@ async function renderAccount() {
         const data = Object.fromEntries(new FormData(form)); delete data.confirmation;
         const response = await fetch('/auth/account/password', { method: 'POST', credentials: 'include', headers: { 'content-type': 'application/json' }, body: JSON.stringify(data) });
         if (!response.ok) throw Error(response.status === 403 ? '需要近期身份验证，请重新登录后设置密码' : '密码未建立，请检查用户名和密码格式');
-        await api('sign-out', {}); location.assign('/login?optimus_method=' + (usernameEnabled ? 'username' : 'email'));
+        await api('sign-out', {}); location.assign('/login?mosaic_method=' + (usernameEnabled ? 'username' : 'email'));
       }); }; content.append(node('p', '当前账号尚未设置密码。完成设置后即可使用密码登录。', { className: 'muted' }), form);
     } else {
       content.append(node('p', '当前账号尚未设置密码，请先通过邮箱验证码、登录链接或其它可信方式重新验证。', { className: 'muted' }), node('a', '重新验证身份', { href: '/login' }));

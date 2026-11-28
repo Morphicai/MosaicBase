@@ -7,8 +7,8 @@ import type { NextConfig } from "next";
  *
  * - skipProxyUrlNormalize:重定向必须保留请求的原始来源(含回环主机)。
  * - serverExternalPackages:服务端取数走 @mosaic-base/shell 的模块装配,保持外部化。
- * - `/.well-known/optimus-manifest` 是 manifest 拉取协议的固定路径(manifest.parser 的
- *   MANIFEST_PATH);真实文件放在 public/optimus-manifest.json,这里做一次内部重写对齐协议路径。
+ * - `/.well-known/mosaic-manifest` 是 manifest 拉取协议的固定路径(manifest.parser 的
+ *   MANIFEST_PATH);真实文件放在 public/mosaic-manifest.json,这里做一次内部重写对齐协议路径。
  */
 const nextConfig: NextConfig = {
   reactStrictMode: true,
@@ -23,8 +23,8 @@ const nextConfig: NextConfig = {
   async rewrites() {
     return [
       {
-        source: "/.well-known/optimus-manifest",
-        destination: "/optimus-manifest.json",
+        source: "/.well-known/mosaic-manifest",
+        destination: "/mosaic-manifest.json",
       },
     ];
   },

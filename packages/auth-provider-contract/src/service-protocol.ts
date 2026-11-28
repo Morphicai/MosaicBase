@@ -4,7 +4,7 @@ import { assertNoSensitiveIdentityOutput } from './identity-output';
 import { assertAuthMethodIdentity, type AuthMethodLogo } from './method-identity';
 import type { AuthFormSchema, AuthChallengeSchema } from './form-schema';
 
-export const AUTH_PROVIDER_PROTOCOL = 'optimus.auth-credential/v1' as const;
+export const AUTH_PROVIDER_PROTOCOL = 'mosaic.auth-credential/v1' as const;
 
 /** Server-owned scope, fixed before any user proof reaches a supplier. */
 export interface ProviderFlowContext {
@@ -94,7 +94,7 @@ export function providerAccountIssuer(integrationId: string, identityDomainId: s
   if (![integrationId, identityDomainId].every(value => /^[A-Za-z0-9._:-]{1,128}$/.test(value))) {
     throw new Error('Provider account scope is invalid');
   }
-  return 'optimus://provider/' + encodeURIComponent(integrationId) + '/' + encodeURIComponent(identityDomainId);
+  return 'mosaic://provider/' + encodeURIComponent(integrationId) + '/' + encodeURIComponent(identityDomainId);
 }
 
 /** Reject token-bearing output before signing; profile fields remain display-only. */

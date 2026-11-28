@@ -12,7 +12,7 @@ export function storageMetadata(env, open) {
   if (!file || !existsSync(file)) return { bootstrap: true, managedCredentials: false };
   if (!open) {
     let Database;
-    for (const base of [resolve(process.cwd(), 'package.json'), fileURLToPath(new URL('../../packages/optimus-api/package.json', import.meta.url))]) {
+    for (const base of [resolve(process.cwd(), 'package.json'), fileURLToPath(new URL('../../packages/core/package.json', import.meta.url))]) {
       try { Database = createRequire(base)('better-sqlite3'); break; } catch {}
     }
     if (!Database) throw Error('STORAGE_METADATA_UNAVAILABLE');
@@ -30,9 +30,9 @@ export function storageMetadata(env, open) {
   finally { db?.close(); }
 }
 
-const signing = ['JWT_SECRET', 'CLIENT_USER_JWT_SECRET', 'CRYPTO_SECRET', 'SERVICE_TOKEN_SECRET', 'OPTIMUS_INTERNAL_CALL_SECRET', 'MOSAIC_PREVIEW_SECRET'];
+const signing = ['JWT_SECRET', 'CLIENT_USER_JWT_SECRET', 'CRYPTO_SECRET', 'SERVICE_TOKEN_SECRET', 'MOSAIC_INTERNAL_CALL_SECRET', 'MOSAIC_PREVIEW_SECRET'];
 export function configurationIssues(role, env, storage = { bootstrap: true, managedCredentials: false }) {
-  if (!['core', 'portal', 'admin', 'notes'].includes(role)) return ['Unknown service role'];
+  if (!['core', 'portal', 'default-site', 'admin', 'notes'].includes(role)) return ['Unknown service role'];
   const issues = [];
   // Required keys name only field names and fix actions; placeholder values ("待填") are
   // identified as such instead of being judged illegal. Values are never echoed.
@@ -56,9 +56,6 @@ export function configurationIssues(role, env, storage = { bootstrap: true, mana
       if (!['http:', 'https:'].includes(value.protocol) || value.username || value.password || value.hash || value.search || (originOnly && value.pathname !== '/')) throw Error();
     } catch { issues.push(key + ': invalid ' + (originOnly ? 'origin' : 'URL')); }
   };
-  // Read-compatible legacy names (docs/ENVIRONMENT.md "Naming transition"): the canonical
-  // name wins when both are set; legacy-only configurations still validate their value.
-  const aliasedUrl = (canonical, https, originOnly) => { const { key } = resolveAlias(env, canonical); url(key, https, originOnly); };
   if (env.NODE_ENV !== 'production') issues.push('NODE_ENV: must be production');
   const listenPort = resolveAlias(env, 'PORT');
   if (!/^\d+$/.test(listenPort.value || '') || +listenPort.value < 1 || +listenPort.value > 65535) issues.push(listenPort.key + ': expected 1–65535');
@@ -68,11 +65,31 @@ export function configurationIssues(role, env, storage = { bootstrap: true, mana
       required(key);
       if (env[key] && (!/^[A-Za-z0-9+/]{43}=$/.test(env[key]) || Buffer.from(env[key], 'base64').length !== 32)) issues.push(key + ': expected Base64 encoding of 32 random bytes');
     }
-    for (const [key, value] of Object.entries({ DATABASE_PROVIDER: 'sqlite', SQLITE_DATABASE_PATH: '/data/sqlite/optimus.db', STORAGE_DATA_DIR: '/data/media', TEST_MODE: 'false', BACKUP_ENABLED: 'false' })) {
-      if (env[key] !== value) issues.push(key + ': does not match the hosted SQLite profile');
+    if (env.DATABASE_PROVIDER === 'postgresql') {
+      required('POSTGRES_HOST');
+      if (env.POSTGRES_PORT && (!/^\d+$/.test(env.POSTGRES_PORT) || +env.POSTGRES_PORT < 1 || +env.POSTGRES_PORT > 65535)) {
+        issues.push('POSTGRES_PORT: expected 1–65535');
+      }
+      if (env.MOSAIC_BUNDLED_DATABASE_SECRETS_DIR) {
+        if (env.MOSAIC_BUNDLED_DATABASE_SECRETS_DIR !== '/run/mosaic-database') issues.push('MOSAIC_BUNDLED_DATABASE_SECRETS_DIR: unexpected mount path');
+      } else {
+        required('POSTGRES_DATABASE'); required('POSTGRES_USERNAME'); required('POSTGRES_PASSWORD', 'secret');
+        secret('MOSAIC_CONTENT_SECRET');
+        if (required('MOSAIC_CONTENT_POSTGRES_URL', 'secret')) {
+          try {
+            const target = new URL(env.MOSAIC_CONTENT_POSTGRES_URL);
+            if (!['postgres:', 'postgresql:'].includes(target.protocol) || target.pathname.length < 2) throw new Error();
+          } catch { issues.push('MOSAIC_CONTENT_POSTGRES_URL: expected a PostgreSQL connection URL'); }
+        }
+      }
+    } else {
+      issues.push('DATABASE_PROVIDER: production Core requires the PostgreSQL platform and content profile');
+    }
+    for (const [key, value] of Object.entries({ STORAGE_DATA_DIR: '/data/media', TEST_MODE: 'false', BACKUP_ENABLED: 'false' })) {
+      if (env[key] !== value) issues.push(key + ': does not match the hosted Core profile');
     }
     const schemaSync = resolveAlias(env, 'DATABASE_SYNCHRONIZE');
-    if (schemaSync.value !== 'false') issues.push(schemaSync.key + ': does not match the hosted SQLite profile');
+    if (schemaSync.value !== 'false') issues.push(schemaSync.key + ': automatic database schema synchronization must be disabled');
     const provider = storage.bootstrap ? (env.STORAGE_PROVIDER || 'local') : 'local';
     const s3 = ['s3', 'rustfs', 'r2', 'supabase', 'tos'];
     if (!['local', 'aliyun', ...s3].includes(provider)) issues.push('STORAGE_PROVIDER: unsupported provider');
@@ -124,17 +141,20 @@ export function configurationIssues(role, env, storage = { bootstrap: true, mana
       if (!/^\d+$/.test(env.REDIS_PORT || '') || +env.REDIS_PORT < 1 || +env.REDIS_PORT > 65535) issues.push('REDIS_PORT: expected 1–65535');
       if (env.REDIS_DB !== undefined && (!/^\d+$/.test(env.REDIS_DB) || !Number.isSafeInteger(+env.REDIS_DB))) issues.push('REDIS_DB: expected a nonnegative integer');
     }
-    for (const key of ['MOSAIC_ADMIN_BASE_URL', 'OPTIMUS_NEXT_BASE_URL', 'GATEWAY_PUBLIC_ORIGIN']) url(key, false, !key.includes('API'));
-    aliasedUrl('MOSAIC_API_URL', false, false);
+    for (const key of ['MOSAIC_ADMIN_BASE_URL', 'MOSAIC_PORTAL_BASE_URL', 'GATEWAY_PUBLIC_ORIGIN']) url(key, false, !key.includes('API'));
+    url('MOSAIC_API_URL', false, false);
+    if (env.MOSAIC_SITE_URL) url('MOSAIC_SITE_URL', false, true);
     for (const key of ['SITE_PUBLIC_URL', 'SITE_DOMAIN', 'AUTH_PUBLIC_ORIGIN']) url(key, true, true);
-  } else if (role === 'portal') {
-    secret('MOSAIC_SERVICE_IDENTITY_SECRET'); secret('OPTIMUS_INTERNAL_CALL_SECRET'); aliasedUrl('MOSAIC_API_URL', false, false); required('MOSAIC_APP_ID'); required('MOSAIC_SERVICE_KEY');
+    if (env.MOSAIC_PORTAL_PUBLIC_URL) url('MOSAIC_PORTAL_PUBLIC_URL', true, true);
+  } else if (role === 'portal' || role === 'default-site') {
+    secret('MOSAIC_SERVICE_IDENTITY_SECRET'); secret('MOSAIC_INTERNAL_CALL_SECRET'); url('MOSAIC_API_URL', false, false); required('MOSAIC_APP_ID'); required('MOSAIC_SERVICE_KEY');
+    if (role === 'portal' && env.MOSAIC_SITE_URL) url('MOSAIC_SITE_URL', false, true);
   } else if (role === 'notes') {
     secret('MOSAIC_NOTES_IDENTITY_SECRET'); url('MOSAIC_NOTES_API_URL', false, false);
     if (env.MOSAIC_NOTES_DATABASE_PATH !== '/data/notes/notes.sqlite') issues.push('MOSAIC_NOTES_DATABASE_PATH: expected durable Notes profile');
     if (env.MOSAIC_NOTES_LISTEN_HOST !== '0.0.0.0') issues.push('MOSAIC_NOTES_LISTEN_HOST: expected 0.0.0.0');
   } else {
-    secret('MOSAIC_PREVIEW_SECRET'); aliasedUrl('MOSAIC_API_URL', false, false);
+    secret('MOSAIC_PREVIEW_SECRET'); url('MOSAIC_API_URL', false, false);
     url('MOSAIC_ADMIN_PUBLIC_URL', true, true); url('MOSAIC_PORTAL_PUBLIC_URL', true, true);
   }
   return issues;
@@ -145,7 +165,7 @@ export { configurationNotices };
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   try {
     const role = process.argv[2];
-    const storage = role === 'core' ? storageMetadata(process.env) : undefined;
+    const storage = role === 'core' && process.env.DATABASE_PROVIDER === 'sqlite' ? storageMetadata(process.env) : undefined;
     for (const notice of configurationNotices(process.env)) console.error('Mosaic deployment configuration: ' + notice);
     const issues = configurationIssues(role, process.env, storage);
     if (issues.length) { console.error('Mosaic deployment configuration:\n' + issues.join('\n')); process.exitCode = 1; }

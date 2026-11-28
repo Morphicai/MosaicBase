@@ -10,7 +10,7 @@ export async function createSettingsStore(options) {
     ? { type: 'mysql', host: options.mysql.host, port: options.mysql.port, username: options.mysql.user, password: options.mysql.password, database: options.mysql.database }
     : { type: 'better-sqlite3', database: options.sqlitePath };
   const connection = await createConnection({ ...config, name: 'ba-settings-' + randomUUID(), entities: [Settings], synchronize: false });
-  const repo = connection.getRepository(Settings), key = Buffer.from(hkdfSync('sha256', options.secret, 'optimus-better-auth', 'managed-auth-settings-v1', 32));
+  const repo = connection.getRepository(Settings), key = Buffer.from(hkdfSync('sha256', options.secret, 'mosaic-better-auth', 'managed-auth-settings-v1', 32));
   const encrypt = payload => {
     const iv = randomBytes(12), cipher = createCipheriv('aes-256-gcm', key, iv);
     const body = Buffer.concat([cipher.update(JSON.stringify(payload), 'utf8'), cipher.final()]);

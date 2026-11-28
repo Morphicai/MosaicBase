@@ -1,8 +1,8 @@
 /**
- * Optimus 权限判定核心。
+ * Mosaic 权限判定核心。
  *
  * 一句话：把「这个人/这个服务能不能做这件事」收敛成一个纯函数，
- * 让 optimus-api 守卫、业务子服务守卫、管理端菜单过滤、子应用 iframe 内部
+ * 让 mosaic-core 守卫、业务子服务守卫、管理端菜单过滤、子应用 iframe 内部
  * **四处跑同一份逻辑**。现在这行判断各存一份，必然漂移。
  *
  * 零运行时依赖、不碰任何 node 内置模块——它要能在浏览器里跑，
@@ -275,7 +275,7 @@ export type DefinedPermissions<N extends string, S extends PermissionSpec> = {
  * 整个 DSL 的类型承诺就是空的。有测试钉住这一点。
  *
  * 本来用 TS 5.0 的 `const S` 修饰符可以免掉调用方这个 `as const`,但**不能用**:
- * 消费方(optimus-api / partner-service / optimus-ui)都还在 TS 4.9,
+ * 消费方(mosaic-core / partner-service / optimus-ui)都还在 TS 4.9,
  * `const` 类型参数会出现在 `.d.ts` 里,它们直接解析失败、整个包用不了。
  * 少写九个字符不值得为此卡住三个消费方。等消费方升到 5.x 再换回去。
  */

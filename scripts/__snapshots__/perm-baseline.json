@@ -1,8 +1,8 @@
 {
   "counts": {
-    "total": 388,
-    "admin": 190,
-    "codes": 45
+    "total": 438,
+    "admin": 228,
+    "codes": 53
   },
   "endpoints": [
     {
@@ -26,631 +26,771 @@
       "code": "marketing-service:reward-claim:read"
     },
     {
-      "endpoint": "optimus-api DELETE /article/:articleId/version/:versionId",
+      "endpoint": "mosaic-core DELETE /article/:articleId/version/:versionId",
       "code": "platform:content:write"
     },
     {
-      "endpoint": "optimus-api DELETE /article/:articleId/version/drafts/bulk",
+      "endpoint": "mosaic-core DELETE /article/:articleId/version/drafts/bulk",
       "code": "platform:content:write"
     },
     {
-      "endpoint": "optimus-api DELETE /article/:id/permanent",
+      "endpoint": "mosaic-core DELETE /article/:id/permanent",
       "code": "platform:content:write"
     },
     {
-      "endpoint": "optimus-api DELETE /article/:id",
+      "endpoint": "mosaic-core DELETE /article/:id",
       "code": "platform:content:write"
     },
     {
-      "endpoint": "optimus-api DELETE /category/:id",
+      "endpoint": "mosaic-core DELETE /category/:id",
       "code": "platform:content:write"
     },
     {
-      "endpoint": "optimus-api DELETE /document/:id",
+      "endpoint": "mosaic-core DELETE /document/:id",
       "code": "platform:document:write"
     },
     {
-      "endpoint": "optimus-api DELETE /files/:id",
+      "endpoint": "mosaic-core DELETE /files/:id",
       "code": "platform:file:write"
     },
     {
-      "endpoint": "optimus-api DELETE /form/:id",
+      "endpoint": "mosaic-core DELETE /form/:id",
       "code": "platform:form:write"
     },
     {
-      "endpoint": "optimus-api DELETE /role/:id",
+      "endpoint": "mosaic-core DELETE /role/:id",
       "code": "platform:role:write"
     },
     {
-      "endpoint": "optimus-api DELETE /system/dictionary-collection/:id",
+      "endpoint": "mosaic-core DELETE /system/deploy/apps/:id",
+      "code": "platform:deploy:write"
+    },
+    {
+      "endpoint": "mosaic-core DELETE /system/deploy/code-sources/:id",
+      "code": "platform:deploy:write"
+    },
+    {
+      "endpoint": "mosaic-core DELETE /system/deploy/targets/:id",
+      "code": "platform:deploy:write"
+    },
+    {
+      "endpoint": "mosaic-core DELETE /system/dictionary-collection/:id",
       "code": "platform:dictionary:write"
     },
     {
-      "endpoint": "optimus-api DELETE /system/dictionary/:id",
+      "endpoint": "mosaic-core DELETE /system/dictionary/:id",
       "code": "platform:dictionary:write"
     },
     {
-      "endpoint": "optimus-api DELETE /system/federation/applications/:appId",
-      "code": "platform:service:write"
-    },
-    {
-      "endpoint": "optimus-api DELETE /system/federation/modules/:key",
-      "code": "platform:service:write"
-    },
-    {
-      "endpoint": "optimus-api DELETE /system/i18n/entries/:id",
+      "endpoint": "mosaic-core DELETE /system/i18n/entries/:id",
       "code": "platform:i18n:write"
     },
     {
-      "endpoint": "optimus-api DELETE /system/services/:key",
+      "endpoint": "mosaic-core DELETE /system/secrets/groups/:name/secrets/:key",
+      "code": "platform:secrets:write"
+    },
+    {
+      "endpoint": "mosaic-core DELETE /system/secrets/groups/:name",
+      "code": "platform:secrets:write"
+    },
+    {
+      "endpoint": "mosaic-core DELETE /system/services/:key",
       "code": "platform:service:write"
     },
     {
-      "endpoint": "optimus-api DELETE /system/short-link/:id",
+      "endpoint": "mosaic-core DELETE /system/short-link/:id",
       "code": "platform:short-link:write"
     },
     {
-      "endpoint": "optimus-api DELETE /system/storage/connections/:id",
+      "endpoint": "mosaic-core DELETE /system/storage/connections/:id",
       "code": "platform:storage:write"
     },
     {
-      "endpoint": "optimus-api DELETE /user/:id",
+      "endpoint": "mosaic-core DELETE /user/:id",
       "code": "platform:user:write"
     },
     {
-      "endpoint": "optimus-api GET /article/:articleId/version/:versionId/can-delete",
+      "endpoint": "mosaic-core GET /article/:articleId/version/:versionId/can-delete",
       "code": "platform:content:read"
     },
     {
-      "endpoint": "optimus-api GET /article/:articleId/version/:versionId/compare/:targetVersionId",
+      "endpoint": "mosaic-core GET /article/:articleId/version/:versionId/compare/:targetVersionId",
       "code": "platform:content:read"
     },
     {
-      "endpoint": "optimus-api GET /article/:articleId/version/:versionId",
+      "endpoint": "mosaic-core GET /article/:articleId/version/:versionId",
       "code": "platform:content:read"
     },
     {
-      "endpoint": "optimus-api GET /article/:articleId/version/stats",
+      "endpoint": "mosaic-core GET /article/:articleId/version/stats",
       "code": "platform:content:read"
     },
     {
-      "endpoint": "optimus-api GET /article/:articleId/version",
+      "endpoint": "mosaic-core GET /article/:articleId/version",
       "code": "platform:content:read"
     },
     {
-      "endpoint": "optimus-api GET /article/:id/can-permanent-delete",
+      "endpoint": "mosaic-core GET /article/:id/can-permanent-delete",
       "code": "platform:content:read"
     },
     {
-      "endpoint": "optimus-api GET /article/:id/operation-logs/:type",
+      "endpoint": "mosaic-core GET /article/:id/operation-logs/:type",
       "code": "platform:content:read"
     },
     {
-      "endpoint": "optimus-api GET /article/:id/operation-logs",
+      "endpoint": "mosaic-core GET /article/:id/operation-logs",
       "code": "platform:content:read"
     },
     {
-      "endpoint": "optimus-api GET /article/:id",
+      "endpoint": "mosaic-core GET /article/:id",
       "code": "platform:content:read"
     },
     {
-      "endpoint": "optimus-api GET /article/deleted/list",
+      "endpoint": "mosaic-core GET /article/deleted/list",
       "code": "platform:content:read"
     },
     {
-      "endpoint": "optimus-api GET /article/scheduled/pending",
+      "endpoint": "mosaic-core GET /article/preview-route",
       "code": "platform:content:read"
     },
     {
-      "endpoint": "optimus-api GET /article/search",
+      "endpoint": "mosaic-core GET /article/scheduled/pending",
       "code": "platform:content:read"
     },
     {
-      "endpoint": "optimus-api GET /article/slug/:slug",
+      "endpoint": "mosaic-core GET /article/search",
       "code": "platform:content:read"
     },
     {
-      "endpoint": "optimus-api GET /article/stats/summary",
+      "endpoint": "mosaic-core GET /article/slug/:slug",
       "code": "platform:content:read"
     },
     {
-      "endpoint": "optimus-api GET /article",
+      "endpoint": "mosaic-core GET /article/stats/summary",
       "code": "platform:content:read"
     },
     {
-      "endpoint": "optimus-api GET /backups/download-url",
+      "endpoint": "mosaic-core GET /article",
+      "code": "platform:content:read"
+    },
+    {
+      "endpoint": "mosaic-core GET /backups/download-url",
       "code": "platform:backup:read"
     },
     {
-      "endpoint": "optimus-api GET /backups/download",
+      "endpoint": "mosaic-core GET /backups/download",
       "code": "platform:backup:read"
     },
     {
-      "endpoint": "optimus-api GET /backups/stats",
+      "endpoint": "mosaic-core GET /backups/stats",
       "code": "platform:backup:read"
     },
     {
-      "endpoint": "optimus-api GET /backups",
+      "endpoint": "mosaic-core GET /backups",
       "code": "platform:backup:read"
     },
     {
-      "endpoint": "optimus-api GET /category/:id/config",
+      "endpoint": "mosaic-core GET /category/:id/config",
       "code": "platform:content:read"
     },
     {
-      "endpoint": "optimus-api GET /category/:id",
+      "endpoint": "mosaic-core GET /category/:id",
       "code": "platform:content:read"
     },
     {
-      "endpoint": "optimus-api GET /category/built-in/list",
+      "endpoint": "mosaic-core GET /category/built-in/list",
       "code": "platform:content:read"
     },
     {
-      "endpoint": "optimus-api GET /category/code/:code",
+      "endpoint": "mosaic-core GET /category/code/:code",
       "code": "platform:content:read"
     },
     {
-      "endpoint": "optimus-api GET /category",
+      "endpoint": "mosaic-core GET /category",
       "code": "platform:content:read"
     },
     {
-      "endpoint": "optimus-api GET /client-user/admin/:id",
+      "endpoint": "mosaic-core GET /client-user/admin/:id",
       "code": "platform:client-user:read"
     },
     {
-      "endpoint": "optimus-api GET /client-user/admin/list",
+      "endpoint": "mosaic-core GET /client-user/admin/list",
       "code": "platform:client-user:read"
     },
     {
-      "endpoint": "optimus-api GET /document/checkDocKey/:docKey",
+      "endpoint": "mosaic-core GET /document/checkDocKey/:docKey",
       "code": "platform:document:read"
     },
     {
-      "endpoint": "optimus-api GET /document/getAllMenuDocuments",
+      "endpoint": "mosaic-core GET /document/getAllMenuDocuments",
       "code": "platform:document:read"
     },
     {
-      "endpoint": "optimus-api GET /document/list",
+      "endpoint": "mosaic-core GET /document/list",
       "code": "platform:document:read"
     },
     {
-      "endpoint": "optimus-api GET /files/:id/content",
+      "endpoint": "mosaic-core GET /files/:id/content",
       "code": "platform:file:read"
     },
     {
-      "endpoint": "optimus-api GET /files/checkFileExisting",
+      "endpoint": "mosaic-core GET /files/checkFileExisting",
       "code": "platform:file:write"
     },
     {
-      "endpoint": "optimus-api GET /files/list",
+      "endpoint": "mosaic-core GET /files/list",
       "code": "platform:file:read"
     },
     {
-      "endpoint": "optimus-api GET /form/:id/entries",
+      "endpoint": "mosaic-core GET /form/:id/entries",
       "code": "platform:form:read"
     },
     {
-      "endpoint": "optimus-api GET /form/list",
+      "endpoint": "mosaic-core GET /form/list",
       "code": "platform:form:read"
     },
     {
-      "endpoint": "optimus-api GET /m/contact/feedback/list",
+      "endpoint": "mosaic-core GET /m/contact/feedback/list",
       "code": "platform:contact:read"
     },
     {
-      "endpoint": "optimus-api GET /operation-log/detail/:id",
+      "endpoint": "mosaic-core GET /operation-log/detail/:id",
       "code": "platform:operation-log:read"
     },
     {
-      "endpoint": "optimus-api GET /operation-log/list",
+      "endpoint": "mosaic-core GET /operation-log/list",
       "code": "platform:operation-log:read"
     },
     {
-      "endpoint": "optimus-api GET /operation-log/module/:module",
+      "endpoint": "mosaic-core GET /operation-log/module/:module",
       "code": "platform:operation-log:read"
     },
     {
-      "endpoint": "optimus-api GET /operation-log/statistics",
+      "endpoint": "mosaic-core GET /operation-log/statistics",
       "code": "platform:operation-log:read"
     },
     {
-      "endpoint": "optimus-api GET /operation-log/user/:userId",
+      "endpoint": "mosaic-core GET /operation-log/user/:userId",
       "code": "platform:operation-log:read"
     },
     {
-      "endpoint": "optimus-api GET /role/grantable-catalog",
+      "endpoint": "mosaic-core GET /role/grantable-catalog",
       "code": "platform:permission:write"
     },
     {
-      "endpoint": "optimus-api GET /role/leaders/:roleId",
+      "endpoint": "mosaic-core GET /role/leaders/:roleId",
       "code": "platform:role:read"
     },
     {
-      "endpoint": "optimus-api GET /role/list",
+      "endpoint": "mosaic-core GET /role/list",
       "code": "platform:role:read"
     },
     {
-      "endpoint": "optimus-api GET /role/one/:id/perms",
+      "endpoint": "mosaic-core GET /role/one/:id/perms",
       "code": "platform:role:read"
     },
     {
-      "endpoint": "optimus-api GET /site",
+      "endpoint": "mosaic-core GET /site",
       "code": "platform:document:read"
     },
     {
-      "endpoint": "optimus-api GET /system/agent/tools",
-      "code": "platform:agent:read"
+      "endpoint": "mosaic-core GET /system/application-declarations/:key",
+      "code": "platform:service:read"
     },
     {
-      "endpoint": "optimus-api GET /system/dictionary-collection/:name",
+      "endpoint": "mosaic-core GET /system/application-declarations",
+      "code": "platform:service:read"
+    },
+    {
+      "endpoint": "mosaic-core GET /system/deploy/apps/:id/integration",
+      "code": "platform:deploy:read"
+    },
+    {
+      "endpoint": "mosaic-core GET /system/deploy/apps",
+      "code": "platform:deploy:read"
+    },
+    {
+      "endpoint": "mosaic-core GET /system/deploy/code-sources",
+      "code": "platform:deploy:read"
+    },
+    {
+      "endpoint": "mosaic-core GET /system/deploy/deployments",
+      "code": "platform:deploy:read"
+    },
+    {
+      "endpoint": "mosaic-core GET /system/deploy/health/overview",
+      "code": "platform:deploy:read"
+    },
+    {
+      "endpoint": "mosaic-core GET /system/deploy/targets",
+      "code": "platform:deploy:read"
+    },
+    {
+      "endpoint": "mosaic-core GET /system/dictionary-collection/:name",
       "code": "platform:dictionary:read"
     },
     {
-      "endpoint": "optimus-api GET /system/dictionary-collection",
+      "endpoint": "mosaic-core GET /system/dictionary-collection",
       "code": "platform:dictionary:read"
     },
     {
-      "endpoint": "optimus-api GET /system/dictionary/:collection/:key",
+      "endpoint": "mosaic-core GET /system/dictionary/:collection/:key",
       "code": "platform:dictionary:read"
     },
     {
-      "endpoint": "optimus-api GET /system/dictionary/collection/:collection",
+      "endpoint": "mosaic-core GET /system/dictionary/collection/:collection",
       "code": "platform:dictionary:read"
     },
     {
-      "endpoint": "optimus-api GET /system/dictionary",
+      "endpoint": "mosaic-core GET /system/dictionary",
       "code": "platform:dictionary:read"
     },
     {
-      "endpoint": "optimus-api GET /system/events",
+      "endpoint": "mosaic-core GET /system/events",
       "code": "platform:service:read"
     },
     {
-      "endpoint": "optimus-api GET /system/federation/applications/:appId",
-      "code": "platform:service:read"
-    },
-    {
-      "endpoint": "optimus-api GET /system/federation/applications",
-      "code": "platform:service:read"
-    },
-    {
-      "endpoint": "optimus-api GET /system/federation/modules/:key",
-      "code": "platform:service:read"
-    },
-    {
-      "endpoint": "optimus-api GET /system/federation/modules",
-      "code": "platform:service:read"
-    },
-    {
-      "endpoint": "optimus-api GET /system/i18n/entries/:id",
+      "endpoint": "mosaic-core GET /system/i18n/entries/:id",
       "code": "platform:i18n:read"
     },
     {
-      "endpoint": "optimus-api GET /system/i18n/entries",
+      "endpoint": "mosaic-core GET /system/i18n/entries",
       "code": "platform:i18n:read"
     },
     {
-      "endpoint": "optimus-api GET /system/i18n/export",
+      "endpoint": "mosaic-core GET /system/i18n/export",
       "code": "platform:i18n:read"
     },
     {
-      "endpoint": "optimus-api GET /system/i18n/missing",
+      "endpoint": "mosaic-core GET /system/i18n/missing",
       "code": "platform:i18n:read"
     },
     {
-      "endpoint": "optimus-api GET /system/i18n/namespaces",
+      "endpoint": "mosaic-core GET /system/i18n/namespaces",
       "code": "platform:i18n:read"
     },
     {
-      "endpoint": "optimus-api GET /system/service-applications/:appId/operations",
+      "endpoint": "mosaic-core GET /system/mf/registry",
+      "code": "platform:mf:read"
+    },
+    {
+      "endpoint": "mosaic-core GET /system/secrets/groups/:name/secrets/:key",
+      "code": "platform:secrets:read"
+    },
+    {
+      "endpoint": "mosaic-core GET /system/secrets/groups/:name/secrets",
+      "code": "platform:secrets:read"
+    },
+    {
+      "endpoint": "mosaic-core GET /system/secrets/groups",
+      "code": "platform:secrets:read"
+    },
+    {
+      "endpoint": "mosaic-core GET /system/service-applications/:appId/operations",
       "code": "platform:service:read"
     },
     {
-      "endpoint": "optimus-api GET /system/services/:key/impact",
+      "endpoint": "mosaic-core GET /system/services/:key/impact",
       "code": "platform:service:read"
     },
     {
-      "endpoint": "optimus-api GET /system/services/manifests",
+      "endpoint": "mosaic-core GET /system/services/manifests",
       "code": "platform:service:read"
     },
     {
-      "endpoint": "optimus-api GET /system/services/status",
+      "endpoint": "mosaic-core GET /system/services/status",
       "code": "platform:service:read"
     },
     {
-      "endpoint": "optimus-api GET /system/services/tool-providers",
-      "code": "platform:agent:read"
-    },
-    {
-      "endpoint": "optimus-api GET /system/services",
+      "endpoint": "mosaic-core GET /system/services",
       "code": "platform:service:read"
     },
     {
-      "endpoint": "optimus-api GET /system/short-link/:id",
+      "endpoint": "mosaic-core GET /system/short-link/:id",
       "code": "platform:short-link:read"
     },
     {
-      "endpoint": "optimus-api GET /system/short-link/raw",
+      "endpoint": "mosaic-core GET /system/short-link/raw",
       "code": "platform:short-link:read"
     },
     {
-      "endpoint": "optimus-api GET /system/short-link",
+      "endpoint": "mosaic-core GET /system/short-link",
       "code": "platform:short-link:read"
     },
     {
-      "endpoint": "optimus-api GET /system/storage/configuration",
+      "endpoint": "mosaic-core GET /system/storage/configuration",
       "code": "platform:storage:read"
     },
     {
-      "endpoint": "optimus-api GET /system/storage/operations",
+      "endpoint": "mosaic-core GET /system/storage/operations",
       "code": "platform:storage:read"
     },
     {
-      "endpoint": "optimus-api GET /user/:id/role",
+      "endpoint": "mosaic-core GET /user/:id/role",
       "code": "platform:user:read"
     },
     {
-      "endpoint": "optimus-api GET /user/list",
+      "endpoint": "mosaic-core GET /user/list",
       "code": "platform:user:read"
     },
     {
-      "endpoint": "optimus-api GET /user/one/info",
+      "endpoint": "mosaic-core GET /user/one/info",
       "code": "platform:user:read"
     },
     {
-      "endpoint": "optimus-api POST /ai/assist",
+      "endpoint": "mosaic-core POST /ai/assist",
       "code": "platform:content:write"
     },
     {
-      "endpoint": "optimus-api POST /article/:articleId/version/:versionId/revert",
+      "endpoint": "mosaic-core POST /article/:articleId/version/:versionId/revert",
       "code": "platform:content:write"
     },
     {
-      "endpoint": "optimus-api POST /article/:id/archive",
+      "endpoint": "mosaic-core POST /article/:id/archive",
       "code": "platform:content:write"
     },
     {
-      "endpoint": "optimus-api POST /article/:id/publish",
+      "endpoint": "mosaic-core POST /article/:id/publish",
       "code": "platform:content:write"
     },
     {
-      "endpoint": "optimus-api POST /article/:id/restore",
+      "endpoint": "mosaic-core POST /article/:id/restore",
       "code": "platform:content:write"
     },
     {
-      "endpoint": "optimus-api POST /article/:id/translations",
+      "endpoint": "mosaic-core POST /article/:id/translations",
       "code": "platform:content:write"
     },
     {
-      "endpoint": "optimus-api POST /article",
+      "endpoint": "mosaic-core POST /article",
       "code": "platform:content:write"
     },
     {
-      "endpoint": "optimus-api POST /backups/trigger",
+      "endpoint": "mosaic-core POST /backups/trigger",
       "code": "platform:backup:write"
     },
     {
-      "endpoint": "optimus-api POST /category/:id/validate-article",
+      "endpoint": "mosaic-core POST /category/:id/validate-article",
       "code": "platform:content:write"
     },
     {
-      "endpoint": "optimus-api POST /category",
+      "endpoint": "mosaic-core POST /category",
       "code": "platform:content:write"
     },
     {
-      "endpoint": "optimus-api POST /document/updateById/:id",
+      "endpoint": "mosaic-core POST /document/updateById/:id",
       "code": "platform:document:write"
     },
     {
-      "endpoint": "optimus-api POST /document/update",
+      "endpoint": "mosaic-core POST /document/update",
       "code": "platform:document:write"
     },
     {
-      "endpoint": "optimus-api POST /document",
+      "endpoint": "mosaic-core POST /document",
       "code": "platform:document:write"
     },
     {
-      "endpoint": "optimus-api POST /files/upload",
+      "endpoint": "mosaic-core POST /files/upload",
       "code": "platform:file:write"
     },
     {
-      "endpoint": "optimus-api POST /form/generate",
+      "endpoint": "mosaic-core POST /form/generate",
       "code": "platform:form:write"
     },
     {
-      "endpoint": "optimus-api POST /form",
+      "endpoint": "mosaic-core POST /form",
       "code": "platform:form:write"
     },
     {
-      "endpoint": "optimus-api POST /m/contact/update/:id",
+      "endpoint": "mosaic-core POST /m/contact/update/:id",
       "code": "platform:contact:write"
     },
     {
-      "endpoint": "optimus-api POST /m/contact",
+      "endpoint": "mosaic-core POST /m/contact",
       "code": "platform:contact:write"
     },
     {
-      "endpoint": "optimus-api POST /register",
+      "endpoint": "mosaic-core POST /register",
       "code": "platform:user:write"
     },
     {
-      "endpoint": "optimus-api POST /role/createRoleLeaders",
+      "endpoint": "mosaic-core POST /role/createRoleLeaders",
       "code": "platform:role:write"
     },
     {
-      "endpoint": "optimus-api POST /role/removeRoleLeaders",
+      "endpoint": "mosaic-core POST /role/removeRoleLeaders",
       "code": "platform:role:write"
     },
     {
-      "endpoint": "optimus-api POST /role",
+      "endpoint": "mosaic-core POST /role",
       "code": "platform:role:write"
     },
     {
-      "endpoint": "optimus-api POST /site/language-impact/preview",
+      "endpoint": "mosaic-core POST /site/language-impact/preview",
       "code": "platform:document:write"
     },
     {
-      "endpoint": "optimus-api POST /system/dictionary-collection",
-      "code": "platform:dictionary:write"
-    },
-    {
-      "endpoint": "optimus-api POST /system/dictionary",
-      "code": "platform:dictionary:write"
-    },
-    {
-      "endpoint": "optimus-api POST /system/events",
-      "code": "platform:agent:write"
-    },
-    {
-      "endpoint": "optimus-api POST /system/federation/modules",
+      "endpoint": "mosaic-core POST /system/application-declarations/:key/approve",
       "code": "platform:service:write"
     },
     {
-      "endpoint": "optimus-api POST /system/i18n/entries",
+      "endpoint": "mosaic-core POST /system/application-declarations/:key/enabled",
+      "code": "platform:service:write"
+    },
+    {
+      "endpoint": "mosaic-core POST /system/application-declarations/:key/publication",
+      "code": "platform:service:write"
+    },
+    {
+      "endpoint": "mosaic-core POST /system/application-declarations/:key/source",
+      "code": "platform:service:write"
+    },
+    {
+      "endpoint": "mosaic-core POST /system/application-declarations",
+      "code": "platform:service:write"
+    },
+    {
+      "endpoint": "mosaic-core POST /system/deploy/apps/:id/env-overrides",
+      "code": "platform:deploy:write"
+    },
+    {
+      "endpoint": "mosaic-core POST /system/deploy/apps/:id/integration/approve",
+      "code": "platform:deploy:approve"
+    },
+    {
+      "endpoint": "mosaic-core POST /system/deploy/apps/:id/integration/reject",
+      "code": "platform:deploy:approve"
+    },
+    {
+      "endpoint": "mosaic-core POST /system/deploy/apps/:id/secret-env",
+      "code": "platform:deploy:write"
+    },
+    {
+      "endpoint": "mosaic-core POST /system/deploy/apps/preview",
+      "code": "platform:deploy:write"
+    },
+    {
+      "endpoint": "mosaic-core POST /system/deploy/apps",
+      "code": "platform:deploy:write"
+    },
+    {
+      "endpoint": "mosaic-core POST /system/deploy/code-sources/:id/prepare-repo",
+      "code": "platform:deploy:write"
+    },
+    {
+      "endpoint": "mosaic-core POST /system/deploy/code-sources/deploy-keys",
+      "code": "platform:deploy:write"
+    },
+    {
+      "endpoint": "mosaic-core POST /system/deploy/code-sources",
+      "code": "platform:deploy:write"
+    },
+    {
+      "endpoint": "mosaic-core POST /system/deploy/deployments/:id/refresh",
+      "code": "platform:deploy:write"
+    },
+    {
+      "endpoint": "mosaic-core POST /system/deploy/health/probe",
+      "code": "platform:deploy:write"
+    },
+    {
+      "endpoint": "mosaic-core POST /system/deploy/targets/:id/disable",
+      "code": "platform:deploy:write"
+    },
+    {
+      "endpoint": "mosaic-core POST /system/deploy/targets/:id/enable",
+      "code": "platform:deploy:write"
+    },
+    {
+      "endpoint": "mosaic-core POST /system/deploy/targets/:id/probe",
+      "code": "platform:deploy:write"
+    },
+    {
+      "endpoint": "mosaic-core POST /system/deploy/targets/:id/rotate-token",
+      "code": "platform:deploy:write"
+    },
+    {
+      "endpoint": "mosaic-core POST /system/deploy/targets",
+      "code": "platform:deploy:write"
+    },
+    {
+      "endpoint": "mosaic-core POST /system/dictionary-collection",
+      "code": "platform:dictionary:write"
+    },
+    {
+      "endpoint": "mosaic-core POST /system/dictionary",
+      "code": "platform:dictionary:write"
+    },
+    {
+      "endpoint": "mosaic-core POST /system/i18n/entries",
       "code": "platform:i18n:write"
     },
     {
-      "endpoint": "optimus-api POST /system/i18n/import/preview",
+      "endpoint": "mosaic-core POST /system/i18n/import/preview",
       "code": "platform:i18n:write"
     },
     {
-      "endpoint": "optimus-api POST /system/i18n/import",
+      "endpoint": "mosaic-core POST /system/i18n/import",
       "code": "platform:i18n:write"
     },
     {
-      "endpoint": "optimus-api POST /system/service-applications/:appId/diagnose",
+      "endpoint": "mosaic-core POST /system/mf/identities/revoke",
+      "code": "platform:mf:grant"
+    },
+    {
+      "endpoint": "mosaic-core POST /system/mf/identities",
+      "code": "platform:mf:grant"
+    },
+    {
+      "endpoint": "mosaic-core POST /system/mf/selection",
+      "code": "platform:mf:activate"
+    },
+    {
+      "endpoint": "mosaic-core POST /system/secrets/groups/:name/secrets/:key/rotate",
+      "code": "platform:secrets:rotate"
+    },
+    {
+      "endpoint": "mosaic-core POST /system/secrets/groups/:name/secrets/:key/values",
+      "code": "platform:secrets:write"
+    },
+    {
+      "endpoint": "mosaic-core POST /system/secrets/groups/:name/secrets",
+      "code": "platform:secrets:write"
+    },
+    {
+      "endpoint": "mosaic-core POST /system/secrets/groups",
+      "code": "platform:secrets:write"
+    },
+    {
+      "endpoint": "mosaic-core POST /system/service-applications/:appId/diagnose",
       "code": "platform:service:read"
     },
     {
-      "endpoint": "optimus-api POST /system/services/:key/gateway/rollback",
+      "endpoint": "mosaic-core POST /system/services/:key/gateway/rollback",
       "code": "platform:service:write"
     },
     {
-      "endpoint": "optimus-api POST /system/services/:key/install/retry",
+      "endpoint": "mosaic-core POST /system/services/:key/install/retry",
       "code": "platform:service:write"
     },
     {
-      "endpoint": "optimus-api POST /system/services/:key/manifest/approve",
+      "endpoint": "mosaic-core POST /system/services/:key/manifest/approve",
       "code": "platform:service:write"
     },
     {
-      "endpoint": "optimus-api POST /system/services/:key/manifest/reject",
+      "endpoint": "mosaic-core POST /system/services/:key/manifest/reject",
       "code": "platform:service:write"
     },
     {
-      "endpoint": "optimus-api POST /system/services/discover",
+      "endpoint": "mosaic-core POST /system/services/discover",
       "code": "platform:service:write"
     },
     {
-      "endpoint": "optimus-api POST /system/services",
+      "endpoint": "mosaic-core POST /system/services",
       "code": "platform:service:write"
     },
     {
-      "endpoint": "optimus-api POST /system/short-link",
+      "endpoint": "mosaic-core POST /system/short-link",
       "code": "platform:short-link:write"
     },
     {
-      "endpoint": "optimus-api POST /system/storage/configuration/commit",
+      "endpoint": "mosaic-core POST /system/storage/configuration/commit",
       "code": "platform:storage:write"
     },
     {
-      "endpoint": "optimus-api POST /system/storage/connections/:id/revisions/:revisionId/test",
+      "endpoint": "mosaic-core POST /system/storage/connections/:id/revisions/:revisionId/test",
       "code": "platform:storage:write"
     },
     {
-      "endpoint": "optimus-api POST /system/storage/connections/:id/revisions",
+      "endpoint": "mosaic-core POST /system/storage/connections/:id/revisions",
       "code": "platform:storage:write"
     },
     {
-      "endpoint": "optimus-api POST /system/storage/connections",
+      "endpoint": "mosaic-core POST /system/storage/connections",
       "code": "platform:storage:write"
     },
     {
-      "endpoint": "optimus-api POST /system/storage/operations/:id/retry",
+      "endpoint": "mosaic-core POST /system/storage/operations/:id/retry",
       "code": "platform:storage:write"
     },
     {
-      "endpoint": "optimus-api POST /user/import",
+      "endpoint": "mosaic-core POST /user/import",
       "code": "platform:user:write"
     },
     {
-      "endpoint": "optimus-api POST /user/role/update",
+      "endpoint": "mosaic-core POST /user/role/update",
       "code": "platform:user:write"
     },
     {
-      "endpoint": "optimus-api PUT /article/:id/schedule",
+      "endpoint": "mosaic-core PUT /article/:id/schedule",
       "code": "platform:content:write"
     },
     {
-      "endpoint": "optimus-api PUT /article/:id",
+      "endpoint": "mosaic-core PUT /article/:id",
       "code": "platform:content:write"
     },
     {
-      "endpoint": "optimus-api PUT /category/:id",
+      "endpoint": "mosaic-core PUT /category/:id",
       "code": "platform:content:write"
     },
     {
-      "endpoint": "optimus-api PUT /client-user/admin/:id/status",
+      "endpoint": "mosaic-core PUT /client-user/admin/:id/status",
       "code": "platform:client-user:write"
     },
     {
-      "endpoint": "optimus-api PUT /form/:id",
+      "endpoint": "mosaic-core PUT /form/:id",
       "code": "platform:form:write"
     },
     {
-      "endpoint": "optimus-api PUT /role/:id/perms",
+      "endpoint": "mosaic-core PUT /role/:id/perms",
       "code": "platform:permission:write"
     },
     {
-      "endpoint": "optimus-api PUT /role",
+      "endpoint": "mosaic-core PUT /role",
       "code": "platform:role:write"
     },
     {
-      "endpoint": "optimus-api PUT /site",
+      "endpoint": "mosaic-core PUT /site",
       "code": "platform:document:write"
     },
     {
-      "endpoint": "optimus-api PUT /system/dictionary-collection/:id",
+      "endpoint": "mosaic-core PUT /system/deploy/apps/:id/manifest",
+      "code": "platform:deploy:write"
+    },
+    {
+      "endpoint": "mosaic-core PUT /system/dictionary-collection/:id",
       "code": "platform:dictionary:write"
     },
     {
-      "endpoint": "optimus-api PUT /system/dictionary/:id",
+      "endpoint": "mosaic-core PUT /system/dictionary/:id",
       "code": "platform:dictionary:write"
     },
     {
-      "endpoint": "optimus-api PUT /system/federation/applications/:appId",
-      "code": "platform:service:write"
-    },
-    {
-      "endpoint": "optimus-api PUT /system/federation/modules/:key",
-      "code": "platform:service:write"
-    },
-    {
-      "endpoint": "optimus-api PUT /system/i18n/entries/:id",
+      "endpoint": "mosaic-core PUT /system/i18n/entries/:id",
       "code": "platform:i18n:write"
     },
     {
-      "endpoint": "optimus-api PUT /system/i18n/translation",
+      "endpoint": "mosaic-core PUT /system/i18n/translation",
       "code": "platform:i18n:write"
     },
     {
-      "endpoint": "optimus-api PUT /system/services/:key",
+      "endpoint": "mosaic-core PUT /system/services/:key",
       "code": "platform:service:write"
     },
     {
-      "endpoint": "optimus-api PUT /system/short-link/:id",
+      "endpoint": "mosaic-core PUT /system/short-link/:id",
       "code": "platform:short-link:write"
     },
     {
-      "endpoint": "optimus-api PUT /user/password/reset/:userId",
+      "endpoint": "mosaic-core PUT /user/password/reset/:userId",
       "code": "platform:user:write"
     },
     {
-      "endpoint": "optimus-api PUT /user/status/change",
+      "endpoint": "mosaic-core PUT /user/status/change",
       "code": "platform:user:write"
     },
     {
-      "endpoint": "optimus-api PUT /user",
+      "endpoint": "mosaic-core PUT /user",
       "code": "platform:user:write"
     },
     {
@@ -768,422 +908,504 @@
   ],
   "access": {
     "1:Administrator": [
-      "marketing-service DELETE /reward-claim-record",
-      "marketing-service GET /activity",
-      "marketing-service GET /appointment/export",
-      "marketing-service GET /appointment/list",
-      "marketing-service GET /reward-claim-record",
-      "optimus-api DELETE /article/:articleId/version/:versionId",
-      "optimus-api DELETE /article/:articleId/version/drafts/bulk",
-      "optimus-api DELETE /article/:id",
-      "optimus-api DELETE /article/:id/permanent",
-      "optimus-api DELETE /category/:id",
-      "optimus-api DELETE /document/:id",
-      "optimus-api DELETE /files/:id",
-      "optimus-api DELETE /form/:id",
-      "optimus-api DELETE /role/:id",
-      "optimus-api DELETE /system/dictionary-collection/:id",
-      "optimus-api DELETE /system/dictionary/:id",
-      "optimus-api DELETE /system/federation/applications/:appId",
-      "optimus-api DELETE /system/federation/modules/:key",
-      "optimus-api DELETE /system/i18n/entries/:id",
-      "optimus-api DELETE /system/services/:key",
-      "optimus-api DELETE /system/short-link/:id",
-      "optimus-api DELETE /user/:id",
-      "optimus-api GET /article",
-      "optimus-api GET /article/:articleId/version",
-      "optimus-api GET /article/:articleId/version/:versionId",
-      "optimus-api GET /article/:articleId/version/:versionId/can-delete",
-      "optimus-api GET /article/:articleId/version/:versionId/compare/:targetVersionId",
-      "optimus-api GET /article/:articleId/version/stats",
-      "optimus-api GET /article/:id",
-      "optimus-api GET /article/:id/can-permanent-delete",
-      "optimus-api GET /article/:id/operation-logs",
-      "optimus-api GET /article/:id/operation-logs/:type",
-      "optimus-api GET /article/deleted/list",
-      "optimus-api GET /article/scheduled/pending",
-      "optimus-api GET /article/search",
-      "optimus-api GET /article/slug/:slug",
-      "optimus-api GET /article/stats/summary",
-      "optimus-api GET /backups",
-      "optimus-api GET /backups/download",
-      "optimus-api GET /backups/download-url",
-      "optimus-api GET /backups/stats",
-      "optimus-api GET /category",
-      "optimus-api GET /category/:id",
-      "optimus-api GET /category/:id/config",
-      "optimus-api GET /category/built-in/list",
-      "optimus-api GET /category/code/:code",
-      "optimus-api GET /document/checkDocKey/:docKey",
-      "optimus-api GET /document/getAllMenuDocuments",
-      "optimus-api GET /document/list",
-      "optimus-api GET /files/:id/content",
-      "optimus-api GET /files/checkFileExisting",
-      "optimus-api GET /files/list",
-      "optimus-api GET /form/:id/entries",
-      "optimus-api GET /form/list",
-      "optimus-api GET /m/contact/feedback/list",
-      "optimus-api GET /operation-log/detail/:id",
-      "optimus-api GET /operation-log/list",
-      "optimus-api GET /operation-log/module/:module",
-      "optimus-api GET /operation-log/statistics",
-      "optimus-api GET /operation-log/user/:userId",
-      "optimus-api GET /role/grantable-catalog",
-      "optimus-api GET /role/leaders/:roleId",
-      "optimus-api GET /role/list",
-      "optimus-api GET /role/one/:id/perms",
-      "optimus-api GET /site",
-      "optimus-api GET /system/agent/tools",
-      "optimus-api GET /system/dictionary",
-      "optimus-api GET /system/dictionary-collection",
-      "optimus-api GET /system/dictionary-collection/:name",
-      "optimus-api GET /system/dictionary/:collection/:key",
-      "optimus-api GET /system/dictionary/collection/:collection",
-      "optimus-api GET /system/events",
-      "optimus-api GET /system/federation/applications",
-      "optimus-api GET /system/federation/applications/:appId",
-      "optimus-api GET /system/federation/modules",
-      "optimus-api GET /system/federation/modules/:key",
-      "optimus-api GET /system/i18n/entries",
-      "optimus-api GET /system/i18n/entries/:id",
-      "optimus-api GET /system/i18n/export",
-      "optimus-api GET /system/i18n/missing",
-      "optimus-api GET /system/i18n/namespaces",
-      "optimus-api GET /system/service-applications/:appId/operations",
-      "optimus-api GET /system/services",
-      "optimus-api GET /system/services/:key/impact",
-      "optimus-api GET /system/services/manifests",
-      "optimus-api GET /system/services/status",
-      "optimus-api GET /system/services/tool-providers",
-      "optimus-api GET /system/short-link",
-      "optimus-api GET /system/short-link/:id",
-      "optimus-api GET /system/short-link/raw",
-      "optimus-api GET /user/:id/role",
-      "optimus-api GET /user/list",
-      "optimus-api GET /user/one/info",
-      "optimus-api POST /ai/assist",
-      "optimus-api POST /article",
-      "optimus-api POST /article/:articleId/version/:versionId/revert",
-      "optimus-api POST /article/:id/archive",
-      "optimus-api POST /article/:id/publish",
-      "optimus-api POST /article/:id/restore",
-      "optimus-api POST /article/:id/translations",
-      "optimus-api POST /backups/trigger",
-      "optimus-api POST /category",
-      "optimus-api POST /category/:id/validate-article",
-      "optimus-api POST /document",
-      "optimus-api POST /document/update",
-      "optimus-api POST /document/updateById/:id",
-      "optimus-api POST /files/upload",
-      "optimus-api POST /form",
-      "optimus-api POST /form/generate",
-      "optimus-api POST /m/contact",
-      "optimus-api POST /m/contact/update/:id",
-      "optimus-api POST /register",
-      "optimus-api POST /role",
-      "optimus-api POST /role/createRoleLeaders",
-      "optimus-api POST /role/removeRoleLeaders",
-      "optimus-api POST /site/language-impact/preview",
-      "optimus-api POST /system/dictionary",
-      "optimus-api POST /system/dictionary-collection",
-      "optimus-api POST /system/events",
-      "optimus-api POST /system/federation/modules",
-      "optimus-api POST /system/i18n/entries",
-      "optimus-api POST /system/i18n/import",
-      "optimus-api POST /system/i18n/import/preview",
-      "optimus-api POST /system/service-applications/:appId/diagnose",
-      "optimus-api POST /system/services",
-      "optimus-api POST /system/services/:key/gateway/rollback",
-      "optimus-api POST /system/services/:key/install/retry",
-      "optimus-api POST /system/services/:key/manifest/approve",
-      "optimus-api POST /system/services/:key/manifest/reject",
-      "optimus-api POST /system/services/discover",
-      "optimus-api POST /system/short-link",
-      "optimus-api POST /user/import",
-      "optimus-api POST /user/role/update",
-      "optimus-api PUT /article/:id",
-      "optimus-api PUT /article/:id/schedule",
-      "optimus-api PUT /category/:id",
-      "optimus-api PUT /form/:id",
-      "optimus-api PUT /role",
-      "optimus-api PUT /role/:id/perms",
-      "optimus-api PUT /site",
-      "optimus-api PUT /system/dictionary-collection/:id",
-      "optimus-api PUT /system/dictionary/:id",
-      "optimus-api PUT /system/federation/applications/:appId",
-      "optimus-api PUT /system/federation/modules/:key",
-      "optimus-api PUT /system/i18n/entries/:id",
-      "optimus-api PUT /system/i18n/translation",
-      "optimus-api PUT /system/services/:key",
-      "optimus-api PUT /system/short-link/:id",
-      "optimus-api PUT /user",
-      "optimus-api PUT /user/password/reset/:userId",
-      "optimus-api PUT /user/status/change",
-      "order-service GET /admin/:orderNo",
-      "order-service GET /admin/list",
-      "order-service GET /admin/products",
-      "order-service GET /admin/stats",
-      "order-service PATCH /admin/products/:id/status",
-      "order-service POST /admin/:orderNo/fulfillment/retry",
-      "order-service POST /admin/products",
-      "order-service PUT /admin/products/:id",
-      "partner-service GET /admin/:partnerId",
-      "partner-service GET /dashboard",
-      "partner-service GET /external-task/statistics",
-      "partner-service GET /external-task/submissions",
-      "partner-service GET /external-task/submissions/:id",
-      "partner-service GET /partners",
-      "partner-service GET /partners/:partnerId",
-      "partner-service GET /partners/:partnerId/analyze-invite-tasks",
-      "partner-service GET /partners/:partnerId/channels",
-      "partner-service GET /partners/:partnerId/points",
-      "partner-service GET /partners/:partnerId/task-logs",
-      "partner-service GET /partners/:partnerId/team",
-      "partner-service POST /cache/refresh",
-      "partner-service POST /external-task/submissions/:id/approve",
-      "partner-service POST /external-task/submissions/:id/reject",
-      "partner-service POST /partners/:partnerId/correct-uplink",
-      "partner-service POST /partners/:partnerId/fix-invite-tasks",
-      "partner-service PUT /partners/:partnerId/freeze",
-      "partner-service PUT /partners/:partnerId/remark",
-      "partner-service PUT /partners/:partnerId/unfreeze"
+      "mosaic-core DELETE /article/:articleId/version/:versionId",
+      "mosaic-core DELETE /article/:articleId/version/drafts/bulk",
+      "mosaic-core DELETE /article/:id",
+      "mosaic-core DELETE /article/:id/permanent",
+      "mosaic-core DELETE /category/:id",
+      "mosaic-core DELETE /document/:id",
+      "mosaic-core DELETE /files/:id",
+      "mosaic-core DELETE /form/:id",
+      "mosaic-core DELETE /role/:id",
+      "mosaic-core DELETE /system/deploy/apps/:id",
+      "mosaic-core DELETE /system/deploy/code-sources/:id",
+      "mosaic-core DELETE /system/deploy/targets/:id",
+      "mosaic-core DELETE /system/dictionary-collection/:id",
+      "mosaic-core DELETE /system/dictionary/:id",
+      "mosaic-core DELETE /system/i18n/entries/:id",
+      "mosaic-core DELETE /system/services/:key",
+      "mosaic-core DELETE /system/short-link/:id",
+      "mosaic-core DELETE /system/storage/connections/:id",
+      "mosaic-core DELETE /user/:id",
+      "mosaic-core GET /article",
+      "mosaic-core GET /article/:articleId/version",
+      "mosaic-core GET /article/:articleId/version/:versionId",
+      "mosaic-core GET /article/:articleId/version/:versionId/can-delete",
+      "mosaic-core GET /article/:articleId/version/:versionId/compare/:targetVersionId",
+      "mosaic-core GET /article/:articleId/version/stats",
+      "mosaic-core GET /article/:id",
+      "mosaic-core GET /article/:id/can-permanent-delete",
+      "mosaic-core GET /article/:id/operation-logs",
+      "mosaic-core GET /article/:id/operation-logs/:type",
+      "mosaic-core GET /article/deleted/list",
+      "mosaic-core GET /article/preview-route",
+      "mosaic-core GET /article/scheduled/pending",
+      "mosaic-core GET /article/search",
+      "mosaic-core GET /article/slug/:slug",
+      "mosaic-core GET /article/stats/summary",
+      "mosaic-core GET /category",
+      "mosaic-core GET /category/:id",
+      "mosaic-core GET /category/:id/config",
+      "mosaic-core GET /category/built-in/list",
+      "mosaic-core GET /category/code/:code",
+      "mosaic-core GET /client-user/admin/:id",
+      "mosaic-core GET /client-user/admin/list",
+      "mosaic-core GET /document/checkDocKey/:docKey",
+      "mosaic-core GET /document/getAllMenuDocuments",
+      "mosaic-core GET /document/list",
+      "mosaic-core GET /files/:id/content",
+      "mosaic-core GET /files/checkFileExisting",
+      "mosaic-core GET /files/list",
+      "mosaic-core GET /form/:id/entries",
+      "mosaic-core GET /form/list",
+      "mosaic-core GET /m/contact/feedback/list",
+      "mosaic-core GET /operation-log/detail/:id",
+      "mosaic-core GET /operation-log/list",
+      "mosaic-core GET /operation-log/module/:module",
+      "mosaic-core GET /operation-log/statistics",
+      "mosaic-core GET /operation-log/user/:userId",
+      "mosaic-core GET /role/grantable-catalog",
+      "mosaic-core GET /role/leaders/:roleId",
+      "mosaic-core GET /role/list",
+      "mosaic-core GET /role/one/:id/perms",
+      "mosaic-core GET /site",
+      "mosaic-core GET /system/application-declarations",
+      "mosaic-core GET /system/application-declarations/:key",
+      "mosaic-core GET /system/deploy/apps",
+      "mosaic-core GET /system/deploy/apps/:id/integration",
+      "mosaic-core GET /system/deploy/code-sources",
+      "mosaic-core GET /system/deploy/deployments",
+      "mosaic-core GET /system/deploy/health/overview",
+      "mosaic-core GET /system/deploy/targets",
+      "mosaic-core GET /system/dictionary",
+      "mosaic-core GET /system/dictionary-collection",
+      "mosaic-core GET /system/dictionary-collection/:name",
+      "mosaic-core GET /system/dictionary/:collection/:key",
+      "mosaic-core GET /system/dictionary/collection/:collection",
+      "mosaic-core GET /system/events",
+      "mosaic-core GET /system/i18n/entries",
+      "mosaic-core GET /system/i18n/entries/:id",
+      "mosaic-core GET /system/i18n/export",
+      "mosaic-core GET /system/i18n/missing",
+      "mosaic-core GET /system/i18n/namespaces",
+      "mosaic-core GET /system/mf/registry",
+      "mosaic-core GET /system/service-applications/:appId/operations",
+      "mosaic-core GET /system/services",
+      "mosaic-core GET /system/services/:key/impact",
+      "mosaic-core GET /system/services/manifests",
+      "mosaic-core GET /system/services/status",
+      "mosaic-core GET /system/short-link",
+      "mosaic-core GET /system/short-link/:id",
+      "mosaic-core GET /system/short-link/raw",
+      "mosaic-core GET /system/storage/configuration",
+      "mosaic-core GET /system/storage/operations",
+      "mosaic-core GET /user/:id/role",
+      "mosaic-core GET /user/list",
+      "mosaic-core GET /user/one/info",
+      "mosaic-core POST /ai/assist",
+      "mosaic-core POST /article",
+      "mosaic-core POST /article/:articleId/version/:versionId/revert",
+      "mosaic-core POST /article/:id/archive",
+      "mosaic-core POST /article/:id/publish",
+      "mosaic-core POST /article/:id/restore",
+      "mosaic-core POST /article/:id/translations",
+      "mosaic-core POST /category",
+      "mosaic-core POST /category/:id/validate-article",
+      "mosaic-core POST /document",
+      "mosaic-core POST /document/update",
+      "mosaic-core POST /document/updateById/:id",
+      "mosaic-core POST /files/upload",
+      "mosaic-core POST /form",
+      "mosaic-core POST /form/generate",
+      "mosaic-core POST /m/contact",
+      "mosaic-core POST /m/contact/update/:id",
+      "mosaic-core POST /register",
+      "mosaic-core POST /role",
+      "mosaic-core POST /role/createRoleLeaders",
+      "mosaic-core POST /role/removeRoleLeaders",
+      "mosaic-core POST /site/language-impact/preview",
+      "mosaic-core POST /system/application-declarations",
+      "mosaic-core POST /system/application-declarations/:key/approve",
+      "mosaic-core POST /system/application-declarations/:key/enabled",
+      "mosaic-core POST /system/application-declarations/:key/publication",
+      "mosaic-core POST /system/application-declarations/:key/source",
+      "mosaic-core POST /system/deploy/apps",
+      "mosaic-core POST /system/deploy/apps/:id/env-overrides",
+      "mosaic-core POST /system/deploy/apps/:id/integration/approve",
+      "mosaic-core POST /system/deploy/apps/:id/integration/reject",
+      "mosaic-core POST /system/deploy/apps/:id/secret-env",
+      "mosaic-core POST /system/deploy/apps/preview",
+      "mosaic-core POST /system/deploy/code-sources",
+      "mosaic-core POST /system/deploy/code-sources/:id/prepare-repo",
+      "mosaic-core POST /system/deploy/code-sources/deploy-keys",
+      "mosaic-core POST /system/deploy/deployments/:id/refresh",
+      "mosaic-core POST /system/deploy/health/probe",
+      "mosaic-core POST /system/deploy/targets",
+      "mosaic-core POST /system/deploy/targets/:id/disable",
+      "mosaic-core POST /system/deploy/targets/:id/enable",
+      "mosaic-core POST /system/deploy/targets/:id/probe",
+      "mosaic-core POST /system/deploy/targets/:id/rotate-token",
+      "mosaic-core POST /system/dictionary",
+      "mosaic-core POST /system/dictionary-collection",
+      "mosaic-core POST /system/i18n/entries",
+      "mosaic-core POST /system/i18n/import",
+      "mosaic-core POST /system/i18n/import/preview",
+      "mosaic-core POST /system/mf/identities",
+      "mosaic-core POST /system/mf/identities/revoke",
+      "mosaic-core POST /system/mf/selection",
+      "mosaic-core POST /system/service-applications/:appId/diagnose",
+      "mosaic-core POST /system/services",
+      "mosaic-core POST /system/services/:key/gateway/rollback",
+      "mosaic-core POST /system/services/:key/install/retry",
+      "mosaic-core POST /system/services/:key/manifest/approve",
+      "mosaic-core POST /system/services/:key/manifest/reject",
+      "mosaic-core POST /system/services/discover",
+      "mosaic-core POST /system/short-link",
+      "mosaic-core POST /system/storage/configuration/commit",
+      "mosaic-core POST /system/storage/connections",
+      "mosaic-core POST /system/storage/connections/:id/revisions",
+      "mosaic-core POST /system/storage/connections/:id/revisions/:revisionId/test",
+      "mosaic-core POST /system/storage/operations/:id/retry",
+      "mosaic-core POST /user/import",
+      "mosaic-core POST /user/role/update",
+      "mosaic-core PUT /article/:id",
+      "mosaic-core PUT /article/:id/schedule",
+      "mosaic-core PUT /category/:id",
+      "mosaic-core PUT /client-user/admin/:id/status",
+      "mosaic-core PUT /form/:id",
+      "mosaic-core PUT /role",
+      "mosaic-core PUT /role/:id/perms",
+      "mosaic-core PUT /site",
+      "mosaic-core PUT /system/deploy/apps/:id/manifest",
+      "mosaic-core PUT /system/dictionary-collection/:id",
+      "mosaic-core PUT /system/dictionary/:id",
+      "mosaic-core PUT /system/i18n/entries/:id",
+      "mosaic-core PUT /system/i18n/translation",
+      "mosaic-core PUT /system/services/:key",
+      "mosaic-core PUT /system/short-link/:id",
+      "mosaic-core PUT /user",
+      "mosaic-core PUT /user/password/reset/:userId",
+      "mosaic-core PUT /user/status/change"
     ],
     "2:Content editor": [
-      "marketing-service DELETE /reward-claim-record",
-      "marketing-service GET /activity",
-      "marketing-service GET /appointment/export",
-      "marketing-service GET /appointment/list",
-      "marketing-service GET /reward-claim-record",
-      "optimus-api DELETE /article/:articleId/version/:versionId",
-      "optimus-api DELETE /article/:articleId/version/drafts/bulk",
-      "optimus-api DELETE /article/:id",
-      "optimus-api DELETE /article/:id/permanent",
-      "optimus-api DELETE /category/:id",
-      "optimus-api DELETE /document/:id",
-      "optimus-api DELETE /files/:id",
-      "optimus-api DELETE /system/dictionary-collection/:id",
-      "optimus-api DELETE /system/dictionary/:id",
-      "optimus-api DELETE /system/federation/applications/:appId",
-      "optimus-api DELETE /system/federation/modules/:key",
-      "optimus-api DELETE /system/i18n/entries/:id",
-      "optimus-api DELETE /system/services/:key",
-      "optimus-api DELETE /system/short-link/:id",
-      "optimus-api GET /article",
-      "optimus-api GET /article/:articleId/version",
-      "optimus-api GET /article/:articleId/version/:versionId",
-      "optimus-api GET /article/:articleId/version/:versionId/can-delete",
-      "optimus-api GET /article/:articleId/version/:versionId/compare/:targetVersionId",
-      "optimus-api GET /article/:articleId/version/stats",
-      "optimus-api GET /article/:id",
-      "optimus-api GET /article/:id/can-permanent-delete",
-      "optimus-api GET /article/:id/operation-logs",
-      "optimus-api GET /article/:id/operation-logs/:type",
-      "optimus-api GET /article/deleted/list",
-      "optimus-api GET /article/scheduled/pending",
-      "optimus-api GET /article/search",
-      "optimus-api GET /article/slug/:slug",
-      "optimus-api GET /article/stats/summary",
-      "optimus-api GET /backups",
-      "optimus-api GET /backups/download",
-      "optimus-api GET /backups/download-url",
-      "optimus-api GET /backups/stats",
-      "optimus-api GET /category",
-      "optimus-api GET /category/:id",
-      "optimus-api GET /category/:id/config",
-      "optimus-api GET /category/built-in/list",
-      "optimus-api GET /category/code/:code",
-      "optimus-api GET /document/checkDocKey/:docKey",
-      "optimus-api GET /document/getAllMenuDocuments",
-      "optimus-api GET /document/list",
-      "optimus-api GET /files/:id/content",
-      "optimus-api GET /files/checkFileExisting",
-      "optimus-api GET /files/list",
-      "optimus-api GET /m/contact/feedback/list",
-      "optimus-api GET /operation-log/detail/:id",
-      "optimus-api GET /operation-log/list",
-      "optimus-api GET /operation-log/module/:module",
-      "optimus-api GET /operation-log/statistics",
-      "optimus-api GET /operation-log/user/:userId",
-      "optimus-api GET /site",
-      "optimus-api GET /system/agent/tools",
-      "optimus-api GET /system/dictionary",
-      "optimus-api GET /system/dictionary-collection",
-      "optimus-api GET /system/dictionary-collection/:name",
-      "optimus-api GET /system/dictionary/:collection/:key",
-      "optimus-api GET /system/dictionary/collection/:collection",
-      "optimus-api GET /system/events",
-      "optimus-api GET /system/federation/applications",
-      "optimus-api GET /system/federation/applications/:appId",
-      "optimus-api GET /system/federation/modules",
-      "optimus-api GET /system/federation/modules/:key",
-      "optimus-api GET /system/i18n/entries",
-      "optimus-api GET /system/i18n/entries/:id",
-      "optimus-api GET /system/i18n/export",
-      "optimus-api GET /system/i18n/missing",
-      "optimus-api GET /system/i18n/namespaces",
-      "optimus-api GET /system/service-applications/:appId/operations",
-      "optimus-api GET /system/services",
-      "optimus-api GET /system/services/:key/impact",
-      "optimus-api GET /system/services/manifests",
-      "optimus-api GET /system/services/status",
-      "optimus-api GET /system/services/tool-providers",
-      "optimus-api GET /system/short-link",
-      "optimus-api GET /system/short-link/:id",
-      "optimus-api GET /system/short-link/raw",
-      "optimus-api POST /ai/assist",
-      "optimus-api POST /article",
-      "optimus-api POST /article/:articleId/version/:versionId/revert",
-      "optimus-api POST /article/:id/archive",
-      "optimus-api POST /article/:id/publish",
-      "optimus-api POST /article/:id/restore",
-      "optimus-api POST /article/:id/translations",
-      "optimus-api POST /backups/trigger",
-      "optimus-api POST /category",
-      "optimus-api POST /category/:id/validate-article",
-      "optimus-api POST /document",
-      "optimus-api POST /document/update",
-      "optimus-api POST /document/updateById/:id",
-      "optimus-api POST /files/upload",
-      "optimus-api POST /m/contact",
-      "optimus-api POST /m/contact/update/:id",
-      "optimus-api POST /site/language-impact/preview",
-      "optimus-api POST /system/dictionary",
-      "optimus-api POST /system/dictionary-collection",
-      "optimus-api POST /system/events",
-      "optimus-api POST /system/federation/modules",
-      "optimus-api POST /system/i18n/entries",
-      "optimus-api POST /system/i18n/import",
-      "optimus-api POST /system/i18n/import/preview",
-      "optimus-api POST /system/service-applications/:appId/diagnose",
-      "optimus-api POST /system/services",
-      "optimus-api POST /system/services/:key/gateway/rollback",
-      "optimus-api POST /system/services/:key/install/retry",
-      "optimus-api POST /system/services/:key/manifest/approve",
-      "optimus-api POST /system/services/:key/manifest/reject",
-      "optimus-api POST /system/services/discover",
-      "optimus-api POST /system/short-link",
-      "optimus-api PUT /article/:id",
-      "optimus-api PUT /article/:id/schedule",
-      "optimus-api PUT /category/:id",
-      "optimus-api PUT /site",
-      "optimus-api PUT /system/dictionary-collection/:id",
-      "optimus-api PUT /system/dictionary/:id",
-      "optimus-api PUT /system/federation/applications/:appId",
-      "optimus-api PUT /system/federation/modules/:key",
-      "optimus-api PUT /system/i18n/entries/:id",
-      "optimus-api PUT /system/i18n/translation",
-      "optimus-api PUT /system/services/:key",
-      "optimus-api PUT /system/short-link/:id",
-      "order-service GET /admin/:orderNo",
-      "order-service GET /admin/list",
-      "order-service GET /admin/stats",
-      "partner-service GET /admin/:partnerId",
-      "partner-service GET /dashboard",
-      "partner-service GET /external-task/statistics",
-      "partner-service GET /external-task/submissions",
-      "partner-service GET /external-task/submissions/:id",
-      "partner-service GET /partners",
-      "partner-service GET /partners/:partnerId",
-      "partner-service GET /partners/:partnerId/analyze-invite-tasks",
-      "partner-service GET /partners/:partnerId/channels",
-      "partner-service GET /partners/:partnerId/points",
-      "partner-service GET /partners/:partnerId/task-logs",
-      "partner-service GET /partners/:partnerId/team",
-      "partner-service POST /cache/refresh",
-      "partner-service POST /external-task/submissions/:id/approve",
-      "partner-service POST /external-task/submissions/:id/reject",
-      "partner-service POST /partners/:partnerId/correct-uplink",
-      "partner-service POST /partners/:partnerId/fix-invite-tasks",
-      "partner-service PUT /partners/:partnerId/freeze",
-      "partner-service PUT /partners/:partnerId/remark",
-      "partner-service PUT /partners/:partnerId/unfreeze"
+      "mosaic-core DELETE /article/:articleId/version/:versionId",
+      "mosaic-core DELETE /article/:articleId/version/drafts/bulk",
+      "mosaic-core DELETE /article/:id",
+      "mosaic-core DELETE /article/:id/permanent",
+      "mosaic-core DELETE /category/:id",
+      "mosaic-core DELETE /files/:id",
+      "mosaic-core GET /article",
+      "mosaic-core GET /article/:articleId/version",
+      "mosaic-core GET /article/:articleId/version/:versionId",
+      "mosaic-core GET /article/:articleId/version/:versionId/can-delete",
+      "mosaic-core GET /article/:articleId/version/:versionId/compare/:targetVersionId",
+      "mosaic-core GET /article/:articleId/version/stats",
+      "mosaic-core GET /article/:id",
+      "mosaic-core GET /article/:id/can-permanent-delete",
+      "mosaic-core GET /article/:id/operation-logs",
+      "mosaic-core GET /article/:id/operation-logs/:type",
+      "mosaic-core GET /article/deleted/list",
+      "mosaic-core GET /article/preview-route",
+      "mosaic-core GET /article/scheduled/pending",
+      "mosaic-core GET /article/search",
+      "mosaic-core GET /article/slug/:slug",
+      "mosaic-core GET /article/stats/summary",
+      "mosaic-core GET /category",
+      "mosaic-core GET /category/:id",
+      "mosaic-core GET /category/:id/config",
+      "mosaic-core GET /category/built-in/list",
+      "mosaic-core GET /category/code/:code",
+      "mosaic-core GET /files/:id/content",
+      "mosaic-core GET /files/checkFileExisting",
+      "mosaic-core GET /files/list",
+      "mosaic-core POST /ai/assist",
+      "mosaic-core POST /article",
+      "mosaic-core POST /article/:articleId/version/:versionId/revert",
+      "mosaic-core POST /article/:id/archive",
+      "mosaic-core POST /article/:id/publish",
+      "mosaic-core POST /article/:id/restore",
+      "mosaic-core POST /article/:id/translations",
+      "mosaic-core POST /category",
+      "mosaic-core POST /category/:id/validate-article",
+      "mosaic-core POST /files/upload",
+      "mosaic-core PUT /article/:id",
+      "mosaic-core PUT /article/:id/schedule",
+      "mosaic-core PUT /category/:id"
     ],
-    "3:Member": [],
+    "3:Read-only reviewer": [
+      "mosaic-core GET /article",
+      "mosaic-core GET /article/:articleId/version",
+      "mosaic-core GET /article/:articleId/version/:versionId",
+      "mosaic-core GET /article/:articleId/version/:versionId/can-delete",
+      "mosaic-core GET /article/:articleId/version/:versionId/compare/:targetVersionId",
+      "mosaic-core GET /article/:articleId/version/stats",
+      "mosaic-core GET /article/:id",
+      "mosaic-core GET /article/:id/can-permanent-delete",
+      "mosaic-core GET /article/:id/operation-logs",
+      "mosaic-core GET /article/:id/operation-logs/:type",
+      "mosaic-core GET /article/deleted/list",
+      "mosaic-core GET /article/preview-route",
+      "mosaic-core GET /article/scheduled/pending",
+      "mosaic-core GET /article/search",
+      "mosaic-core GET /article/slug/:slug",
+      "mosaic-core GET /article/stats/summary",
+      "mosaic-core GET /category",
+      "mosaic-core GET /category/:id",
+      "mosaic-core GET /category/:id/config",
+      "mosaic-core GET /category/built-in/list",
+      "mosaic-core GET /category/code/:code",
+      "mosaic-core GET /document/checkDocKey/:docKey",
+      "mosaic-core GET /document/getAllMenuDocuments",
+      "mosaic-core GET /document/list",
+      "mosaic-core GET /files/:id/content",
+      "mosaic-core GET /files/list",
+      "mosaic-core GET /site"
+    ],
+    "4:Operations": [
+      "mosaic-core DELETE /system/deploy/apps/:id",
+      "mosaic-core DELETE /system/deploy/code-sources/:id",
+      "mosaic-core DELETE /system/deploy/targets/:id",
+      "mosaic-core GET /operation-log/detail/:id",
+      "mosaic-core GET /operation-log/list",
+      "mosaic-core GET /operation-log/module/:module",
+      "mosaic-core GET /operation-log/statistics",
+      "mosaic-core GET /operation-log/user/:userId",
+      "mosaic-core GET /system/application-declarations",
+      "mosaic-core GET /system/application-declarations/:key",
+      "mosaic-core GET /system/deploy/apps",
+      "mosaic-core GET /system/deploy/apps/:id/integration",
+      "mosaic-core GET /system/deploy/code-sources",
+      "mosaic-core GET /system/deploy/deployments",
+      "mosaic-core GET /system/deploy/health/overview",
+      "mosaic-core GET /system/deploy/targets",
+      "mosaic-core GET /system/events",
+      "mosaic-core GET /system/mf/registry",
+      "mosaic-core GET /system/service-applications/:appId/operations",
+      "mosaic-core GET /system/services",
+      "mosaic-core GET /system/services/:key/impact",
+      "mosaic-core GET /system/services/manifests",
+      "mosaic-core GET /system/services/status",
+      "mosaic-core GET /system/storage/configuration",
+      "mosaic-core GET /system/storage/operations",
+      "mosaic-core POST /system/deploy/apps",
+      "mosaic-core POST /system/deploy/apps/:id/env-overrides",
+      "mosaic-core POST /system/deploy/apps/:id/secret-env",
+      "mosaic-core POST /system/deploy/apps/preview",
+      "mosaic-core POST /system/deploy/code-sources",
+      "mosaic-core POST /system/deploy/code-sources/:id/prepare-repo",
+      "mosaic-core POST /system/deploy/code-sources/deploy-keys",
+      "mosaic-core POST /system/deploy/deployments/:id/refresh",
+      "mosaic-core POST /system/deploy/health/probe",
+      "mosaic-core POST /system/deploy/targets",
+      "mosaic-core POST /system/deploy/targets/:id/disable",
+      "mosaic-core POST /system/deploy/targets/:id/enable",
+      "mosaic-core POST /system/deploy/targets/:id/probe",
+      "mosaic-core POST /system/deploy/targets/:id/rotate-token",
+      "mosaic-core POST /system/service-applications/:appId/diagnose",
+      "mosaic-core PUT /system/deploy/apps/:id/manifest"
+    ],
+    "5:Developer": [
+      "mosaic-core GET /system/application-declarations",
+      "mosaic-core GET /system/application-declarations/:key",
+      "mosaic-core GET /system/deploy/apps",
+      "mosaic-core GET /system/deploy/apps/:id/integration",
+      "mosaic-core GET /system/deploy/code-sources",
+      "mosaic-core GET /system/deploy/deployments",
+      "mosaic-core GET /system/deploy/health/overview",
+      "mosaic-core GET /system/deploy/targets",
+      "mosaic-core GET /system/events",
+      "mosaic-core GET /system/mf/registry",
+      "mosaic-core GET /system/service-applications/:appId/operations",
+      "mosaic-core GET /system/services",
+      "mosaic-core GET /system/services/:key/impact",
+      "mosaic-core GET /system/services/manifests",
+      "mosaic-core GET /system/services/status",
+      "mosaic-core POST /system/service-applications/:appId/diagnose"
+    ],
+    "6:Product manager": [
+      "mosaic-core GET /article",
+      "mosaic-core GET /article/:articleId/version",
+      "mosaic-core GET /article/:articleId/version/:versionId",
+      "mosaic-core GET /article/:articleId/version/:versionId/can-delete",
+      "mosaic-core GET /article/:articleId/version/:versionId/compare/:targetVersionId",
+      "mosaic-core GET /article/:articleId/version/stats",
+      "mosaic-core GET /article/:id",
+      "mosaic-core GET /article/:id/can-permanent-delete",
+      "mosaic-core GET /article/:id/operation-logs",
+      "mosaic-core GET /article/:id/operation-logs/:type",
+      "mosaic-core GET /article/deleted/list",
+      "mosaic-core GET /article/preview-route",
+      "mosaic-core GET /article/scheduled/pending",
+      "mosaic-core GET /article/search",
+      "mosaic-core GET /article/slug/:slug",
+      "mosaic-core GET /article/stats/summary",
+      "mosaic-core GET /category",
+      "mosaic-core GET /category/:id",
+      "mosaic-core GET /category/:id/config",
+      "mosaic-core GET /category/built-in/list",
+      "mosaic-core GET /category/code/:code",
+      "mosaic-core GET /document/checkDocKey/:docKey",
+      "mosaic-core GET /document/getAllMenuDocuments",
+      "mosaic-core GET /document/list",
+      "mosaic-core GET /files/:id/content",
+      "mosaic-core GET /files/list",
+      "mosaic-core GET /site",
+      "mosaic-core GET /system/deploy/apps",
+      "mosaic-core GET /system/deploy/apps/:id/integration",
+      "mosaic-core GET /system/deploy/code-sources",
+      "mosaic-core GET /system/deploy/deployments",
+      "mosaic-core GET /system/deploy/health/overview",
+      "mosaic-core GET /system/deploy/targets",
+      "mosaic-core GET /system/i18n/entries",
+      "mosaic-core GET /system/i18n/entries/:id",
+      "mosaic-core GET /system/i18n/export",
+      "mosaic-core GET /system/i18n/missing",
+      "mosaic-core GET /system/i18n/namespaces"
+    ],
+    "7:Growth marketer": [
+      "mosaic-core DELETE /article/:articleId/version/:versionId",
+      "mosaic-core DELETE /article/:articleId/version/drafts/bulk",
+      "mosaic-core DELETE /article/:id",
+      "mosaic-core DELETE /article/:id/permanent",
+      "mosaic-core DELETE /category/:id",
+      "mosaic-core DELETE /files/:id",
+      "mosaic-core DELETE /system/short-link/:id",
+      "mosaic-core GET /article",
+      "mosaic-core GET /article/:articleId/version",
+      "mosaic-core GET /article/:articleId/version/:versionId",
+      "mosaic-core GET /article/:articleId/version/:versionId/can-delete",
+      "mosaic-core GET /article/:articleId/version/:versionId/compare/:targetVersionId",
+      "mosaic-core GET /article/:articleId/version/stats",
+      "mosaic-core GET /article/:id",
+      "mosaic-core GET /article/:id/can-permanent-delete",
+      "mosaic-core GET /article/:id/operation-logs",
+      "mosaic-core GET /article/:id/operation-logs/:type",
+      "mosaic-core GET /article/deleted/list",
+      "mosaic-core GET /article/preview-route",
+      "mosaic-core GET /article/scheduled/pending",
+      "mosaic-core GET /article/search",
+      "mosaic-core GET /article/slug/:slug",
+      "mosaic-core GET /article/stats/summary",
+      "mosaic-core GET /category",
+      "mosaic-core GET /category/:id",
+      "mosaic-core GET /category/:id/config",
+      "mosaic-core GET /category/built-in/list",
+      "mosaic-core GET /category/code/:code",
+      "mosaic-core GET /files/:id/content",
+      "mosaic-core GET /files/checkFileExisting",
+      "mosaic-core GET /files/list",
+      "mosaic-core GET /system/short-link",
+      "mosaic-core GET /system/short-link/:id",
+      "mosaic-core GET /system/short-link/raw",
+      "mosaic-core POST /ai/assist",
+      "mosaic-core POST /article",
+      "mosaic-core POST /article/:articleId/version/:versionId/revert",
+      "mosaic-core POST /article/:id/archive",
+      "mosaic-core POST /article/:id/publish",
+      "mosaic-core POST /article/:id/restore",
+      "mosaic-core POST /article/:id/translations",
+      "mosaic-core POST /category",
+      "mosaic-core POST /category/:id/validate-article",
+      "mosaic-core POST /files/upload",
+      "mosaic-core POST /system/short-link",
+      "mosaic-core PUT /article/:id",
+      "mosaic-core PUT /article/:id/schedule",
+      "mosaic-core PUT /category/:id",
+      "mosaic-core PUT /system/short-link/:id"
+    ],
     "匿名:无凭据": [
-      "marketing-service GET /.well-known/optimus-manifest",
+      "marketing-service GET /.well-known/mosaic-manifest",
       "marketing-service GET /appointment/stats",
       "marketing-service GET /appointment/stats/channel",
       "marketing-service GET /appointment/stats/detail",
       "marketing-service GET /appointment/stats/stage",
       "marketing-service GET /health",
       "marketing-service GET /metrics-lite",
-      "marketing-service POST /.well-known/optimus-install",
-      "optimus-api DELETE /user-data/:collection/:key",
-      "optimus-api GET /",
-      "optimus-api GET /api/debug-sentry",
-      "optimus-api GET /auth/admin/public-config",
-      "optimus-api GET /auth/callback",
-      "optimus-api GET /auth/links/pending",
-      "optimus-api GET /auth/realms/:realmKey/public-config",
-      "optimus-api GET /auth/session",
-      "optimus-api GET /auth/transactions/:transactionId/status",
-      "optimus-api GET /dictionary/:collection",
-      "optimus-api GET /dictionary/:collection/:key",
-      "optimus-api GET /environment",
-      "optimus-api GET /files/health",
-      "optimus-api GET /health",
-      "optimus-api GET /hooks/deploy",
-      "optimus-api GET /i18n/:namespace",
-      "optimus-api GET /m/contact",
-      "optimus-api GET /metrics-lite",
-      "optimus-api GET /perm/user/check/:permission",
-      "optimus-api GET /perm/user/codes",
-      "optimus-api GET /proxy/file/:fileKey(*",
-      "optimus-api GET /public/articles",
-      "optimus-api GET /public/articles/:id",
-      "optimus-api GET /public/articles/preview/:id",
-      "optimus-api GET /public/articles/search",
-      "optimus-api GET /public/articles/slug/:slug",
-      "optimus-api GET /public/document/:docKey",
-      "optimus-api GET /public/form/:slug",
-      "optimus-api GET /public/shell/:appId/bootstrap",
-      "optimus-api GET /public/short-link/resolve/:token",
-      "optimus-api GET /public/site",
-      "optimus-api GET /public/zone-routes",
-      "optimus-api GET /setup/status",
-      "optimus-api GET /system/services/entries",
-      "optimus-api GET /system/workbench/summary",
-      "optimus-api GET /user-data/:collection",
-      "optimus-api GET /user-data/:collection/:key",
-      "optimus-api GET /user/me",
-      "optimus-api POST /auth/admin/logout-all",
-      "optimus-api POST /auth/admin/sso/exchange",
-      "optimus-api POST /auth/discover",
-      "optimus-api POST /auth/embed/:key/session",
-      "optimus-api POST /auth/introspect",
-      "optimus-api POST /auth/realms/:realmKey/begin",
-      "optimus-api POST /auth/realms/:realmKey/connections/:connectionKey/register",
-      "optimus-api POST /auth/session/logout",
-      "optimus-api POST /auth/session/refresh",
-      "optimus-api POST /auth/transactions/:transactionId/actions/:action",
-      "optimus-api POST /auth/transactions/:transactionId/cancel",
-      "optimus-api POST /auth/transactions/:transactionId/complete",
-      "optimus-api POST /changePassword",
-      "optimus-api POST /dictionary/:collection",
-      "optimus-api POST /document/getAppLatestResource",
-      "optimus-api POST /document/getAppResource",
-      "optimus-api POST /document/getResById/:id",
-      "optimus-api POST /login",
-      "optimus-api POST /login/challenge",
-      "optimus-api POST /m/contact/feedback",
-      "optimus-api POST /perm/user/verify",
-      "optimus-api POST /public/form/:slug/entries",
-      "optimus-api POST /setup/initialize",
-      "optimus-api POST /update/token",
-      "optimus-api PUT /dictionary/:collection/:key",
-      "optimus-api PUT /user-data/:collection/:key",
-      "optimus-api PUT /user/me",
-      "order-service GET /.well-known/optimus-manifest",
+      "marketing-service POST /.well-known/mosaic-install",
+      "mosaic-core DELETE /user-data/:collection/:key",
+      "mosaic-core GET /",
+      "mosaic-core GET /api/debug-sentry",
+      "mosaic-core GET /auth/admin/public-config",
+      "mosaic-core GET /auth/callback",
+      "mosaic-core GET /auth/invitations/:token",
+      "mosaic-core GET /auth/links/pending",
+      "mosaic-core GET /auth/realms/:realmKey/public-config",
+      "mosaic-core GET /auth/session",
+      "mosaic-core GET /auth/transactions/:transactionId/status",
+      "mosaic-core GET /dictionary/:collection",
+      "mosaic-core GET /dictionary/:collection/:key",
+      "mosaic-core GET /environment",
+      "mosaic-core GET /files/health",
+      "mosaic-core GET /health",
+      "mosaic-core GET /hooks/deploy",
+      "mosaic-core GET /i18n/:namespace",
+      "mosaic-core GET /m/contact",
+      "mosaic-core GET /metrics-lite",
+      "mosaic-core GET /perm/user/check/:permission",
+      "mosaic-core GET /perm/user/codes",
+      "mosaic-core GET /proxy/file/:fileKey(*",
+      "mosaic-core GET /public/apps/:key",
+      "mosaic-core GET /public/articles",
+      "mosaic-core GET /public/articles/:id",
+      "mosaic-core GET /public/articles/preview/:id",
+      "mosaic-core GET /public/articles/search",
+      "mosaic-core GET /public/articles/slug/:slug",
+      "mosaic-core GET /public/document/:docKey",
+      "mosaic-core GET /public/form/:slug",
+      "mosaic-core GET /public/locale",
+      "mosaic-core GET /public/mf/registry",
+      "mosaic-core GET /public/short-link/resolve/:token",
+      "mosaic-core GET /public/site",
+      "mosaic-core GET /public/zone-routes",
+      "mosaic-core GET /setup/status",
+      "mosaic-core GET /system/services/entries",
+      "mosaic-core GET /system/workbench/summary",
+      "mosaic-core GET /user-data/:collection",
+      "mosaic-core GET /user-data/:collection/:key",
+      "mosaic-core GET /user/me",
+      "mosaic-core POST /auth/admin/logout-all",
+      "mosaic-core POST /auth/admin/sso/exchange",
+      "mosaic-core POST /auth/discover",
+      "mosaic-core POST /auth/embed/:key/session",
+      "mosaic-core POST /auth/introspect",
+      "mosaic-core POST /auth/invitations/:token/activate-local",
+      "mosaic-core POST /auth/invitations/:token/begin-verify",
+      "mosaic-core POST /auth/invitations/:token/confirm-verify",
+      "mosaic-core POST /auth/realms/:realmKey/begin",
+      "mosaic-core POST /auth/realms/:realmKey/connections/:connectionKey/register",
+      "mosaic-core POST /auth/session/logout",
+      "mosaic-core POST /auth/session/refresh",
+      "mosaic-core POST /auth/transactions/:transactionId/actions/:action",
+      "mosaic-core POST /auth/transactions/:transactionId/cancel",
+      "mosaic-core POST /auth/transactions/:transactionId/complete",
+      "mosaic-core POST /changePassword",
+      "mosaic-core POST /dictionary/:collection",
+      "mosaic-core POST /document/getAppLatestResource",
+      "mosaic-core POST /document/getAppResource",
+      "mosaic-core POST /document/getResById/:id",
+      "mosaic-core POST /login",
+      "mosaic-core POST /login/challenge",
+      "mosaic-core POST /m/contact/feedback",
+      "mosaic-core POST /perm/user/verify",
+      "mosaic-core POST /public/form/:slug/entries",
+      "mosaic-core POST /setup/initialize",
+      "mosaic-core POST /system/deploy/apps/:id/deploy",
+      "mosaic-core POST /update/token",
+      "mosaic-core PUT /dictionary/:collection/:key",
+      "mosaic-core PUT /public/locale",
+      "mosaic-core PUT /user-data/:collection/:key",
+      "mosaic-core PUT /user/me",
+      "order-service GET /.well-known/mosaic-manifest",
       "order-service GET /health",
       "order-service GET /metrics-lite",
       "order-service GET /products",
       "order-service GET /products/:productId/params",
-      "order-service POST /.well-known/optimus-install",
+      "order-service POST /.well-known/mosaic-install",
       "order-service POST /payment-callback",
-      "partner-service GET /.well-known/optimus-manifest",
+      "partner-service GET /.well-known/mosaic-manifest",
       "partner-service GET /health",
       "partner-service GET /metrics-lite",
-      "partner-service POST /.well-known/optimus-install"
+      "partner-service POST /.well-known/mosaic-install"
     ],
     "客户端用户:C端 token": [
       "marketing-service GET /appointment/status",
@@ -1191,17 +1413,17 @@
       "marketing-service POST /appointment/create",
       "marketing-service POST /reward-claim-record",
       "marketing-service PUT /reward-claim-record/status",
-      "optimus-api GET /auth/identifiers",
-      "optimus-api GET /client-user/me",
-      "optimus-api GET /client-user/profile",
-      "optimus-api GET /files/:id/client-content",
-      "optimus-api POST /auth/identifiers/:identifierId/unbind",
-      "optimus-api POST /auth/identifiers/claims",
-      "optimus-api POST /auth/identifiers/claims/:claimId/confirm",
-      "optimus-api POST /auth/identifiers/disputes",
-      "optimus-api POST /auth/links/pending/complete",
-      "optimus-api POST /files/client-upload",
-      "optimus-api POST /system/short-link/client-shorten",
+      "mosaic-core GET /auth/identifiers",
+      "mosaic-core GET /client-user/me",
+      "mosaic-core GET /client-user/profile",
+      "mosaic-core GET /files/:id/client-content",
+      "mosaic-core POST /auth/identifiers/:identifierId/unbind",
+      "mosaic-core POST /auth/identifiers/claims",
+      "mosaic-core POST /auth/identifiers/claims/:claimId/confirm",
+      "mosaic-core POST /auth/identifiers/disputes",
+      "mosaic-core POST /auth/links/pending/complete",
+      "mosaic-core POST /files/client-upload",
+      "mosaic-core POST /system/short-link/client-shorten",
       "order-service GET /:orderNo/payment-detail",
       "order-service GET /:orderNo/payment-status",
       "order-service GET /:orderNo/poll-payment",
@@ -1237,75 +1459,79 @@
     ],
     "服务身份:service token": [
       "marketing-service GET /chain-check",
-      "optimus-api GET /internal/shell/:appId/bootstrap",
-      "optimus-api GET /service/user-profile/basic/:userId",
-      "optimus-api GET /service/user-profile/full/:userId",
-      "optimus-api POST /auth/internal-introspect",
-      "optimus-api POST /service/cache/delete",
-      "optimus-api POST /service/cache/get",
-      "optimus-api POST /service/cache/has",
-      "optimus-api POST /service/cache/set",
-      "optimus-api POST /service/cache/set-many",
-      "optimus-api POST /service/cache/ttl",
+      "mosaic-core GET /internal/mf/registry",
+      "mosaic-core GET /service/user-profile/basic/:userId",
+      "mosaic-core GET /service/user-profile/full/:userId",
+      "mosaic-core POST /auth/internal-introspect",
+      "mosaic-core POST /service/cache/delete",
+      "mosaic-core POST /service/cache/get",
+      "mosaic-core POST /service/cache/has",
+      "mosaic-core POST /service/cache/set",
+      "mosaic-core POST /service/cache/set-many",
+      "mosaic-core POST /service/cache/ttl",
       "order-service POST /create-order",
       "partner-service GET /service-check"
     ],
     "超管专属:type=0": [
-      "optimus-api DELETE /auth/onboarding/integrations/:integrationKey",
-      "optimus-api GET /auth/control/admin-identities",
-      "optimus-api GET /auth/control/applications",
-      "optimus-api GET /auth/control/connections/archived",
-      "optimus-api GET /auth/control/connections/test",
-      "optimus-api GET /auth/control/identifier-disputes",
-      "optimus-api GET /auth/control/readiness",
-      "optimus-api GET /auth/control/summary",
-      "optimus-api GET /auth/credentials",
-      "optimus-api GET /auth/credentials/:credentialRef",
-      "optimus-api GET /auth/onboarding/'integrations/:key/inspection'",
-      "optimus-api GET /auth/onboarding/'integrations/:key/settings'",
-      "optimus-api GET /auth/onboarding/catalog",
-      "optimus-api GET /auth/onboarding/integrations",
-      "optimus-api GET /auth/onboarding/integrations/:integrationKey/methods",
-      "optimus-api GET /auth/onboarding/sources/:sourceType/:sourceKey/checks",
-      "optimus-api POST /auth/control/admin-identities",
-      "optimus-api POST /auth/control/admin-identities/:adminIdentityId/revoke",
-      "optimus-api POST /auth/control/applications",
-      "optimus-api POST /auth/control/connections",
-      "optimus-api POST /auth/control/connections/:connectionKey/archive",
-      "optimus-api POST /auth/control/connections/:connectionKey/configuration",
-      "optimus-api POST /auth/control/connections/:connectionKey/restore",
-      "optimus-api POST /auth/control/connections/:connectionKey/status",
-      "optimus-api POST /auth/control/identifier-disputes/:disputeId/review",
-      "optimus-api POST /auth/control/identity-domains",
-      "optimus-api POST /auth/control/identity-domains/:domainKey/link-policy",
-      "optimus-api POST /auth/control/realms",
-      "optimus-api POST /auth/control/realms/:realmKey",
-      "optimus-api POST /auth/control/realms/:realmKey/connections",
-      "optimus-api POST /auth/control/realms/:realmKey/connections/:connectionKey",
-      "optimus-api POST /auth/credentials",
-      "optimus-api POST /auth/credentials/:credentialRef/rotate",
-      "optimus-api POST /auth/onboarding/'default-better-auth'",
-      "optimus-api POST /auth/onboarding/'integrations/:key/inspect'",
-      "optimus-api POST /auth/onboarding/'integrations/:key/settings'",
-      "optimus-api POST /auth/onboarding/connections/:connectionKey/check",
-      "optimus-api POST /auth/onboarding/integrations",
-      "optimus-api POST /auth/onboarding/integrations/:integrationKey/configuration",
-      "optimus-api POST /auth/onboarding/integrations/:integrationKey/methods/:methodKey/import",
-      "optimus-api POST /auth/onboarding/integrations/:integrationKey/status",
-      "optimus-api POST /auth/onboarding/sources",
-      "optimus-api POST /auth/onboarding/sources/:sourceType/:sourceKey/configuration",
-      "optimus-api POST /auth/trials/realms/:realmKey/begin",
-      "optimus-api PUT /user/:id/super-admin",
+      "mosaic-core DELETE /auth/onboarding/integrations/:integrationKey",
+      "mosaic-core GET /auth/control/admin-identities",
+      "mosaic-core GET /auth/control/admin-invitations",
+      "mosaic-core GET /auth/control/applications",
+      "mosaic-core GET /auth/control/connections/archived",
+      "mosaic-core GET /auth/control/connections/test",
+      "mosaic-core GET /auth/control/identifier-disputes",
+      "mosaic-core GET /auth/control/readiness",
+      "mosaic-core GET /auth/control/summary",
+      "mosaic-core GET /auth/credentials",
+      "mosaic-core GET /auth/credentials/:credentialRef",
+      "mosaic-core GET /auth/onboarding/'integrations/:key/inspection'",
+      "mosaic-core GET /auth/onboarding/'integrations/:key/settings'",
+      "mosaic-core GET /auth/onboarding/catalog",
+      "mosaic-core GET /auth/onboarding/integrations",
+      "mosaic-core GET /auth/onboarding/integrations/:integrationKey/methods",
+      "mosaic-core GET /auth/onboarding/sources/:sourceType/:sourceKey/checks",
+      "mosaic-core POST /auth/control/admin-identities",
+      "mosaic-core POST /auth/control/admin-identities/:adminIdentityId/revoke",
+      "mosaic-core POST /auth/control/admin-invitations",
+      "mosaic-core POST /auth/control/admin-invitations/:invitationId/resend",
+      "mosaic-core POST /auth/control/admin-invitations/:invitationId/revoke",
+      "mosaic-core POST /auth/control/applications",
+      "mosaic-core POST /auth/control/connections",
+      "mosaic-core POST /auth/control/connections/:connectionKey/archive",
+      "mosaic-core POST /auth/control/connections/:connectionKey/configuration",
+      "mosaic-core POST /auth/control/connections/:connectionKey/restore",
+      "mosaic-core POST /auth/control/connections/:connectionKey/status",
+      "mosaic-core POST /auth/control/identifier-disputes/:disputeId/review",
+      "mosaic-core POST /auth/control/identity-domains",
+      "mosaic-core POST /auth/control/identity-domains/:domainKey/link-policy",
+      "mosaic-core POST /auth/control/realms",
+      "mosaic-core POST /auth/control/realms/:realmKey",
+      "mosaic-core POST /auth/control/realms/:realmKey/connections",
+      "mosaic-core POST /auth/control/realms/:realmKey/connections/:connectionKey",
+      "mosaic-core POST /auth/credentials",
+      "mosaic-core POST /auth/credentials/:credentialRef/rotate",
+      "mosaic-core POST /auth/onboarding/'default-better-auth'",
+      "mosaic-core POST /auth/onboarding/'integrations/:key/inspect'",
+      "mosaic-core POST /auth/onboarding/'integrations/:key/settings'",
+      "mosaic-core POST /auth/onboarding/connections/:connectionKey/check",
+      "mosaic-core POST /auth/onboarding/integrations",
+      "mosaic-core POST /auth/onboarding/integrations/:integrationKey/configuration",
+      "mosaic-core POST /auth/onboarding/integrations/:integrationKey/methods/:methodKey/import",
+      "mosaic-core POST /auth/onboarding/integrations/:integrationKey/status",
+      "mosaic-core POST /auth/onboarding/sources",
+      "mosaic-core POST /auth/onboarding/sources/:sourceType/:sourceKey/configuration",
+      "mosaic-core POST /auth/trials/realms/:realmKey/begin",
+      "mosaic-core PUT /user/:id/super-admin",
       "partner-service DELETE /partners/:partnerId/clear-data",
       "partner-service DELETE /partners/clear-all-data",
       "partner-service GET /cache/stats",
       "partner-service POST /cache/invalidate/:partnerId"
     ],
     "管理会话:限定自助动作": [
-      "optimus-api GET /auth/admin/session",
-      "optimus-api POST /auth/admin/logout",
-      "optimus-api POST /auth/admin/recovery",
-      "optimus-api POST /auth/admin/sso/link/complete"
+      "mosaic-core GET /auth/admin/session",
+      "mosaic-core POST /auth/admin/logout",
+      "mosaic-core POST /auth/admin/recovery",
+      "mosaic-core POST /auth/admin/sso/link/complete"
     ]
   }
 }

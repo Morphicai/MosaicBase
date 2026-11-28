@@ -11,17 +11,18 @@ import { composeRequiredKeys, keyTypes, aliasGroups, configurationNotices } from
 
 const secret = 'synthetic-runtime-only-secret-value-1234567890';
 const valid = () => ({
-  NODE_ENV: 'production', PORT: '8084', DATABASE_PROVIDER: 'sqlite', CACHE_PROVIDER: 'memory', AUTH_STATE_PROVIDER: 'database', STORAGE_PROVIDER: 'local',
-  SQLITE_DATABASE_PATH: '/data/sqlite/optimus.db', STORAGE_DATA_DIR: '/data/media',
+  NODE_ENV: 'production', PORT: '8084', DATABASE_PROVIDER: 'postgresql', CACHE_PROVIDER: 'memory', AUTH_STATE_PROVIDER: 'database', STORAGE_PROVIDER: 'local',
+  POSTGRES_HOST: 'postgres.test.internal', POSTGRES_DATABASE: 'mosaic_platform', POSTGRES_USERNAME: 'mosaic_platform', POSTGRES_PASSWORD: secret,
+  MOSAIC_CONTENT_POSTGRES_URL: 'postgresql://mosaic_content:placeholder@postgres.test.internal:5432/mosaic_content', MOSAIC_CONTENT_SECRET: secret,
+  STORAGE_DATA_DIR: '/data/media',
   DB_SYNCHRONIZE: 'false', TEST_MODE: 'false', BACKUP_ENABLED: 'false',
   JWT_SECRET: secret, CLIENT_USER_JWT_SECRET: secret, CRYPTO_SECRET: secret, SERVICE_TOKEN_SECRET: secret,
-  OPTIMUS_INTERNAL_CALL_SECRET: secret, MOSAIC_PREVIEW_SECRET: secret,
+  MOSAIC_INTERNAL_CALL_SECRET: secret, MOSAIC_PREVIEW_SECRET: secret,
   AUTH_SECRET_ENCRYPTION_KEY: Buffer.alloc(32, 1).toString('base64'), AUTH_IDENTIFIER_LOOKUP_KEY: Buffer.alloc(32, 2).toString('base64'),
-  MOSAIC_ADMIN_BASE_URL: 'http://admin.test.internal:8090', OPTIMUS_NEXT_BASE_URL: 'http://portal.test.internal:8086',
-  OPTIMUS_API_BASE_URL: 'http://core.test.internal:8084/api', OPTIMUS_API_URL: 'http://core.test.internal:8084/api',
+  MOSAIC_ADMIN_BASE_URL: 'http://admin.test.internal:8090', MOSAIC_PORTAL_BASE_URL: 'http://portal.test.internal:8086',
   GATEWAY_PUBLIC_ORIGIN: 'http://core.test.internal:8084', AUTH_PUBLIC_ORIGIN: 'https://site.example.com',
   SITE_PUBLIC_URL: 'https://site.example.com', SITE_DOMAIN: 'https://admin.example.com',
-  MOSAIC_SERVICE_IDENTITY_SECRET: secret, MOSAIC_APP_ID: 'mosaic-site', MOSAIC_SERVICE_KEY: 'mosaic-site',
+  MOSAIC_SERVICE_IDENTITY_SECRET: secret, MOSAIC_APP_ID: 'mosaic-default-site', MOSAIC_SERVICE_KEY: 'mosaic-default-site',
   MOSAIC_API_URL: 'http://core.test.internal:8084/api', MOSAIC_ADMIN_PUBLIC_URL: 'https://admin.example.com', MOSAIC_PORTAL_PUBLIC_URL: 'https://site.example.com',
   MOSAIC_NOTES_API_URL: 'http://core.test.internal:8084/api', MOSAIC_NOTES_IDENTITY_SECRET: secret,
   MOSAIC_NOTES_DATABASE_PATH: '/data/notes/notes.sqlite', MOSAIC_NOTES_LISTEN_HOST: '0.0.0.0',
@@ -33,7 +34,7 @@ test('selected Dockerfiles preserve canonical stages and expose only their appli
     const generated = generateDockerfile(source, role);
     assert.equal(readFileSync('Dockerfile.' + role, 'utf8'), generated);
     assert.equal([...generated.matchAll(/^EXPOSE /gm)].length, 1);
-    assert.match(generated, new RegExp('EXPOSE ' + { core: 8084, portal: 8086, admin: 8090, notes: 8186 }[role]));
+    assert.match(generated, new RegExp('EXPOSE ' + { core: 8084, portal: 8086, 'default-site': 8184, admin: 8090, notes: 8186 }[role]));
     assert(generated.includes(`ENTRYPOINT ["/usr/local/bin/mosaic-entry", "${role}"]`));
     for (const other of roles.filter(name => name !== role)) assert(!generated.includes('FROM runtime-base AS ' + other));
     assert(!/^ARG .*SECRET/m.test(generated));
@@ -100,7 +101,7 @@ test('saved connections ignore withdrawn bootstrap variables but retain an indep
 
 test('read-only preflight detects fresh, conversion and managed SQLite states and works from its installed path', () => {
   const directory = mkdtempSync(resolve(tmpdir(), 'mosaic-preflight-')), path = resolve(directory, 'storage.sqlite');
-  const Database = createRequire(resolve('packages/optimus-api/package.json'))('better-sqlite3');
+  const Database = createRequire(resolve('packages/core/package.json'))('better-sqlite3');
   const env = { ...valid(), SQLITE_DATABASE_PATH: path };
   const inspect = () => storageMetadata(env);
   try {
@@ -114,7 +115,7 @@ test('read-only preflight detects fresh, conversion and managed SQLite states an
     } finally { db.close(); }
     const installed = resolve(directory, 'check-env.mjs'); copyFileSync(resolve('deploy/entrypoint/check-env.mjs'), installed);
     copyFileSync(resolve('deploy/entrypoint/env-contract.mjs'), resolve(directory, 'env-contract.mjs'));
-    const result = spawnSync(process.execPath, ['--input-type=module', '-e', `import { storageMetadata } from ${JSON.stringify(new URL('file://' + installed).href)}; console.log(JSON.stringify(storageMetadata(process.env)))`], { cwd: resolve('packages/optimus-api'), env, encoding: 'utf8' });
+    const result = spawnSync(process.execPath, ['--input-type=module', '-e', `import { storageMetadata } from ${JSON.stringify(new URL('file://' + installed).href)}; console.log(JSON.stringify(storageMetadata(process.env)))`], { cwd: resolve('packages/core'), env, encoding: 'utf8' });
     assert.equal(result.status, 0); assert.deepEqual(JSON.parse(result.stdout), { bootstrap: false, managedCredentials: true });
     writeFileSync(path, 'invalid SQLite file');
     assert.throws(inspect, /STORAGE_METADATA_UNAVAILABLE/);
@@ -128,10 +129,20 @@ test('hosted storage rejects MinIO, insecure cloud endpoints and cloud bucket cr
 });
 
 test('missing secrets, unsafe origin and altered data profile are explicit key-only failures', () => {
-  const issues = configurationIssues('core', { ...valid(), JWT_SECRET: '', AUTH_SECRET_ENCRYPTION_KEY: 'invalid', AUTH_PUBLIC_ORIGIN: 'http://site.example.com', SQLITE_DATABASE_PATH: '/elsewhere/database.db' });
-  for (const key of ['JWT_SECRET', 'AUTH_SECRET_ENCRYPTION_KEY', 'AUTH_PUBLIC_ORIGIN', 'SQLITE_DATABASE_PATH']) assert(issues.some(issue => issue.startsWith(key + ':')));
+  const issues = configurationIssues('core', { ...valid(), JWT_SECRET: '', AUTH_SECRET_ENCRYPTION_KEY: 'invalid', AUTH_PUBLIC_ORIGIN: 'http://site.example.com', DATABASE_PROVIDER: 'sqlite' });
+  for (const key of ['JWT_SECRET', 'AUTH_SECRET_ENCRYPTION_KEY', 'AUTH_PUBLIC_ORIGIN', 'DATABASE_PROVIDER']) assert(issues.some(issue => issue.startsWith(key + ':')));
   assert(!issues.join('\n').includes(secret));
   assert(configurationIssues('admin', { ...valid(), MOSAIC_ADMIN_PUBLIC_URL: 'https://admin.example.com/path' }).some(issue => issue.startsWith('MOSAIC_ADMIN_PUBLIC_URL:')));
+});
+
+test('production Core refuses to fall back when the content database profile is absent', () => {
+  const deployed = spawnSync(process.execPath, ['deploy/runtime/core.mjs'], {
+    env: { NODE_ENV: 'production', DATABASE_PROVIDER: 'sqlite' }, encoding: 'utf8',
+  });
+  assert.equal(deployed.status, 1);
+  assert.match(deployed.stderr, /Production Core requires the PostgreSQL platform and content profile/);
+  const issues = configurationIssues('core', { ...valid(), MOSAIC_CONTENT_POSTGRES_URL: '' });
+  assert(issues.some(issue => issue.startsWith('MOSAIC_CONTENT_POSTGRES_URL:')));
 });
 
 test('CLI failure exits nonzero without leaking supplied environment values', () => {
@@ -179,17 +190,16 @@ test('remote http origins are rejected while generated local http origins pass',
   assert(configurationIssues('core', { ...valid(), AUTH_PUBLIC_ORIGIN: 'https://site.example.com/nope' }).some(issue => issue.startsWith('AUTH_PUBLIC_ORIGIN:')));
 });
 
-test('legacy names stay read-compatible with deprecation notices; the canonical name wins', () => {
-  const legacyOnly = { ...valid() }; delete legacyOnly.MOSAIC_API_URL; delete legacyOnly.OPTIMUS_API_BASE_URL;
-  assert.deepEqual(configurationIssues('portal', legacyOnly), []);
-  assert(configurationNotices(legacyOnly).some(line => line.startsWith('OPTIMUS_API_URL: deprecated') && line.includes('MOSAIC_API_URL')));
-  const preferred = { ...valid(), OPTIMUS_API_URL: 'not a url', OPTIMUS_API_BASE_URL: 'also not a url' };
-  assert.deepEqual(configurationIssues('admin', preferred), []);
-  assert(configurationNotices(preferred).some(line => line.includes('takes precedence')));
+test('the canonical API address is required; generic infrastructure aliases still work', () => {
+  const missing = { ...valid() };
+  delete missing.MOSAIC_API_URL;
+  for (const role of ['core', 'portal', 'default-site', 'admin']) {
+    assert(configurationIssues(role, missing).some(issue => issue.startsWith('MOSAIC_API_URL: required')));
+  }
   const port = { ...valid() }; delete port.PORT; port.APP_PORT = '8084';
   assert.deepEqual(configurationIssues('portal', port), []);
   assert(configurationNotices(port).some(line => line.startsWith('APP_PORT: deprecated') && line.includes('PORT')));
-  const schema = { ...valid() }; delete schema.DB_SYNCHRONIZE; delete schema.OPTIMUS_API_URL; delete schema.OPTIMUS_API_BASE_URL; schema.DATABASE_SYNCHRONIZE = 'false';
+  const schema = { ...valid() }; delete schema.DB_SYNCHRONIZE; schema.DATABASE_SYNCHRONIZE = 'false';
   assert.deepEqual(configurationIssues('core', schema), []);
   assert.deepEqual(configurationNotices(schema), []);
 });
@@ -222,7 +232,7 @@ test('three template tiers keep one name per configuration key', () => {
       assert(assigned.length <= 1, `${role}.env.example mixes names of one key: ${assigned.join(', ')}`);
     }
   }
-  for (const pkg of ['packages/optimus-api/.env.example', 'packages/auth-provider-better-auth-service/.env.example']) {
+  for (const pkg of ['packages/core/.env.example', 'packages/auth-provider-better-auth-service/.env.example']) {
     const template = readFileSync(pkg, 'utf8');
     const keys = [...template.matchAll(/^#?\s*([A-Z][A-Z0-9_]*)=/gm)].map(match => match[1]);
     for (const group of aliasGroups) {

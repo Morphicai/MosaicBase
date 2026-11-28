@@ -2,10 +2,10 @@ import { CanActivate, ExecutionContext, ForbiddenException, Injectable, Logger, 
 import { Reflector } from "@nestjs/core";
 import { ConfigService } from "@nestjs/config";
 import { Request } from "express";
-import { IntrospectResult, OptimusServerSdk, GatewayPlane, verifyGatewayContext } from "@mosaic-base/server-sdk";
+import { IntrospectResult, MosaicServerSdk, GatewayPlane, verifyGatewayContext } from "@mosaic-base/server-sdk";
 import { matches } from "@mosaic-base/permission";
 
-// 与 optimus-api 的 UserType.SUPER_ADMIN 取值对齐(introspect 透传的就是这个数字)
+// 与 mosaic-core 的 UserType.SUPER_ADMIN 取值对齐(introspect 透传的就是这个数字)
 const SUPER_ADMIN_TYPE = 0;
 
 /**
@@ -32,8 +32,8 @@ export interface IntrospectAuthGuardOptions {
     serviceKey: string;
     /** 各服务本地 auth.decorators.ts 导出的 metadata key 集合。 */
     decoratorKeys: AuthDecoratorKeys;
-    /** optimus-api 的 base URL，默认读 OPTIMUS_API_URL 环境变量。 */
-    optimusApiUrl?: string;
+    /** mosaic-core 的 base URL，默认读 MOSAIC_API_URL 环境变量。 */
+    apiBaseUrl?: string;
     /** 当前服务的派生 service token 密钥；用于受保护的 internal introspect。 */
     serviceIdentitySecret?: string;
     serviceTokenSecret?: string;
@@ -44,10 +44,10 @@ export interface IntrospectAuthGuardOptions {
 }
 
 /**
- * 微服务的全局鉴权守卫。UnifiedAuthGuard 依赖 optimus-api 本地的
+ * 微服务的全局鉴权守卫。UnifiedAuthGuard 依赖 mosaic-core 本地的
  * UserService/AuthService/ClientUserService(直接查库拿 JWT payload、查 perms)——
  * 这些依赖搬不出来,搬了等于把整个用户体系也复制一份,数据双写风险巨大。
- * 这里通过 @mosaic-base/server-sdk 调平台 introspect：token 换身份的活交给 optimus-api，
+ * 这里通过 @mosaic-base/server-sdk 调平台 introspect：token 换身份的活交给 mosaic-core，
  * fail-closed 的判定逻辑(没声明权限语义就拒绝)在本地复刻,和主服务保持同一套心智模型。
  *
  * 提取自 order-service/partner-service/marketing-service 三份逐字节相同的实现——
@@ -57,7 +57,7 @@ export interface IntrospectAuthGuardOptions {
 @Injectable()
 export class IntrospectAuthGuard implements CanActivate {
     private readonly logger = new Logger(IntrospectAuthGuard.name);
-    private readonly sdk: OptimusServerSdk;
+    private readonly sdk: MosaicServerSdk;
     private readonly serviceKey: string;
     private readonly keys: AuthDecoratorKeys;
 
@@ -68,8 +68,8 @@ export class IntrospectAuthGuard implements CanActivate {
     ) {
         this.serviceKey = options.serviceKey;
         this.keys = options.decoratorKeys;
-        this.sdk = new OptimusServerSdk({
-            baseUrl: options.optimusApiUrl || this.configService.get<string>("OPTIMUS_API_URL") || "http://localhost:8084/api",
+        this.sdk = new MosaicServerSdk({
+            baseUrl: options.apiBaseUrl || this.configService.get<string>("MOSAIC_API_URL") || "http://localhost:8084/api",
             cacheTtlMs: options.cacheTtlMs ?? 0,
             timeoutMs: options.timeoutMs ?? 5_000,
             serviceIdentitySecret: options.serviceIdentitySecret || this.configService.get<string>("SERVICE_IDENTITY_SECRET"),
@@ -140,8 +140,8 @@ export class IntrospectAuthGuard implements CanActivate {
         if (mode === "internal") {
             if (gateway?.plane === "internal") return;
             if (gateway) throw new ForbiddenException("内部匿名接口不接受 Public/Admin Plane");
-            const shared = process.env.OPTIMUS_INTERNAL_CALL_SECRET;
-            const supplied = request.headers["x-optimus-internal-secret"];
+            const shared = process.env.MOSAIC_INTERNAL_CALL_SECRET;
+            const supplied = request.headers["x-mosaic-internal-secret"];
             const loopback = process.env.NODE_ENV !== "production" && isLoopback(request.ip);
             if ((shared && supplied === shared) || loopback) return;
             throw new ForbiddenException("内部匿名接口仅允许平台内部调用");
@@ -159,11 +159,11 @@ export class IntrospectAuthGuard implements CanActivate {
     }
 
     private readGatewayContext(request: Request): { plane: GatewayPlane; audience: string } | null {
-        const marker = request.headers["x-optimus-gateway"];
+        const marker = request.headers["x-mosaic-gateway"];
         const context = verifyGatewayContext(
             {
-                context: headerValue(request.headers["x-optimus-gateway-context"]),
-                signature: headerValue(request.headers["x-optimus-gateway-signature"]),
+                context: headerValue(request.headers["x-mosaic-gateway-context"]),
+                signature: headerValue(request.headers["x-mosaic-gateway-signature"]),
             },
             process.env.GATEWAY_CONTEXT_SECRET || process.env.SERVICE_TOKEN_SECRET,
             { audience: this.serviceKey },
@@ -199,7 +199,7 @@ export class IntrospectAuthGuard implements CanActivate {
         if (!result.active) {
             throw new UnauthorizedException("Invalid client user token");
         }
-        // 字段名对齐 optimus-api 的 req.clientUser.userId,搬过来的控制器代码不用改
+        // 字段名对齐 mosaic-core 的 req.clientUser.userId,搬过来的控制器代码不用改
         (request as any).clientUser = {
             userId: result.user?.id,
             username: result.user?.username,

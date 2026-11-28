@@ -70,7 +70,7 @@ function judge(codes) {
  * `--default-character-set=utf8mb4`，中文变 `???`。
  */
 function dbQuery(sql) {
-    const envPath = join(ROOT, "packages/optimus-api/.env");
+    const envPath = join(ROOT, "packages/core/.env");
     if (!existsSync(envPath)) {
         console.error(`没找到 ${envPath}。若只想离线看种子数据，用 --from-sql <文件>`);
         process.exit(2);
@@ -92,7 +92,7 @@ function dbQuery(sql) {
             // 在管道里变成 `???`，而那正是这份报告里人唯一认得的东西
             ["exec", "-i", "-e", `MYSQL_PWD=${env.DATABASE_PASSWORD || ""}`, CONTAINER,
              "mysql", "-u" + (env.DATABASE_USERNAME || "root"),
-             "--default-character-set=utf8mb4", "-N", "-B", env.DATABASE_NAME || "optimus"],
+             "--default-character-set=utf8mb4", "-N", "-B", env.DATABASE_NAME || "mosaic"],
             { input: sql, encoding: "utf8", stdio: ["pipe", "pipe", "pipe"] },
         )
             .split("\n")
@@ -106,7 +106,7 @@ function dbQuery(sql) {
 }
 
 function fromDatabase() {
-    const envPath = join(ROOT, "packages/optimus-api/.env");
+    const envPath = join(ROOT, "packages/core/.env");
     if (!existsSync(envPath)) {
         console.error(`没找到 ${envPath}。若只想离线看种子数据，用 --from-sql <文件>`);
         process.exit(2);

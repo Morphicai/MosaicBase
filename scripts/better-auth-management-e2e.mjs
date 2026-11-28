@@ -6,16 +6,16 @@ import { Readable } from 'node:stream';
 import { createRequire } from 'node:module';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { chromium } from 'playwright';
-import { runCli } from '../packages/optimus-cli/src/cli.mjs';
-import { ActorSession } from '../packages/optimus-cli/src/core/actor-session.mjs';
-import { ApiClient } from '../packages/optimus-cli/src/core/request.mjs';
-import { Redactor } from '../packages/optimus-cli/src/core/output.mjs';
-const require = createRequire(new URL('../packages/optimus-cli/package.json', import.meta.url)), { createAuthClient } = require('@mosaic-base/auth-sdk');
+import { runCli } from '../packages/cli/src/cli.mjs';
+import { ActorSession } from '../packages/cli/src/core/actor-session.mjs';
+import { ApiClient } from '../packages/cli/src/core/request.mjs';
+import { Redactor } from '../packages/cli/src/core/output.mjs';
+const require = createRequire(new URL('../packages/cli/package.json', import.meta.url)), { createAuthClient } = require('@mosaic-base/auth-sdk');
 const origin = process.env.AUTH_E2E_API_ORIGIN || 'http://localhost:8084', stateDirectory = '.dev/auth-acceptance/better-managed-cli-state';
 const portalOrigin = process.env.AUTH_E2E_PORTAL_ORIGIN || 'http://localhost:8086';
 assert.ok(['127.0.0.1', 'localhost'].includes(new URL(origin).hostname), 'Use a local development Gateway');
 assert.ok(['127.0.0.1', 'localhost'].includes(new URL(portalOrigin).hostname), 'Use a local development Portal');
-const env = { ...process.env, OPTIMUS_CLI_TARGET: 'dev', OPTIMUS_CLI_ORIGIN: origin, OPTIMUS_CLI_STATE_DIR: stateDirectory };
+const env = { ...process.env, MOSAIC_CLI_TARGET: 'dev', MOSAIC_CLI_ORIGIN: origin, MOSAIC_CLI_STATE_DIR: stateDirectory };
 const cli = async (actor, args, body) => {
   let output = '';
   const exit = await runCli([...args, '--as', actor, '--json', ...(body ? ['--body-stdin'] : [])], { env, stdin: Readable.from(body ? JSON.stringify(body) : ''), stdout: { write: value => { output += value; } } });
@@ -44,7 +44,7 @@ assert.equal(client.calls.at(-1).data.mode, 'redirect'); assert.equal(new URL(se
 await auth.cancel(selectedDefault.data.transactionId);
 const supplierOrigin = new URL(directory.integration.publicConfig.issuer).origin;
 assert.ok(['127.0.0.1', 'localhost'].includes(new URL(supplierOrigin).hostname), 'This script provisions only a local Better Auth supplier');
-const account = `optimus-managed-${randomBytes(8).toString('hex')}@testing.invalid`, password = 'Aa1!' + randomBytes(24).toString('base64url'); redactor.remember(password);
+const account = `mosaic-managed-${randomBytes(8).toString('hex')}@testing.invalid`, password = 'Aa1!' + randomBytes(24).toString('base64url'); redactor.remember(password);
 const supplier = async (path, body, headers = {}) => {
   const response = await fetch(supplierOrigin + path, { method: body ? 'POST' : 'GET', headers: { origin: supplierOrigin, ...(body ? { 'content-type': 'application/json' } : {}), ...headers }, body: body ? JSON.stringify(body) : undefined, redirect: 'manual', signal: AbortSignal.timeout(10000) });
   assert.ok(response.status >= 200 && response.status < 400, 'Supplier request must succeed'); return response;

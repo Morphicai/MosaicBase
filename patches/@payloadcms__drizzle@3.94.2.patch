@@ -1,0 +1,76 @@
+diff --git a/dist/transactions/beginTransaction.js b/dist/transactions/beginTransaction.js
+--- a/dist/transactions/beginTransaction.js
++++ b/dist/transactions/beginTransaction.js
+@@ -17,6 +17,8 @@
+         // over many files and we don't want to pass the `tx` around like that,
+         // so instead, we "lift" up the `resolve` and `reject` methods
+         // and will call them in our respective transaction methods
++        // A normal rollback rejects the transaction callback with this exact value.
++        const rollbackRequested = new Error('Payload transaction rollback requested');
+         const done = this.drizzle.transaction(async (tx)=>{
+             transaction = tx;
+             await new Promise((res, rej)=>{
+@@ -24,23 +26,28 @@
+                     res();
+                     return done;
+                 };
+-                reject = ()=>{
+-                    // eslint-disable-next-line @typescript-eslint/prefer-promise-reject-errors
+-                    rej();
+-                    return done;
++                reject = async ()=>{
++                    rej(rollbackRequested);
++                    try {
++                        await done;
++                    } catch (err) {
++                        if (err !== rollbackRequested) {
++                            throw err;
++                        }
++                    }
+                 };
+                 transactionReady();
+             });
+-        }, options || this.transactionOptions).catch((err)=>{
+-            // Connection failed before callback ran - reject instead of hanging forever
+-            transactionFailed(err);
+-        });
++        }, options || this.transactionOptions);
+         // Need to wait until the transaction is ready
+         // before binding its `resolve` and `reject` methods below
+-        await new Promise((res, rej)=>{
++        const ready = new Promise((res, rej)=>{
+             transactionReady = res;
+             transactionFailed = rej;
+         });
++        // Observe initialization failure without replacing the completion promise.
++        void done.catch(transactionFailed);
++        await ready;
+         this.sessions[id] = {
+             db: transaction,
+             reject,
+@@ -51,7 +58,7 @@
+             err,
+             msg: `Error: cannot begin transaction: ${err.message}`
+         });
+-        throw new Error(`Error: cannot begin transaction: ${err.message}`);
++        throw new Error(`Error: cannot begin transaction: ${err.message}`, { cause: err });
+     }
+     return id;
+ };
+diff --git a/dist/transactions/commitTransaction.js b/dist/transactions/commitTransaction.js
+--- a/dist/transactions/commitTransaction.js
++++ b/dist/transactions/commitTransaction.js
+@@ -8,11 +8,7 @@
+     // Delete from registry FIRST to prevent race conditions
+     // This ensures other operations can't retrieve this session while we're ending it
+     delete this.sessions[transactionID];
+-    try {
+-        await session.resolve();
+-    } catch (_) {
+-        await session.reject();
+-    }
++    await session.resolve();
+ };
+ 
+ //# sourceMappingURL=commitTransaction.js.map
+\ No newline at end of file

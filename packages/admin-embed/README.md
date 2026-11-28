@@ -1,13 +1,13 @@
 # Admin embed SDK
 
-The Mosaic Base admin console loads embedded management applications at `/embed/{key}`; both the management page and the management API are same-origin under `/admin/{scope}/`. The package name and the `optimus:*` protocol strings follow the current runtime contract (the naming migration is tracked in [technical identifiers](../../docs/NAMING.md)).
+The Mosaic Base admin console loads embedded management applications at `/embed/{key}`; both the management page and the management API are same-origin under `/admin/{scope}/`. The package name and the `mosaic:*` protocol strings follow the current runtime contract (the naming migration is tracked in [technical identifiers](../../docs/NAMING.md)).
 
 Build sources and the division of labor between SDKs are in the [SDK entry point](../../docs/SDK.md). Portal's `/docs/sdk/server` carries the current Chinese and English integration examples. This protocol is never used as a customer-side Zone identity protocol.
 
 ## In a sub-application
 
 ```js
-const context = await OptimusAdminEmbed.init({
+const context = await MosaicAdminEmbed.init({
   baseOrigin: new URL(document.baseURI).origin,
   timeoutMs: 10000,
 });
@@ -17,12 +17,12 @@ const response = await fetch(apiUrl, {
   headers: { Authorization: "Bearer " + context.token },
 });
 
-const stop = OptimusAdminEmbed.onContextChange(({ locale, theme }) => {
+const stop = MosaicAdminEmbed.onContextChange(({ locale, theme }) => {
   document.documentElement.lang = locale;
   document.documentElement.dataset.theme = theme;
 });
 // Call this when renewal is needed; a failure must abort the protected operation.
-const token = await OptimusAdminEmbed.requestToken();
+const token = await MosaicAdminEmbed.requestToken();
 // Call stop() when uninstalling the consumer callback.
 ```
 
@@ -32,7 +32,7 @@ The module exports `init`, `requestToken`, `onTokenRefresh`, `getContext` and `o
 
 The host issues a 120-second identity only after the logged-in main session and the catalog entry authorize it. The delegation binds to the catalog owner, the actual target `serviceKey` and the scope, and platform management APIs reject it. The sub-application backend introspects through server-sdk, pins its own service key as the admin audience and is granted `auth:introspect` for that service. Access is rejected when the catalog entry is disabled, the user is disabled or the current permissions no longer match; an introspection cache can delay permission changes, so set `cacheTtlMs: 0` when a check must be immediate.
 
-Both sides verify the concrete window `source` and `origin`. The sub-application sends `optimus:ready` and the host answers with a version-1 `optimus:handshake`; the host uses `optimus:host-ready` to settle listener installation order. The host renews automatically before expiry, and a sub-application may also renew proactively with `optimus:refresh-token` → `optimus:token`. Identity failures return `optimus:error`. When the host's language or theme changes it sends `optimus:context`, which consumers subscribe to with `onContextChange`.
+Both sides verify the concrete window `source` and `origin`. The sub-application sends `mosaic:ready` and the host answers with a version-1 `mosaic:handshake`; the host uses `mosaic:host-ready` to settle listener installation order. The host renews automatically before expiry, and a sub-application may also renew proactively with `mosaic:refresh-token` → `mosaic:token`. Identity failures return `mosaic:error`. When the host's language or theme changes it sends `mosaic:context`, which consumers subscribe to with `onContextChange`.
 
 First-party pages run under same-origin trust. Second- and third-party iframes use a sandbox without `allow-same-origin`: the parent fetches the authenticated HTML and loads it through `srcDoc`, resolving relative assets against the base URL. The child window has an opaque origin, so the host only accepts messages from the registered iframe window's null origin and uses `*` when addressing that specific window. Third-party sub-applications should reach APIs through relative Gateway URLs with a Bearer token and must not rely on cookies, browser persistence or the parent page's DOM.
 

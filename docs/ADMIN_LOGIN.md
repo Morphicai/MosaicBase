@@ -55,7 +55,7 @@ flag never substitutes for verification. Switching accounts, a consumed proof or
 requires a new challenge. Passwords keep their leading and trailing spaces; they are not trimmed.
 
 The CLI `auth admin-login` performs the real computation for you — see the
-[CLI README](../packages/optimus-cli/README.md). Image endpoints and the `captchaId`/`verifyCode`
+[CLI README](../packages/cli/README.md). Image endpoints and the `captchaId`/`verifyCode`
 fields are gone from the codebase.
 
 ## Sessions and logout
@@ -173,7 +173,7 @@ and the response `{temporaryPassword, expiresAt, requiresPasswordChange: true}`,
 minutes by default. Self-reset, disabled accounts and cross-privilege resets of a super
 administrator are refused. The page shows the value once and never writes the plaintext to logs or
 browser persistence. The controlled recovery command for a local SQLite instance uses the same
-state and deadline — see the [CLI README](../packages/optimus-cli/README.md) (local administrator
+state and deadline — see the [CLI README](../packages/cli/README.md) (local administrator
 recovery).
 
 Signing in with a temporary password creates only a restricted session of at most 15 minutes and
@@ -195,7 +195,7 @@ the password was unchanged.
 
 ```sh
 pnpm --filter @mosaic-base/core build
-node --test packages/optimus-api/scripts/login-protection.test.mjs
+node --test packages/core/scripts/login-protection.test.mjs
 pnpm --filter @mosaic-base/admin test
 pnpm --filter @mosaic-base/admin test:setup
 ```

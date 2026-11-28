@@ -9,7 +9,7 @@ import { migrateProvider } from '../migrate.mjs';
 import { createBetterAuthProvider } from '../service.mjs';
 import { providerHttpServer } from '../server.mjs';
 import { METHOD_CLAIM, REVISION_CLAIM } from '../method-catalog.mjs';
-const require = createRequire(import.meta.url), oidc = require('../../../optimus-api/node_modules/openid-client'), jose = require('../../../optimus-api/node_modules/jose');
+const require = createRequire(import.meta.url), oidc = require('../../../core/node_modules/openid-client'), jose = require('../../../core/node_modules/jose');
 
 // Actual Better Auth Google driver and signature validation; only Google's HTTP responses are fixtures.
 test('Google callback records the actual method and signs that Session method in downstream OIDC', async () => {
@@ -17,7 +17,7 @@ test('Google callback records the actual method and signs that Session method in
   await migrateProvider({ databaseConfig: { type: 'better-sqlite3', database: sqlitePath } });
   const net = await import('node:net'), holder = net.createServer(); await new Promise(resolve => holder.listen(0, '127.0.0.1', resolve));
   const port = holder.address().port; await new Promise(resolve => holder.close(resolve));
-  const baseURL = `http://127.0.0.1:${port}`, options = { baseURL, sqlitePath, secret: randomBytes(32).toString('hex'), clientId: 'optimus-broker', clientSecret: randomBytes(32).toString('hex'), redirectUri: 'http://localhost:8084/api/auth/callback' };
+  const baseURL = `http://127.0.0.1:${port}`, options = { baseURL, sqlitePath, secret: randomBytes(32).toString('hex'), clientId: 'mosaic-broker', clientSecret: randomBytes(32).toString('hex'), redirectUri: 'http://localhost:8084/api/auth/callback' };
   const provider = await createBetterAuthProvider(options);
   await provider.updateSettings({ operationKey: 'google', expectedRevision: '1', input: { enabled: true, clientId: 'fixture-google-client', clientSecret: 'fixture-google-secret' } });
   const server = providerHttpServer(provider, options); await new Promise(resolve => server.listen(port, '127.0.0.1', resolve));
@@ -39,7 +39,7 @@ test('Google callback records the actual method and signs that Session method in
   try {
     const config = await oidc.discovery(new URL(baseURL + '/api/auth'), options.clientId, options.clientSecret, undefined, { execute: [oidc.allowInsecureRequests, oidc.enableNonRepudiationChecks] });
     const verifier = oidc.randomPKCECodeVerifier(), state = oidc.randomState(), nonce = oidc.randomNonce();
-    const begin = oidc.buildAuthorizationUrl(config, { response_type: 'code', redirect_uri: options.redirectUri, scope: 'openid profile email', state, nonce, code_challenge: await oidc.calculatePKCECodeChallenge(verifier), code_challenge_method: 'S256', prompt: 'login', optimus_method: 'google' });
+    const begin = oidc.buildAuthorizationUrl(config, { response_type: 'code', redirect_uri: options.redirectUri, scope: 'openid profile email', state, nonce, code_challenge: await oidc.calculatePKCECodeChallenge(verifier), code_challenge_method: 'S256', prompt: 'login', mosaic_method: 'google' });
     const login = await fetch(begin, { redirect: 'manual' }); assert.equal(login.status, 302);
     const loginPage = new URL(login.headers.get('location'), baseURL);
     const started = await fetch(baseURL + '/api/auth/sign-in/social', { method: 'POST', headers: { origin: baseURL, 'content-type': 'application/json' }, body: JSON.stringify({ provider: 'google', callbackURL: baseURL + '/continue' + loginPage.search, oauth_query: loginPage.search.slice(1) }) });

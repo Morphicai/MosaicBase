@@ -9,7 +9,7 @@ const uiRequire = createRequire(new URL('../packages/auth-ui/package.json', impo
 const nextRequire = createRequire(new URL('../packages/default-site/package.json', import.meta.url));
 const ts = uiRequire('typescript'), React = uiRequire('react');
 const { renderToStaticMarkup } = nextRequire('react-dom/server');
-const directory = await mkdtemp(join(tmpdir(), 'optimus-auth-ssr-'));
+const directory = await mkdtemp(join(tmpdir(), 'mosaic-auth-ssr-'));
 try {
   await symlink(new URL('../packages/auth-ui/node_modules', import.meta.url).pathname, join(directory, 'node_modules'));
   for (const name of ['AuthProvider', 'AuthPanel', 'CustomLogin', 'AuthMethodIcon']) {

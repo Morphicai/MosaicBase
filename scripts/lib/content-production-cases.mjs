@@ -33,7 +33,8 @@ export async function runContentProductionCases({ request, page, origin, portalO
   });
   const final = await request(`articles/${one.id}/publish`, 'POST', { commandId: randomUUID(), expectedRevision: b.editRevision, versionId: b.versionId });
   await check('candidate explicit publication switches to the confirmed snapshot', async () => {
-    assert.equal(final.publishedVersionId, b.versionId);
+    assert.equal(final.publishedVersionId, final.versionId);
+    assert.equal((await request(`articles/${one.id}`)).publishedVersionId, final.publishedVersionId);
     const html = await (await fetch(portalOrigin + '/en-US/blog/container-safe-content')).text(); assert(html.includes('Confirmed snapshot B')); assert(!html.includes('Safe public v1'));
   });
   await request('articles', 'POST', { commandId: randomUUID(), title: 'Container Chinese slug owner', slug: input.slug, language: 'zh-CN', categoryId: 1, content: '<p>Unrelated slug owner</p>' });

@@ -1,0 +1,20 @@
+{
+  "manifestVersion": 2,
+  "appKey": "mosaic-notes",
+  "name": "Mosaic Notes",
+  "healthPath": "/health",
+  "entries": [
+    { "id": "notes", "type": "page", "pathPattern": "/notes/*", "basePath": "/" },
+    { "id": "notes-api", "type": "publicApi", "scope": "notes", "basePath": "/public" },
+    { "id": "notes-admin", "type": "admin", "scope": "notes", "embedPath": "/manage", "permission": "notes:read" }
+  ],
+  "permissions": {
+    "notes": ["read", "write"]
+  },
+  "requests": [
+    { "code": "auth:introspect", "reason": "Identify the signed-in Notes user." }
+  ],
+  "mfReleases": [
+    "/.well-known/mosaic-mf/sdk/1.0.0/mf-release.json"
+  ]
+}

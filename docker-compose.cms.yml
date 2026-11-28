@@ -1,7 +1,7 @@
 name: mosaic-cms
 
-# 默认 CMS 组合：SQLite（文件）+ Core + Portal + Admin（mosaic-admin），无需Redis。
-# 默认存储：内置本地文件系统（local provider，落命名卷）。MySQL / S3兼容对象存储为可选（见 examples/docker-compose.storage.yml）。
+# 默认 CMS 组合：一个私网 PostgreSQL 实例 + Core + Portal + Default Site + Admin，无需 Redis。
+# 默认媒体存储为本地持久卷，可使用 S3 兼容对象存储。
 # 启动：docker compose -f docker-compose.cms.yml up -d --build
 
 x-common: &common
@@ -9,6 +9,25 @@ x-common: &common
   networks: [cms]
 
 services:
+  postgres:
+    <<: *common
+    image: postgres:15-alpine@sha256:23799e521dee9265a8b388ecf3bc0f1eaa34b95be67f5a76af4f8f6adb44c720
+    entrypoint: ["/bin/sh", "/opt/mosaic-postgres.sh"]
+    environment:
+      PGDATA: /var/lib/postgresql/data/pgdata
+      POSTGRES_USER: postgres
+      POSTGRES_INITDB_ARGS: --auth-host=scram-sha-256
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+      - postgres-credentials:/run/mosaic-database
+      - ./deploy/postgres/run.sh:/opt/mosaic-postgres.sh:ro
+      - ./deploy/postgres/initialize.sh:/docker-entrypoint-initdb.d/20-mosaic.sh:ro
+    healthcheck:
+      test: [CMD-SHELL, 'PGPASSWORD="$$(cat /run/mosaic-database/content-password)" psql -h 127.0.0.1 -U mosaic_content -d mosaic_content -w -At -c "SELECT 1" >/dev/null']
+      interval: 3s
+      timeout: 3s
+      retries: 20
+
   core:
     <<: *common
     build:
@@ -18,8 +37,10 @@ services:
       NODE_ENV: production
       APP_PORT: 8084
       APP_PREFIX: api
-      DATABASE_PROVIDER: sqlite
-      SQLITE_DATABASE_PATH: /data/sqlite/optimus.db
+      DATABASE_PROVIDER: postgresql
+      POSTGRES_HOST: postgres
+      POSTGRES_PORT: 5432
+      MOSAIC_BUNDLED_DATABASE_SECRETS_DIR: /run/mosaic-database
       DB_SYNCHRONIZE: "false"
       CACHE_PROVIDER: memory
       AUTH_STATE_PROVIDER: database
@@ -46,10 +67,11 @@ services:
       JWT_SECRET: ${JWT_SECRET:?Set JWT_SECRET in .env}
       CLIENT_USER_JWT_SECRET: ${CLIENT_USER_JWT_SECRET:?Set CLIENT_USER_JWT_SECRET}
       SERVICE_TOKEN_SECRET: ${SERVICE_TOKEN_SECRET:?Set SERVICE_TOKEN_SECRET}
-      OPTIMUS_INTERNAL_CALL_SECRET: ${OPTIMUS_INTERNAL_CALL_SECRET:?Set OPTIMUS_INTERNAL_CALL_SECRET}
+      MOSAIC_INTERNAL_CALL_SECRET: ${MOSAIC_INTERNAL_CALL_SECRET:?Set MOSAIC_INTERNAL_CALL_SECRET}
       MOSAIC_ADMIN_BASE_URL: http://admin:8090
-      OPTIMUS_NEXT_BASE_URL: http://portal:8086
-      OPTIMUS_API_BASE_URL: http://core:8084/api
+      MOSAIC_PORTAL_BASE_URL: http://portal:8086
+      MOSAIC_SITE_URL: http://default-site:8184
+      MOSAIC_API_URL: http://core:8084/api
       AUTH_SECRET_ENCRYPTION_KEY: ${AUTH_SECRET_ENCRYPTION_KEY:?Set AUTH_SECRET_ENCRYPTION_KEY}
       AUTH_IDENTIFIER_LOOKUP_KEY: ${AUTH_IDENTIFIER_LOOKUP_KEY:?Set AUTH_IDENTIFIER_LOOKUP_KEY}
       TEST_MODE: "false"
@@ -66,18 +88,24 @@ services:
       ADMIN_INVITATION_TTL_HOURS: ${ADMIN_INVITATION_TTL_HOURS:-}
       SITE_DOMAIN: ${SITE_DOMAIN:-http://localhost:8090}
       SITE_PUBLIC_URL: ${SITE_PUBLIC_URL:-http://localhost:8086}
+      MOSAIC_PORTAL_PUBLIC_URL: ${MOSAIC_PORTAL_PUBLIC_URL:-${SITE_PUBLIC_URL:-http://localhost:8086}}
       AUTH_PUBLIC_ORIGIN: ${MOSAIC_AUTH_PUBLIC_ORIGIN:-http://localhost:8086}
       GATEWAY_PUBLIC_ORIGIN: http://core:8084
-      OPTIMUS_API_URL: http://core:8084/api
       MOSAIC_BOOTSTRAP_IDENTITY_DIR: /data/identities
       MOSAIC_DEFAULT_COMPOSITION: ${MOSAIC_DEFAULT_COMPOSITION:-true}
+      MOSAIC_MF_EXTENSIONS: ${MOSAIC_MF_EXTENSIONS:-false}
+      MOSAIC_MF_NODE_EXTENSIONS: ${MOSAIC_MF_NODE_EXTENSIONS:-false}
     volumes:
       - sqlite-data:/data/sqlite
+      - postgres-credentials:/run/mosaic-database:ro
       - media-data:/data/media
       - core-logs:/app/logs
-      - site-identity:/data/identities/mosaic-site
+      - site-identity:/data/identities/mosaic-default-site
+      - portal-identity:/data/identities/mosaic-portal
     ports:
       - "${MOSAIC_BIND_HOST:-127.0.0.1}:${MOSAIC_CORE_PORT:-8084}:8084"
+    depends_on:
+      postgres: { condition: service_healthy }
     healthcheck:
       test: [CMD, node, -e, "fetch('http://127.0.0.1:8084/api/setup/status').then(async r=>{const b=await r.json();process.exit(r.ok&&b.data?.databaseStatus?.connected===true&&b.data?.apiStatus?.status==='ok'?0:1)}).catch(()=>process.exit(1))"]
       interval: 10s
@@ -93,13 +121,14 @@ services:
     environment:
       NODE_ENV: production
       MOSAIC_API_URL: http://core:8084/api
-      OPTIMUS_INTERNAL_CALL_SECRET: ${OPTIMUS_INTERNAL_CALL_SECRET}
-      MOSAIC_APP_ID: ${MOSAIC_SITE_APP_ID:-mosaic-site}
-      MOSAIC_SERVICE_KEY: ${MOSAIC_SITE_SERVICE_KEY:-mosaic-site}
-      MOSAIC_SERVICE_IDENTITY_SECRET: ${MOSAIC_SITE_SERVICE_IDENTITY_SECRET:-}
+      MOSAIC_SITE_URL: http://default-site:8184
+      MOSAIC_PORTAL_PUBLIC_URL: ${MOSAIC_PORTAL_PUBLIC_URL:-${SITE_PUBLIC_URL:-http://localhost:8086}}
+      MOSAIC_INTERNAL_CALL_SECRET: ${MOSAIC_INTERNAL_CALL_SECRET}
+      MOSAIC_APP_ID: mosaic-portal
+      MOSAIC_SERVICE_KEY: mosaic-portal
       MOSAIC_SERVICE_IDENTITY_SECRET_FILE: /run/mosaic-identity/secret
     volumes:
-      - site-identity:/run/mosaic-identity:ro
+      - portal-identity:/run/mosaic-identity:ro
     depends_on:
       core: { condition: service_healthy }
     healthcheck:
@@ -110,6 +139,27 @@ services:
     ports:
       - "${MOSAIC_BIND_HOST:-127.0.0.1}:${MOSAIC_PORTAL_PORT:-8086}:8086"
 
+  default-site:
+    <<: *common
+    build:
+      context: .
+      target: default-site
+    environment:
+      MOSAIC_API_URL: http://core:8084/api
+      MOSAIC_INTERNAL_CALL_SECRET: ${MOSAIC_INTERNAL_CALL_SECRET}
+      MOSAIC_APP_ID: mosaic-default-site
+      MOSAIC_SERVICE_KEY: mosaic-default-site
+      MOSAIC_SERVICE_IDENTITY_SECRET_FILE: /run/mosaic-identity/secret
+    volumes:
+      - site-identity:/run/mosaic-identity:ro
+    depends_on:
+      core: { condition: service_healthy }
+    healthcheck:
+      test: [CMD, node, -e, "fetch('http://127.0.0.1:8184/api/health').then(async r=>process.exit(r.ok&&(await r.json()).role==='default-site'?0:1)).catch(()=>process.exit(1))"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+
   admin:
     <<: *common
     build:
@@ -119,6 +169,8 @@ services:
       NODE_ENV: production
       MOSAIC_API_URL: http://core:8084/api
       MOSAIC_ADMIN_PUBLIC_URL: ${MOSAIC_ADMIN_PUBLIC_URL:-http://localhost:8090}
+      MOSAIC_ADMIN_DEMO_ENABLED: ${MOSAIC_ADMIN_DEMO_ENABLED:-false}
+      MOSAIC_ADMIN_BUILTIN_CONTENT: "true"
       MOSAIC_PREVIEW_SECRET: ${MOSAIC_PREVIEW_SECRET}
       MOSAIC_PORTAL_PUBLIC_URL: ${MOSAIC_PORTAL_PUBLIC_URL:-http://localhost:8086}
     depends_on:
@@ -167,10 +219,13 @@ services:
       retries: 12
 
 volumes:
+  postgres-data:
+  postgres-credentials:
   sqlite-data:
   media-data:
   core-logs:
   site-identity:
+  portal-identity:
   gitea-data:
 
 networks:

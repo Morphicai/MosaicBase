@@ -28,5 +28,5 @@
 
 ## 5. 现有实现与说明
 
-- [现有备份模块](../../../packages/optimus-api/src/system/database-backup/README.md)。
+- [现有备份模块](../../../packages/core/src/system/database-backup/README.md)。
 - [基础设施说明](../../INFRASTRUCTURE.md)。

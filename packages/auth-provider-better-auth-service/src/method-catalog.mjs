@@ -1,6 +1,6 @@
 import { isIP } from 'node:net';
-export const METHOD_CLAIM = 'https://optimus.local/auth/method';
-export const REVISION_CLAIM = 'https://optimus.local/auth/method-revision';
+export const METHOD_CLAIM = 'https://mosaic.local/auth/method';
+export const REVISION_CLAIM = 'https://mosaic.local/auth/method-revision';
 const fieldEnglish = {
   registrationEnabled: { label: 'Allow registration' }, requireVerification: { label: 'Verify email before sign-in', help: 'Shared by email/password and username/password. Requires email delivery.' }, recoveryEnabled: { label: 'Allow password recovery', help: 'Requires email delivery.' },
   tenantId: { label: 'Tenant ID', help: 'Use common or a specific tenant ID.' }, privateKey: { label: 'Apple private key (.p8)' },

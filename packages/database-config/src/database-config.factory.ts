@@ -8,7 +8,7 @@ import { fixupSqliteAutoIncrementPrimaryKeyTypes } from "./database-config.sqlit
  * `createDatabaseConfig()` 的调用方入参。
  *
  * 设计原则（design.md「方向 (a)：Database_Config_Factory」一节）：工厂
- * 绝不替调用方决定这些字段的值——三个服务（optimus-api/partner-service/
+ * 绝不替调用方决定这些字段的值——三个服务（mosaic-core/partner-service/
  * marketing-service）在这些字段上的现状本来就不同，共享包假设一个通用
  * 逻辑会导致迁移后行为回归（Requirement 5.3）。
  */
@@ -18,7 +18,7 @@ export interface DatabaseConfigOptions {
     /**
      * 该服务自己的 migration 文件路径（`database-migration-mechanism`
      * 变更新增）。各服务必须显式传入自己的路径，工厂不做任何跨服务假设——
-     * 与 `entities` 字段的现有设计原则一致：四个服务（optimus-api/
+     * 与 `entities` 字段的现有设计原则一致：四个服务（mosaic-core/
      * order-service/partner-service/marketing-service）各自维护独立的
      * migrations 目录，互不干扰，不做集中管理。
      *
@@ -26,12 +26,12 @@ export interface DatabaseConfigOptions {
      * 实体同步；不配置 migrations 的内存测试夹具可继续使用同步建表。
      */
     migrations?: TypeOrmModuleOptions["migrations"];
-    /** 可选：optimus-api 传 SentryTypeOrmLogger，其余两个服务省略 */
+    /** 可选：mosaic-core 传 SentryTypeOrmLogger，其余两个服务省略 */
     logger?: TypeOrmModuleOptions["logger"];
     /**
      * 是否自动同步 entity 定义到数据库 schema。必须由调用方显式传入，
      * 不由 Database_Config_Factory 内部决定——三个服务现状对这个值的
-     * 决策逻辑完全不同（optimus-api 按环境变量+环境区分默认值，
+     * 决策逻辑完全不同（mosaic-core 按环境变量+环境区分默认值，
      * partner-service/marketing-service 硬编码 false），共享包不能
      * 假设一个通用逻辑，否则会导致迁移后行为回归（Requirement 1.7）。
      *

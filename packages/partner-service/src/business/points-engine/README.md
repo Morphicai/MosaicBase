@@ -3,9 +3,9 @@
 合伙人计划的积分核心：监听领域事件 → 判定任务完成 → 按规则算分 → 落一条完成日志。
 **积分余额不落表**，是按任务完成日志实时汇总出来的（带内存缓存，见 `CACHE_GUIDE.md`）。
 
-> 这个模块原先在 `packages/optimus-api` 里，已随合伙人业务整体迁到
+> 这个模块原先在 `packages/core` 里，已随合伙人业务整体迁到
 > `packages/partner-service`（独立进程，端口 8100）。文档里如果还能搜到
-> `cd packages/optimus-api` 之类的说法，那是没跟上迁移，以本文为准。
+> `cd packages/core` 之类的说法，那是没跟上迁移，以本文为准。
 
 ## 设计取舍（v0 至今未变）
 
@@ -71,7 +71,7 @@ PointRuleService 算分 → 写入 op_biz_task_completion_log
 ## 接口
 
 C 端接口走 `@ClientUserAuth()`，凭据是 `clientAccessToken` httpOnly cookie
-（详见下方"鉴权"）。路径均带 `/api` 前缀（经 optimus-next 代理分流到本服务）。
+（详见下方"鉴权"）。路径均带 `/api` 前缀（经 mosaic-portal 代理分流到本服务）。
 
 | 方法 | 路径 | 鉴权 | 说明 |
 |---|---|---|---|
@@ -93,7 +93,7 @@ C 端接口走 `@ClientUserAuth()`，凭据是 `clientAccessToken` httpOnly cook
 ## 鉴权
 
 **本服务不复制用户体系**，靠 introspect 换身份：`AppModule` 注册了全局
-`IntrospectAuthGuard`，它拿请求里的 token 调 optimus-api 的
+`IntrospectAuthGuard`，它拿请求里的 token 调 mosaic-core 的
 `POST /auth/introspect` 换回身份与权限码，方法上再用
 `@ClientUserAuth()` / `@Perm()` / `@RequireSuperAdmin()` 声明具体要求。
 

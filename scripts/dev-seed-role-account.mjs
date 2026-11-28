@@ -13,7 +13,7 @@
  * 为什么是脚本而不是种子 SQL:种子文件要进仓库,而账号密码不该进仓库。
  * 这里密码**运行时随机生成、只打印一次、不落任何文件**。丢了就删账号重跑。
  *
- * 只连开发库(读 packages/optimus-api/.env),生产环境请用正常的用户管理界面。
+ * 只连开发库(读 packages/core/.env),生产环境请用正常的用户管理界面。
  */
 import { readFileSync, existsSync } from "node:fs";
 import { randomBytes } from "node:crypto";
@@ -40,7 +40,7 @@ if (!/^\d+$/.test(roleId)) {
 }
 
 // ── 连接信息从 .env 读，不写死 ────────────────────────────────────
-const envPath = join(ROOT, "packages/optimus-api/.env");
+const envPath = join(ROOT, "packages/core/.env");
 if (!existsSync(envPath)) {
     console.error(`没找到 ${envPath}——这个脚本只用于开发环境`);
     process.exit(2);
@@ -55,14 +55,14 @@ const env = Object.fromEntries(
         }),
 );
 
-const DB = env.DATABASE_NAME || "optimus";
+const DB = env.DATABASE_NAME || "mosaic";
 const CONTAINER = process.env.DB_CONTAINER || "morphixai-cms-db-1";
 
 let bcrypt;
 try {
-    bcrypt = require(join(ROOT, "packages/optimus-api/node_modules/bcryptjs"));
+    bcrypt = require(join(ROOT, "packages/core/node_modules/bcryptjs"));
 } catch {
-    console.error("找不到 bcryptjs，先在 packages/optimus-api 下 pnpm install");
+    console.error("找不到 bcryptjs，先在 packages/core 下 pnpm install");
     process.exit(2);
 }
 

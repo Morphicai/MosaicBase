@@ -7,7 +7,7 @@ export class GatewayExceptionFilter implements ExceptionFilter {
         const response = host.switchToHttp().getResponse<any>();
         const request = host.switchToHttp().getRequest<any>();
         const status = exception instanceof HttpException ? exception.getStatus() : HttpStatus.INTERNAL_SERVER_ERROR;
-        const requestId = String(request.headers?.["x-optimus-request-id"] || request.headers?.["x-request-id"] || "");
+        const requestId = String(request.headers?.["x-mosaic-request-id"] || request.headers?.["x-request-id"] || "");
         const raw = exception instanceof HttpException ? exception.getResponse() : null;
         const message = status >= 500 ? "业务服务暂时不可用" : safeMessage(raw, exception);
         if (requestId) response.setHeader("X-Request-Id", requestId);

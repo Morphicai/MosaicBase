@@ -2,7 +2,7 @@
 /**
  * Migration 覆盖检查——第一层，零依赖、永远跑（文件级）。
  *
- * 背景（database-migration-mechanism 变更）：四个服务（optimus-api/
+ * 背景（database-migration-mechanism 变更）：四个服务（mosaic-core/
  * order-service/partner-service/marketing-service）已从 `synchronize:true`
  * 切到 TypeORM migration 机制，`synchronize` 固定 `false`。这套机制靠人
  * 自觉：改了某个 `*.entity.ts` 却忘了配套写一份 migration 文件，本机大概率
@@ -39,7 +39,7 @@ const ROOT = new URL("..", import.meta.url).pathname.replace(/\/$/, "");
 
 /** 四个已接入 migration 机制的服务。新服务接入时在这里加一行即可。 */
 const SERVICES = [
-    { name: "optimus-api", root: "packages/optimus-api" },
+    { name: "mosaic-core", root: "packages/core" },
     { name: "order-service", root: "packages/order-service" },
     { name: "partner-service", root: "packages/partner-service" },
     { name: "marketing-service", root: "packages/marketing-service" },

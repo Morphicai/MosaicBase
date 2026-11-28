@@ -143,9 +143,8 @@ traditional form/redirect drivers keep verifying real proofs in `complete`.
 
 The runnable example lives in `examples/auth-provider-custom-ui` and ships both a server verifier
 factory and a React UI. The example verifier must be injected by deployment code — a front-end
-user claim is never treated as a verification result. The Portal page `/examples/auth-custom-ui`
-registers that UI locally and still reads the real Realm method catalog; a `custom-ui` fixture
-method is injected only in tests and never becomes a production login path.
+user claim is never treated as a verification result. The browser test starts an isolated app
+that registers the example components and supplies a test Realm catalog.
 
 Commands (from the repository root):
 
@@ -154,7 +153,7 @@ pnpm --filter @mosaic-base/auth-provider-contract test
 pnpm --filter @mosaic-base/auth-sdk test
 pnpm --filter @mosaic-base/auth-ui build
 pnpm --filter @mosaic-base/core run test --testPathPattern='auth-provider|auth-form.http|provider-runtime.fixture|provider-inspection|provider-onboarding|provider-management|supabase-password|local-password.provider|log-sanitize'
-node --test packages/optimus-cli/test/cli.test.mjs
+node --test packages/cli/test/cli.test.mjs
 node scripts/auth-form-ui-e2e.mjs
 node scripts/auth-login-modes-ui-e2e.mjs
 node scripts/auth-form-ssr-check.mjs

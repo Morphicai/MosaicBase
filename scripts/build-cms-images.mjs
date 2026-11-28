@@ -54,8 +54,8 @@ export async function prepareCmsBuild({ withRedis = false, withNotes = false, wi
     for (const path of sourceDeletions) rmSync(join(context, path), { force: true });
     for (const path of [
         ".env.context-private",
-        "packages/optimus-api/data/context-private.sqlite",
-        "packages/optimus-next/.next/context-private",
+        "packages/core/data/context-private.sqlite",
+        "packages/portal/.next/context-private",
         "packages/mosaic-admin/logs/context-private.log",
         ".agents/context-private",
     ]) {
@@ -75,7 +75,7 @@ export async function prepareCmsBuild({ withRedis = false, withNotes = false, wi
         join(artifacts, "build-state.json"),
         JSON.stringify(state, null, 2),
     );
-    const targets = ["core", "portal", "admin", ...(withNotes ? ["notes"] : []), ...(withRedis ? ["cache"] : []), ...(withStorage ? ["rustfs"] : [])];
+    const targets = ["core", "portal", "admin", "default-site", ...(withNotes ? ["notes"] : []), ...(withRedis ? ["cache"] : []), ...(withStorage ? ["rustfs"] : [])];
     const target = Object.fromEntries(
         targets.map((name) => [
             name,

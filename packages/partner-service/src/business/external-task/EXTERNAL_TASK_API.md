@@ -8,7 +8,7 @@
 
 - **文件上传**: 本服务不直连对象存储。通过 `@mosaic-base/platform-client` 的 `PlatformClient.uploadFile()` 调用平台 `/files/client-upload`，转发的是请求者自己的 clientAccessToken。
 - **重试机制**: 没有。上传失败直接返回错误，由前端决定是否重试
-- **认证方式**: 全局挂 `IntrospectAuthGuard`（`APP_GUARD`），token 换身份的活交给 optimus-api 的 `/auth/introspect`。C端方法上标 `@ClientUserAuth()` 走 client 模式；管理后台控制器类上标 `@PermResource("partner-service:external-task")` 走 admin 模式，比对的是权限码不是角色名
+- **认证方式**: 全局挂 `IntrospectAuthGuard`（`APP_GUARD`），token 换身份的活交给 mosaic-core 的 `/auth/introspect`。C端方法上标 `@ClientUserAuth()` 走 client 模式；管理后台控制器类上标 `@PermResource("partner-service:external-task")` 走 admin 模式，比对的是权限码不是角色名
 - **积分发放**: 审核通过后自动调用积分引擎发放积分
 - **次数限制**: 每个任务类型可配置最大完成次数（审核中+审核通过的总数）
 - **修改功能**: 用户可以修改被拒绝的提交，修改后重新进入审核流程
@@ -626,7 +626,7 @@ Authorization: Bearer <admin_access_token>
 ## 认证说明
 
 ### C端接口认证
-- **认证方式**: 全局 `IntrospectAuthGuard` + 方法级 `@ClientUserAuth()`，走 optimus-api 的 `POST /auth/introspect`（`type=client`），只要求 `active: true`，不比对权限码
+- **认证方式**: 全局 `IntrospectAuthGuard` + 方法级 `@ClientUserAuth()`，走 mosaic-core 的 `POST /auth/introspect`（`type=client`），只要求 `active: true`，不比对权限码
 - **凭据**: `clientAccessToken` httpOnly cookie。守卫先看 `Authorization: Bearer`，取不到再回落到 cookie，所以两种都能用；浏览器场景走 cookie，不需要前端手动带
 - **用户要求**: 必须已加入合伙人计划（有 partnerId），否则接口返回 404「您还未加入合伙人计划」
 - **与其他接口一致**: 与合伙人计划、积分系统接口使用相同的认证方式

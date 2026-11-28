@@ -1,0 +1,74 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "Mosaic MF release v1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["releaseVersion", "producer", "version", "targets", "capabilities"],
+  "properties": {
+    "releaseVersion": { "const": 1 },
+    "producer": { "type": "string", "maxLength": 100, "pattern": "^app\\.[a-z][a-z0-9-]*\\.[a-z][a-z0-9-]*$(?![\\s\\S])" },
+    "version": {
+      "type": "string",
+      "maxLength": 100,
+      "pattern": "^(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)$(?![\\s\\S])"
+    },
+    "targets": {
+      "type": "object",
+      "minProperties": 1,
+      "additionalProperties": false,
+      "properties": {
+        "browser": { "$ref": "#/definitions/target" },
+        "node": { "$ref": "#/definitions/target" }
+      }
+    },
+    "capabilities": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 64,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["id", "major", "description", "usage", "exposes"],
+        "properties": {
+          "id": { "type": "string", "maxLength": 150, "pattern": "^app\\.[a-z][a-z0-9-]*\\.[a-z][a-z0-9-]*$(?![\\s\\S])" },
+          "major": { "type": "integer", "minimum": 1, "maximum": 9999 },
+          "description": { "type": "string", "minLength": 1, "maxLength": 800, "pattern": "\\S" },
+          "usage": { "type": "string", "minLength": 1, "maxLength": 4000, "pattern": "\\S" },
+          "exposes": {
+            "type": "object",
+            "additionalProperties": false,
+            "minProperties": 1,
+            "properties": {
+              "browser": { "$ref": "#/definitions/expose" },
+              "node": { "$ref": "#/definitions/expose" }
+            }
+          }
+        }
+      }
+    }
+  },
+  "definitions": {
+    "digest": { "type": "string", "pattern": "^[a-f0-9]{64}$(?![\\s\\S])" },
+    "expose": { "type": "string", "pattern": "^\\./[a-zA-Z0-9][a-zA-Z0-9_-]{0,99}$(?![\\s\\S])" },
+    "target": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["digest", "manifest", "files"],
+      "properties": {
+        "digest": { "$ref": "#/definitions/digest" },
+        "manifest": { "const": "mf-manifest.json" },
+        "files": {
+          "type": "object",
+          "minProperties": 2,
+          "maxProperties": 512,
+          "required": ["mf-manifest.json"],
+          "propertyNames": {
+            "type": "string",
+            "pattern": "^(?:[A-Za-z0-9_][A-Za-z0-9_.-]{0,159}/){0,6}[A-Za-z0-9_][A-Za-z0-9_.-]{0,159}\\.(?:js|json|css)$(?![\\s\\S])"
+          },
+          "additionalProperties": { "$ref": "#/definitions/digest" }
+        }
+      }
+    }
+  }
+}

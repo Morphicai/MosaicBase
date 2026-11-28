@@ -1,12 +1,12 @@
 # Verification
 
-持续记录实施证据;每道阶段门(Gate-0..6)向用户汇报前在此汇总。偏离 review-baseline.md 的实现对齐不改基线,记录理由。
+这是按日期保留的验收记录，续接以 [任务清单](tasks.md) 为准。2026-11-05 和 2026-11-06 的“待环境”描述属于当时记录；手动成功路径以 [2026-11-10 实测](#部署闭环实证2026-11-10真实主机) 为准。
 
 ## Gate-0(任务组 1+2:契约/实体/迁移/投影 + manifest 规范)
 
 ### 任务组 1:地基(已完成)
 
-- 1.1 契约层:`packages/optimus-api/src/system/deploy/contract/supplier-contract.ts`
+- 1.1 契约层:`packages/core/src/system/deploy/contract/supplier-contract.ts`
   — DeploySupplierDriver 接口、RuntimeState(stopped/sleeping 为静默态≠failed)、
   SupplierCapabilities、CONTRACT_ITEMS(MUST 7 / SHOULD 4 / NEVER 3)。
   fake driver `fake-driver.ts`:fake:// URL、`fake://dead` 模拟不可达、
@@ -25,7 +25,7 @@
   告警 PROJECTION_TIMEOUT(告警触发器仅此二,D9)。
   `projection.service.spec.ts` 4/4 绿(成功/失联/超时/stopped≠failed)。
 
-测试命令(2026-11-05,packages/optimus-api):
+测试命令(2026-11-05,packages/core):
 
 ```
 npx jest --config jest.unit.config.js --testPathPattern "deploy-control-plane.migration"   → 1 passed
@@ -131,9 +131,7 @@ node --test scripts/check-docs.test.mjs                                  → 8 p
   webhook 注册;凭据只落 git 忽略的 .env.forge.local,不打印)+
   三家 webhook 验签(Gitea HMAC-SHA256 / GitHub X-Hub-Signature-256 /
   GitLab token,常数时间、无签名不放行)测试 4/4。
-- 7.2 零外部账号九步全程复演已于 2026-11-10 实证(walkthrough W0-W7 +
-  probe D1-D4 全绿;DNS 以 --resolve 预验,公网记录为后续项),见文末
-  「部署闭环实证」节。
+- 7.2 的后续实测与最终 DNS 结果见 [2026-11-10 实测](#部署闭环实证2026-11-10真实主机)。
 
 ### Gate-5(任务组 8)——仅安全边界落地
 
@@ -208,7 +206,7 @@ node --test scripts/check-docs.test.mjs                                  → 8 p
   ("Config file not found: prod.yml")。根因链:nest build(nest-cli assets,
   chokidar 事件流)在构建链 I/O/inotify 压力下**静默丢失配置资产**
   (exit 0 但 dist/shared/config 为空;单跑必成、notes/MF 构建后丢失可复现)
-  → 运行时 config loader 找不到 prod.yml。修复:`packages/optimus-api/scripts/
+  → 运行时 config loader 找不到 prod.yml。修复:`packages/core/scripts/
   copy-config-assets.mjs` 构建后确定性同步 src/shared/config/*.yml 到
   dist/shared/config,prod.yml 缺失即 exit 1(响亮失败,不出坏镜像);
   build 脚本挂接 `nest build && node scripts/copy-config-assets.mjs`。
@@ -345,9 +343,10 @@ teamId=0、domains 须 URL 形态、security/keys 按描述幂等、PATCH /envs 
 
 ### 任务勾连与残留
 
-- 5.1 主链路(触发→构建→投影→healthy)实证完成;「制造构建失败验证摘要
-  可见」以编排测试 10/10 覆盖,真实实例的失败摘要演示留尾。
-- 7.2 九步全程复演以 walkthrough W0-W7 + probe D1-D4 形态实证;
+- 5.1 手动部署成功路径（触发→构建→投影→healthy→域名可访问）实证完成。
+  构建失败的摘要已有编排测试覆盖，真实实例的后台展示与持久化验收见 5.6。
+  这两份脚本输出没有检查集成审批或网关路由，完整 Gate-2 回读见 5.7。
+- 7.2 以 walkthrough W0–W7 + probe（P0/P1、D1–D4）实证；
   DNS 双通道均已落地:demo.in.nore.work 的 A 记录已入 Cloudflare
   (→100.127.171.120,tailnet 口径;创建时边缘负缓存约 30 分钟自愈),
   验证机另以 /etc/hosts(→192.168.3.21)直判;最终 probe 在不带
@@ -356,3 +355,94 @@ teamId=0、domains 须 URL 形态、security/keys 按描述幂等、PATCH /envs 
 - 环境观察:8GB 主机内存压力明显(已停 OrbStack k8s/Dokploy 减负);
   首轮 exited:unhealthy 为镜像拉取过渡态并自愈(推断,未逐条日志坐实);
   push→自动部署(webhook 链路)不在本次范围,归二期。
+
+## 2026-11-18 接手核对
+
+- 本地对部署模块、迁移及现有 deploy-webhook 跑定向 Jest：14 suites / 79 tests 通过。此次没有复跑远端部署、浏览器、SMTP 或公网发布。
+- 当时的[声明 diff](../../../packages/core/src/system/deploy/manifest/manifest-diff.ts) 已识别 grant 用途变更，但[集成闸](../../../packages/core/src/system/deploy/orchestration/integration-gate.service.ts) 只按 grant code 判新增，实际审批没有处理只改用途的情况。修复后的证据见下文。
+- 当时的编排单测只断言旧 grant 值仍保存在目录；pending 条目被禁用后，[服务权限守卫](../../../packages/core/src/shared/guards/service-grant.guard.ts) 仍会拒绝调用。修复后的真实调用结果见下文。
+
+## 2026-11-18 后台发布与集成实现验证
+
+- Core 和后台生产构建通过。部署、SQLite 迁移、授权和目录相关定向测试 15 套 / 138 项通过；权限目录及文档检查通过。
+- `MOSAIC_ACCEPTANCE_PHASE=deploy MOSAIC_ACCEPTANCE_COMPILED=true MOSAIC_ACCEPTANCE_PRODUCTION=true pnpm --filter @mosaic-base/admin test:e2e`：Edge + 生产后台、真实 Core / SQLite / Gateway，供应商使用隔离替身。四条路径通过：受限部署员仅能触发授权应用且不能审批；首次审批前域名可访问、平台能力与网关关闭，批准后转发并实际调用受保护接口；失败重新打开仍见摘要、旧路由不变；新增权限待批期间旧权限可用，新权限被拒，旧审批返回 409。
+- 5.10–5.12 在该批次完成。该批次的本机 Docker daemon 不可用，真实 Coolify 的复验见下文。
+
+## 2026-11-18 真实供应商复验：先 API，后后台
+
+环境：本机 OrbStack、Coolify 4.7.3、Gitea 1.22、独立 SQLite 的 Core 和生产构建的 Admin。Coolify 面板、Gitea API 和 Mosaic 使用本机地址；创建了专用 Coolify 项目、私有仓及受限账号。未使用共享 Coolify、历史 demo 或线上数据库。运行时验证比较 `/revision` 的响应值和 Coolify 记录的提交。
+
+准备阶段发现两处 sidecar 问题：4.7.3 校验构建机时要求 `jq`；Coolify 导入初始 SSH 密钥后会移走引导文件，旧脚本重跑会再生成一对、使服务器保存的私钥与 `authorized_keys` 不再匹配。构建机镜像补上 `jq`，引导脚本保留原钥并让 Docker 缓存处理增量构建。测试机重新绑定匹配的密钥后，Coolify 通过 SSH 校验并启动代理。重跑两次初始化并模拟导入文件被移走后，`authorized_keys` 内容未改变，Gateway 继续返回同一应用版本。演示容器中的 `localhost` 健康探测优先走 `::1`，双栈监听后通过。
+
+| 任务 | API 证据 |
+| --- | --- |
+| 5.7 首次接入 | Mosaic `#2` / Coolify `3sxr8bash2n5xyaizrolciss` / 提交 `b2f4c9316905`。审批前供应商 `/revision` 返回 `200 api-r1`，Gateway `404`，`auth:introspect` `403`。批准该部署后 Gateway 返回 `200 api-r1`，实际受保护调用返回 `201`。 |
+| 5.8 部署隔离 | 同一部署员成功触发 `mosaic-release`，触发 `mosaic-other` 返回 `403`，自行审批返回 `403`。 |
+| 5.6 构建失败 | Mosaic `#3` / Coolify `vorpjqe9ia5bwitzeoib2rje` / 提交 `8a7f0e466f00`。Coolify `failed`，Mosaic 历史重新读取仍含有意加入的构建错误标记，供应商链接指向该部署。供应商域名和 Gateway 均继续返回 `200 api-r1`。 |
+| 5.9 用途变更 | Mosaic `#4` / Coolify `xpujkxztxjqs1vmxnjp2ornp` / 提交 `c02dfea0ab45`。只修改 `auth:introspect` 用途，状态进入待审批，原能力仍返回 `201`；提交已被取代的审批返回 `409`。 |
+| 5.9 能力新增 | Mosaic `#5` / Coolify `7pwchtnlxzvrttpdzhvfv1bz` / 提交 `2bca24ac8e30`。新增 `cache:read` 后，待批期间原 `auth:introspect` 返回 `201`，新能力返回 `403`；批准 `#5` 后两者均返回 `201`，Gateway 返回 `200 api-r4`。 |
+
+Edge 复验：受限部署员只看到已授权应用的部署按钮，点击触发真实部署 `#6`（Coolify `nyfuyrgczipipcpfv3r7ahvj`，提交 `51bc083993b7`），等待后台显示「部署健康」。重新加载后展开 `#3` 的失败摘要，点击链接进入同一 Coolify 部署，面板日志显示预置失败标记。`#6` 的用途变更显示待审批，部署员无批准按钮；审批者点击批准，请求携带 `deploymentId=6`，后台显示已批准，Gateway 返回 `200 visual-r5`。
+
+5.6–5.9 已验收。本次验证范围是 Gitea 私有仓的手动部署和 Mosaic 集成；目标失联与 SMTP、完整供应商契约、通用 Git URL、其他代码源及生产发布按任务清单另行验收。
+
+## 2026-11-18 部署健康：失联、超时与恢复
+
+验收 3.3、6.1。使用本机真实 Coolify 4.7.3 和已经批准的 Mosaic `#6`；Core 使用此前隔离 SQLite 的副本。只在 Core 到 Coolify API 的回环链路注入断线和延迟，供应商、Gitea、应用容器和 Gateway 数据面保持运行。最终验收没有启动邮件服务，也没有注册通知订阅方。
+
+| 场景 | API / 运行时证据 | Edge 后台证据 |
+| --- | --- | --- |
+| 目标失联 | 断线后未手工巡检，约 36 秒后读到 `lastProbeOk=false`、`isStale=true`；应用保留最后读到的 `healthy` 和原时间戳 `08:33:41 UTC`。获授权的部署员触发新发布返回 `400 TARGET_UNREACHABLE`。 | 点击「立即巡检」显示目标「失联」，应用只显示带时间的「最后已知状态：健康」；重载页面后仍一致。截图 `health-stale.png`。 |
+| 应用状态读取超时 | 放通目标探活，只把真实应用状态响应延迟 12 秒；超过 10 秒预算后目标仍可达，应用 `state=unknown`、`isDeploying=false`。 | 目标显示「正常」，应用只显示「未知」。截图 `health-unknown.png`。 |
+| 恢复 | 恢复链路后未手动巡检，下一轮重新读取应用，`isStale=false`、状态为 `healthy`，核实时间更新至 `08:35:16 UTC`。操作日志保留失联和恢复结果。 | 「立即巡检」后目标「正常」、应用「健康」。截图 `health-recovered.png`。 |
+
+两轮演练期间，供应商域名和 Gateway 均返回 `200 visual-r5`。Core/Admin 生产构建通过，部署、Webhook 与 SQLite 迁移的定向测试 **14 套 / 85 项通过**。事件订阅的定向测试验证了持续失联不重复发同一事件，订阅方未返回也不会阻塞巡检或查询。
+
+范围调整：早期曾通过本机 Mailpit 用 STARTTLS 和认证接收到失联、投影超时邮件。按本轮决定，最终版本撤下了部署模块的 SMTP 通道和收件人配置，只保留 `target.unreachable` 和 `deployment.projection-timeout` 事件接口。外发通知独立治理，验收不要求配置开发或生产邮箱。
+
+## 2026-11-18 本地人工体验候选
+
+沿用本机的独立 SQLite、Gitea、Coolify 4.7.3 和已批准的私有仓版本。准备无需 GitHub 或 GitLab 账号的示例 `mosaic-experience-sample`：`main` 可成功构建，`broken` 在 Dockerfile 主动失败。凭据和手动体验步骤放在仓库外的本机文档。保留 `mosaic-tryout` 在已注册、未部署状态，供部署员与审批员亲自走首次发布。
+
+- **3.4 Target 管理**：Edge 接入目标 `#2` 到专用 Coolify 项目，在界面探活并轮换令牌。更换为无效值后实际探活返回 `AUTH_FAILED`，换为新签发的真实令牌后通过；接口不返回令牌值。先在该目标部署 `#8`，再停用后触发返回 `400 TARGET_DISABLED`，探活仍通过、原应用继续返回 `200 visual-r5`。重新启用后用默认选项移除；重载后目标和对应投影消失，Coolify 应用仍可查、域名仍返回原版本。
+- **4.4 通用 Git URL**：使用 `git-url` 代码源，无 Forge 凭据或 Deploy Key，登记构建机可读的本地仓库 URL。Mosaic `#7` / Coolify `18bvukxtbh7rg0qhipdrxvtm` 构建提交 `51bc083993b7` 并达到 healthy，批准前 Gateway `404`，批准后应用域名与 Gateway 都返回 `200 visual-r5`。
+- **3.1 真实供应商一致性**：使用同一套件与独立本机 Coolify 项目，并为真实部署、停止与移除等待异步结果。首轮暴露真实环境变量走 `/envs/bulk` 的 `data` 包装、持久卷需要 `type=persistent` 且返回带应用前缀的卷名。修正驱动与定向回归后，停止路径又暴露宿主 Docker 29 与构建机 CLI 27 的 `--timeout` 差异；sidecar 将 Coolify 生成的停止参数映射为两版都支持的 `-t`。修正后真实套件 **10/10**，包括实际构建失败的摘要与停止后状态。
+- **人工体验交接**：Core 运行本轮生产构建，Admin 运行已通过健康复验的生产构建；Edge 实际登录 Mosaic 管理员、受限部署员、Gitea 私有仓只读用户和 Coolify 管理员。部署员可打开 `mosaic-tryout` 的触发界面，仍不能部署 `mosaic-other`。两条已批准的 Gateway 路径返回 `200 visual-r5`。Core 定向测试 **14 套 / 86 项**，OpenSpec 严格校验、文档引用检查及差异检查均通过。GitHub / GitLab、最低主机规格与全范围发布候选仍按任务项验收。
+
+## 2026-11-18 本地闭环收尾
+
+- **部署与访问**：从 Mosaic API 回读到 Gitea 私有仓博客部署 `#15` 对应提交 `1fd645f9d9c7`，仍为 `healthy`，生产环境集成已批准。Portal 网关健康接口和博客文章均返回 200；实例留给人工体验。
+- **业务回路**：从 `localhost:8086` 的旧文章链接进入，Portal 307 跳转到配置的 `127.0.0.1:8086`。Edge 通过 SDK 弹窗登录并提交评论，303 返回同一文章且显示待审核，后台能查到该记录；跨来源提交仍返回 403，临时测试评论已移除。批准、隐藏、删除及重部署保留评论由 [评论审核验收](../archive/2026-11-18-blog-comment-moderation/verification.md)实证。[登录 SDK 验收](../archive/2026-11-18-blog-sdk-login-dialog/verification.md)另覆盖会话续期、退出及失败回退。
+- **管理后台与健康**：在 `127.0.0.1:8090` 用 Mosaic 管理员登录，能进入工作台及可写审核队列。`localhost:8090` 的登录提交仍按后台配置返回 403；文档已指明正确入口。目标失联、超时和恢复可在后台查询，沿用上文无邮件通道的实测。
+- **9.5 本地工程终检**：Core 和 Admin 生产构建、Admin 类型检查通过；新构建的 Admin 在隔离端口实启，登录页返回 200。部署、迁移、角色和服务目录定向测试 **36 套 / 354 项**，Admin **66 项**，Portal **8 项**，C 端业务 SDK **30 项**，评论存储 **2 项**均通过；文档、交付配置、端口、许可和权限目录检查通过。部署变更和本轮涉及的主规范严格校验通过。全库严格规范校验另报 3 个未修改的规范有长段落告警（`auth-provider-extension`、`auth-ui-presentation`、`seed-governance`）。
+
+验收范围是本机手动部署、审批、公开访问、评论审核及运行状态查询。GitHub / GitLab 原生接入、私网提示、最低主机规格和公网发布未验收；外发通知保持为独立能力。
+
+## 2026-11-21 交付工作区
+
+- Core 部署、Webhook 与部署授权定向测试 88 项；Admin 测试 65 项、类型检查、生产构建与权限码检查通过。
+- Edge 使用隔离 SQLite、运行中的 Core、生产构建 Admin、测试部署供应商：验证菜单顺序、空态依赖、Git 与镜像登记、Deploy Key 公钥展示、目标表单与影响范围、导入声明、首次部署、再次发布带出上次目标、失败历史与最近健康版本分开、受限账号隔离。
+- 测试通过的仓库与镜像来源不触发真实外部发布；供应商历史联调证据仍见 2026-11-18 记录。
+
+## 2026-11-21 Gitea 托管仓库适配探针
+
+沿用本机 Gitea `1.22.6` 和现有 Mosaic 基座。探针临时使用 [`gitea-js@1.22.0`](https://github.com/anbraten/gitea-js)，未把它加入产品依赖，也未引入 Kubero 服务。测试只写入独立的 Gitea 账号和组织，未改动体验环境的已有应用、账号和配置。
+
+| 检查 | 结果 |
+| --- | --- |
+| 组织与授权 | 普通账号持限权令牌创建组织返回 `403`。管理员只给测试账号临时开放创建组织；撤回该权限后，测试账号仍可在自己的组织内创建模板和私有仓库。探针令牌包含 `read:user`、`write:organization`、`write:repository`；这不是生产最小权限结论。 |
+| 模板生成私有仓 | `mosaic-forge-bbf3badf/starter` → `mosaic-forge-bbf3badf/sample-bbf3badf`。供应商仓库 ID `6` 可按 ID 回查，默认分支 `main`，初始提交 `575a3af1eef2ead66d3823171272da9b7ea553a7`。未复制 Webhook。 |
+| 按提交读取声明 | 通过 `repoGetContents(ref=SHA)` 读到 `mosaic.app.yaml`。模板已在初始提交里填入应用名和新仓库 SSH 地址。与 SSH 克隆得到的文件逐字节一致，当前 Core 的部署声明解析器接受该文件。 |
+| 同名冲突 | 重复请求返回 `409`，原有仓库 ID 和默认分支提交未改变。 |
+| 只读 Deploy Key | Gitea 回读 `read_only=true`，通过 SSH 克隆得到预期提交，推送试探被 Gitea 明确拒绝。探针令牌与临时 Deploy Key 均已撤销。 |
+| Mosaic / Coolify 交接 | 当前基座拒绝旧体验文档中的管理员凭据（业务码 `200002`）；没有可复用的本地浏览器会话可接入。未登记新代码源或应用，未触发部署。本机 Coolify API 不可达，原 `.env` 和构建机 `authorized_keys` 的文件挂载位置变成了目录。现有部署定向测试 **13 套 / 82 项通过**。 |
+
+设计结论：Mosaic 的仓库供应商连接应指向预先授权的组织。新建和绑定应是两个显式操作；用连接对应的实例与供应商仓库 ID 确认身份，路径用于展示和克隆。同名应返回冲突，不能默认为绑定。仓库管理令牌由 Mosaic 持有，部署继续使用每仓独立的只读 Deploy Key。
+
+本次只证明可以按提交读声明。现有 Coolify 驱动仍按分支拉取；后续若要求声明与构建严格对应同一提交，需给发布增加固定提交或等价机制，并实测部署记录和运行版本。
+
+## 部署目录清理复验（2026-11-21）
+
+- Confirmed that the seven Gitea and GitLab acceptance rows had no live deployment application, approved declaration, published route, or MF ownership. Snapshotted the local SQLite database and checked the backup before removing precisely those seven directory rows, declaration sources, and pending integration records. The directory and declaration APIs returned zero matching rows afterward.
+- After restarting Core and Admin with the fix on the same database, deployed an isolated private Gitea fixture through Mosaic and Coolify. Application endpoint returned HTTP 200 and the deployment `8` registered an unapproved directory entry. Removing the target first, then the deployment application, returned `removedDirectoryCount: 1`. The declaration endpoint returned 404 and the eight other catalog entries were unchanged. The temporary provider application and Deploy Key were removed.
+- The SQLite regression verifies removal with or without target history, preservation of independent registrations and deployment history, rejection for active and approved applications, and no resurrection from a stale environment edit. This fix does not perform the separate supplier teardown or integrated-service offboarding.

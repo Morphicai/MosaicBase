@@ -4,7 +4,9 @@ import { core, CoreError } from "./core";
 // ── 公开投影类型(凭据只出引用句柄,明文永不出 BFF) ─────────────────
 export type DeployTargetState = "active" | "disabled";
 export type DeployState = "healthy" | "unhealthy" | "stopped" | "sleeping" | "failed" | "unknown";
-export type CodeSourceKind = "git-url" | "git-deploykey" | "github-app" | "gitlab" | "forge";
+const attemptPhases = ["legacy", "submitting", "queued", "building", "verifying", "healthy", "failed", "cancelled", "unknown"] as const;
+type AttemptPhase = (typeof attemptPhases)[number];
+export type CodeSourceKind = "git-url" | "git-deploykey" | "managed-git" | "image" | "github-app" | "gitlab" | "forge";
 
 export interface DeployTargetItem {
   targetId: string;
@@ -24,9 +26,14 @@ export interface CodeSourceItem {
   codeSourceId: string;
   name: string;
   kind: CodeSourceKind;
+  repository?: { id: string; path: string; connectionName?: string };
   config: Record<string, unknown>;
   credentialRef: string | null;
   createdAt: string;
+}
+export interface RepositoryPullAccess {
+  state: "not-managed" | "missing" | "busy" | "pending" | "registered" | "verified" | "revoke-pending" | "revoked";
+  repositoryId?: string;
 }
 export interface DeployAppItem {
   appId: string;
@@ -48,6 +55,12 @@ export interface DeploymentRow {
   envName: string;
   supplierAppId: string | null;
   supplierDeploymentRef: string | null;
+  attemptPhase: AttemptPhase;
+  isPending: boolean;
+  sourceRevision: string | null;
+  manifestDigest: string | null;
+  supplierConsoleUrl: string | null;
+  failureSummary: FailureSummary | null;
   resolvedUrl: string | null;
   state: DeployState;
   stateRaw: string | null;
@@ -61,12 +74,10 @@ export interface IntegrationRow {
   appId: string;
   envName: string;
   state: "pending" | "approved" | "rejected";
-  grantsApproved: string[];
-  declaredGrants: string[];
-  effectiveGrants: string[];
+  approvalDeploymentId: string | null;
   domainsApproved: Record<string, string[]>;
   declaredDomains: Record<string, string[]>;
-  pendingReason: { grantsAdded?: string[]; domainsAdded?: string[] } | null;
+  pendingReason: { domainsAdded?: string[] } | null;
   deployedDigest: string | null;
   approvedBy: string | null;
   approvedAt: string | null;
@@ -82,7 +93,6 @@ export interface DeployTriggerResult {
   alert: string | null;
   failureSummary: FailureSummary | null;
   integration: IntegrationRow;
-  effectiveGrants: string[];
 }
 export interface DeployRefreshResult {
   deployment: DeploymentRow;
@@ -94,8 +104,6 @@ export interface ProbeSummaryItem {
   name: string;
   ok: boolean;
   reason?: string;
-  alerted: boolean;
-  alertError?: string;
 }
 export interface HealthDeploymentItem {
   deploymentId: string;
@@ -125,7 +133,7 @@ export interface HealthOverview {
 
 const id = "[1-9][0-9]{0,18}";
 const nameRe = /^[a-z0-9][a-z0-9-]{0,62}$/;
-const codeSourceKinds: CodeSourceKind[] = ["git-url", "git-deploykey", "github-app", "gitlab", "forge"];
+const codeSourceKinds: CodeSourceKind[] = ["git-url", "git-deploykey", "managed-git", "image", "github-app", "gitlab", "forge"];
 const deployStates: DeployState[] = ["healthy", "unhealthy", "stopped", "sleeping", "failed", "unknown"];
 
 const routes: [string, string][] = [
@@ -143,6 +151,9 @@ const routes: [string, string][] = [
   ["GET", "deploy/apps"],
   ["POST", "deploy/apps/preview"],
   ["POST", "deploy/apps"],
+  ["POST", "deploy/apps/from-repository"],
+  ["POST", "deploy/apps/from-repository/preview"],
+  ["GET", `deploy/apps/${id}/pull-access`],
   ["PUT", `deploy/apps/${id}/manifest`],
   ["POST", `deploy/apps/${id}/env-overrides`],
   ["POST", `deploy/apps/${id}/secret-env`],
@@ -233,10 +244,14 @@ function targetView(value: unknown): DeployTargetItem {
 function codeSourceView(value: unknown): CodeSourceItem {
   const row = record(value);
   const kind = codeSourceKinds.includes(row.kind as CodeSourceKind) ? (row.kind as CodeSourceKind) : "git-url";
+  const repository = row.repository as Partial<NonNullable<CodeSourceItem["repository"]>> | undefined;
   return {
     codeSourceId: String(row.codeSourceId ?? ""),
     name: typeof row.name === "string" ? row.name : "",
     kind,
+    ...(kind === "managed-git" && typeof repository?.id === "string" && typeof repository.path === "string" ?
+      { repository: { id: repository.id, path: repository.path,
+        ...(typeof repository.connectionName === "string" ? { connectionName: repository.connectionName } : {}) } } : {}),
     config: row.config && typeof row.config === "object" && !Array.isArray(row.config) ? (row.config as Record<string, unknown>) : {},
     credentialRef: typeof row.credentialRef === "string" ? row.credentialRef : null,
     createdAt: typeof row.createdAt === "string" ? row.createdAt : "",
@@ -268,7 +283,13 @@ function deploymentView(value: unknown): DeploymentRow {
     envName: typeof row.envName === "string" ? row.envName : "",
     supplierAppId: typeof row.supplierAppId === "string" ? row.supplierAppId : null,
     supplierDeploymentRef: typeof row.supplierDeploymentRef === "string" ? row.supplierDeploymentRef : null,
-    resolvedUrl: typeof row.resolvedUrl === "string" ? row.resolvedUrl : null,
+    attemptPhase: attemptPhases.includes(row.attemptPhase as AttemptPhase) ? row.attemptPhase as AttemptPhase : "legacy",
+    isPending: row.isPending === true || row.isDeploying === true,
+    sourceRevision: typeof row.sourceRevision === "string" ? row.sourceRevision : null,
+    manifestDigest: typeof row.manifestDigest === "string" ? row.manifestDigest : null,
+    supplierConsoleUrl: deployHttpUrl(row.supplierConsoleUrl),
+    failureSummary: failureSummaryView(row.failureSummary),
+    resolvedUrl: deployHttpUrl(row.resolvedUrl, true),
     state,
     stateRaw: typeof row.stateRaw === "string" ? row.stateRaw : null,
     checkedAt: typeof row.checkedAt === "string" ? row.checkedAt : null,
@@ -277,6 +298,15 @@ function deploymentView(value: unknown): DeploymentRow {
     startedBy: typeof row.startedBy === "string" ? row.startedBy : null,
     createdAt: typeof row.createdAt === "string" ? row.createdAt : "",
   };
+}
+
+function deployHttpUrl(value: unknown, allowHostname = false): string | null {
+  if (typeof value !== "string" || !value) return null;
+  try {
+    const withScheme = allowHostname && /^[a-z0-9.-]+(?::\d+)?$/i.test(value) ? `http://${value}` : value;
+    const url = new URL(withScheme);
+    return ["http:", "https:"].includes(url.protocol) && !url.username && !url.password ? url.href : null;
+  } catch { return null; }
 }
 function integrationView(value: unknown): IntegrationRow {
   const row = record(value);
@@ -288,14 +318,11 @@ function integrationView(value: unknown): IntegrationRow {
     appId: String(row.appId ?? ""),
     envName: typeof row.envName === "string" ? row.envName : "",
     state,
-    grantsApproved: stringArray(row.grantsApproved ?? [], 200),
-    declaredGrants: stringArray(row.declaredGrants ?? [], 200),
-    effectiveGrants: stringArray(row.effectiveGrants ?? [], 200),
+    approvalDeploymentId: typeof row.approvalDeploymentId === "string" && new RegExp(`^${id}$`).test(row.approvalDeploymentId) ? row.approvalDeploymentId : null,
     domainsApproved: (row.domainsApproved && typeof row.domainsApproved === "object" ? row.domainsApproved : {}) as Record<string, string[]>,
     declaredDomains: (row.declaredDomains && typeof row.declaredDomains === "object" ? row.declaredDomains : {}) as Record<string, string[]>,
     pendingReason: pending
       ? {
-          ...(Array.isArray(pending.grantsAdded) ? { grantsAdded: stringArray(pending.grantsAdded, 200) } : {}),
           ...(Array.isArray(pending.domainsAdded) ? { domainsAdded: stringArray(pending.domainsAdded, 200) } : {}),
         }
       : null,
@@ -320,8 +347,6 @@ function probeView(value: unknown): ProbeSummaryItem {
     name: typeof row.name === "string" ? row.name : "",
     ok: row.ok === true,
     ...(typeof row.reason === "string" ? { reason: row.reason } : {}),
-    alerted: row.alerted === true,
-    ...(typeof row.alertError === "string" ? { alertError: row.alertError } : {}),
   };
 }
 function healthView(value: unknown): HealthOverview {
@@ -349,7 +374,7 @@ function healthView(value: unknown): HealthOverview {
             checkedAt: typeof row2.checkedAt === "string" ? row2.checkedAt : null,
             isStale: row2.isStale === true,
             isDeploying: row2.isDeploying === true,
-            resolvedUrl: typeof row2.resolvedUrl === "string" ? row2.resolvedUrl : null,
+            resolvedUrl: deployHttpUrl(row2.resolvedUrl, true),
           };
         }),
       };
@@ -376,24 +401,31 @@ async function deployCall<T>(path: string, token: string, method = "GET", body?:
   }
 }
 
-/** 管理端工作区数据:三页共用的初始投影。 */
-export async function deployWorkspace(token: string) {
-  const [targets, codeSources, apps, deployments, health] = await Promise.all([
-    deployCall<unknown[]>("system/deploy/targets", token),
-    deployCall<unknown[]>("system/deploy/code-sources", token),
-    deployCall<unknown[]>("system/deploy/apps", token),
-    deployCall<unknown[]>("system/deploy/deployments", token),
-    deployCall<unknown>("system/deploy/health/overview", token),
+async function deployList<T>(path: string, token: string, view: (item: unknown) => T) {
+  const data = await deployCall<unknown>(`system/deploy/${path}`, token);
+  if (!Array.isArray(data)) throw new CoreError("unavailable");
+  return data.map(view);
+}
+
+export async function deployTargetWorkspace(token: string) {
+  const [targets, codeSources] = await Promise.all([
+    deployList("targets", token, targetView),
+    deployList("code-sources", token, codeSourceView),
   ]);
-  if (!Array.isArray(targets) || !Array.isArray(codeSources) || !Array.isArray(apps) || !Array.isArray(deployments))
-    throw new CoreError("unavailable");
-  return {
-    targets: targets.map(targetView),
-    codeSources: codeSources.map(codeSourceView),
-    apps: apps.map(appView),
-    deployments: deployments.map(deploymentView),
-    health: healthView(health),
-  };
+  return { targets, codeSources };
+}
+
+export async function deployHealthOverview(token: string) {
+  return healthView(await deployCall<unknown>("system/deploy/health/overview", token));
+}
+
+export async function deployWorkspace(token: string) {
+  const [workspace, apps, deployments] = await Promise.all([
+    deployTargetWorkspace(token),
+    deployList("apps", token, appView),
+    deployList("deployments", token, deploymentView),
+  ]);
+  return { ...workspace, apps, deployments };
 }
 
 /** BFF 处理:路由白名单 + 权限 + origin + 字段收窄,再代理到 Core 部署控制面。 */
@@ -401,7 +433,10 @@ export async function deployManagement(request: Request, route: string, user: { 
   if (!routes.some(([method, pattern]) => request.method === method && new RegExp(`^${pattern}$`).test(route)))
     throw new CoreError("notFound", 404);
   const read = request.method === "GET";
-  if (!user.perms.some((held) => matches(held, read ? "platform:deploy:read" : "platform:deploy:write")))
+  const decision = /\/integration\/(?:approve|reject)$/.test(route);
+  // Core resolves the application slug and enforces deploy:{env}:{app} for the trigger.
+  const permission = read || route.endsWith("/deploy") ? "platform:deploy:read" : decision ? "platform:deploy:approve" : "platform:deploy:write";
+  if (!user.perms.some((held) => matches(held, permission)))
     throw new CoreError("forbidden", 403);
   if (!read && request.headers.get("origin") !== origin) throw new CoreError("forbidden", 403);
   let body: Record<string, unknown> | undefined;
@@ -427,7 +462,7 @@ export async function deployManagement(request: Request, route: string, user: { 
     else if (route.endsWith("/rotate-token")) body = { credentialToken: stringField(input.credentialToken, 4096) };
     else if (route === "deploy/code-sources") {
       const kind = stringField(input.kind, 32);
-      if (!codeSourceKinds.includes(kind as CodeSourceKind)) throw new CoreError("validation", 400);
+      if (!codeSourceKinds.includes(kind as CodeSourceKind) || kind === "managed-git") throw new CoreError("validation", 400);
       body = {
         name: nameField(input.name),
         kind,
@@ -437,10 +472,22 @@ export async function deployManagement(request: Request, route: string, user: { 
     } else if (route === "deploy/code-sources/deploy-keys") body = { label: nameField(input.label) };
     else if (route === "deploy/apps/preview" || route.endsWith("/manifest"))
       body = { manifestYaml: stringField(input.manifestYaml, 262144) };
+    else if (route.startsWith("deploy/apps/from-repository")) {
+      const repositoryId = stringField(input.repositoryId, 36);
+      const branch = stringField(input.branch, 255);
+      if (!/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/.test(repositoryId) || /[\s\x00-\x1f\x7f]/.test(branch))
+        throw new CoreError("validation", 400);
+      body = { repositoryId, branch };
+      if (route === "deploy/apps/from-repository") {
+        const expectedCommitSha = stringField(input.expectedCommitSha, 64);
+        if (!/^(?:[a-f0-9]{40}|[a-f0-9]{64})$/.test(expectedCommitSha)) throw new CoreError("validation", 400);
+        body.expectedCommitSha = expectedCommitSha;
+      }
+    }
     else if (route === "deploy/apps")
       body = {
         codeSourceId: stringField(input.codeSourceId, 32),
-        repoRef: stringField(input.repoRef, 255),
+        ...(input.repoRef === undefined ? {} : { repoRef: stringField(input.repoRef, 255) }),
         manifestYaml: stringField(input.manifestYaml, 262144),
         ...(input.serviceScope === undefined || input.serviceScope === "" ? {} : { serviceScope: nameField(input.serviceScope) }),
         ...(input.deployKeyRef === undefined || input.deployKeyRef === "" ? {} : { deployKeyRef: stringField(input.deployKeyRef, 128) }),
@@ -456,13 +503,26 @@ export async function deployManagement(request: Request, route: string, user: { 
       };
     else if (route.endsWith("/deploy")) {
       const payload: Record<string, unknown> = { envName: nameField(input.envName), targetId: stringField(input.targetId, 32) };
-      if (input.confirmGrantsReduced !== undefined) payload.confirmGrantsReduced = boolField(input.confirmGrantsReduced);
       if (input.confirmVolumesRemoved !== undefined) payload.confirmVolumesRemoved = boolField(input.confirmVolumesRemoved);
+      if (input.manifestDigest !== undefined) {
+        const digest = stringField(input.manifestDigest, 64);
+        if (!/^[a-f0-9]{64}$/.test(digest)) throw new CoreError("validation", 400);
+        payload.manifestDigest = digest;
+      }
       body = payload;
-    } else if (route.endsWith("/approve") || route.endsWith("/reject")) body = { envName: nameField(input.envName) };
+    } else if (decision) {
+      const deploymentId = stringField(input.deploymentId, 19);
+      if (!new RegExp(`^${id}$`).test(deploymentId)) throw new CoreError("validation", 400);
+      body = { envName: nameField(input.envName), deploymentId };
+    }
     else body = {};
   }
   let path = "system/" + route;
+  if (route.endsWith("/pull-access")) {
+    const targetId = new URL(request.url).searchParams.get("targetId");
+    if (!targetId || !new RegExp(`^${id}$`).test(targetId)) throw new CoreError("validation", 400);
+    path += "?targetId=" + targetId;
+  }
   if (route === "deploy/deployments") {
     const appId = new URL(request.url).searchParams.get("appId");
     if (appId) path += "?appId=" + encodeURIComponent(appId.slice(0, 32));
@@ -471,7 +531,7 @@ export async function deployManagement(request: Request, route: string, user: { 
     const teardown = new URL(request.url).searchParams.get("teardown");
     if (teardown === "1" || teardown === "true") path += "?teardown=1";
   }
-  const result = await deployCall<unknown>(path, token, request.method, body, route.endsWith("/deploy") || route.endsWith("/probe") || route.endsWith("/test") ? 120000 : 20000);
+  const result = await deployCall<unknown>(path, token, request.method, body, route.endsWith("/deploy") || route.endsWith("/probe") || route.endsWith("/test") || route.startsWith("deploy/apps/from-repository") ? 120000 : 20000);
   let output: unknown;
   const asList = (view: (item: unknown) => unknown) => {
     if (!Array.isArray(result)) throw new CoreError("unavailable");
@@ -494,13 +554,19 @@ export async function deployManagement(request: Request, route: string, user: { 
       privateKeyRef: typeof row.privateKeyRef === "string" ? row.privateKeyRef : "",
     };
   } else if (request.method === "GET" && route === "deploy/apps") output = asList(appView);
-  else if (route === "deploy/apps/preview") {
+  else if (route === "deploy/apps/preview" || route === "deploy/apps/from-repository/preview") {
     const row = record(result);
     output = {
       manifest: row.manifest && typeof row.manifest === "object" ? row.manifest : {},
       domainConflicts: stringArray(row.domainConflicts ?? [], 200),
+      ...(typeof row.commitSha === "string" ? { commitSha: row.commitSha } : {}),
+      ...(route === "deploy/apps/from-repository/preview" && typeof row.manifestYaml === "string" ? { manifestYaml: row.manifestYaml } : {}),
     };
-  } else if ((request.method === "POST" && route === "deploy/apps") || route.endsWith("/manifest")) output = appView(result);
+  } else if ((request.method === "POST" && (route === "deploy/apps" || route === "deploy/apps/from-repository")) || route.endsWith("/manifest")) output = appView(result);
+  else if (route.endsWith("/pull-access")) {
+    const row = record(result);
+    output = { state: row.state, ...(typeof row.repositoryId === "string" ? { repositoryId: row.repositoryId } : {}) };
+  }
   else if (route.endsWith("/env-overrides")) output = { updated: true };
   else if (route.endsWith("/secret-env")) output = { filled: true };
   else if (route.endsWith("/deploy")) {
@@ -511,7 +577,6 @@ export async function deployManagement(request: Request, route: string, user: { 
       alert: typeof row.alert === "string" ? row.alert : null,
       failureSummary: failureSummaryView(row.failureSummary),
       integration: integrationView(row.integration),
-      effectiveGrants: stringArray(row.effectiveGrants ?? [], 200),
     };
   } else if (request.method === "GET" && route === "deploy/deployments") output = asList(deploymentView);
   else if (route.endsWith("/refresh")) {

@@ -3,19 +3,19 @@
   "license": "MIT",
   "version": "0.1.0",
   "private": true,
-  "description": "Mosaic Base content zone: blog, docs, demos and the activity landing page mounted through the service registry",
+  "description": "Optional Mosaic Base public blog and authorized article previews",
   "scripts": {
-    "dev": "pnpm prepare:mf && next dev -p 8108",
-    "build": "pnpm prepare:mf && next build",
+    "dev": "next dev --webpack -p 8108",
+    "build": "next build --webpack && node scripts/check-routes.mjs",
     "start": "next start -p 8108",
-    "typecheck": "tsc --noEmit",
-    "test": "jest --config jest.config.cjs --passWithNoTests",
-    "prepare:mf": "node scripts/prepare-mf.mjs"
+    "typecheck": "tsc --noEmit"
   },
   "dependencies": {
+    "@module-federation/enhanced": "2.9.2",
     "@mosaic-base/auth-sdk": "workspace:*",
     "@mosaic-base/brand": "workspace:*",
     "@mosaic-base/client-sdk": "workspace:*",
+    "@mosaic-base/common": "workspace:*",
     "@mosaic-base/site-contract": "workspace:*",
     "@mosaic-base/site-kit": "workspace:*",
     "lucide-react": "^0.454.0",

@@ -7,15 +7,15 @@ Project and interface rules live in this guide. The documentation entry point is
 | Layer | Current entry | Responsibility |
 | --- | --- | --- |
 | L0 admin | packages/mosaic-admin, 8090 | Next.js, in-app official shadcn, bilingual (zh/en), BFF with HttpOnly sessions |
-| L0 portal | packages/optimus-next, 8086 | Server-only ingress: pathPattern dispatch, session renewal, proxy — no pages |
+| L0 portal | packages/portal, 8086 | Server-only ingress: pathPattern dispatch, session renewal, proxy — no pages |
 | L0 site | packages/default-site, 8184 | Default site: home/auth/profile/404, sitemap/robots, MF asset shelves, registration-driven nav |
 | L0 zones | packages/zone-content, zone-marketing | Registered page namespaces (blog/docs/demos, marketing) — URL set via service catalog rows |
-| L1 | packages/optimus-api, 8084 | Platform API, identity & permissions, service catalog, Gateway, content & media |
+| L1 | packages/core, 8084 | Platform API, identity & permissions, service catalog, Gateway, content & media |
 | L2 | examples/mosaic-notes and standalone apps | Own pages, business data and migrations; consume platform capabilities via SDK/HTTP |
 
-The default production install is [CMS Compose](docker-compose.cms.yml): Core, Portal and Admin with SQLite/local persistence — no Redis required. The default cache is in-memory and auth state is database-backed with atomic updates; Redis is an optional combination, and when the auth-state store is unavailable the system must not silently degrade. MySQL and cloud storage are optional combinations; PostgreSQL is outside the current support commitment.
+The default production install is [CMS Compose](docker-compose.cms.yml): Core, Portal, Admin, Default Site and one private PostgreSQL instance. TypeORM manages the platform database, Payload manages the content database, and media uses local persistence by default. The default cache is in memory and auth state is database-backed. Redis is optional. SQLite remains a source development path, and the complete content engine uses PostgreSQL. See [Self-hosting](docs/SELF_HOSTING.md).
 
-The legacy optimus-ui codebase and the partner/marketing/order sources are retained, but they are not part of the minimal development or default deployment combination. Do not bring up every deferred service with dev:all. Follow the [root development entry](zh-CN/README.md#开发入口) and the [environment guide](docs/ENVIRONMENT.md) to prepare configuration and build the shared packages, and start only the services the current task needs. There is no pre-seeded universal admin and no guaranteed passwordless login.
+The partner/marketing/order sources are retained, but they are not part of the minimal development or default deployment combination. Do not bring up every deferred service with dev:all. Follow the [root development entry](zh-CN/README.md#开发入口) and the [environment guide](docs/ENVIRONMENT.md) to prepare configuration and build the shared packages, and start only the services the current task needs. There is no pre-seeded universal admin and no guaranteed passwordless login.
 
 ## Implementation boundaries
 

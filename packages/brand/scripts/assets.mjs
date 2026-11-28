@@ -7,8 +7,7 @@ import brand from '../dist/index.js';
 const { BRAND_NAME, BRAND_MARK } = brand;
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '../../..');
 const assets = resolve(root, 'packages/brand/assets');
-const portal = resolve(root, 'packages/optimus-next/public');
-const oldAdmin = resolve(root, 'packages/optimus-ui/public');
+const portal = resolve(root, 'packages/portal/public');
 const newAdmin = resolve(root, 'packages/mosaic-admin/public');
 await mkdir(assets, { recursive: true });
 
@@ -49,7 +48,7 @@ pngs.forEach((png, i) => {
 });
 await writeFile(resolve(assets, 'mosaic-base.ico'), Buffer.concat([header, ...pngs]));
 
-for (const target of [portal, oldAdmin, newAdmin]) {
+for (const target of [portal, newAdmin]) {
   await mkdir(target, { recursive: true });
   await writeFile(resolve(target, 'logo.svg'), svg);
   await writeFile(resolve(target, 'favicon.svg'), svg);
@@ -65,10 +64,4 @@ for (const target of [portal, oldAdmin, newAdmin]) {
     ['mosaic-base-512.png', 'icon-512.png'],
   ]) await copyFile(resolve(assets, source), resolve(target, destination));
 }
-await copyFile(resolve(assets, 'mosaic-base-192.png'), resolve(oldAdmin, 'logo192.png'));
-await copyFile(resolve(assets, 'mosaic-base-512.png'), resolve(oldAdmin, 'logo512.png'));
-const manifestPath = resolve(oldAdmin, 'manifest.json');
-const manifest = JSON.parse(await readFile(manifestPath, 'utf8'));
-manifest.theme_color = BRAND_MARK.primary;
-await writeFile(manifestPath, `${JSON.stringify(manifest, null, 2)}\n`);
 console.log('Generated Mosaic Base A three-block SVG, PNG and ICO assets; synced Portal and Admin.');

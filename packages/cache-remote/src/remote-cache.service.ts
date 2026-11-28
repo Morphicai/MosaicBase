@@ -1,4 +1,4 @@
-import { OptimusServerSdk } from "@mosaic-base/server-sdk";
+import { MosaicServerSdk } from "@mosaic-base/server-sdk";
 import {
     ICacheService,
     CacheValue,
@@ -12,18 +12,18 @@ import {
 } from "@mosaic-base/cache-contract";
 
 export interface RemoteCacheConfig {
-    /** optimus-api 地址，如 http://optimus-api:8084/api */
+    /** mosaic-core 地址，如 http://mosaic-core:8084/api */
     baseUrl: string;
     /** 本服务在服务目录里的 key（如 "partner-service"），用于本地签发 service token */
     serviceKey: string;
-    /** 服务身份主密钥，未传时读取 process.env.SERVICE_TOKEN_SECRET（与 OptimusServerSdk 一致） */
+    /** 服务身份主密钥，未传时读取 process.env.SERVICE_TOKEN_SECRET（与 MosaicServerSdk 一致） */
     serviceTokenSecret?: string;
     /** 单次请求超时（ms），默认 5s */
     timeoutMs?: number;
     /**
      * 未指定 TTL 时的默认存活秒数；未传时读取 CACHE_DEFAULT_TTL_SECONDS 环境变量，
      * 再退到 300——与 Memory_Cache_Service/Redis_Cache_Service 同名配置对齐。
-     * 这个默认值由**调用方自己**决定并显式发给服务端，不依赖 optimus-api
+     * 这个默认值由**调用方自己**决定并显式发给服务端，不依赖 mosaic-core
      * 背后当前跑的是哪个实现、它自己的默认值是多少。
      */
     defaultTtlSeconds?: number;
@@ -42,7 +42,7 @@ type ServerEnvelope<T> = { code?: number; data?: T; msg?: string };
 type RequestResult<T> = { ok: true; data: T } | { ok: false; status: number; message?: string };
 
 /**
- * `ICacheService` 的远程实现：把读写都转发到 optimus-api 的
+ * `ICacheService` 的远程实现：把读写都转发到 mosaic-core 的
  * `/service/cache/*`（跨服务能力，需要服务身份 + grant，见
  * `CacheServiceController`）。
  *
@@ -56,7 +56,7 @@ type RequestResult<T> = { ok: true; data: T } | { ok: false; status: number; mes
  * 这一层隔离由服务端强制，本类不需要、也没有能力自己实现。
  */
 export class RemoteCacheService implements ICacheService {
-    private readonly sdk: OptimusServerSdk;
+    private readonly sdk: MosaicServerSdk;
     private readonly baseUrl: string;
     private readonly timeoutMs: number;
     private readonly defaultTtlSeconds: number;
@@ -65,7 +65,7 @@ export class RemoteCacheService implements ICacheService {
         this.baseUrl = config.baseUrl.replace(/\/$/, "");
         this.timeoutMs = config.timeoutMs ?? 5_000;
         this.defaultTtlSeconds = config.defaultTtlSeconds ?? readEnvInt("CACHE_DEFAULT_TTL_SECONDS", DEFAULT_TTL_SECONDS);
-        this.sdk = new OptimusServerSdk({
+        this.sdk = new MosaicServerSdk({
             baseUrl: this.baseUrl,
             serviceKey: config.serviceKey,
             serviceTokenSecret: config.serviceTokenSecret,
@@ -88,7 +88,7 @@ export class RemoteCacheService implements ICacheService {
         }
 
         // 未指定 TTL 时，由本类应用自己的默认值并显式发给服务端（Requirement 2.2）——
-        // 不依赖 optimus-api 背后当前跑的是哪个 Provider、它自己的默认值是什么。
+        // 不依赖 mosaic-core 背后当前跑的是哪个 Provider、它自己的默认值是什么。
         const ttlSeconds = options?.ttlSeconds ?? this.defaultTtlSeconds;
 
         try {
@@ -163,7 +163,7 @@ export class RemoteCacheService implements ICacheService {
     }
 
     private async request<T>(path: string, body: unknown): Promise<RequestResult<T>> {
-        const token = this.sdk.getServiceToken("optimus-internal");
+        const token = this.sdk.getServiceToken("mosaic-internal");
         const res = await fetch(`${this.baseUrl}/service/cache/${path}`, {
             method: "POST",
             headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },

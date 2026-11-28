@@ -105,7 +105,7 @@ export interface OnboardingAdapterManifest {
   runtimeMethods?: Record<string, { driverKey: string; methodKind: string; mode: "redirect" | "form" | "custom-ui" }>;
   /** Deployed adapter may describe dynamic method names, only within these fixed execution protocols. */
   contactProofSources?: { email?: string[]; phone?: string[] };
-  identityEvidenceCapability?: { protocol: "optimus-oidc-evidence/v1"; sources: { email?: string; phone?: string } };
+  identityEvidenceCapability?: { protocol: "mosaic-oidc-evidence/v1"; sources: { email?: string; phone?: string } };
   runtimeMethodFamilies?: Array<{ driverKey: string; mode: "redirect" | "form" | "custom-ui" }>;
   manualPublicFields: OnboardingFieldDefinition[];
   runtimeSecretFields: OnboardingFieldDefinition[];

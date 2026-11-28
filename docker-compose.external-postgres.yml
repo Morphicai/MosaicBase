@@ -1,0 +1,15 @@
+# Merge with docker-compose.cms.yml to use a separately provisioned PostgreSQL instance.
+services:
+  postgres:
+    profiles: [bundled-postgres]
+  core:
+    depends_on: !reset {}
+    environment:
+      MOSAIC_BUNDLED_DATABASE_SECRETS_DIR: ""
+      POSTGRES_HOST: ${POSTGRES_HOST:-}
+      POSTGRES_PORT: ${POSTGRES_PORT:-5432}
+      POSTGRES_DATABASE: ${POSTGRES_DATABASE:-}
+      POSTGRES_USERNAME: ${POSTGRES_USERNAME:-}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-}
+      MOSAIC_CONTENT_POSTGRES_URL: ${MOSAIC_CONTENT_POSTGRES_URL:-}
+      MOSAIC_CONTENT_SECRET: ${MOSAIC_CONTENT_SECRET:-}

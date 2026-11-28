@@ -1,0 +1,87 @@
+"use client";
+
+import { useState } from "react";
+import zhMessages from "@/lib/messages/zh-CN.json";
+import enMessages from "@/lib/messages/en-US.json";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
+import { declarationError, declarationLabel, type ApplicationDeclaration, type MfRegistry } from "@/lib/service-workspace-contract";
+import { MfCapabilitySummary } from "./mf-capability-summary";
+
+export function ApplicationDeclarationDetails({ row, locale, registry, canWrite, editing, busy, onApply, onPublication }: {
+    row: ApplicationDeclaration; locale: string; registry: MfRegistry | null; canWrite: boolean; editing: boolean; busy: boolean;
+    onApply: (grants: string[]) => void; onPublication: () => void;
+}) {
+    const zh = locale === "zh-CN";
+    const t = (zh ? zhMessages : enMessages).applicationDeclarationUi;
+    const candidate = row.candidate;
+    const info = (!row.error && candidate?.declaration) || row.activeDeclaration;
+    const appKey = info?.appKey ?? candidate?.declaration.appKey;
+    const requested = candidate?.declaration.requests ?? [];
+    const initialGrants = row.activeGrants.filter(code => requested.some(request => request.code === code));
+    const [choices, setChoices] = useState<string[] | null>(null);
+    const grants = choices ?? initialGrants;
+    const canApply = canWrite && !!candidate && (row.state === "pending" || (row.state === "active" && editing));
+    const published = registry?.producers.filter(producer => producer.owner === String(row.serviceId)) ?? [];
+    const previews = candidate?.mfPreview?.packages.filter(pkg => !published.some(producer => producer.key === pkg.producer
+        && producer.releases.some(release => release.version === pkg.version))) ?? [];
+
+    return <div className="space-y-4">
+        <div className="space-y-2">
+            <div className="flex flex-wrap items-center gap-2">
+                <h3 className="font-medium">{t.heading}</h3>
+                <Badge variant="outline">{declarationLabel(row, zh)}</Badge>
+            </div>
+            {info?.description?.trim() && <p className="text-sm break-words text-muted-foreground">{info.description.trim()}</p>}
+            {row.checkedAt && <p className="text-xs text-muted-foreground">{t.lastDiscovery} · {new Date(row.checkedAt).toLocaleString(locale)}</p>}
+            {row.error && <p role="status" className="text-sm break-words text-destructive">{declarationError(row.error, zh)}</p>}
+            {row.state === "pending" && candidate && <>
+                {row.activeFingerprint && <p className="text-sm text-muted-foreground">{t.pendingHint}</p>}
+                <p className="text-sm font-medium">{t.proposedEntrances}</p>
+                {candidate.declaration.entries.length === 0 && <p className="text-sm text-muted-foreground">{t.noEntrances}</p>}
+                <ul className="space-y-1 text-sm">
+                    {candidate.declaration.entries.map(entry => <li key={entry.id} className="flex flex-wrap gap-2">
+                        <span className="text-muted-foreground">{entry.type === "page" ? t.page
+                            : entry.type === "admin" ? t.adminEntry : entry.type === "internalApi" ? t.internalApi : "API"}</span>
+                        <code className="break-all">{entry.type === "page" ? entry.pathPattern : entry.type === "admin" ? entry.embedPath
+                            : (entry.type === "internalApi" ? "/internal/" : "/api/") + entry.scope + "/*"}</code>
+                    </li>)}
+                </ul>
+            </>}
+            {canApply && requested.length > 0 && <fieldset className="space-y-2">
+                <legend className="mb-2 text-sm font-medium">{t.allowedGrants}</legend>
+                {requested.map(({ code, reason }) => <label key={code} className="flex items-start gap-2 text-sm">
+                    <Checkbox checked={grants.includes(code)} disabled={busy} onCheckedChange={checked =>
+                        setChoices(checked === true ? [...grants, code] : grants.filter(value => value !== code))} />
+                    <span className="break-words"><code>{code}</code> · {reason}</span>
+                </label>)}
+            </fieldset>}
+            <div className="flex flex-wrap items-center gap-2">
+                {canApply && <Button size="sm" disabled={busy || (row.state === "active" && choices == null)} onClick={() => onApply(grants)}>
+                    {row.state === "active" ? t.saveGrants : row.activeFingerprint
+                        ? t.applyChanges : t.approve}
+                </Button>}
+                {canWrite && row.activeFingerprint && row.state !== "stopped" && <Button size="sm" variant="outline" disabled={busy} onClick={onPublication}>
+                    {row.publicEnabled ? (t.unpublishDescription) : (t.publishDescription)}
+                </Button>}
+                {row.publicEnabled && row.state !== "stopped" && <code className="text-xs break-all">{row.publicPath}</code>}
+            </div>
+        </div>
+        <div className="space-y-2">
+            <h3 className="flex flex-wrap items-center gap-2 font-medium">{t.capabilities}
+                {appKey && <Badge variant="secondary"><code>app.{appKey}</code></Badge>}
+            </h3>
+            {previews.map(pkg => <div key={pkg.producer + "@" + pkg.version} className="space-y-2 rounded-md border p-3">
+                <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+                    <code className="break-all">{pkg.producer} · {pkg.version}</code>
+                    <Badge variant="outline">{t.declared}</Badge>
+                </div>
+                {pkg.capabilities.map(cap => <MfCapabilitySummary key={cap.id} {...cap} />)}
+            </div>)}
+            {!!candidate?.mfPreview?.unavailable && <p className="text-sm text-muted-foreground">{t.previewUnavailable}</p>}
+            {!candidate?.mfPreview && !!candidate?.declaration.mfReleases?.length && <p className="text-sm text-muted-foreground">{t.readingCapabilities}</p>}
+            {!published.length && !candidate?.declaration.mfReleases?.length && <p className="text-sm text-muted-foreground">{t.noCapabilities}</p>}
+        </div>
+    </div>;
+}

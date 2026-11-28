@@ -1,8 +1,11 @@
 "use client";
 import { Checkbox } from "@/components/ui/checkbox";
 import { useInterfaceText } from "@/components/providers";
-import { useState, useMemo, useRef } from "react";
+import { useState, useTransition, useRef } from "react";
+import { EmptyState } from "@/components/ui/empty-state";
+import { SkeletonRegion, SkeletonRows } from "@/components/ui/skeleton";
 import { useRouter } from "next/navigation";
+import { isNonDelegatable } from "@mosaic-base/permission";
 import { AlertDialog, AlertDialogContent, AlertDialogHeader, AlertDialogTitle, AlertDialogDescription, AlertDialogFooter, AlertDialogCancel, AlertDialogAction } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
@@ -12,32 +15,45 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Loader2, Pencil, Plus, RefreshCcw, Search, ShieldCheck, Trash2 } from "lucide-react";
 import type { RolePage, RoleRow, PermCatalogEntry } from "@/lib/contracts";
+import { EntityIcon } from "@/components/ui/entity-icon";
+import { IconPicker } from "@/components/ui/icon-picker";
 
+const emptyRole = { name: "", remark: "", icon: null as string | null };
 type Props = {
   initial: RolePage;
   canWrite: boolean;
   canPermWrite: boolean;
+  canGrantSensitive: boolean;
 };
 
-export function RolesManager({ initial, canWrite, canPermWrite }: Props) {
+export function RolesManager({ initial, canWrite, canPermWrite, canGrantSensitive }: Props) {
   const text = useInterfaceText();
   const router = useRouter();
+  const [browsing, startBrowse] = useTransition();
   const deleteTrigger = useRef<HTMLButtonElement | null>(null);
   const [removing, setRemoving] = useState<RoleRow | null>(null);
   const [form, setForm] = useState({ name: "" });
   const [createOpen, setCreateOpen] = useState(false);
   const [editing, setEditing] = useState<RoleRow | null>(null);
   const [permEditing, setPermEditing] = useState<RoleRow | null>(null);
-  const [createForm, setCreateForm] = useState({ name: "", remark: "" });
-  const [editForm, setEditForm] = useState({ name: "", remark: "" });
+  const [createForm, setCreateForm] = useState(emptyRole);
+  const [editForm, setEditForm] = useState(emptyRole);
   const [catalog, setCatalog] = useState<PermCatalogEntry[]>([]);
   const [selectedPerms, setSelectedPerms] = useState<Set<string>>(new Set());
+  const [originalPerms, setOriginalPerms] = useState<Set<string>>(new Set());
   const [pending, setPending] = useState<string | null>(null);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
 
   const items = initial.items;
-  const empty = useMemo(() => items.length === 0, [items]);
+  const empty = items.length === 0;
+  const loadingPermissions = permEditing !== null && pending === "perms:" + permEditing.id && catalog.length === 0;
+  const assignedCodes = [...selectedPerms].sort();
+  const assignedList = assignedCodes.length ? (
+    <ul className="grid gap-1 sm:grid-cols-2">
+      {assignedCodes.map(code => <li key={code} className="min-w-0 rounded bg-muted px-2 py-1 text-xs [overflow-wrap:anywhere]"><code>{code}</code></li>)}
+    </ul>
+  ) : <p className="text-sm text-muted-foreground">{text("admin.roles.grants.empty")}</p>;
 
   async function request(url: string, options: RequestInit = {}, kind: "create" | "update" | "perms" | "delete" = "update") {
     setError(""); setNotice("");
@@ -51,7 +67,7 @@ export function RolesManager({ initial, canWrite, canPermWrite }: Props) {
     const q = new URLSearchParams();
     if (form.name.trim()) q.set("name", form.name.trim());
     for (const [k, v] of Object.entries(params)) q.set(k, v);
-    router.push(`/roles?${q.toString()}`);
+    startBrowse(() => router.push(`/roles?${q.toString()}`));
   }
 
   async function createRole() {
@@ -59,7 +75,7 @@ export function RolesManager({ initial, canWrite, canPermWrite }: Props) {
     try {
       if (!createForm.name.trim()) throw new Error(text("admin.ui.rolenameisrequired"));
       await request("/api/roles", { method: "POST", body: JSON.stringify(createForm) }, "create");
-      setCreateOpen(false); setCreateForm({ name: "", remark: "" });
+      setCreateOpen(false); setCreateForm(emptyRole);
       setNotice(text("admin.ui.rolecreated"));
       router.refresh();
     } catch (error) { setError(error instanceof Error ? error.message : text("admin.ui.couldnotcreate")); }
@@ -87,24 +103,28 @@ export function RolesManager({ initial, canWrite, canPermWrite }: Props) {
 
   function openEdit(row: RoleRow) {
     setEditing(row);
-    setEditForm({ name: row.name, remark: row.remark || "" });
+    setEditForm({ name: row.name, remark: row.remark || "", icon: row.icon ?? null });
     setError(""); setNotice("");
   }
 
   async function openPerms(row: RoleRow) {
     setPermEditing(row);
+    setCatalog([]);
+    setSelectedPerms(new Set());
     setPending("perms:" + row.id); setError(""); setNotice("");
     try {
       const [catalogRes, permsRes] = await Promise.all([
-        fetch("/api/roles/grantable-catalog"),
+        canPermWrite ? fetch("/api/roles/grantable-catalog") : null,
         fetch(`/api/roles/${row.id}/perms`),
       ]);
-      const catalogPayload = await catalogRes.json().catch(() => []);
+      const catalogPayload = catalogRes ? await catalogRes.json().catch(() => []) : [];
       const permsPayload = await permsRes.json().catch(() => []);
-      if (!catalogRes.ok) throw new Error(catalogPayload.message || catalogPayload.error || text("admin.ui.couldnotloadthepermissioncatalog"));
+      if (catalogRes && !catalogRes.ok) throw new Error(catalogPayload.message || catalogPayload.error || text("admin.ui.couldnotloadthepermissioncatalog"));
       if (!permsRes.ok) throw new Error(permsPayload.message || permsPayload.error || text("admin.ui.couldnotloadassignedpermissions"));
       setCatalog(Array.isArray(catalogPayload) ? catalogPayload : []);
-      setSelectedPerms(new Set(Array.isArray(permsPayload) ? permsPayload : []));
+      const saved = new Set<string>(Array.isArray(permsPayload) ? permsPayload : []);
+      setOriginalPerms(saved);
+      setSelectedPerms(saved);
     } catch (error) {
       setError(error instanceof Error ? error.message : text("admin.ui.couldnotload"));
       setPermEditing(null);
@@ -118,16 +138,27 @@ export function RolesManager({ initial, canWrite, canPermWrite }: Props) {
     setSelectedPerms(next);
   }
 
-  function toggleGroup(entry: PermCatalogEntry) {
-    const codes = entry.actions.map(action => `${entry.resource}:${action}`);
+  const canToggle = (code: string) => canGrantSensitive || originalPerms.has(code) || !isNonDelegatable(code);
+  function toggleGroup(codes: string[]) {
     const allOn = codes.every(c => selectedPerms.has(c));
     const next = new Set(selectedPerms);
     for (const c of codes) { if (allOn) next.delete(c); else next.add(c); }
     setSelectedPerms(next);
   }
 
+  function actionLabel(action: string, dynamic?: boolean) {
+    if (dynamic) return action;
+    switch (action) {
+      case "read": return text("admin.roles.action.read");
+      case "write": return text("admin.roles.action.write");
+      case "approve": return text("admin.roles.action.approve");
+      case "rotate": return text("admin.roles.action.rotate");
+      default: return action;
+    }
+  }
+
   async function savePerms() {
-    if (!permEditing) return;
+    if (!permEditing || !canPermWrite) return;
     setPending("perms:" + permEditing.id); setError("");
     try {
       await request(`/api/roles/${permEditing.id}/perms`, { method: "PUT", body: JSON.stringify({ menuCodes: Array.from(selectedPerms) }) }, "perms");
@@ -165,6 +196,8 @@ export function RolesManager({ initial, canWrite, canPermWrite }: Props) {
           {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
           {notice && <p role="status" className="text-sm text-emerald-600 dark:text-emerald-400">{notice}</p>}
 
+          {browsing ? <SkeletonRegion label={text("admin.ui.loading")}><SkeletonRows /></SkeletonRegion>
+            : empty ? <EmptyState icon={<ShieldCheck />} title={text("admin.ui.nomatchingrecords")} /> : (
           <div className="rounded-md border overflow-hidden">
             <Table>
               <TableHeader>
@@ -175,19 +208,17 @@ export function RolesManager({ initial, canWrite, canPermWrite }: Props) {
                 </TableRow>
               </TableHeader>
               <TableBody>
-                {empty ? (
-                  <TableRow><TableCell colSpan={3} className="py-8 text-center text-muted-foreground">{text("admin.ui.nomatchingrecords")}</TableCell></TableRow>
-                ) : items.map((row) => (
+                {items.map((row) => (
                   <TableRow key={row.id}>
-                    <TableCell className="font-medium">{row.name}</TableCell>
+                    <TableCell className="font-medium">
+                      <div className="flex items-center gap-2.5"><EntityIcon name={row.name} icon={row.icon} /><span>{row.name}</span></div>
+                    </TableCell>
                     <TableCell className="max-w-96 truncate text-muted-foreground">{row.remark || "-"}</TableCell>
                     <TableCell className="text-right">
                       <div className="inline-flex gap-1">
-                        {canPermWrite && (
-                          <Button variant="ghost" size="sm" onClick={() => openPerms(row)} disabled={pending !== null} title={text("admin.ui.permissions")}>
-                            <ShieldCheck className="size-4" />
-                          </Button>
-                        )}
+                        <Button variant="ghost" size="sm" onClick={() => openPerms(row)} disabled={pending !== null} title={text("admin.ui.permissions")}>
+                          <ShieldCheck aria-hidden="true" className="size-4" />{text("admin.ui.permissions")}
+                        </Button>
                         {canWrite && (
                           <Button variant="ghost" size="sm" aria-label={text("admin.ui.edit2", { value: row.name })} onClick={() => openEdit(row)} disabled={pending !== null}>
                             <Pencil className="size-4" />
@@ -205,6 +236,7 @@ export function RolesManager({ initial, canWrite, canPermWrite }: Props) {
               </TableBody>
             </Table>
           </div>
+          )}
 
           <div className="flex items-center justify-between text-sm text-muted-foreground">
             <span>{text("admin.pagination.records", { count: initial.total })}</span>
@@ -225,6 +257,7 @@ export function RolesManager({ initial, canWrite, canPermWrite }: Props) {
           <div className="space-y-3">
             <div className="space-y-2"><Label htmlFor="roles-manager-createForm-name">{text("admin.ui.name")}</Label><Input id="roles-manager-createForm-name" placeholder={text("admin.ui.namerequired")} value={createForm.name} onChange={(e) => setCreateForm({ ...createForm, name: e.target.value })} minLength={2} maxLength={20} /></div>
             <div className="space-y-2"><Label htmlFor="roles-manager-createForm-remark">{text("admin.ui.note")}</Label><Input id="roles-manager-createForm-remark" placeholder={text("admin.ui.note")} value={createForm.remark} onChange={(e) => setCreateForm({ ...createForm, remark: e.target.value })} maxLength={100} /></div>
+            <IconPicker label={text("admin.roles.iconlabel")} name={createForm.name} value={createForm.icon} onChange={icon => setCreateForm({ ...createForm, icon })} disabled={pending === "create"} />
           </div>
           {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
           <DialogFooter>
@@ -242,6 +275,7 @@ export function RolesManager({ initial, canWrite, canPermWrite }: Props) {
           <div className="space-y-3">
             <div className="space-y-2"><Label htmlFor="roles-manager-editForm-name">{text("admin.ui.name")}</Label><Input id="roles-manager-editForm-name" placeholder={text("admin.ui.name")} value={editForm.name} onChange={(e) => setEditForm({ ...editForm, name: e.target.value })} minLength={2} maxLength={20} /></div>
             <div className="space-y-2"><Label htmlFor="roles-manager-editForm-remark">{text("admin.ui.note")}</Label><Input id="roles-manager-editForm-remark" placeholder={text("admin.ui.note")} value={editForm.remark} onChange={(e) => setEditForm({ ...editForm, remark: e.target.value })} maxLength={100} /></div>
+            <IconPicker label={text("admin.roles.iconlabel")} name={editForm.name} value={editForm.icon} onChange={icon => setEditForm({ ...editForm, icon })} disabled={pending !== null} />
           </div>
           {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
           <DialogFooter>
@@ -257,13 +291,22 @@ export function RolesManager({ initial, canWrite, canPermWrite }: Props) {
         <DialogContent className="max-w-2xl max-h-[80vh] overflow-y-auto">
           <DialogHeader>
             <DialogTitle>{text("admin.dialog.permissions", { value: permEditing?.name })}</DialogTitle>
-            <DialogDescription>{text("admin.ui.permissionsaregroupedbyresourcesavingreplaces")}</DialogDescription>
+            <DialogDescription>{text(canPermWrite ? "admin.ui.permissionsaregroupedbyresourcesavingreplaces" : "admin.roles.grants.readonly")}</DialogDescription>
           </DialogHeader>
-          <div className="space-y-4">
+          {loadingPermissions ? (
+            <SkeletonRegion label={text("admin.ui.loading")}><SkeletonRows /></SkeletonRegion>
+          ) : canPermWrite ? (
+            <details className="rounded-md border px-3 py-2 text-sm">
+              <summary className="cursor-pointer">{text("admin.roles.grants.summary", { count: assignedCodes.length })}</summary>
+              <div className="mt-2">{assignedList}</div>
+            </details>
+          ) : assignedList}
+          {canPermWrite && !canGrantSensitive && <p className="text-xs text-muted-foreground">{text("admin.roles.sensitivehint")}</p>}
+          {canPermWrite && !loadingPermissions && <div className="space-y-4">
             {catalog.length === 0 ? (
               <p className="text-sm text-muted-foreground">{text("admin.ui.nopermissionsareavailabletoassign")}</p>
             ) : catalog.map(entry => {
-              const codes = entry.actions.map(action => `${entry.resource}:${action}`);
+              const codes = entry.actions.map(action => `${entry.resource}:${action}`).filter(canToggle);
               const allOn = codes.length > 0 && codes.every(c => selectedPerms.has(c));
               return (
                 <div key={entry.resource} className="rounded-md border p-3 space-y-2">
@@ -272,7 +315,7 @@ export function RolesManager({ initial, canWrite, canPermWrite }: Props) {
                       <div className="text-sm font-medium">{entry.resource}</div>
                       <div className="text-xs text-muted-foreground">{entry.purpose}</div>
                     </div>
-                    <Button variant="ghost" size="sm" onClick={() => toggleGroup(entry)} disabled={pending !== null}>
+                    <Button variant="ghost" size="sm" onClick={() => toggleGroup(codes)} disabled={pending !== null || !codes.length}>
                       {allOn ? text("admin.ui.clearall") : text("admin.ui.selectall")}
                     </Button>
                   </div>
@@ -280,13 +323,16 @@ export function RolesManager({ initial, canWrite, canPermWrite }: Props) {
                     {entry.actions.map(action => {
                       const code = `${entry.resource}:${action}`;
                       return (
-                        <label key={code} className="flex items-center gap-2 text-sm">
+                        <label key={code} className="flex min-w-0 items-start gap-2 text-sm">
                           <Checkbox
                             checked={selectedPerms.has(code)}
-                            onCheckedChange={checked => togglePerm(code)}
-                            disabled={pending !== null}
+                            onCheckedChange={() => togglePerm(code)}
+                            disabled={pending !== null || !canToggle(code)}
                           />
-                          <code className="text-xs">{code}</code>
+                          <span className="min-w-0">
+                            <span className="block text-xs font-medium">{actionLabel(action, entry.dynamic)}</span>
+                            <code className="block text-xs text-muted-foreground [overflow-wrap:anywhere]">{code}</code>
+                          </span>
                         </label>
                       );
                     })}
@@ -294,13 +340,13 @@ export function RolesManager({ initial, canWrite, canPermWrite }: Props) {
                 </div>
               );
             })}
-          </div>
+          </div>}
           {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
           <DialogFooter>
-            <Button variant="outline" onClick={() => setPermEditing(null)}>{text("admin.ui.cancel")}</Button>
-            <Button onClick={savePerms} disabled={pending !== null}>
+            <Button variant="outline" onClick={() => setPermEditing(null)}>{text(canPermWrite ? "admin.ui.cancel" : "admin.ui.close")}</Button>
+            {canPermWrite && <Button onClick={savePerms} disabled={pending !== null}>
               {pending === "perms:" + permEditing?.id && <Loader2 className="size-4 animate-spin" />}
-              {text("admin.ui.savepermissions")}</Button>
+              {text("admin.ui.savepermissions")}</Button>}
           </DialogFooter>
         </DialogContent>
       </Dialog>

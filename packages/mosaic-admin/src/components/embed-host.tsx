@@ -124,10 +124,10 @@ export function EmbedHost({
                 return;
             const message = event.data;
             if (!message || typeof message.type !== "string") return;
-            if (message.type === "optimus:ready") {
+            if (message.type === "mosaic:ready") {
                 if (message.version !== 1) {
                     send({
-                        type: "optimus:error",
+                        type: "mosaic:error",
                         payload: { code: "UNSUPPORTED_VERSION" },
                     });
                     setError("unsupportedProtocol");
@@ -136,7 +136,7 @@ export function EmbedHost({
                 const value = sessionRef.current;
                 if (!value) return;
                 send({
-                    type: "optimus:handshake",
+                    type: "mosaic:handshake",
                     version: 1,
                     payload: {
                         token: value.token,
@@ -148,7 +148,7 @@ export function EmbedHost({
                 });
                 setError(null);
                 setConnected(true);
-            } else if (message.type === "optimus:refresh-token") {
+            } else if (message.type === "mosaic:refresh-token") {
                 try {
                     const value = await issue();
                     if (active) {
@@ -156,7 +156,7 @@ export function EmbedHost({
                         setError(null);
                         setSession(value);
                         send({
-                            type: "optimus:token",
+                            type: "mosaic:token",
                             payload: { token: value.token },
                         });
                     }
@@ -164,7 +164,7 @@ export function EmbedHost({
                     if (active) {
                         sessionRef.current = null;
                         send({
-                            type: "optimus:error",
+                            type: "mosaic:error",
                             payload: { code: "IDENTITY_UNAVAILABLE" },
                         });
                         setError("identityExpired");
@@ -173,7 +173,7 @@ export function EmbedHost({
             }
         };
         window.addEventListener("message", onMessage);
-        send({ type: "optimus:host-ready", version: 1 });
+        send({ type: "mosaic:host-ready", version: 1 });
         return () => {
             active = false;
             window.removeEventListener("message", onMessage);
@@ -183,7 +183,7 @@ export function EmbedHost({
         if (session && connected)
             frame.current?.contentWindow?.postMessage(
                 {
-                    type: "optimus:context",
+                    type: "mosaic:context",
                     payload: { locale, theme: resolvedTheme || "light" },
                 },
                 opaque ? "*" : window.location.origin,
@@ -200,7 +200,7 @@ export function EmbedHost({
                 setError(null);
                 setSession(value);
                 frame.current?.contentWindow?.postMessage(
-                    { type: "optimus:token", payload: { token: value.token } },
+                    { type: "mosaic:token", payload: { token: value.token } },
                     opaque ? "*" : window.location.origin,
                 );
             } catch {
@@ -209,7 +209,7 @@ export function EmbedHost({
                 setError("identityExpired");
                 frame.current?.contentWindow?.postMessage(
                     {
-                        type: "optimus:error",
+                        type: "mosaic:error",
                         payload: { code: "IDENTITY_UNAVAILABLE" },
                     },
                     opaque ? "*" : window.location.origin,

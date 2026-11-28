@@ -8,7 +8,7 @@ const text = zh ? { ready: "会话已验证", pending: "正在验证会话…", 
 let notes, auth, host, currentShell, generation = 0, editing = detailId, busy = false;
 function preferences() {
     try {
-        const selected = localStorage.getItem("optimus-theme"); // Existing site's public preference contract.
+        const selected = localStorage.getItem("mosaic-theme"); // Existing site's public preference contract.
         document.body.classList.toggle("dark", selected === "dark" || (selected !== "light" && matchMedia("(prefers-color-scheme: dark)").matches));
     } catch { /* Storage may be unavailable; no identity or credential is kept here. */ }
 }
@@ -71,8 +71,8 @@ async function connect() {
             start: subject => startShell({ bootstrap, loader, host: {
                 apiBaseUrl: new URL("/api", location.origin).href, subject,
                 ...(bootstrap.bindings["platform.storage"] ? { storageArea: localStorage } : {}),
-                httpPolicies: { "auth.client": { credentials: "same-origin" }, "notes.personal": { credentials: "same-origin" } },
-                capabilityOptions: { "auth.client": { realmKey }, "notes.personal": { scope } },
+                httpPolicies: { "auth.client": { credentials: "same-origin" }, "app.mosaic-notes.personal": { credentials: "same-origin" } },
+                capabilityOptions: { "auth.client": { realmKey }, "app.mosaic-notes.personal": { scope } },
             } }),
             onPending: pending,
             onError: () => { pending(); failure(text.unavailable); $("retry").hidden = false; },
@@ -82,7 +82,7 @@ async function connect() {
                 if (shell === currentShell && notes) return;
                 if (shell !== currentShell) reset();
                 currentShell = shell; auth = client; const revision = ++generation;
-                void shell.getSdk("notes.personal").then(async sdk => {
+                void shell.getSdk("app.mosaic-notes.personal").then(async sdk => {
                     if (revision !== generation) return;
                     notes = sdk; $("private").hidden = false; $("status").textContent = text.ready; $("error").hidden = true; controls();
                     await run(load);

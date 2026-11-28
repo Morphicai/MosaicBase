@@ -13,7 +13,7 @@
  * 它自己造 fixture、自己清理，不依赖库里现有的账号，也不改任何现有账号。
  * 密码运行时随机生成，只在内存里，不落文件、不进日志。
  *
- * 前置：`optimus-api` 在跑（默认 http://localhost:8084/api），数据库可连。
+ * 前置：`mosaic-core` 在跑（默认 http://localhost:8084/api），数据库可连。
  */
 import { readFileSync, existsSync } from "node:fs";
 import { randomBytes } from "node:crypto";
@@ -28,7 +28,7 @@ const BASE = process.env.API_BASE || "http://localhost:8084/api";
 
 // ── 环境 ──────────────────────────────────────────────────────────
 
-const envPath = join(ROOT, "packages/optimus-api/.env");
+const envPath = join(ROOT, "packages/core/.env");
 if (!existsSync(envPath)) {
     console.error(`没找到 ${envPath}——这个脚本只用于开发环境`);
     process.exit(2);
@@ -43,13 +43,13 @@ const env = Object.fromEntries(
         }),
 );
 const CONTAINER = process.env.DB_CONTAINER || "morphixai-cms-db-1";
-const DB = env.DATABASE_NAME || "optimus";
+const DB = env.DATABASE_NAME || "mosaic";
 
 let bcrypt;
 try {
-    bcrypt = require(join(ROOT, "packages/optimus-api/node_modules/bcryptjs"));
+    bcrypt = require(join(ROOT, "packages/core/node_modules/bcryptjs"));
 } catch {
-    console.error("找不到 bcryptjs，先在 packages/optimus-api 下 pnpm install");
+    console.error("找不到 bcryptjs，先在 packages/core 下 pnpm install");
     process.exit(2);
 }
 
@@ -392,11 +392,11 @@ async function run() {
         check("9.8d", "超管可以把自己加进角色", d.code === 200, `code ${d.code}`);
     }
 
-    // ── 11 超管管理：@RequireSuperAdmin 在 optimus-api 的第一次真实使用 ──
+    // ── 11 超管管理：@RequireSuperAdmin 在 mosaic-core 的第一次真实使用 ──
     resetFixture();
     console.log("\n11   超管管理 · @RequireSuperAdmin（平台侧第一次真用它）");
     {
-        // 这个装饰器在 optimus-api 里一个端点都没用过,也就从未被验证过。
+        // 这个装饰器在 mosaic-core 里一个端点都没用过,也就从未被验证过。
         // 守卫里它比码校验更早生效:非 type=0 一律 403,持什么码都没用。
         // 所以这条断言的对象是**守卫**,service 层测不到
         const a = await call("useradmin", "PUT", `/user/${ids.users.victim}/super-admin`, {

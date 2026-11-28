@@ -40,7 +40,7 @@ import { InternalGatewayChainController } from "./internal-gateway-chain.control
           migrations: [`${__dirname}/migrations/*{.ts,.js}`],
           synchronize: false,
           // 未配置任何数据库连接信息时零配置回退到内置 SQLite——专属路径，
-          // 避免和 optimus-api/partner-service 同时回退时抢占同一个文件
+          // 避免和 mosaic-core/partner-service 同时回退时抢占同一个文件
           fallbackSqlitePath: "./data/marketing-service.sqlite",
         }),
     }),
@@ -52,7 +52,7 @@ import { InternalGatewayChainController } from "./internal-gateway-chain.control
       inject: [Reflector, ConfigService],
       useFactory: (reflector: Reflector, configService: ConfigService) =>
         new IntrospectAuthGuard(reflector, configService, {
-          serviceKey: process.env.OPTIMUS_SERVICE_KEY || process.env.SERVICE_KEY || "marketing-service",
+          serviceKey: process.env.MOSAIC_SERVICE_KEY || process.env.SERVICE_KEY || "marketing-service",
           decoratorKeys: {
             allowAnonymous: ALLOW_ANONYMOUS_KEY,
             clientUserAuth: CLIENT_USER_AUTH_KEY,

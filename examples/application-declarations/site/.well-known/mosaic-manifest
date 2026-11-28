@@ -1,0 +1,9 @@
+{
+  "manifestVersion": 2,
+  "appKey": "demo-site",
+  "name": "Example site",
+  "healthPath": "/health",
+  "entries": [
+    { "id": "site", "type": "page", "pathPattern": "/example/*" }
+  ]
+}

@@ -5,20 +5,72 @@ repositories, while deployment capability is driven by the Mosaic Base control p
 client's infrastructure. Repository collaboration (PRs, issues, review) happens in the code
 host's native UI — it is not implemented inside the platform.
 
+For the four release source types and click-by-click instructions, see the
+[application deployment guide and flowchart](DEPLOY_APPLICATION_GUIDE.md).
+
 ## Prerequisites on the client's side (what makes this delivery possible)
 
 1. **Development and deployment use the client's infrastructure from day one.** Instance-level
    export is out of scope; developing on the contractor's own server and migrating afterwards is
    not a supported path.
-2. The client provides: a host running Mosaic Base (CMS Compose, optionally with the `forge`
-   profile), a code repository (the client's GitHub/GitLab organization, or the built-in Gitea
-   repository), DNS pointing the application domain's A record at that host, and one deployment
-   environment (for example `prod`).
+2. The client provides Mosaic Base, a Coolify target, a code repository and a deployment
+   environment (for example `prod`). Point the application domain at the provider's ingress.
+   Private repositories on Gitea (the optional `forge` profile) and GitLab.com are verified.
+   Public Git URLs and private repositories with manually registered Deploy Keys are also supported.
+   GitHub App and GitLab OAuth onboarding are separate work. See the
+   [app deployment walkthrough](../deploy/README.md#app-deployment-optional).
 3. A client contact with deployment rights triggers the deploy (there is no push-to-deploy yet —
    it is planned for the second phase). **The contractor needs no Mosaic account at any point.**
-4. Platform self-backup is enabled (scheduled snapshots of the Mosaic database and the forge data
-   directory), so delivery assets do not disappear with a single machine failure — see
-   `scripts/platform-backup.sh`.
+4. Schedule and retain off-host snapshots if the platform owns the data. The
+   [snapshot script](../scripts/platform-backup.sh) can capture the Mosaic SQLite database and
+   forge data directory when configured. It does not schedule itself or verify restoration.
+
+## Set up the delivery workspace
+
+1. In **Delivery → Repositories**, connect Gitea or GitLab and bind a repository.
+   In **Application deployment → Configure application**, select the repository
+   and branch, preview `mosaic.app.yaml`, then confirm. Mosaic creates or reuses
+   the release source automatically. No deployment target is needed to register.
+2. For a direct Git address or container image, use **Release sources** instead.
+   For a private Git address, register the public Deploy Key on the repository
+   before saving the source. In the registration form, choose **Saved release
+   source** and import or paste `mosaic.app.yaml`.
+3. Connect a deployment target. For Coolify, enter the API address, project UUID,
+   server UUID, and token. Select an environment and target in the deployment
+   dialog. An authorized operator can grant a managed repository read-only pull
+   access to that target. An operator with deployment-only permissions can publish
+   apps and environments for which they have an explicit deployment grant.
+
+Open an application to see its most recent release attempt, the last verified healthy
+version and corresponding runtime observation, and the Mosaic integration status
+(if you can view applications). The latest attempt can fail while the previous
+deployment remains available. Release history can be filtered by app, environment,
+target, and result. Redeploying suggests the last target if it is still usable;
+selecting a new target does not move the old target's resources or data.
+
+Removing a deployment configuration also clears its directory entries that have never
+been integrated. An active deployment or an approved or referenced service registration
+blocks removal. Deployment history and the provider's running resources are retained;
+teardown of those resources is a separate action.
+
+For a managed Git source, start at **Delivery → Repositories**. A super administrator
+registers the Gitea or GitLab connection, allowed organizations or groups, and assigned
+operators. An operator creates a private empty repository or binds an existing one; initial
+code is pushed with normal Git. In `mosaic.app.yaml`, declare
+`source: { type: git-deploykey }` to use the selected branch and the bound repository's SSH address.
+An explicit branch must match the selection. Updating the declaration keeps the registered branch;
+deployments pull the branch and record the commit reported by the deployment target, which can differ
+from the declaration preview commit. A registered key becomes verified
+only when the intended target reports a successful build with a source revision. The
+[managed repository verification log](../openspec/changes/archive/2026-11-21-managed-repository-provider/verification.md)
+tracks which supplier and deployment combinations have been verified.
+
+For automation, preview via `POST /system/deploy/apps/from-repository/preview`
+with `repositoryId` (the Mosaic binding ID) and `branch`. Confirm at
+`POST /system/deploy/apps/from-repository` with those fields and `expectedCommitSha`
+from the preview. If the branch moves, preview again before confirming. Use
+`GET /system/deploy/apps/{appId}/pull-access?targetId={targetId}` to inspect the
+recorded grant state for that target; Core verifies the key when publishing.
 
 ## What the contractor delivers
 
@@ -26,7 +78,9 @@ host's native UI — it is not implemented inside the platform.
 2. A `mosaic.app.yaml` declaration at the repository root — contract in
    [mosaic.app.yaml deployment manifest](DEPLOY_MANIFEST.md). The declaration never stores a
    plaintext secret; `secret`-kind values are filled in per environment by a client administrator
-   in the platform's secret management.
+   in the platform's secret management. Open **Secrets → Manage environments** to add the
+   environment ID used in the deployment declaration. A new instance starts with `default`.
+   In the secret group, expand the key and set or update the value for that environment.
 3. The application's own persistence plan (its own database, or SQLite plus declared volumes) —
    it must not depend on platform business tables.
 
@@ -42,16 +96,19 @@ log). Typical debugging paths:
 | Health check fails after startup | Wrong `healthCheck` path or `port` declaration | Verify service reachability, then redeploy |
 | Source checkout fails | The deploy key is not registered on the code host, or the repository URL/branch is wrong | A client administrator adds the public key on the code host; check the `source` declaration |
 
-Full build logs, container logs and rollback are **deep links into the provider console**
-(deployment exposes the service; TLS belongs to the provider). Final troubleshooting happens on
-the provider side — the failure summary only answers "one look and I know where it broke".
+Each deployment has its own record. Its failed build summary remains available after reload
+when the provider returns build logs. Use the provider console link in the record for full build
+logs or rollback. The [real Coolify replay](../openspec/changes/deployment-control-plane/verification.md#2026-11-18-真实供应商复验先-api后后台)
+confirmed that a build failure leaves the previous version reachable and that reopening the
+deployment record keeps the summary and the link to the exact failed build.
 
 ## Governance boundary (contractor's view)
 
-- Integration approval is performed by client administrators: only changes to declared platform
-  capabilities (grants) and domains re-trigger approval; day-to-day iteration never waits for one.
-- Authorization on the client's side is scoped per `environment × application`
-  (`deploy:{env}:{app}`); the contractor receives failure summaries and holds no platform
-  credentials.
+- Client administrators approve integration. See the
+  [manifest's approval rules](DEPLOY_MANIFEST.md#deployment-and-application-approval)
+  for the changes the current gate evaluates.
+- An operator needs deployment read access and `deploy:{env}:{app}` in the console. Integration
+  decisions require `platform:deploy:approve`. The contractor can receive a failure summary from
+  the client without holding platform credentials.
 - Secret values are delivered through platform secret management (injected at deploy time). The
   contractor never passes production credentials through repositories, chats or tickets.

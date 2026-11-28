@@ -16,7 +16,7 @@ import { runI18nAcceptance } from "./i18n-acceptance.mjs";
 import { runContentSafetyCases } from "./content-safety-browser-cases.mjs";
 import { runStorageBrowserCases } from "./storage-browser-cases.mjs";
 
-const root = resolve(import.meta.dirname, "../../.."), adminSource = join(root, "packages/mosaic-admin"), apiSource = join(root, "packages/optimus-api");
+const root = resolve(import.meta.dirname, "../../.."), adminSource = join(root, "packages/mosaic-admin"), apiSource = join(root, "packages/core");
 const requireAdmin = createRequire(join(adminSource, "package.json")), requireCore = createRequire(join(apiSource, "package.json"));
 const { chromium } = requireAdmin("@playwright/test");
 const { TEST_ADMIN_ACCOUNT: account, TEST_ADMIN_PASSWORD: password } = requireCore("./dist/src/shared/testing/credentials.js");
@@ -43,12 +43,12 @@ async function startRustfs() {
   assert(ready, "isolated RustFS is healthy");
   const { S3Client, CreateBucketCommand } = requireCore("@aws-sdk/client-s3");
   s3 = new S3Client({ endpoint, region: "us-east-1", forcePathStyle: true, credentials: storageCredentials, requestChecksumCalculation: "WHEN_REQUIRED", responseChecksumValidation: "WHEN_REQUIRED" });
-  for (const Bucket of ["mosaic-ui-a", "mosaic-ui-a-thumbnails", "mosaic-ui-b"]) await s3.send(new CreateBucketCommand({ Bucket }));
+  for (const Bucket of ["optimus-ui-a", "optimus-ui-a-thumbnails", "optimus-ui-b"]) await s3.send(new CreateBucketCommand({ Bucket }));
 }
 async function startCore() {
   const port = await new Promise((yes, no) => {
     const timer = setTimeout(() => no(new Error("Isolated UI Core startup timed out")), 60000);
-    core = fork(join(root, "examples/shell-consumer/scripts/isolated-core.cjs"), [], { cwd: apiSource, detached: true, stdio: ["ignore", "ignore", "ignore", "ipc"], env: { ...safeEnv, OPTIMUS_INTERNAL_CALL_SECRET: internalSecret, MOSAIC_PREVIEW_SECRET: previewSecret, AUTH_IDENTIFIER_LOOKUP_KEY: identifierKey, SITE_PUBLIC_URL: portalOrigin, MOSAIC_STORAGE_SECRET_ENCRYPTION_KEY: encryptionKey, MOSAIC_STORAGE_ALLOWED_ENDPOINTS: JSON.stringify(endpoint ? [endpoint] : []) } });
+    core = fork(join(root, "examples/shell-consumer/scripts/isolated-core.cjs"), [], { cwd: apiSource, detached: true, stdio: ["ignore", "ignore", "ignore", "ipc"], env: { ...safeEnv, MOSAIC_INTERNAL_CALL_SECRET: internalSecret, MOSAIC_PREVIEW_SECRET: previewSecret, AUTH_IDENTIFIER_LOOKUP_KEY: identifierKey, SITE_PUBLIC_URL: portalOrigin, MOSAIC_STORAGE_SECRET_ENCRYPTION_KEY: encryptionKey, MOSAIC_STORAGE_ALLOWED_ENDPOINTS: JSON.stringify(endpoint ? [endpoint] : []) } });
     core.on("message", message => {
       if (message.type === "ready") { clearTimeout(timer); yes(message.port); }
       else if (message.type === "failure") { clearTimeout(timer); no(new Error("Isolated UI Core failed: " + message.error)); }
@@ -88,7 +88,7 @@ async function buildNext(directory, environment, name) {
 async function startSite(token) {
   portalOrigin ||= `http://127.0.0.1:${await freePort()}`;
   application = await provisionDefaultSite({ apiUrl: apiOrigin + "/api", token, origin: portalOrigin, getIdentity: serviceKey => command({ action: "service-identity", serviceKey }) });
-  const consumerStage = stage + "-consumer", siteStage = join(consumerStage, "packages/default-site"), portalStage = join(consumerStage, "packages/optimus-next"), source = join(root, "packages/default-site"), portalSource = join(root, "packages/optimus-next");
+  const consumerStage = stage + "-consumer", siteStage = join(consumerStage, "packages/default-site"), portalStage = join(consumerStage, "packages/portal"), source = join(root, "packages/default-site"), portalSource = join(root, "packages/portal");
   additionalStages.push(consumerStage); await mkdir(siteStage, { recursive: true });
   // Preserve the default site's repository-relative, compiled developer examples.
   await cp(join(root, "examples/auth-provider-custom-ui"), join(consumerStage, "examples/auth-provider-custom-ui"), { recursive: true, filter: file => !basename(file).startsWith(".env") && basename(file) !== "node_modules" });
@@ -99,13 +99,13 @@ async function startSite(token) {
   await symlink(join(source, "node_modules"), join(siteStage, "node_modules"), "dir");
   await rm(join(siteStage, "public/mf"), { recursive: true, force: true });
   for (const [producer, pkg] of [["shell", "shell"], ["content", "client-sdk"], ["auth", "auth-sdk"]]) await cp(join(root, "packages", pkg, "dist/mf/browser"), join(siteStage, "public/mf", producer), { recursive: true });
-  const environment = { ...safeEnv, ...application.environment, OPTIMUS_INTERNAL_CALL_SECRET: internalSecret, NODE_ENV: "production", PORT: new URL(portalOrigin).port, MOSAIC_LISTEN_HOST: "127.0.0.1" };
+  const environment = { ...safeEnv, ...application.environment, MOSAIC_INTERNAL_CALL_SECRET: internalSecret, NODE_ENV: "production", PORT: new URL(portalOrigin).port, MOSAIC_LISTEN_HOST: "127.0.0.1" };
   await buildNext(siteStage, environment, "site");
   await mkdir(join(portalStage, "node_modules/@mosaic-base"), { recursive: true });
   for (const name of ["dist", "package.json"]) await cp(join(portalSource, name), join(portalStage, name), { recursive: true });
   for (const entry of await readdir(join(portalSource, "node_modules"))) if (entry !== "@mosaic-base") await symlink(join(portalSource, "node_modules", entry), join(portalStage, "node_modules", entry), "dir");
   for (const entry of await readdir(join(portalSource, "node_modules/@mosaic-base"))) await symlink(entry === "default-site" ? siteStage : join(portalSource, "node_modules/@mosaic-base", entry), join(portalStage, "node_modules/@mosaic-base", entry), "dir");
-  portal = spawn(process.execPath, [join(portalStage, "dist/main.js")], { cwd: siteStage, detached: true, env: environment, stdio: ["ignore", "pipe", "pipe"] });
+  portal = spawn(process.execPath, [join(portalStage, "dist/main.js"), "--embedded-site"], { cwd: siteStage, detached: true, env: environment, stdio: ["ignore", "pipe", "pipe"] });
   let output = ""; portal.stdout.on("data", data => { output += data; }); portal.stderr.on("data", data => { output += data; });
   for (let count = 0; count < 100; count++) { if (portal.exitCode !== null) break; try { if ((await fetch(portalOrigin + "/api/health", { signal: AbortSignal.timeout(3000) })).ok) return portalOrigin; } catch {} await pause(300); }
   await writeFile(join(artifacts, "portal-startup.log"), redact(output), { mode: 0o600 }); throw new Error("Reference Portal must become healthy");

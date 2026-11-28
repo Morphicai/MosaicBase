@@ -36,7 +36,7 @@ const PKGS = join(ROOT, "packages");
 
 // 与 perm-snapshot 共用同一份识别规则（模式装饰器从定义处解析）。
 // 名单散在多处手写，是漏认 @RequireSuperAdmin / @AnonymousAuth 的共同根因
-const AUTH = makeAuthDecoratorClassifier(join(PKGS, "optimus-api/src"));
+const AUTH = makeAuthDecoratorClassifier(join(PKGS, "core/src"));
 const require = createRequire(import.meta.url);
 
 /**
@@ -59,16 +59,16 @@ const REGISTRY = join(ROOT, "permissions.registry.json");
 /**
  * 目录所在。**两种形态，都是同一份「这个应用有哪些权限」的权威：**
  *
- * - `kind: "package"` —— 平台专用。目录要被 TS 消费方 import（optimus-api 的守卫、
+ * - `kind: "package"` —— 平台专用。目录要被 TS 消费方 import（mosaic-core 的守卫、
  *   optimus-ui 的菜单），所以是 `defineCatalog` 的产物，需先构建再 `require(dist)`。
  *
  * - `kind: "manifest"` —— 子应用。声明写在自己的 manifest JSON 里，因为那份 JSON
- *   最终要经 HTTP 被平台拉取（协议 v1 的 `/.well-known/optimus-manifest`），源文件
+ *   最终要经 HTTP 被平台拉取（协议 v1 的 `/.well-known/mosaic-manifest`），源文件
  *   就该是 JSON。**关键收益是零构建**：CI 上对账不必为了读三个资源名去构建整个
  *   NestJS 应用外加 Vite admin-app —— `perm-codes.yml` 刻意只装权限这一支。
  *
  * 加一个子服务 = 它自己写一份 manifest；脚本自动发现每个 package 的
- * `src/optimus-manifest.json`。
+ * `src/mosaic-manifest.json`。
  * 别为每个子服务新建一个「xxx-permissions」包：那是平台的例外（实现横跨两包），
  * 不是通用做法。
  */
@@ -84,12 +84,12 @@ const PLATFORM_CATALOG_CONFIG = {
 const CATALOGS = [
     PLATFORM_CATALOG_CONFIG,
     ...readdirSync(PKGS, { withFileTypes: true })
-        .filter((entry) => entry.isDirectory() && existsSync(join(PKGS, entry.name, "src/optimus-manifest.json")))
+        .filter((entry) => entry.isDirectory() && existsSync(join(PKGS, entry.name, "src/mosaic-manifest.json")))
         .map((entry) => ({
             namespace: entry.name,
             kind: "manifest",
             pkg: entry.name,
-            source: join(PKGS, entry.name, "src/optimus-manifest.json"),
+            source: join(PKGS, entry.name, "src/mosaic-manifest.json"),
         })),
 ];
 

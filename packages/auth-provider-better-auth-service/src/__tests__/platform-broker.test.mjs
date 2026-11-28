@@ -9,9 +9,9 @@ import { createConnection } from 'typeorm';
 import { migrateProvider } from '../migrate.mjs';
 import { createBetterAuthProvider } from '../service.mjs';
 import { providerHttpServer } from '../server.mjs';
-const load=createRequire(resolve('../optimus-api/package.json'));
+const load=createRequire(resolve('../core/package.json'));
 const { createDatabaseConfig }=load('@mosaic-base/database-config');
-const apiRoot=resolve('../optimus-api/dist/src');
+const apiRoot=resolve('../core/dist/src');
 const api=(name)=>load(join(apiRoot,name));
 
 test('Better Auth proof passes the actual platform RCAM/Session services, with trial and Domain isolation',async()=>{
@@ -21,7 +21,7 @@ test('Better Auth proof passes the actual platform RCAM/Session services, with t
   const net=await import('node:net');const holder=net.createServer();await new Promise(r=>holder.listen(0,'127.0.0.1',r));const port=holder.address().port;await new Promise(r=>holder.close(r));
   const baseURL=`http://127.0.0.1:${port}`,secret=randomBytes(32).toString('hex'),clientSecret=randomBytes(32).toString('hex'),filename=join(dir,'supplier.sqlite');
   await migrateProvider({databaseConfig:{type:'better-sqlite3',database:filename}});
-  supplier=await createBetterAuthProvider({baseURL,secret,clientId:'optimus-broker',clientSecret,redirectUri:'http://localhost:8084/api/auth/callback',sqlitePath:filename});
+  supplier=await createBetterAuthProvider({baseURL,secret,clientId:'mosaic-broker',clientSecret,redirectUri:'http://localhost:8084/api/auth/callback',sqlitePath:filename});
   server=providerHttpServer(supplier,{baseURL});await new Promise(r=>server.listen(port,'127.0.0.1',r));
   const entity=(name,file)=>api('system/client-auth/entities/'+file+'.entity.js')[name];
   const User=api('business/client-user/entities/client-user.entity.js').ClientUserEntity;
@@ -35,7 +35,7 @@ test('Better Auth proof passes the actual platform RCAM/Session services, with t
   const domain2=await repo(Domain).save(repo(Domain).create({domainKey:'separate',name:'Separate',enabled:true}));
   const realm=await repo(Realm).save(repo(Realm).create({realmKey:'pilot',identityDomainId:String(domain.identityDomainId),name:'Pilot',enabled:true}));
   const realm2=await repo(Realm).save(repo(Realm).create({realmKey:'separate',identityDomainId:String(domain2.identityDomainId),name:'Separate',enabled:true}));
-  const integration=await repo(Integration).save(repo(Integration).create({integrationKey:'better-local',providerKind:'better-auth',enabled:true,publicConfig:{issuer:baseURL+'/api/auth',clientId:'optimus-broker',redirectUri:'http://localhost:8084/api/auth/callback'},credentialRef:'authcred_probe',credentialVersion:1}));
+  const integration=await repo(Integration).save(repo(Integration).create({integrationKey:'better-local',providerKind:'better-auth',enabled:true,publicConfig:{issuer:baseURL+'/api/auth',clientId:'mosaic-broker',redirectUri:'http://localhost:8084/api/auth/callback'},credentialRef:'authcred_probe',credentialVersion:1}));
   const connection=await repo(Connection).save(repo(Connection).create({connectionKey:'better-hosted',driverKey:'generic-oidc',methodKind:'federated',integrationId:String(integration.integrationId),upstreamMethodKey:'hosted-login',enabled:true}));
   for(const r of [realm,realm2])await repo(Binding).save(repo(Binding).create({realmId:String(r.realmId),connectionId:String(connection.connectionId),enabled:true,isDefault:true,displayOrder:0}));
   const {MemoryCacheService}=load('@mosaic-base/cache-contract'),{JwtService}=load('@nestjs/jwt');

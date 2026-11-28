@@ -49,7 +49,7 @@ export default function AuthDialog({ mode, language, onClose }: { mode: AuthMode
           onSuccess={() => { onClose(); router.refresh(); }}
           onRedirect={(authorizationUrl) => {
             const returnTo = window.location.pathname + window.location.search + window.location.hash;
-            window.sessionStorage.setItem('optimus:auth:return-to', returnTo.startsWith('/') && !returnTo.startsWith('//') ? returnTo : '/');
+            window.sessionStorage.setItem('mosaic:auth:return-to', returnTo.startsWith('/') && !returnTo.startsWith('//') ? returnTo : '/');
             window.location.assign(authorizationUrl);
           }}
         />

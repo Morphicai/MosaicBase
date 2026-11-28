@@ -14,7 +14,7 @@ PLATFORM.$catalog.content.purpose // → why this resource exists, for the autho
 
 The rule is **declaration and implementation in the same library, at the same version**, so a sub-service's permission catalog must stay inside its own package.
 
-The platform is the single exception: its implementation spans two packages — the permission guards in Core (`optimus-api`) and the admin console's menu requirements — and both have to reference the same codes, while the UI must not depend on the API's source. The catalog therefore lives in their common downstream, which is this package.
+The platform is the single exception: its implementation spans two packages — the permission guards in Core (`mosaic-core`) and the admin console's menu requirements — and both have to reference the same codes, while the UI must not depend on the API's source. The catalog therefore lives in their common downstream, which is this package.
 
 **Sub-services such as `partner-service` do not qualify.** Their implementation is in the same library as their declaration, so the catalog simply travels with it. Moving it into a shared package would only push a sub-service's declaration further from the implementation it describes — the opposite of what the rule wants.
 

@@ -1,0 +1,20 @@
+{
+  "name": "@mosaic-base/deploy-platform-blog-example",
+  "private": true,
+  "version": "0.1.0",
+  "license": "MIT",
+  "type": "module",
+  "packageManager": "pnpm@9.15.4",
+  "scripts": {
+    "start": "node server.mjs",
+    "build:browser": "esbuild blog-auth.jsx --bundle --platform=browser --target=es2022 --jsx=automatic --minify --define:process.env.NODE_ENV='\"production\"' --outfile=public/blog-auth.js"
+  },
+  "dependencies": {
+    "react": "19.2.3",
+    "sanitize-html": "2.18.0"
+  },
+  "devDependencies": {
+    "esbuild": "0.25.12",
+    "react-dom": "19.2.3"
+  }
+}

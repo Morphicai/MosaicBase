@@ -5,7 +5,7 @@ import { AuthPanel } from '@mosaic-base/auth-ui';
 export default function LoginEmbedPage() {
   const handleSuccess = () => {
     if (window.parent !== window) {
-      window.parent.postMessage({ type: 'optimus:login-success' }, window.location.origin);
+      window.parent.postMessage({ type: 'mosaic:login-success' }, window.location.origin);
     } else {
       window.location.assign('/');
     }
@@ -17,7 +17,7 @@ export default function LoginEmbedPage() {
         onSuccess={handleSuccess}
         onRedirect={(url) => {
           const returnTo = window.parent !== window ? window.parent.location.pathname : '/';
-          window.sessionStorage.setItem('optimus:auth:return-to', returnTo.startsWith('/') && !returnTo.startsWith('//') ? returnTo : '/');
+          window.sessionStorage.setItem('mosaic:auth:return-to', returnTo.startsWith('/') && !returnTo.startsWith('//') ? returnTo : '/');
           window.top?.location.assign(url);
         }}
       />

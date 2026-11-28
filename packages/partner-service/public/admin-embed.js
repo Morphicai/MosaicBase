@@ -3,10 +3,10 @@
  *
  * 子应用被基座 iframe 加载后,用它完成握手拿到 token/用户/权限/locale/theme。
  * 协议时序(子应用先发起,避免基座对着没加载完的 iframe 喊话):
- *   子应用 → 基座: { type: "optimus:ready", version: 1 }
- *   基座 → 子应用: { type: "optimus:handshake", payload: {...} }
- *   子应用 → 基座: { type: "optimus:refresh-token" }
- *   基座 → 子应用: { type: "optimus:token", payload: { token } }
+ *   子应用 → 基座: { type: "mosaic:ready", version: 1 }
+ *   基座 → 子应用: { type: "mosaic:handshake", payload: {...} }
+ *   子应用 → 基座: { type: "mosaic:refresh-token" }
+ *   基座 → 子应用: { type: "mosaic:token", payload: { token } }
  *
  * 安全边界:init 必须传 baseOrigin,不匹配的消息一律丢弃;token 只经
  * postMessage 定向传递,不走 URL(URL 会进历史和日志)。
@@ -17,7 +17,7 @@
     if (typeof module === "object" && module.exports) {
         module.exports = factory();
     } else {
-        root.OptimusAdminEmbed = factory();
+        root.MosaicAdminEmbed = factory();
     }
 })(typeof self !== "undefined" ? self : this, function () {
     "use strict";
@@ -37,13 +37,13 @@
         var msg = event.data;
         if (!msg || typeof msg.type !== "string") return;
 
-        if (msg.type === "optimus:context" && msg.payload && state.context) {
+        if (msg.type === "mosaic:context" && msg.payload && state.context) {
             if (typeof msg.payload.locale === "string") state.context.locale = msg.payload.locale;
             if (["light", "dark"].indexOf(msg.payload.theme) >= 0) state.context.theme = msg.payload.theme;
             state.contextCallbacks.forEach(function(cb) { cb({ locale: state.context.locale, theme: state.context.theme }); });
         }
-        if (msg.type === "optimus:error") state.pendingTokenResolvers.splice(0).forEach(function(resolve) { if(resolve.reject) resolve.reject(new Error("嵌入身份不可用")); });
-        if (msg.type === "optimus:token" && msg.payload && msg.payload.token) {
+        if (msg.type === "mosaic:error") state.pendingTokenResolvers.splice(0).forEach(function(resolve) { if(resolve.reject) resolve.reject(new Error("嵌入身份不可用")); });
+        if (msg.type === "mosaic:token" && msg.payload && msg.payload.token) {
             if (state.context) state.context.token = msg.payload.token;
             state.refreshCallbacks.forEach(function (cb) {
                 try { cb(msg.payload.token); } catch (e) { /* 子应用回调自己的错自己担 */ }
@@ -80,8 +80,8 @@
             function onHandshake(event) {
                 if (event.origin !== state.baseOrigin || event.source !== window.parent) return;
                 var msg = event.data;
-                if (msg && msg.type === "optimus:host-ready") { window.parent.postMessage({type:"optimus:ready",version:SUPPORTED_PROTOCOL_VERSIONS[0]},state.baseOrigin); return; }
-                if (msg && msg.type === "optimus:error" && msg.payload && msg.payload.code === "UNSUPPORTED_VERSION") {
+                if (msg && msg.type === "mosaic:host-ready") { window.parent.postMessage({type:"mosaic:ready",version:SUPPORTED_PROTOCOL_VERSIONS[0]},state.baseOrigin); return; }
+                if (msg && msg.type === "mosaic:error" && msg.payload && msg.payload.code === "UNSUPPORTED_VERSION") {
                     if (settled) return;
                     settled = true;
                     clearTimeout(timer);
@@ -89,7 +89,7 @@
                     reject(new Error(msg.payload.message || "基座不支持当前握手协议版本"));
                     return;
                 }
-                if (!msg || msg.type !== "optimus:handshake" || !msg.payload) return;
+                if (!msg || msg.type !== "mosaic:handshake" || !msg.payload) return;
                 if (settled) return;
                 settled = true;
                 clearTimeout(timer);
@@ -100,7 +100,7 @@
 
             window.addEventListener("message", onHandshake);
             if (window.parent && window.parent !== window) {
-                window.parent.postMessage({ type: "optimus:ready", version: SUPPORTED_PROTOCOL_VERSIONS[0] }, state.baseOrigin);
+                window.parent.postMessage({ type: "mosaic:ready", version: SUPPORTED_PROTOCOL_VERSIONS[0] }, state.baseOrigin);
             }
             // 不在 iframe 里就没人回话,等 timeout reject 即可
         });
@@ -121,7 +121,7 @@
             }
             wrapped.reject = function(error) { clearTimeout(timer); reject(error); };
             state.pendingTokenResolvers.push(wrapped);
-            window.parent.postMessage({ type: "optimus:refresh-token" }, state.baseOrigin);
+            window.parent.postMessage({ type: "mosaic:refresh-token" }, state.baseOrigin);
         });
     }
 

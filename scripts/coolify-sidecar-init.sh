@@ -26,6 +26,7 @@
 #                       restart 不重读 env_file,compose up -d --force-recreate 才生效。
 #   COOLIFY_API_TOKEN   一次性 UI 步骤拿到的 API token(提供则落盘,不回显)
 #   COOLIFY_TOKEN_OUT   token 落盘路径(默认 .env.coolify.local)
+#   COOLIFY_SKIP_BUILD=1 仅在已预载当前版本的 ssh-target 镜像时使用
 set -euo pipefail
 
 REPO_ROOT="$(cd "$(dirname "$0")/.." && pwd)"
@@ -78,25 +79,35 @@ else
   say "$DATA/source/.env exists, keep secrets stable (skip generate)"
 fi
 
-# ── 4. 构建机密钥对:官方同名 id.root@host.docker.internal ────────
-# 官方 localhost 服务器引用该文件名——同名生成后,PATCH 服务器 user=root/port 即可用,
-# 不需要改任何密钥引用。公钥进 ssh-target 的 authorized_keys。
-KEY="$DATA/ssh/keys/id.root@host.docker.internal"
-if [ ! -f "$KEY" ]; then
+# ── 4. 构建机密钥对 ────────────────────────────────────────────
+# Coolify 首启导入后会移走 id.root@host.docker.internal。保留独立原件；
+# 已引导的旧目录即使只剩 authorized_keys，也不能在重跑时自动换钥。
+KEY="$DATA/source/ssh-target.key"
+IMPORT_KEY="$DATA/ssh/keys/id.root@host.docker.internal"
+AUTHORIZED_KEYS="$DATA/ssh-target/authorized_keys"
+if [ ! -f "$KEY" ] && [ -f "$IMPORT_KEY" ]; then
+  install -m 600 "$IMPORT_KEY" "$KEY"
+elif [ ! -f "$KEY" ] && [ ! -s "$AUTHORIZED_KEYS" ]; then
   ssh-keygen -t ed25519 -a 100 -f "$KEY" -q -N "" -C coolify
-  rm -f "$KEY.pub"                                  # 官方同款:不留 .pub,只留私钥
-  say "build-server keypair generated (private key only, comment 'coolify')"
+  install -m 600 "$KEY" "$IMPORT_KEY"
+  rm -f "$KEY.pub"
+  say "build-server keypair generated and staged for Coolify import"
 fi
-ssh-keygen -y -f "$KEY" > "$DATA/ssh-target/authorized_keys"
-chmod 600 "$DATA/ssh-target/authorized_keys"
+if [ -f "$KEY" ]; then
+  ssh-keygen -y -f "$KEY" > "$AUTHORIZED_KEYS"
+else
+  say "keeping existing authorized_keys and the private key already imported by Coolify"
+fi
+chmod 600 "$AUTHORIZED_KEYS"
 chown -R 9999:9999 "$DATA" 2>/dev/null || true      # 官方 set_coolify_directory_permissions 同款(容器 uid)
 
 # ── 5. 拉起栈(独立 compose 项目) ────────────────────────────────
-# 镜像已在则跳过构建(幂等重跑不重复构建;预置/传输来的镜像直接生效)。
+# 默认由 Docker 缓存处理重复构建，避免已有 tag 掩盖 Dockerfile 修复。
 BUILD_FLAG="--build"
-if [ "${COOLIFY_FORCE_BUILD:-0}" != "1" ] && docker image inspect mosaic/coolify-ssh-target:latest >/dev/null 2>&1; then
+if [ "${COOLIFY_SKIP_BUILD:-0}" = "1" ]; then
+  docker image inspect mosaic/coolify-ssh-target:latest >/dev/null 2>&1 || { say "COOLIFY_SKIP_BUILD requires a preloaded ssh-target image"; exit 1; }
   BUILD_FLAG=""
-  say "ssh-target image present, skip build (COOLIFY_FORCE_BUILD=1 to force)"
+  say "using preloaded ssh-target image (COOLIFY_SKIP_BUILD=1)"
 fi
 say "starting sidecar stack (image ${COOLIFY_IMAGE:-docker.io/coollabsio/coolify}:${COOLIFY_IMAGE_TAG:-4.7.3})"
 COOLIFY_DATA_DIR="$DATA" docker compose -f "$COMPOSE_FILE" --env-file "$DATA/source/.env" up -d $BUILD_FLAG
@@ -129,8 +140,8 @@ else
      或重新运行:COOLIFY_API_TOKEN=<token> bash scripts/coolify-sidecar-init.sh
 [coolify-init] build-server wiring (后续接 Target/应用时用):
   host=ssh-target  port=22  user=root
-  private key: $KEY
-  (面板 localhost 服务器 PATCH user=root 即指向 ssh-target,同 2026-11-06 实测路径)
+  private key: use the key imported on first start; original at $KEY for new installations
+  (PATCH the panel's localhost server to host=ssh-target, port=22, user=root)
 EOF
 fi
 

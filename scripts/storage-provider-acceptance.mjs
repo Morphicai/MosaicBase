@@ -3,7 +3,7 @@
 import { createRequire } from 'node:module';
 import { randomUUID, createHash } from 'node:crypto';
 import assert from 'node:assert/strict';
-const require = createRequire(new URL('../packages/optimus-api/package.json', import.meta.url));
+const require = createRequire(new URL('../packages/core/package.json', import.meta.url));
 const { ConfigLoader, ConfigValidator } = require('./dist/src/system/oss/config');
 const { S3StorageService } = require('./dist/src/system/oss/s3-storage.service');
 const { isS3StorageProvider } = require('./dist/src/system/oss/interfaces/config.interface');

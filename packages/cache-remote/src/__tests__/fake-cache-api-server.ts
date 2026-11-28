@@ -1,7 +1,7 @@
 /**
  * 内存态的假 `/service/cache/*` 服务端，专供本包测试使用。
  *
- * 复刻的是 `optimus-api` 里 `CacheServiceController` 的**行为契约**
+ * 复刻的是 `mosaic-core` 里 `CacheServiceController` 的**行为契约**
  * （响应包 `{code,data,msg}`、TTL、序列化校验、按调用方身份隔离），不是它的
  * 实现——真实的鉴权（service token 签名校验、grants 现读服务目录）已经在
  * `service-grant.guard.spec.ts`/`cache-service.controller.spec.ts` 里验证过，

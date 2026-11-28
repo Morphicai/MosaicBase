@@ -5,13 +5,13 @@ import { mkdtempSync, readFileSync, existsSync, rmSync, writeFileSync } from 'no
 import { join, resolve } from 'node:path';
 import { tmpdir } from 'node:os';
 const root = resolve(import.meta.dirname, '..');
-const requireApi = createRequire(join(root, 'packages/optimus-api/package.json'));
+const requireApi = createRequire(join(root, 'packages/core/package.json'));
 const { io } = requireApi('socket.io-client');
 const { TEST_ADMIN_ACCOUNT: account, TEST_ADMIN_PASSWORD: password } = requireApi('./dist/src/shared/testing/credentials.js');
 const artifacts = mkdtempSync(join(tmpdir(), 'mosaic-chunk-security-'));
 const staging = join(artifacts, 'staging');
-const fixture = fork(join(root, 'packages/optimus-api/scripts/mosaic-admin-browser-fixture.cjs'), [], {
-    cwd: join(root, 'packages/optimus-api'),
+const fixture = fork(join(root, 'packages/core/scripts/mosaic-admin-browser-fixture.cjs'), [], {
+    cwd: join(root, 'packages/core'),
     env: { ...process.env, MOSAIC_ACCEPTANCE_COMPILED: 'true', MOSAIC_FOUNDATION_ACCEPTANCE: 'true', MOSAIC_CHUNK_UPLOAD_DIR: staging },
     stdio: ['ignore', 'ignore', 'ignore', 'ipc'],
 });

@@ -17,7 +17,7 @@ import { TaskCompletionLogEntity } from "../points-engine/entities/task-completi
 import { PointsService } from "../points-engine/services/points.service";
 
 const platformClient = new PlatformClient({
-    baseUrl: (process.env.OPTIMUS_API_URL || "http://localhost:8084/api").replace(/\/$/, ""),
+    baseUrl: (process.env.MOSAIC_API_URL || "http://localhost:8084/api").replace(/\/$/, ""),
 });
 
 @Injectable()

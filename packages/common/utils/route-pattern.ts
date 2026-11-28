@@ -72,7 +72,16 @@ function assetCompanionOf(segments: RouteSegment[]): string | null {
  * 外部约定的回调(/auth/callback 之类)因此不可被任何业务 pattern 抢占,包括 `/*`。
  * 清单须随壳新增固定路由同步(spec: c-end-page-namespace)。
  */
-export const SHELL_RESERVED_ROUTES: ReadonlyArray<string> = ["/api", "/auth", "/embed", "/profile"];
+export const SHELL_RESERVED_ROUTES: ReadonlyArray<string> = ["/api", "/auth", "/embed", "/profile", "/mf"];
+
+/** Raw application discovery files are only read directly from registered origins. */
+export function isPrivateApplicationDiscoveryPath(pathname: string): boolean {
+    const match = /(?:^|\/)\.well-known\/(?:mosaic-manifest|mosaic-mf|mosaic-install)(?:\/|$)/i;
+    const normalized = (value: string) => value.replace(/[\\/]+/g, "/");
+    if (match.test(normalized(pathname))) return true;
+    try { return match.test(normalized(decodeURIComponent(pathname))); }
+    catch { return false; }
+}
 
 /** 命中壳保留路由时返回其清单项(段边界前缀语义:/auth 覆盖 /auth/**,但不覆盖 /authx) */
 export function matchShellReservedRoute(path: string): string | null {

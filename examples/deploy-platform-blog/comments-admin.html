@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>博客评论</title>
+  <style>
+    :root{color-scheme:light;--background:#fff;--text:#182321;--muted:#52615c;--border:#dce2df;--accent:#15624a;--danger:#a32727}
+    :root[data-theme=dark]{color-scheme:dark;--background:#17211e;--text:#e6ede9;--muted:#b5c4bc;--border:#42534c;--accent:#9be2bd;--danger:#ffa7a7}
+    *{box-sizing:border-box}body{margin:0;background:var(--background);color:var(--text);font:15px/1.55 system-ui,sans-serif}
+    main{max-width:64rem;margin:auto;padding:1.5rem}h1{margin:0}p{margin:.45rem 0}.muted{color:var(--muted)}
+    .toolbar,.actions,.item-header{display:flex;flex-wrap:wrap;gap:.6rem;align-items:center}
+    .toolbar{margin-block:1.25rem}.item-header{justify-content:space-between}label{font-weight:600}
+    button,select{font:inherit;padding:.34rem .65rem;border:1px solid var(--border);border-radius:.4rem;background:var(--background);color:var(--text)}
+    button{cursor:pointer}button:disabled{cursor:default;opacity:.55}button:focus-visible,select:focus-visible{outline:2px solid var(--accent)}
+    article{border:1px solid var(--border);border-radius:.6rem;margin-bottom:.8rem;padding:1rem}
+    article h2{font-size:1rem;margin:0}.body{white-space:pre-wrap;overflow-wrap:anywhere;margin-block:.8rem}small{color:var(--muted)}
+    [role=alert],button.danger{color:var(--danger)}
+  </style>
+</head>
+<body>
+<main>
+  <h1 id="title">博客评论</h1>
+  <p class="muted" id="intro"></p>
+  <div class="toolbar">
+    <label for="filter" id="filter-label">状态</label>
+    <select id="filter">
+      <option value="pending">待审核</option><option value="approved">已公开</option>
+      <option value="hidden">已隐藏</option><option value="all">全部</option>
+    </select>
+    <button id="reload" type="button">刷新</button>
+  </div>
+  <p id="status" role="status">正在连接 Mosaic…</p>
+  <p id="error" role="alert" hidden></p>
+  <section id="items" aria-labelledby="title"></section>
+  <button id="more" type="button" hidden>更多评论</button>
+</main>
+<script src="./admin-embed.js" defer></script>
+<script src="./assets/comments-admin.js" defer></script>
+</body>
+</html>

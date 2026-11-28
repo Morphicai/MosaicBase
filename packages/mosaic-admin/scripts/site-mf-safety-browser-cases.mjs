@@ -68,7 +68,7 @@ export async function runSiteMfSafetyCases({page,context,browser,origin,portalOr
       const resolved=(await(await fetch(apiOrigin+'/api/public/site?language=en-US')).json()).data;assert.equal(resolved.name,'Other operator brand');assert.equal(resolved.revision,undefined);assert.equal(resolved.config,undefined);
     });
     await chooseLanguage(page,'en-US');await page.goto(origin+'/services');await page.getByRole('tab',{name:'MF & applications',exact:true}).click();
-    const source=await send(context,'federation/modules/mosaic-site-messages-browser');
+    const source=await send(context,'federation/modules/mosaic-default-site-messages-browser');
     await page.getByRole('button',{name:'Register MF module',exact:true}).click();
     await modal(page).getByLabel('Key',{exact:true}).fill('configuration-sdk');await modal(page).getByLabel('Name',{exact:true}).fill('Configuration SDK');await modal(page).getByLabel('Manifest URL',{exact:true}).fill(source.entry);await modal(page).getByLabel('Export',{exact:true}).fill(source.expose);
     await modal(page).getByRole('button',{name:'Save',exact:true}).click();await modal(page).waitFor({state:'hidden'});
@@ -82,7 +82,7 @@ export async function runSiteMfSafetyCases({page,context,browser,origin,portalOr
     await modal(page).getByRole('button',{name:'Review latest values',exact:true}).click();await modal(page).getByRole('button',{name:'Use server version',exact:true}).waitFor();assert((await modal(page).boundingBox()).width>=700,'Desktop MF comparison must leave room for both configurations');await page.screenshot({path:join(artifacts,'mf-module-comparison.png'),fullPage:false});
     await page.setViewportSize({width:360,height:800});await noOverflow(page);await modal(page).getByRole('button',{name:'Use server version',exact:true}).click();assert.equal(await modal(page).getByLabel('Name',{exact:true}).inputValue(),'Server module name');
     await modal(page).getByRole('button',{name:'Save',exact:true}).click();await modal(page).waitFor({state:'hidden'});
-    const app=await send(context,'federation/applications/configuration-app','PUT',{appId:'configuration-app',name:'Configuration app',enabled:true,ownerServiceKey:null,browser:{shell:'mosaic-site-shell-browser',bindings:{'i18n.messages':'configuration-sdk'}},node:null,expectedRevision:0});
+    const app=await send(context,'federation/applications/configuration-app','PUT',{appId:'configuration-app',name:'Configuration app',enabled:true,ownerServiceKey:null,browser:{shell:'mosaic-default-site-shell-browser',bindings:{'i18n.messages':'configuration-sdk'}},node:null,expectedRevision:0});
     await refreshMf();const appRow=page.getByTestId('mf-app-configuration-app');await appRow.getByRole('button',{name:'Edit',exact:true}).click();await modal(page).getByLabel('Name',{exact:true}).fill('Retained application name');
     const {rowRevision:appRevision,...appFields}=app;
     const changed=await send(context,'federation/applications/configuration-app','PUT',{...appFields,name:'Server application name',expectedRevision:appRevision});
@@ -105,7 +105,7 @@ export async function runSiteMfSafetyCases({page,context,browser,origin,portalOr
     await command({action:'permissions',perms:['platform:document:read','platform:service:read']});await second.goto(origin+'/services');await second.getByRole('tab',{name:'MF & applications',exact:true}).click();
     await check('read-only operators see mappings without write actions and cannot bypass either delete permission',async()=>{
       assert.equal(await second.getByRole('button',{name:'Register MF module',exact:true}).count(),0);
-      await send(other,'federation/modules/mosaic-site-shell-browser','DELETE',{expectedRevision:1},403);await send(other,'federation/applications/mosaic-site','DELETE',{expectedRevision:1},403);
+      await send(other,'federation/modules/mosaic-default-site-shell-browser','DELETE',{expectedRevision:1},403);await send(other,'federation/applications/mosaic-default-site','DELETE',{expectedRevision:1},403);
       await send(other,'site/language-impact/preview','POST',{config,expectedRevision:1},403);
     });
     await chooseLanguage(page,'zh-CN');await page.getByRole('tab',{name:'MF 与应用',exact:true}).click();await page.getByRole('status').getByText('配置已删除。',{exact:true}).waitFor();

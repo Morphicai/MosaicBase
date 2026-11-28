@@ -1,6 +1,6 @@
 # Better Auth OIDC Provider
 
-Independent Node 22 ESM supplier. Platform `ClientUser`, RCAM, Domain and business Session remain in optimus-api. This service owns its own account/credential/session and OIDC signing-key data.
+Independent Node 22 ESM supplier. Platform `ClientUser`, RCAM, Domain and business Session remain in mosaic-core. This service owns its own account/credential/session and OIDC signing-key data.
 
 ## Run
 
@@ -43,6 +43,6 @@ Tests use temporary SQLite, real OIDC/PKCE, managed settings and browser-hosted 
 
 ## Identity and account security
 
-The deployed platform adapter enables `optimus-oidc-evidence/v1`. Current contact proof, linking eligibility and account security are signed standard OIDC extension claims; display profile is never linking proof. `/internal/auth/account-state` uses the confidential Broker client, not the management grant. Platform Sessions compare its opaque version on access/refresh, so password changes invalidate old platform Sessions. Run the latest TypeORM migration before restarting.
+The deployed platform adapter enables `mosaic-oidc-evidence/v1`. Current contact proof, linking eligibility and account security are signed standard OIDC extension claims; display profile is never linking proof. `/internal/auth/account-state` uses the confidential Broker client, not the management grant. Platform Sessions compare its opaque version on access/refresh, so password changes invalidate old platform Sessions. Run the latest TypeORM migration before restarting.
 
 `/auth/account` reports user account capabilities; `/auth/account/password` requires a same-origin Cookie and recent verified authentication to establish a password and optional username. Passwordless users follow the hosted account UI and authenticate again after establishment. See the updated management document for trust policy and actual acceptance limits.

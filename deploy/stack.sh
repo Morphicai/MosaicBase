@@ -1,6 +1,6 @@
 #!/bin/bash
 # Mosaic CMS 统一启停入口——适用于任何装有 Docker 的主机（开发机、阶段验证机、服务器）。
-# 一条命令起停整个 CMS 组合（Core+Portal+Admin），不需要逐个服务手动启动。
+# 一条命令起停 CMS（Core、Portal、Default Site、Admin、PostgreSQL）。
 #
 # 常用命令:
 #   deploy/stack.sh              # 构建(增量)+启动+健康等待+摘要  ★日常入口
@@ -19,8 +19,13 @@ set -euo pipefail
 
 cd "$(dirname "$0")/.."
 ROOT="$PWD"
-COMPOSE="docker compose -f docker-compose.cms.yml"
-ENV_FILE="$ROOT/.env"
+ENV_FILE="${MOSAIC_STACK_ENV_FILE:-$ROOT/.env}"
+COMPOSE=(docker compose --env-file "$ENV_FILE" -f docker-compose.cms.yml)
+case "${MOSAIC_STACK_DATABASE:-bundled}" in
+    bundled) ;;
+    external) COMPOSE+=(-f docker-compose.external-postgres.yml) ;;
+    *) printf >&2 '%s\n' 'MOSAIC_STACK_DATABASE must be bundled or external'; exit 1 ;;
+esac
 WAIT_SECS="${MOSAIC_STACK_WAIT_SECS:-180}"
 
 log() { printf '[stack] %s\n' "$*"; }
@@ -47,7 +52,7 @@ JWT_SECRET=$(rand base64url)
 CLIENT_USER_JWT_SECRET=$(rand base64url)
 CRYPTO_SECRET=$(rand base64url)
 SERVICE_TOKEN_SECRET=$(rand base64url)
-OPTIMUS_INTERNAL_CALL_SECRET=$(rand base64url)
+MOSAIC_INTERNAL_CALL_SECRET=$(rand base64url)
 AUTH_SECRET_ENCRYPTION_KEY=$(rand base64)
 AUTH_IDENTIFIER_LOOKUP_KEY=$(rand base64)
 MOSAIC_PREVIEW_SECRET=$(rand base64url)
@@ -61,48 +66,14 @@ MOSAIC_ADMIN_PUBLIC_URL=http://localhost:8090
 MOSAIC_PORTAL_PUBLIC_URL=http://localhost:8086
 MOSAIC_AUTH_PUBLIC_ORIGIN=http://localhost:8086
 MOSAIC_DEFAULT_COMPOSITION=true
-MOSAIC_SITE_APP_ID=mosaic-site
-MOSAIC_SITE_SERVICE_KEY=mosaic-site
 EOF
     chmod 600 "$ENV_FILE"
     log ".env 已生成(600 权限,密钥不回显)。此文件不可提交仓库。"
 }
 
-# ── 健康等待:core/portal/admin 三者就绪才算成功 ───────────────────────
-health_url() {
-    case "$1" in
-        core)   echo "http://127.0.0.1:8084/api/setup/status" ;;
-        portal) echo "http://127.0.0.1:8086/api/health" ;;
-        admin)  echo "http://127.0.0.1:8090/api/health" ;;
-    esac
-}
-
-# curl 失败时 %{http_code} 仍会输出 000,不能再 || echo 000 拼接(曾打印 000000)。
-health_code() {
-    local c
-    c=$(curl -s -m 3 -o /dev/null -w '%{http_code}' "$(health_url "$1")" 2>/dev/null) || true
-    echo "${c:-000}"
-}
-
-wait_healthy() {
-    local deadline=$(( $(date +%s) + WAIT_SECS ))
-    local svc code
-    log "等待服务就绪(最长 ${WAIT_SECS}s)…"
-    while [ "$(date +%s)" -lt "$deadline" ]; do
-        local all=1
-        for svc in core portal admin; do
-            code=$(health_code "$svc")
-            [ "$code" = "200" ] || { all=0; printf '[stack]   %s … %s\n' "$svc" "$code"; }
-        done
-        if [ "$all" = "1" ]; then log "三个服务全部就绪"; return 0; fi
-        sleep 5
-    done
-    die "等待超时(${WAIT_SECS}s)。用 deploy/stack.sh logs core 查看原因"
-}
-
 summary() {
     local st
-    st=$($COMPOSE ps --format 'table {{.Service}}\t{{.Status}}' 2>/dev/null | tail -n +2)
+    st=$("${COMPOSE[@]}" ps --format 'table {{.Service}}\t{{.Status}}' 2>/dev/null | tail -n +2)
     printf '\n[stack] 当前状态:\n%s\n\n' "$st"
     cat <<'EOF'
 [stack] 入口:
@@ -143,36 +114,32 @@ case "$cmd" in
         need_tools
         [ -f "$ENV_FILE" ] || gen_env
         log "增量构建镜像(依赖层未变则秒级~分钟级)…"
-        COMPOSE_BUILDKIT=1 DOCKER_BUILDKIT=1 $COMPOSE build "$@"
+        COMPOSE_BUILDKIT=1 DOCKER_BUILDKIT=1 "${COMPOSE[@]}" build "$@"
         log "构建完成"
         ;;
     up|"")
         need_tools
         [ -f "$ENV_FILE" ] || gen_env
         log "增量构建 + 启动(依赖层未变时构建很快)…"
-        DOCKER_BUILDKIT=1 $COMPOSE up -d --build
-        wait_healthy
+        DOCKER_BUILDKIT=1 "${COMPOSE[@]}" up -d --build --wait --wait-timeout "$WAIT_SECS"
         summary
         ;;
     status)
         need_tools
-        $COMPOSE ps
-        for svc in core portal admin; do
-            printf '%-7s %s\n' "$svc" "$(health_code "$svc")"
-        done
+        "${COMPOSE[@]}" ps
         ;;
     logs)
         need_tools
-        $COMPOSE logs -f --tail=100 "${1:-}"
+        "${COMPOSE[@]}" logs -f --tail=100 "${1:-}"
         ;;
     restart)
         need_tools
-        $COMPOSE restart "${1:-}"
+        "${COMPOSE[@]}" restart "${1:-}"
         ;;
     down)
         need_tools
-        $COMPOSE down
-        log "已停止(数据卷 sqlite-data/media-data 保留)。重建数据:docker volume rm mosaic-cms_sqlite-data"
+        "${COMPOSE[@]}" down
+        log "已停止。PostgreSQL、凭据和媒体卷已保留。"
         ;;
     *)
         die "未知命令:$cmd(可用 up/build/status/logs/restart/down/doctor/env)"

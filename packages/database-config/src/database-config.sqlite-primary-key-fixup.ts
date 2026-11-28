@@ -51,7 +51,7 @@ import { getMetadataArgsStorage } from "typeorm";
  * 不受这个函数影响，因为它们从不调用它。
  *
  * === 为什么能跨 pnpm 隔离的 typeorm 副本生效 ===
- * pnpm 给 database-config/optimus-api/partner-service/marketing-service
+ * pnpm 给 database-config/mosaic-core/partner-service/marketing-service
  * 各自解析到了不同的 typeorm 物理拷贝（peer dependency 后缀不同，
  * 例如 `typeorm@0.2.45_mysql2@2.2.5` vs
  * `typeorm@0.2.45_better-sqlite3@..._mysql2@3.23.4..._pg@...`）。直接

@@ -10,7 +10,7 @@ const GATE = "marketing-service:activity:read";
 function useEmbed() {
   const [state, setState] = useState({ status: "handshaking", context: null, error: null });
   useEffect(() => {
-    const sdk = window.OptimusAdminEmbed;
+    const sdk = window.MosaicAdminEmbed;
     if (!sdk) return setState({ status: "error", error: "缺少 admin-embed.js" });
     // 宿主为隔离 iframe 设置 baseURI；无需访问父页面或依赖 referrer。
     const baseOrigin = new URL(document.baseURI).origin;

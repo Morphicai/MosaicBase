@@ -1,14 +1,14 @@
 # @mosaic-base/server-sdk
 
-A thin server-side wrapper for calling Mosaic Base. The package name is `@mosaic-base/server-sdk`; the existing Optimus export names are still the running contract and their migration is tracked in [technical identifiers](../../docs/NAMING.md). The capabilities themselves remain HTTP APIs — the SDK only standardizes requests, caching and the way service tokens are issued.
+A thin server-side wrapper for calling Mosaic Base. The package name is `@mosaic-base/server-sdk`; the existing Mosaic export names are still the running contract and their migration is tracked in [technical identifiers](../../docs/NAMING.md). The capabilities themselves remain HTTP APIs — the SDK only standardizes requests, caching and the way service tokens are issued.
 
 Where the workspace build comes from and how SDKs divide the work is in the [SDK entry point](../../docs/SDK.md). Portal's `/docs/sdk/server` carries the current Chinese and English examples. This package runs on the server only: never put derived secrets or service-identity issuance code in a browser.
 
 ## Introspecting a user identity
 
 ```ts
-const sdk = new OptimusServerSdk({
-  baseUrl: process.env.OPTIMUS_API_URL!,
+const sdk = new MosaicServerSdk({
+  baseUrl: process.env.MOSAIC_API_URL!,
 });
 
 const identity = await sdk.introspect(userToken, "client");
@@ -26,8 +26,8 @@ An introspection result can contain `embed` (`ownerKey`/`serviceKey`/`scope`/`tr
 A service signs short-lived tokens locally at startup with **its own derived secret**, then verifies them through the platform's `/auth/introspect`. The platform master secret is never distributed; keep secrets out of code, databases and logs:
 
 ```ts
-const sdk = new OptimusServerSdk({
-  baseUrl: process.env.OPTIMUS_API_URL!,
+const sdk = new MosaicServerSdk({
+  baseUrl: process.env.MOSAIC_API_URL!,
   serviceKey: "partner-service",
   serviceIdentitySecret: process.env.SERVICE_IDENTITY_SECRET!,
   serviceTokenExpiresIn: "5m",
@@ -50,8 +50,8 @@ Service identity is one of three parallel identity kinds alongside admin and cli
 ## Service-to-service calls
 
 ```ts
-const client = new OptimusServiceClient({
-  gatewayUrl: process.env.OPTIMUS_GATEWAY_URL!,
+const client = new MosaicServiceClient({
+  gatewayUrl: process.env.MOSAIC_GATEWAY_URL!,
   sdk,
 });
 

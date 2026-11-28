@@ -3,8 +3,7 @@ import { fork } from "node:child_process";
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { tmpdir } from "node:os";
-import { serveNodeMf } from "../../../examples/shell-consumer/scripts/serve-node-mf.mjs";
-import { provisionNotes } from "../../../scripts/lib/notes-fixture.mjs";
+import { activate, baseline, declarations, integrate } from "../../../scripts/lib/declaration-acceptance.mjs";
 
 export async function runIndependentAppAcceptance({
     page,
@@ -22,23 +21,21 @@ export async function runIndependentAppAcceptance({
     const applicationRoot = process.env.MOSAIC_ACCEPTANCE_APP_PATH
         ? resolve(root, process.env.MOSAIC_ACCEPTANCE_APP_PATH)
         : join(root, "examples/mosaic-notes");
-    const descriptor = process.env.MOSAIC_ACCEPTANCE_APP_PATH
-        ? JSON.parse(
-              readFileSync(join(applicationRoot, "mosaic-app.json"), "utf8"),
-          )
-        : { key: "audit-notes", scope: "notes", envPrefix: "MOSAIC_NOTES" };
-    const { key, scope, envPrefix } = descriptor;
-    assert.match(key, /^audit-[a-z0-9-]{1,38}$/);
+    const key = process.env.MOSAIC_ACCEPTANCE_APP_KEY || "mosaic-notes";
+    const definition = JSON.parse(readFileSync(join(applicationRoot, "dist/mosaic/.well-known/mosaic-manifest"), "utf8"));
+    const scope = definition.entries.find(row => row.type === "publicApi").scope;
+    const adminScope = definition.entries.find(row => row.type === "admin").scope;
+    const envPrefix = "MOSAIC_" + scope.replaceAll("-", "_").toUpperCase();
+    const runtimePrefix = process.env.MOSAIC_ACCEPTANCE_APP_PATH ? envPrefix : "MOSAIC_NOTES";
+    assert.match(key, /^(?:audit-[a-z0-9-]{1,38}|mosaic-notes)$/);
     assert.match(scope, /^[a-z][a-z0-9-]{0,43}$/);
-    assert.match(envPrefix, /^MOSAIC_[A-Z0-9_]+$/);
-    const adminKey = key + "-admin",
-        adminScope = scope + "-admin";
+    let adminKey;
     const storage = mkdtempSync(join(tmpdir(), "mosaic-owned-app-"));
     const { secret } = await command({
         action: "service-identity",
         serviceKey: key,
     });
-    let child, port, viewer, nodeMf;
+    let child, port, viewer;
     async function start() {
         child = fork(join(applicationRoot, "server.mjs"), [], {
             cwd: applicationRoot,
@@ -46,11 +43,11 @@ export async function runIndependentAppAcceptance({
                 PATH: process.env.PATH,
                 NODE_ENV: "production",
                 PORT: String(port || 0),
-                [envPrefix + "_API_URL"]: `http://127.0.0.1:${apiPort}/api`,
-                [envPrefix + "_SERVICE_KEY"]: key,
-                [envPrefix + "_SCOPE"]: scope,
-                [envPrefix + "_IDENTITY_SECRET"]: secret,
-                [envPrefix + "_DATABASE_PATH"]: join(
+                [runtimePrefix + "_API_URL"]: `http://127.0.0.1:${apiPort}/api`,
+                [runtimePrefix + "_SERVICE_KEY"]: key,
+                [runtimePrefix + "_SCOPE"]: scope,
+                [runtimePrefix + "_IDENTITY_SECRET"]: secret,
+                [runtimePrefix + "_DATABASE_PATH"]: join(
                     storage,
                     "application.sqlite",
                 ),
@@ -95,69 +92,10 @@ export async function runIndependentAppAcceptance({
     try {
         await start();
         const baseUrl = `http://127.0.0.1:${port}`;
-        let primary = {
-            key,
-            name: "Independent Notes",
-            baseUrl,
-            scope,
-            entryType: "zone",
-            pathPattern: "/" + scope + "/*",
-            enabled: true,
-            healthPath: "/health",
-            trustLevel: "third-party",
-            grants: ["auth:introspect", "shell-config:read"],
-            gatewayTargets: {
-                page: { serviceKey: key, basePath: "" },
-                publicApi: { serviceKey: key, basePath: "/public" },
-                internal: { serviceKey: key, basePath: "" },
-            },
-        };
-        let admin = {
-            key: adminKey,
-            name: "Notes administration",
-            baseUrl: baseUrl + "/manage",
-            scope: adminScope,
-            entryType: "embed",
-            embedUrl: baseUrl + "/manage/",
-            menuTitle: "Notes",
-            permCode: key + ":notes:read",
-            enabled: true,
-            healthPath: "/health",
-            trustLevel: "third-party",
-            grants: [],
-            gatewayTargets: { admin: { serviceKey: key, basePath: "/manage" } },
-        };
-        if (process.env.MOSAIC_ACCEPTANCE_APP_PATH) {
-            const registration = JSON.parse(
-                readFileSync(
-                    join(applicationRoot, "registration.json"),
-                    "utf8",
-                ).replaceAll("REPLACE_PORT", String(port)),
-            );
-            primary = registration.primary;
-            admin = registration.admin;
-        }
-        await mutate("services", "POST", primary);
-        await mutate("services", "POST", admin);
-        nodeMf = await serveNodeMf({ notesRoot: applicationRoot });
-        await provisionNotes({ call: (path, method, body) => mutate(path.replace(/^system\//, ""), method, body), serviceKey: key, scope, origin: portalOrigin, nodeOrigin: nodeMf.origin });
-        for (const serviceKey of [key, adminKey]) {
-            await command({ action: "fetch-manifest", key: serviceKey });
-            const manifests = await (
-                await page.request.get(origin + "/api/services/manifests")
-            ).json();
-            assert.equal(
-                manifests.find((item) => item.key === serviceKey)?.hasManifest,
-                true,
-            );
-            const snapshot = manifests.find((item) => item.key === serviceKey);
-            if (snapshot?.pending)
-                await mutate(
-                    "services/" + serviceKey + "/manifest/approve",
-                    "POST",
-                    {expectedServiceId:snapshot.id,expectedRevision:snapshot.configurationRevision,expectedFingerprint:snapshot.pendingFingerprint},
-                );
-        }
+        const application = await integrate(mutate, key, baseUrl, ["auth:introspect", "shell-config:read"]);
+        adminKey = (await mutate("services")).find(row => row.scope === adminScope && row.entryType === "embed").key;
+        const release = await fetch(baseUrl + definition.mfReleases[0]).then(response => response.json());
+        await activate(mutate, release.producer, release.version);
         await check(
             "an independent C app and administration entry register through existing Core contracts",
             async () => {
@@ -175,7 +113,7 @@ export async function runIndependentAppAcceptance({
                 );
                 for (let i = 0; i < 2; i++) {
                     const install = await fetch(
-                        baseUrl + "/.well-known/optimus-install",
+                        baseUrl + "/.well-known/mosaic-install",
                         { method: "POST" },
                     );
                     assert.equal(install.status, 200);
@@ -186,8 +124,8 @@ export async function runIndependentAppAcceptance({
                     (
                         await fetch(baseUrl + "/public/notes", {
                             headers: {
-                                "X-Optimus-Gateway-Context": "forged",
-                                "X-Optimus-Gateway-Signature": "forged",
+                                "X-Mosaic-Gateway-Context": "forged",
+                                "X-Mosaic-Gateway-Signature": "forged",
                             },
                         })
                     ).status,
@@ -429,7 +367,7 @@ export async function runIndependentAppAcceptance({
             "complete independent process restart and repeated migration retain the exact application record",
             async () => {
                 const install = await fetch(
-                    baseUrl + "/.well-known/optimus-install",
+                    baseUrl + "/.well-known/mosaic-install",
                     { method: "POST" },
                 );
                 assert.equal(install.status, 200);
@@ -547,8 +485,8 @@ export async function runIndependentAppAcceptance({
                 assert.equal(stored[0].id, id);
             },
         );
-        const snapshot = (await (await page.request.get(origin + "/api/services")).json()).find(entry=>entry.key===key);
-        await mutate("services/" + key, "PUT", { ...primary, enabled: false,expectedServiceId:snapshot.id,expectedRevision:snapshot.configurationRevision });
+        const snapshot = await mutate(declarations + "/" + key);
+        await mutate(declarations + "/" + key + "/enabled", "POST", { ...baseline(snapshot), enabled: false });
         await check(
             "disabling the application closes page, public API and existing delegated administration without taking down Portal",
             async () => {
@@ -586,7 +524,6 @@ export async function runIndependentAppAcceptance({
     } finally {
         await viewer?.close();
         await stop();
-        await nodeMf?.close();
         rmSync(storage, { recursive: true, force: true });
     }
 }

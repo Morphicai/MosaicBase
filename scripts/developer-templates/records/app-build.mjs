@@ -1,5 +1,7 @@
 import webpack from 'webpack';
 import { resolve } from 'node:path';
+import { buildApplication } from '@mosaic-base/app-build';
+import definition from './app.mosaic.mjs';
 
 await new Promise((yes,no)=>{
   const compiler=webpack({context:import.meta.dirname,mode:'production',devtool:false,entry:'./browser.mjs',output:{path:resolve(import.meta.dirname,'dist/app'),filename:'app.js',publicPath:'auto',clean:true}});
@@ -8,4 +10,5 @@ await new Promise((yes,no)=>{
     else yes();
   }));
 });
-console.log('Built the standalone application browser entry.');
+await buildApplication({ root: import.meta.dirname, definition });
+console.log('Built application browser entry and Mosaic discovery files.');

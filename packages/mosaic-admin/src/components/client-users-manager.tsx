@@ -1,6 +1,8 @@
 "use client";
 import { useInterfaceText, useInterfaceLocale } from "@/components/providers";
-import { useState, useMemo } from "react";
+import { useState, useTransition } from "react";
+import { EmptyState } from "@/components/ui/empty-state";
+import { SkeletonRegion, SkeletonRows } from "@/components/ui/skeleton";
 import { useRouter } from "next/navigation";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Input } from "@/components/ui/input";
@@ -11,7 +13,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Label } from "@/components/ui/label";
 import { Separator } from "@/components/ui/separator";
-import { Ban, Eye, Loader2, RefreshCcw, Search, UserCheck } from "lucide-react";
+import { Ban, Eye, RefreshCcw, Search, UserCheck } from "lucide-react";
 import type { ClientUserPage, ClientUserRow, ClientUserDetail } from "@/lib/contracts";
 
 type Props = {
@@ -30,6 +32,7 @@ export function ClientUsersManager({ initial, canWrite }: Props) {
   const text = useInterfaceText();
   const locale = useInterfaceLocale();
   const router = useRouter();
+  const [browsing, startBrowse] = useTransition();
   const [form, setForm] = useState({ keyword: "", status: "" });
   const [detail, setDetail] = useState<ClientUserDetail | null>(null);
   const [detailOpen, setDetailOpen] = useState(false);
@@ -38,7 +41,7 @@ export function ClientUsersManager({ initial, canWrite }: Props) {
   const [notice, setNotice] = useState("");
 
   const items = initial.items;
-  const empty = useMemo(() => items.length === 0, [items]);
+  const empty = items.length === 0;
 
   async function request(url: string, options: RequestInit = {}, kind: "status" | "detail" = "status") {
     setError(""); setNotice("");
@@ -53,7 +56,7 @@ export function ClientUsersManager({ initial, canWrite }: Props) {
     if (form.keyword.trim()) q.set("keyword", form.keyword.trim());
     if (form.status) q.set("status", form.status);
     for (const [k, v] of Object.entries(params)) q.set(k, v);
-    router.push(`/client-users?${q.toString()}`);
+    startBrowse(() => router.push(`/client-users?${q.toString()}`));
   }
 
   async function setStatus(row: ClientUserRow, next: "active" | "banned") {
@@ -110,6 +113,8 @@ export function ClientUsersManager({ initial, canWrite }: Props) {
           {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
           {notice && <p role="status" className="text-sm text-emerald-600 dark:text-emerald-400">{notice}</p>}
 
+          {browsing ? <SkeletonRegion label={text("admin.ui.loading")}><SkeletonRows /></SkeletonRegion>
+            : empty ? <EmptyState icon={<Search />} title={text("admin.ui.nomatchingrecords")} /> : (
           <div className="rounded-md border overflow-hidden">
             <Table>
               <TableHeader>
@@ -123,9 +128,7 @@ export function ClientUsersManager({ initial, canWrite }: Props) {
                 </TableRow>
               </TableHeader>
               <TableBody>
-                {empty ? (
-                  <TableRow><TableCell colSpan={6} className="py-8 text-center text-muted-foreground">{text("admin.ui.nomatchingrecords")}</TableCell></TableRow>
-                ) : items.map((row) => (
+                {items.map((row) => (
                   <TableRow key={row.userId}>
                     <TableCell className="font-medium">
                       {row.nickname || row.username || row.userId}
@@ -162,6 +165,7 @@ export function ClientUsersManager({ initial, canWrite }: Props) {
               </TableBody>
             </Table>
           </div>
+          )}
 
           <div className="flex items-center justify-between text-sm text-muted-foreground">
             <span>{text("admin.ui.total")}{initial.total} {text("admin.ui.records")}</span>
@@ -180,8 +184,7 @@ export function ClientUsersManager({ initial, canWrite }: Props) {
             <DialogDescription>{text("admin.ui.basicprofileandverifiedexternalidentities")}</DialogDescription>
           </DialogHeader>
           {!detail ? (
-            <div className="flex items-center gap-2 text-sm text-muted-foreground py-6">
-              <Loader2 className="size-4 animate-spin" />{text("admin.ui.loading")}</div>
+            <SkeletonRegion label={text("admin.ui.loading")}><SkeletonRows /></SkeletonRegion>
           ) : (
             <div className="space-y-4">
               <section className="space-y-2">

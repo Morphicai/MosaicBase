@@ -1,5 +1,6 @@
 import { createInstance } from '@module-federation/enhanced/runtime';
-import type { Bootstrap, LoadModule, Shell, ShellOptions, Target } from './contracts';
+import type { Bootstrap, LoadModule, RegistryPair, RegistrySnapshot, Shell, ShellOptions, Target } from './contracts';
+export { createBrowserLocaleHost, fallbackLocale, readRequestLocale } from './locale';
 
 /** Adapts the official MF runtime; never holds application SDK/user instances. */
 export function createModuleLoader({ target, timeoutMs = 10_000, plugins = [] }: {
@@ -59,15 +60,30 @@ export async function startShell(options: Omit<ShellOptions, 'loadModule'> & { l
   const { bootstrap, loader } = options;
   const definition = bootstrap.modules[bootstrap.shell];
   if (!definition || definition.target !== bootstrap.target || !definition.enabled) throw new Error('Shell entry is not configured');
+  if (definition.contractMajor != null && definition.contractMajor !== 1) throw new Error('Unsupported Shell startup contract');
   const module = await loader.load(definition) as { createShell?: (options: ShellOptions) => Promise<Shell> };
   if (typeof module?.createShell !== 'function') throw new Error('Shell MF must export createShell');
   return module.createShell({ ...options, loadModule: loader.load });
 }
 
+/** App identity belongs to the host; computed runtime aliases contain no service configuration. */
+export function bindRegistry(snapshot: RegistrySnapshot, appId: string, target: Target = snapshot.target): Bootstrap {
+  if (!Number.isSafeInteger(snapshot?.revision) || snapshot.revision < 1 || snapshot.target !== target ||
+      !snapshot.capabilities || !Object.hasOwn(snapshot.capabilities, 'platform.shell')) throw new Error('Invalid registry snapshot');
+  const modules = snapshot.capabilities;
+  return { appId, target, revision: snapshot.revision, shell: 'platform.shell', modules,
+    bindings: Object.fromEntries(Object.keys(modules).filter(key => key !== 'platform.shell').map(key => [key, key])) };
+}
+
+export function bindRegistryPair(pair: RegistryPair, appId: string) {
+  if (!pair?.node || !pair?.browser || pair.node.revision !== pair.browser.revision) throw new Error('Mixed registry revisions');
+  return { node: bindRegistry(pair.node, appId, 'node'), browser: bindRegistry(pair.browser, appId, 'browser') };
+}
+
 export async function readPublicBootstrap(appId: string, request: typeof fetch = fetch): Promise<Bootstrap> {
-  const response = await request(`/api/public/shell/${encodeURIComponent(appId)}/bootstrap`, { credentials: 'omit', cache: 'no-store' });
+  const response = await request('/api/public/mf/registry', { credentials: 'omit', cache: 'no-store' });
   if (!response.ok) throw new Error(`Bootstrap HTTP ${response.status}`);
   const envelope = await response.json();
-  if (envelope.code !== 200 || envelope.data?.appId !== appId || envelope.data?.target !== 'browser') throw new Error('Invalid browser bootstrap');
-  return envelope.data;
+  if (envelope.code !== 200 || !envelope.data) throw new Error('Invalid browser bootstrap');
+  return bindRegistry(envelope.data, appId, 'browser');
 }

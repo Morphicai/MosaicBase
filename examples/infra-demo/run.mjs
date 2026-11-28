@@ -17,13 +17,13 @@ function need(name) {
     const value = process.env[name];
     if (!value) {
         console.error(`✗ 缺少环境变量 ${name}。本脚本不内置任何默认凭据。`);
-        console.error(`  需要和 optimus-api 进程用的是同一个值（见本次隔离工作区的受保护配置）。`);
+        console.error(`  需要和 mosaic-core 进程用的是同一个值（见本次隔离工作区的受保护配置）。`);
         process.exit(2);
     }
     return value;
 }
 
-const BASE_URL = process.env.OPTIMUS_API_URL ?? "http://localhost:8084/api";
+const BASE_URL = process.env.MOSAIC_API_URL ?? "http://localhost:8084/api";
 const SERVICE_TOKEN_SECRET = need("SERVICE_TOKEN_SECRET");
 
 let passed = 0;
@@ -114,8 +114,8 @@ async function runCacheScenarios() {
 }
 
 async function unregisteredServiceToken() {
-    const { OptimusServerSdk } = await import("../../packages/server-sdk/dist/index.js");
-    const sdk = new OptimusServerSdk({ baseUrl: BASE_URL, serviceTokenSecret: SERVICE_TOKEN_SECRET });
+    const { MosaicServerSdk } = await import("../../packages/server-sdk/dist/index.js");
+    const sdk = new MosaicServerSdk({ baseUrl: BASE_URL, serviceTokenSecret: SERVICE_TOKEN_SECRET });
     return sdk.getServiceToken("totally-unregistered-service");
 }
 

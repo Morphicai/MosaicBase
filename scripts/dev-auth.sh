@@ -30,8 +30,8 @@ cleanup() {
 trap cleanup INT TERM EXIT
 
 api_env_files=()
-if [ -f packages/optimus-api/.env.local ]; then
-  api_env_files+=(-f packages/optimus-api/.env.local)
+if [ -f packages/core/.env.local ]; then
+  api_env_files+=(-f packages/core/.env.local)
 fi
 # The optional acceptance file also holds the local Supabase OAuth App config.
 # Supply a different file with AUTH_DEV_ENV_FILE; no private values are copied.
@@ -49,14 +49,14 @@ if [ -z "$pnpm_bin" ]; then
 fi
 "$mx_env_bin" run --no-global ${api_env_files[@]+"${api_env_files[@]}"} -- \
   "$pnpm_bin" --filter @mosaic-base/core dev & pids+=("$!")
-"$pnpm_bin" --filter @mosaic-base/legacy-admin dev & pids+=("$!")
+MOSAIC_API_URL=http://127.0.0.1:8084/api MOSAIC_ADMIN_PUBLIC_URL=http://localhost:8090 "$pnpm_bin" --filter @mosaic-base/admin dev & pids+=("$!")
 portal_env_files=()
-if [ -f packages/optimus-next/.env.local ]; then portal_env_files+=(-f packages/optimus-next/.env.local); fi
+if [ -f packages/portal/.env.local ]; then portal_env_files+=(-f packages/portal/.env.local); fi
 "$mx_env_bin" run --no-global ${portal_env_files[@]+"${portal_env_files[@]}"} -- \
   "$pnpm_bin" --filter @mosaic-base/portal dev & pids+=("$!")
 "$mx_env_bin" run --no-global -f packages/auth-provider-better-auth-service/.env.local -- \
   "$pnpm_bin" --filter @mosaic-base/auth-provider-better-auth-service dev & pids+=("$!")
 
-echo "Auth dev services started: API 8084, Admin 8082, Portal 8086, Better Auth 8106"
+echo "Auth dev services started: API 8084, Admin 8090, Portal 8086, Better Auth 8106"
 echo "Press Ctrl+C to stop all four services."
 wait

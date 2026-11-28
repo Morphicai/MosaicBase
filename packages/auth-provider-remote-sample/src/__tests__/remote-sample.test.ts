@@ -10,7 +10,7 @@ const request = (): ProviderCredentialRequest => ({ context: { protocol: AUTH_PR
     transactionId: "tx-1", realmKey: "shop", identityDomainId: "d1", integrationId: "i1", connectionId: "c1",
     methodKey: "password", configFingerprint: "version-1", nonce: "server-nonce", expiresAt: new Date(Date.now()+60000).toISOString() },
     input: { password: "fixture-password" } });
-const client = { verifyServiceToken: async () => ({ active: true, type: "service" as const, service: { key: "optimus-api", name: "Auth" } }) };
+const client = { verifyServiceToken: async () => ({ active: true, type: "service" as const, service: { key: "mosaic-core", name: "Auth" } }) };
 const options = (overrides = {}) => {
     const consumed = new Set<string>();
     return { serviceKey: "private-sso", issuer: "https://private-sso.example/", keyId: "sample-key", signingKey: privateKey,
@@ -21,8 +21,8 @@ const options = (overrides = {}) => {
 test("supplier owns the private key and signs identity together with the exact context", async () => {
     const handle=createRemoteCredentialHandler(options(),client), body=request();
     const result=await handle("Bearer platform-service-token",body);
-    const verified=await jose.jwtVerify(result.proof,createPublicKey(privateKey),{issuer:"https://private-sso.example/",audience:"optimus-api",algorithms:["RS256"]});
-    assert.equal(verified.protectedHeader.typ,"optimus-credential+jwt");
+    const verified=await jose.jwtVerify(result.proof,createPublicKey(privateKey),{issuer:"https://private-sso.example/",audience:"mosaic-core",algorithms:["RS256"]});
+    assert.equal(verified.protectedHeader.typ,"mosaic-credential+jwt");
     assert.equal(verified.payload.sub,"private-sso");assert.deepEqual(verified.payload.context,body.context);
     assert.equal(verified.payload.identity.subject,"u1");assert.deepEqual(Object.keys(result),["proof"]);
     assert.equal(result.proof.includes("fixture-password"),false);

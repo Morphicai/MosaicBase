@@ -22,20 +22,11 @@ if [ "$role" = core ] || [ "$role" = notes ]; then
     if [ "$role" = core ]; then
         export APP_PORT="$PORT"
         export APP_LISTEN_HOST=0.0.0.0
-        # Read-compatible aliases (docs/ENVIRONMENT.md "Naming transition"): the canonical
-        # name wins and is bridged to the names the current application code consumes.
-        if [ -n "${MOSAIC_API_URL:-}" ]; then
-            export OPTIMUS_API_BASE_URL="$MOSAIC_API_URL"
-            export OPTIMUS_API_URL="$MOSAIC_API_URL"
-        fi
         if [ -n "${DATABASE_SYNCHRONIZE:-}" ]; then
             export DB_SYNCHRONIZE="$DATABASE_SYNCHRONIZE"
         fi
     fi
 else
     export HOSTNAME=0.0.0.0
-    if [ -z "${MOSAIC_API_URL:-}" ] && [ -n "${OPTIMUS_API_URL:-}" ]; then
-        export MOSAIC_API_URL="$OPTIMUS_API_URL"
-    fi
 fi
 exec "$@"

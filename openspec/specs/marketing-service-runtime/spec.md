@@ -8,7 +8,7 @@
 
 ### Requirement: 营销域独立服务承载三个业务模块
 系统 SHALL 提供一个独立的 `marketing-service` 进程，承载 activity、appointment、
-reward-claim-record 三个业务模块的全部对外接口，行为与迁移前在 optimus-api
+reward-claim-record 三个业务模块的全部对外接口，行为与迁移前在 mosaic-core
 单体内一致。
 
 #### Scenario: C 端预约留资功能不回归
@@ -20,7 +20,7 @@ reward-claim-record 三个业务模块的全部对外接口，行为与迁移前
 - **THEN** 操作成功执行，行为与迁移前一致
 
 ### Requirement: 鉴权改为 introspect 模式
-`marketing-service` SHALL 使用 introspect 模式验证请求身份，不复制 optimus-api
+`marketing-service` SHALL 使用 introspect 模式验证请求身份，不复制 mosaic-core
 的用户体系。
 
 #### Scenario: 管理端请求鉴权

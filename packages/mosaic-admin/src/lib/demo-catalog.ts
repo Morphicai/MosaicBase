@@ -20,7 +20,6 @@ import {
   Layers,
   Link2,
   Logs,
-  MessageSquareText,
   Puzzle,
   Save,
   ScanSearch,
@@ -78,7 +77,6 @@ export const DEMO_GROUPS: DemoGroup[] = [
     key: "system",
     entries: [
       entry("/system", "服务状态", "services", ScanSearch, "/service-ops", "探测 + 目录登记"),
-      entry("/system#agent", "智能助理", "agent", MessageSquareText, "/agent", "agent-service 控制台接入位"),
       entry("/system#logs", "操作日志", "logs", History, "/sys/operation-log", "—"),
       entry("/embed", "子应用", "embed", Puzzle, "/embed/:serviceKey", "embed 宿主预览态"),
       entry("/personal", "个人与帮助", "personal", HardDriveUpload, "/sys/profile + /help + /sys/dictionary + /sys/database-backup", "个人资料/密码、使用说明、字典、备份"),

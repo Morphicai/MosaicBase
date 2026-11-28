@@ -1,0 +1,25 @@
+{
+  "name": "@mosaic-base/portal",
+  "version": "0.1.0",
+  "license": "MIT",
+  "private": true,
+  "description": "Server-only Web ingress: API streaming, Cookie handoff, Zones and pluggable page renderer",
+  "main": "dist/server.js",
+  "scripts": {
+    "build": "tsc",
+    "dev": "pnpm build && node dist/main.js --dev",
+    "start": "node dist/main.js",
+    "start:prod": "node dist/main.js",
+    "test": "pnpm build && node --test test/*.test.cjs"
+  },
+  "dependencies": {
+    "@mosaic-base/shell": "workspace:*",
+    "@mosaic-base/common": "workspace:*",
+    "@mosaic-base/server-sdk": "workspace:*"
+  },
+  "devDependencies": {
+    "@mosaic-base/default-site": "workspace:*",
+    "@types/node": "^22",
+    "typescript": "^5"
+  }
+}

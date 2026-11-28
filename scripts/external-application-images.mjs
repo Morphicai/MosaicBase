@@ -25,7 +25,9 @@ if (!baseline.images) {
 assert.match(baseline.baseCommit, /^[a-f0-9]{40}$/);
 assert.match(baseline.imagePrefix, /^mosaic-acceptance-[a-f0-9]{8}$/);
 const platformImages = [];
-for (const [index, role] of ['core', 'portal', 'admin'].entries()) {
+const baseCompose = execFileSync('git', ['show', baseline.baseCommit + ':docker-compose.cms.yml'], { cwd: root, encoding: 'utf8' });
+const platformRoles = ['core', 'portal', 'admin', ...(/^  default-site:$/m.test(baseCompose) ? ['default-site'] : [])];
+for (const [index, role] of platformRoles.entries()) {
   const actual = execFileSync('docker', ['image', 'inspect', baseline.imagePrefix + '-' + role + ':local', '--format', '{{.Id}}'], { encoding: 'utf8' }).trim();
   if (baseline.images) assert.equal(actual, baseline.images[index], 'The baseline image must match the saved acceptance evidence.');
   platformImages.push(actual);
@@ -46,7 +48,7 @@ const original = readFileSync(factory, 'utf8');
 assert(original.includes('list: async () => (await http.get(path)).items,'));
 writeFileSync(factory, original.replace('list: async () => (await http.get(path)).items,', 'list: async () => (await http.get(path)).items.map(item => ({...item,title:item.title+" [MF v2]"})),') );
 const sdkPath = join(updated, 'sdk/package.json'), sdk = JSON.parse(readFileSync(sdkPath, 'utf8'));
-sdk.mosaic.federationName += '_v2'; writeFileSync(sdkPath, JSON.stringify(sdk, null, 2) + '\n');
+sdk.version = '0.2.0'; writeFileSync(sdkPath, JSON.stringify(sdk, null, 2) + '\n');
 const safeEnv = Object.fromEntries(['PATH', 'HOME', 'TMPDIR', 'LANG', 'DOCKER_HOST', 'DOCKER_CONTEXT'].filter(key => process.env[key]).map(key => [key, process.env[key]]));
 async function build(role, path) {
   const image = imagePrefix + '-' + role + ':local';

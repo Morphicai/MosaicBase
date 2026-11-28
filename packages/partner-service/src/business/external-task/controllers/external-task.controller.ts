@@ -25,7 +25,7 @@ import { PartnerService } from "../../partner/partner.service";
 import { extractClientToken, PlatformClient } from "@mosaic-base/platform-client";
 
 const platformClient = new PlatformClient({
-    baseUrl: (process.env.OPTIMUS_API_URL || "http://localhost:8084/api").replace(/\/$/, ""),
+    baseUrl: (process.env.MOSAIC_API_URL || "http://localhost:8084/api").replace(/\/$/, ""),
 });
 
 @ApiTags("外部任务（C端）")

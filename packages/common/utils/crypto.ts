@@ -6,7 +6,7 @@ import CryptoJS from 'crypto-js';
  */
 export class CryptoUtil {
   // 默认密钥，生产环境应从环境变量获取
-  private static readonly DEFAULT_SECRET_KEY = 'optimus-client-crypto-key-2024';
+  private static readonly DEFAULT_SECRET_KEY = 'mosaic-client-crypto-key-2024';
   
   /**
    * 获取加密密钥

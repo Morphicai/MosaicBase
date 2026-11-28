@@ -5,7 +5,7 @@ import { defineCatalog } from "@mosaic-base/permission";
  *
  * ## 为什么单独成包
  *
- * 平台的实现横跨两个包：守卫在 `optimus-api`，菜单 `requires` 在 `optimus-ui`。
+ * 平台的实现横跨两个包：守卫在 `mosaic-core`，菜单 `requires` 在 `optimus-ui`。
  * 两边要引用同一份码，而 UI 不该反向依赖 API 源码——所以目录只能放在它们
  * 共同的下游。
  *
@@ -29,9 +29,9 @@ import { defineCatalog } from "@mosaic-base/permission";
  * 新增一个动作必须是有人看过的决定。
  */
 export const PLATFORM = defineCatalog("platform", {
-    agent: {
-        purpose: "智能助理:工具清单与运行。service-ops 里的 agent 事件接口同属此资源",
-        actions: { read: "derived", write: "explicit" },
+    mf: {
+        purpose: "MF 能力注册表：读取、切换生效及签发私有 Node 消费凭据",
+        actions: { read: "explicit", activate: "explicit", grant: "explicit" },
     },
     auth: {
         purpose: "身份供应商、认证方式配置与发布；后台另要求系统超管",
@@ -50,8 +50,12 @@ export const PLATFORM = defineCatalog("platform", {
         actions: { read: "derived", write: "derived" },
     },
     content: {
-        purpose: "文章、分类、版本与 AI 写作辅助——同一份内容资产的不同侧面",
-        actions: { read: "derived", write: "derived" },
+        purpose: "文章、分类和推广内容；推广内容发布单独授权",
+        actions: { read: "derived", write: "derived", publish: "explicit" },
+    },
+    "content-model": {
+        purpose: "站内内容模型的管理：定义候选、启用与公开范围、按模型分配记录权限；只管站内模型，应用内容由应用归属约束",
+        actions: { define: "explicit", activate: "explicit", grant: "explicit" },
     },
     dictionary: {
         purpose: "数据集合与字典项。集合是容器、字典是内容,共用一把钥匙",
@@ -71,11 +75,11 @@ export const PLATFORM = defineCatalog("platform", {
     },
     secrets: {
         purpose: "统一密钥管理:分组/键/按环境值,值 write-only;轮换单独授权",
-        actions: { read: "derived", write: "derived", rotate: "explicit" },
+        actions: { read: "derived", rotate: "explicit", write: "derived" },
     },
     deploy: {
         purpose: "部署控制面:Target/代码源/应用注册/集成闸/健康;部署触发动态码 deploy:{env}:{app} 另按 permission-codes 例外校验",
-        actions: { read: "derived", write: "derived" },
+        actions: { approve: "explicit", read: "derived", write: "derived" },
     },
     form: {
         purpose: "动态表单定义",

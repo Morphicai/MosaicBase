@@ -51,4 +51,4 @@ appointment/
 
 ## 部署
 
-模块在 `app.module.ts` 里注册，表结构随 `db/optimus-minimal.sql` 的种子数据一起建。
+模块在 `app.module.ts` 里注册，表结构随 `db/mosaic-minimal.sql` 的种子数据一起建。

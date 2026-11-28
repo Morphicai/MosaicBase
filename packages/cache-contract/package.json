@@ -2,7 +2,7 @@
   "name": "@mosaic-base/cache-contract",
   "version": "1.0.0",
   "description": "Mosaic Base 缓存能力契约：ICacheService 接口 + 开放的 CacheProviderRegistry + CacheFactory，内置零依赖的 MemoryCacheService 默认实现",
-  "author": "Optimus Team <team@example.com>",
+  "author": "Morphix",
   "license": "MIT",
   "main": "dist/index.js",
   "types": "dist/index.d.ts",

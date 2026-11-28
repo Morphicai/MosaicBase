@@ -31,4 +31,4 @@ T09 完整跨实例备份恢复按用户决定从首个 alpha 延期，A-08 本�
 - [总需求与验收场景](../../PUBLIC_BUILD_REQUIREMENTS.md)。
 - [文档治理](../../DOCUMENTATION.md)。
 - [当前未完成事项](../../../TASKS.md)。
-- [CLI](../../../packages/optimus-cli/README.md)。
+- [CLI](../../../packages/cli/README.md)。

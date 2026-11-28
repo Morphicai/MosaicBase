@@ -2,7 +2,7 @@
 
 A server-side client for Mosaic Base platform capabilities: OSS uploads, short links, environment info and cross-service user profile lookups. Zero third-party dependencies, Node 18+.
 
-Until this package existed, every sub-service read the `optimus-api` controller sources and wrote its own `fetch` wrapper. It collects the contract in one place — paths, request body shape, response unwrapping and field names stop being every consumer's problem.
+Until this package existed, every sub-service read the `mosaic-core` controller sources and wrote its own `fetch` wrapper. It collects the contract in one place — paths, request body shape, response unwrapping and field names stop being every consumer's problem.
 
 Builds come from the workspace and its real artifacts; do not assume a matching version is published to public npm. Package selection, the server-side boundary and the doc-example checks are in the [SDK entry point](../../docs/SDK.md). From the repository root:
 
