@@ -28,6 +28,43 @@ try {
 
 Cache the pair and loader per Node process; instantiate SDKs per request. Use the same Browser projection through initial hydration, language updates and a delayed login prompt. Do not put Node URLs or credentials into HTML. API grants, user sessions and Gateway routing are separate from reading the registry. A Node restart picks up a new revision. A Browser-only consumer fetches the new revision when a new document starts.
 
+## Existing Next.js host and the optional Blog
+
+Use Shell to load `content.articles` and `content.entries` when the existing application renders
+its own pages. The content implementation comes from the registry; the Next.js application does
+not need to install `@mosaic-base/client-sdk`. For SSR, obtain the paired registry snapshot through
+an authorized server bootstrap and keep Core's Node asset origin reachable on the private network.
+
+Use [Next.js external rewrites](https://nextjs.org/docs/app/api-reference/config/next-config-js/rewrites#rewriting-to-an-external-url)
+when Mosaic owns the whole `/blog` page. On the existing public origin, forward the following
+paths to Mosaic Portal as needed:
+
+| Paths | Purpose |
+| --- | --- |
+| `/blog`, `/blog/:path*` | Blog list and detail. Use ordinary links between zones. |
+| `/content-static/:path*` | The Blog's own Next.js CSS and JavaScript. |
+| `/api/proxy/file/:path*` | Published images and other public media embedded in content. |
+| `/mf/:path*`, `/api/public/mf/registry` | Public Browser MF assets and registry discovery. |
+| `/api/public/articles/:path*`, `/api/public/content/metadata/groups/:path*` | Public article and metadata reads from the Browser MF. |
+| `/api/public/site`, `/api/public/locale` | Site configuration and display language. |
+
+Set `MOSAIC_PORTAL_PUBLIC_URL` to the origin visitors actually use for the forwarded pages. The
+language preference write validates that origin and saves a cookie on it. Keep the existing host's
+routes and authentication, and leave Mosaic's internal registry, Node assets, management endpoints
+and private media off the public rewrite list.
+
+Local acceptance on `9a2f69f0` used an independent production Next.js build with Shell as its only
+direct Mosaic dependency. Node SSR and Edge both read published bilingual articles and metadata,
+including draft isolation and reads after Compose recreation. The same host served the forwarded
+blog list, article detail, CSS, JavaScript and public media. Its blog language preference switched
+without a document reload and survived a refresh. The host's own API remained in place.
+
+The test selected and rolled back a compatible `platform.content` release from registry revision
+3 to 4 to 5. Only the release's build metadata changed. After each Node restart both runtimes
+selected the same release, with no change to the Next.js build or dependency lockfile. This test
+used a local bootstrap to supply the server's registry pair and did not exercise Morphix's domain,
+production network or existing sessions.
+
 ## Official releases
 
 Start from an empty installation on this registry baseline. Setup creates the site account and data; Core installs the official artifacts at startup. Keep Core's SQLite and artifact storage persistent. A repeat install preserves the selected versions, including a rollback. There is no old MF table import or per-app configuration.

@@ -77,6 +77,9 @@ Use `--rehearsal` to test with uncommitted changes. The output explicitly marks 
 local rehearsal. This check does not replace the source-mode, real HTTPS, Multi-Zone,
 remote delivery supplier or public release acceptance.
 
+For an existing Next.js host that renders its own pages through MF or forwards Mosaic's Blog,
+see the separate [Shell and Multi-Zone acceptance](MF_REGISTRY.md#existing-nextjs-host-and-the-optional-blog).
+
 ## Release and post-release checks
 
 With this round's authorization, map the Git tag, release notes, source archive, image tags and
