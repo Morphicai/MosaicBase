@@ -594,7 +594,10 @@ try {
                     const signIn = desktop.getByRole('button', { name: 'Sign In', exact: true });
                     await signIn.focus();
                     await desktop.keyboard.press('Enter');
-                    await expect(desktop.getByRole('dialog', { name: 'Sign in' })).toBeVisible();
+                    const signInDialog = desktop.getByRole('dialog', { name: 'Sign in' });
+                    await expect(signInDialog).toBeVisible();
+                    await expect(signInDialog.getByRole('tab', { name: 'Sign in with password' })).toHaveAttribute('lang', 'en-US');
+                    await expect(signInDialog.getByRole('combobox', { name: 'Language', exact: true })).toHaveCount(0);
                     await desktop.screenshot({ path: `${sectionsScreenshots}/login-dark.png` });
                     await desktop.keyboard.press('Escape');
                     await expect(signIn).toBeFocused();
@@ -613,6 +616,11 @@ try {
                     await mobile.reload();
                     await expect(mobile.getByRole('heading', { name: '内容引擎验收文章' })).toBeVisible();
                     assert.ok(await mobile.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+                    await mobile.getByRole('button', { name: '登录', exact: true }).click();
+                    const chineseDialog = mobile.getByRole('dialog', { name: '登录' });
+                    await expect(chineseDialog.getByRole('tab', { name: '使用密码登录' })).toHaveAttribute('lang', 'zh-CN');
+                    await expect(chineseDialog.getByRole('combobox', { name: '语言', exact: true })).toHaveCount(0);
+                    await mobile.keyboard.press('Escape');
                     await mobile.screenshot({ path: `${sectionsScreenshots}/article-mobile.png`, fullPage: true });
                     await mobile.goto(portal + '/news');
                     await expect(mobile.getByRole('heading', { name: '发布动态', exact: true })).toBeVisible();
