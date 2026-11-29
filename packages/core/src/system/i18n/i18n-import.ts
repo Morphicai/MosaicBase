@@ -1,12 +1,12 @@
 import { BadRequestException } from "@nestjs/common";
 import { isDeepStrictEqual } from "node:util";
-import { canonicalLanguageTag, isContentReferenceValue, type ContentReferenceValue } from "@mosaic-base/site-contract";
+import { canonicalLanguageTag, isContentReferenceValue, TRANSLATION_NAMESPACE as I18N_NAMESPACE,
+    TRANSLATION_KEY as I18N_KEY, type ContentReferenceValue } from "@mosaic-base/site-contract";
 import { normalizeContentReferenceValue } from "../metadata/content-reference-values";
 import { InvalidMetadata } from "../metadata/metadata-values";
 import type { I18nEntryEntity } from "./entities/i18n-entry.entity";
 
-export const I18N_NAMESPACE = /^[a-z][a-z0-9-]{0,63}$/;
-export const I18N_KEY = /^[a-zA-Z][a-zA-Z0-9._-]{0,127}$/;
+export { I18N_NAMESPACE, I18N_KEY };
 export const I18N_IMPORT_BYTES = 1024 * 1024;
 export type ImportMode = "merge" | "replace";
 export type TranslationValue = string | Extract<ContentReferenceValue, { kind: "ref" | "text" }>;

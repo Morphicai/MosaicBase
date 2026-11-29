@@ -384,6 +384,19 @@ export async function handleApi(request: Request, route: string): Promise<Respon
     const needsJson = method === "PUT" || method === "POST" || (method === "DELETE" && !!i18nEntryMatch);
     const body = !needsJson ? {} : (assertJson(request), await readBody(request, ["i18n/import", "i18n/import/preview"].includes(route) ? 1024 * 1024 + 8192 : 262144));
 
+    if (route === "i18n/text/preview" && method === "POST") {
+      const values = body.entries;
+      if (!Array.isArray(values) || values.length > 100 || !values.every(item => item &&
+        typeof (item.key ?? item.path) === "string")) throw new CoreError("validation", 400);
+      const resolved = await core<Array<{ text: string; locale?: string } | null>>("i18n/text/resolve", undefined, "POST", {
+        locale: body.locale || "en-US",
+        values: values.map(item => item.value),
+      });
+      const data = Object.fromEntries(values.flatMap((item, index) => resolved[index] ? [[item.key ?? item.path, resolved[index]!.text]] : []));
+      const fieldLocales = Object.fromEntries(values.flatMap((item, index) => resolved[index]?.locale ? [[item.key ?? item.path, resolved[index]!.locale]] : []));
+      return json({ data, fieldLocales, issues: {} });
+    }
+
     if (route === "me" && method === "PUT") {
       const fields = ["fullName", "email", "phoneNum"];
       if (!Object.keys(body).length || Object.keys(body).some(key => !fields.includes(key) || typeof body[key] !== "string")) throw new CoreError("validation", 400);
@@ -655,6 +668,10 @@ function parseIcon(value: unknown): string | null | undefined {
 function parseCategoryInput(body: Record<string, unknown>, partial = false): Partial<import("./contracts").CategoryInput> {
   const metadataReferences = parseReferenceInput(body);
   const input: Record<string, unknown> = { ...parseExtensions(body), ...(metadataReferences && { metadataReferences }) };
+  if (body.translations !== undefined) {
+    if (!body.translations || typeof body.translations !== "object" || Array.isArray(body.translations)) throw new CoreError("validation", 400);
+    input.translations = body.translations;
+  }
   if (body.icon !== undefined) input.icon = parseIcon(body.icon);
   if (typeof body.name === "string") input.name = body.name.trim();
   if (typeof body.code === "string") input.code = body.code.trim().toLowerCase();

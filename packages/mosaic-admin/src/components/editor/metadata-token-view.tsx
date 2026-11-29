@@ -3,23 +3,27 @@
 import { createContext, useContext, useState, type ReactNode } from "react";
 import { NodeViewWrapper, useEditorState, type Editor, type NodeViewProps } from "@tiptap/react";
 import { closeHistory } from "@tiptap/pm/history";
-import type { MetadataReference } from "@mosaic-base/site-contract";
+import { isTranslationReference, type MetadataReference, type TranslationReference } from "@mosaic-base/site-contract";
 import { MetadataPicker } from "@/components/editor/metadata-picker";
 import { MetadataReferenceActions } from "@/components/editor/metadata-reference-actions";
 import { useInterfaceText } from "@/components/providers";
 import { isMetadataReference, referenceLabel, type ReferenceTarget } from "@/lib/content-references";
 import { useMetadataProjection } from "@/lib/metadata-references-client";
+import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
+import { TranslationPickerFields } from "./translation-picker";
+
+type InlineReference = MetadataReference | TranslationReference;
 
 export const plainMetadataNode = "textMetadata";
 export const richTextMetadataNode = "metadataText";
 export const richImageMetadataNode = "metadataImage";
 
-function readReference(type: string, marker: unknown): MetadataReference | undefined {
+function readReference(type: string, marker: unknown): InlineReference | undefined {
   if (typeof marker !== "string") return;
   if (type === plainMetadataNode) {
     try {
       const value: unknown = JSON.parse(marker);
-      if (isMetadataReference(value)) return value;
+      if (isMetadataReference(value) || isTranslationReference(value)) return value;
     } catch { /* Ignore malformed reference attributes pasted from HTML. */ }
   } else if (type === richTextMetadataNode || type === richImageMetadataNode) {
     const [group, field, , language] = marker.split(":");
@@ -29,9 +33,9 @@ function readReference(type: string, marker: unknown): MetadataReference | undef
 
 export const readPlainMetadata = (marker: unknown) => readReference(plainMetadataNode, marker);
 
-export function metadataTokenAttrs(reference: MetadataReference, type: string) {
+export function metadataTokenAttrs(reference: InlineReference, type: string) {
   return {
-    marker: type === plainMetadataNode ? JSON.stringify(reference) :
+    marker: type === plainMetadataNode || reference.kind === "message" ? JSON.stringify(reference) :
       [reference.group, reference.field, type === richImageMetadataNode ? "image" : "text", reference.language ?? "follow"].join(":"),
     label: referenceLabel(reference),
   };
@@ -47,12 +51,12 @@ export function MetadataTokenPreviews({ editor, target, disabled, children }: {
   editor: Editor | null; target?: ReferenceTarget; disabled: boolean; children: ReactNode;
 }) {
   const entries = useEditorState({ editor, selector: ({ editor }) => {
-    const refs = new Map<string, { field: ReturnType<typeof tokenField>; value: MetadataReference }>();
+    const refs = new Map<string, { field: ReturnType<typeof tokenField>; value: InlineReference }>();
     editor?.state.doc.descendants(node => {
       const type = node.type.name;
       const marker = node.attrs.marker;
       const value = readReference(type, marker);
-      if (value) refs.set(tokenKey(type, marker), { field: tokenField(type), value });
+      if (value && (value.kind === "ref" || target?.translations)) refs.set(tokenKey(type, marker), { field: tokenField(type), value });
     });
     return Array.from(refs);
   } }) ?? [];
@@ -73,11 +77,11 @@ export function MetadataTokenView({ node, editor, getPos }: NodeViewProps) {
   const image = type === richImageMetadataNode;
   const picture = image && value && typeof value === "object" && "url" in value && typeof value.url === "string" ? value : undefined;
   const sourceLabel = reference ? referenceLabel(reference) : label;
-  const display = typeof value === "string" ? value : pending ? "…" : sourceLabel;
+  const display = typeof value === "string" ? value : pending ? "…" : reference?.kind === "message" ? reference.fallback.text : sourceLabel;
   const canEdit = target && reference && !disabled;
   const attribute = type === plainMetadataNode ? "data-mosaic-text-reference" : "data-mosaic-metadata";
 
-  function changeReference(next?: MetadataReference) {
+  function changeReference(next?: InlineReference) {
     const position = getPos();
     if (typeof position !== "number") return;
     const current = editor.state.doc.nodeAt(position);
@@ -97,8 +101,13 @@ export function MetadataTokenView({ node, editor, getPos }: NodeViewProps) {
         : <span aria-busy={pending || undefined}>{display}</span>}
     </span>
     {canEdit && <MetadataReferenceActions onReplace={() => setPickerOpen(true)} onRemove={() => changeReference()} />}
-    {canEdit && pickerOpen && <MetadataPicker open onOpenChange={setPickerOpen} target={{ ...target, field: tokenField(type) }}
+    {canEdit && pickerOpen && reference.kind === "ref" && <MetadataPicker open onOpenChange={setPickerOpen} target={{ ...target, field: tokenField(type) }}
       initial={reference} returnFocus={() => editor.commands.focus()}
       onPick={changeReference} />}
+    {canEdit && pickerOpen && reference.kind === "message" && <Dialog open onOpenChange={setPickerOpen}>
+      <DialogContent><DialogTitle>{sourceLabel}</DialogTitle>
+        <TranslationPickerFields target={target} initial={reference} onPick={next => { changeReference(next); setPickerOpen(false); }} />
+      </DialogContent>
+    </Dialog>}
   </NodeViewWrapper>;
 }

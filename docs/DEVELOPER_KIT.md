@@ -6,7 +6,7 @@ The developer kit creates standalone applications and SDK extensions without a c
 
 | Item | Purpose |
 | --- | --- |
-| SDK tarballs + declarations | Shell, AuthSDK/AuthUI, ClientSDK, ServerSDK, admin-embed, brand/site-contract/permission — installed locally by path, never from a registry |
+| SDK tarballs + declarations | Shell, AuthSDK/AuthUI, ClientSDK, ServerSDK, admin-embed, site-kit, brand/site-contract/permission — installed locally by path |
 | `create-app.mjs` | Generates a standalone business application with its own SQLite tables, transactional migrations, public records and private user CRUD |
 | `create-consumer.mjs` | Generates a second, independent Next consumer that installs your packed business SDK |
 | `manifest.json` | Records the source commit, whether the source was dirty, whether a build ran, package versions, SHA-256/SHA-512 digests, and the dependency/license inventory used at build time. It is provenance, not a consumer lockfile — consumers always generate their own `pnpm-lock.yaml`. |
@@ -114,7 +114,7 @@ The [registry acceptance](MF_REGISTRY.md#verify-locally) checks real Browser and
 
 | Area | Current scope |
 | --- | --- |
-| Platform packages | Shell, AuthSDK/AuthUI, ClientSDK, ServerSDK, admin-embed, plus brand/site-contract/permission — 9 packages; `platform-client` is built separately |
+| Platform packages | Shell, AuthSDK/AuthUI, ClientSDK, ServerSDK, admin-embed, site-kit, plus brand/site-contract/permission. `platform-client` is built separately |
 | Business SDK | Standalone tarball with types and a factory that injects HTTP; independent Browser and Node artifacts generated with the application |
 | Consumers | Out-of-repo business applications and independent Next consumers, each with its own install, lockfile, production build and container |
 | Runtime | Zone/API/controlled admin, SSR/CSR with request identity isolation, missing module/export failure and explicit recovery |

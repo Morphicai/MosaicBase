@@ -1,6 +1,8 @@
 import type { UiText } from './ui-text';
 import { parseRoutePattern } from '@mosaic-base/common';
 import { isPrivatePath } from './private-paths';
+import type { PublicSiteCopy, PublicSiteCopyKey } from '@mosaic-base/site-contract';
+import type { ResolvedText, TextReference } from '@mosaic-base/site-contract';
 
 /**
  * 全局导航 = 注册数据驱动(spec: c-end-page-namespace / portal-content-rendering)。
@@ -18,12 +20,16 @@ export interface ZoneRouteRow {
     key: string;
     pathPattern: string;
     menuTitle?: string | null;
+    menuTitleReference?: TextReference;
+    resolvedMenuTitle?: ResolvedText;
     sortOrder?: number | null;
 }
 
 export interface NavItem {
     href: string;
     label: string;
+    labelLocale?: string;
+    publication?: 'blog' | 'news' | 'announcements' | 'article';
 }
 
 const LABEL_BY_ROOT: Record<string, keyof UiText> = {
@@ -31,6 +37,13 @@ const LABEL_BY_ROOT: Record<string, keyof UiText> = {
     'use-cases': 'navUseCases',
     blog: 'blog',
     docs: 'navDocs',
+};
+
+const PUBLIC_CONTENT_ZONES: Readonly<Record<string, { publication: NonNullable<NavItem['publication']>; label: PublicSiteCopyKey } | undefined>> = {
+    "zone-content-blog-plain": { publication: 'blog', label: "nav.blog" },
+    "zone-content-news": { publication: 'news', label: "nav.news" },
+    "zone-content-announcements": { publication: 'announcements', label: "nav.announcements" },
+    "zone-content-articles": { publication: 'article', label: "nav.articles" },
 };
 
 /** 命名空间根:pattern 的首个静态段(跳过首段参数,如 /:locale/blog/* → blog);纯参数/通配条目(如 /* 整站接管)不进导航 */
@@ -50,7 +63,7 @@ export function concreteZoneEntryPath(raw: string): string | null {
     return isPrivatePath(path) ? null : path;
 }
 
-export function navItemsFromZoneRoutes(rows: ReadonlyArray<ZoneRouteRow>, text: UiText, concrete = false): NavItem[] {
+export function navItemsFromZoneRoutes(rows: ReadonlyArray<ZoneRouteRow>, text: UiText, concrete = false, copy?: PublicSiteCopy): NavItem[] {
     const seen = new Set<string>();
     const items: Array<{ item: NavItem; order: number; root: string }> = [];
     for (const row of rows) {
@@ -58,13 +71,21 @@ export function navItemsFromZoneRoutes(rows: ReadonlyArray<ZoneRouteRow>, text: 
         const href = concrete ? concreteZoneEntryPath(row.pathPattern) : root && `/${root}`;
         if (!root || !href || seen.has(href)) continue;
         const key = LABEL_BY_ROOT[root];
-        const translated = key ? text[key] : undefined;
+        const zone = Object.hasOwn(PUBLIC_CONTENT_ZONES, row.key) ? PUBLIC_CONTENT_ZONES[row.key] : undefined;
+        const publication = zone?.publication;
+        const labelLocale = row.resolvedMenuTitle ? row.resolvedMenuTitle.locale : zone && copy?.fallbackLocales?.[zone.label];
+        const translated = (zone && copy?.[zone.label]) || (key ? text[key] : undefined);
         const custom = row.menuTitle?.trim();
+        const label = row.resolvedMenuTitle?.text || (typeof translated === 'string' && translated) || custom;
         // 导航意愿 = menuTitle 声明或已知命名空间根;两者皆无 = 仅分发不进导航(如 preview 内部路由)
-        if (typeof translated !== 'string' && !custom) continue;
+        if (!label) continue;
         seen.add(href);
         items.push({
-            item: { href, label: (typeof translated === 'string' && translated) || custom! },
+            item: {
+                href, label,
+                ...(publication && href === '/' + publication && { publication }),
+                ...(labelLocale && { labelLocale }),
+            },
             order: row.sortOrder ?? 100,
             root,
         });

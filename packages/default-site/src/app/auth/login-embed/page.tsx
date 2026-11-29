@@ -1,26 +1,10 @@
-'use client';
+import { publicSiteText } from '@mosaic-base/site-kit/server';
+import { getSitePresentation } from '../../../lib/request-locale';
+import { EmbeddedLogin } from '../LoginForms';
 
-import { AuthPanel } from '@mosaic-base/auth-ui';
-
-export default function LoginEmbedPage() {
-  const handleSuccess = () => {
-    if (window.parent !== window) {
-      window.parent.postMessage({ type: 'mosaic:login-success' }, window.location.origin);
-    } else {
-      window.location.assign('/');
-    }
-  };
-
-  return (
-    <main className="min-h-screen bg-white dark:bg-slate-950 flex items-center justify-center px-4 py-8">
-      <AuthPanel
-        onSuccess={handleSuccess}
-        onRedirect={(url) => {
-          const returnTo = window.parent !== window ? window.parent.location.pathname : '/';
-          window.sessionStorage.setItem('mosaic:auth:return-to', returnTo.startsWith('/') && !returnTo.startsWith('//') ? returnTo : '/');
-          window.top?.location.assign(url);
-        }}
-      />
-    </main>
-  );
+export default async function LoginEmbedPage() {
+  const { language } = await getSitePresentation();
+  return <div className="mx-auto w-full max-w-md px-4 py-8">
+    <EmbeddedLogin copy={await publicSiteText(language)} />
+  </div>;
 }

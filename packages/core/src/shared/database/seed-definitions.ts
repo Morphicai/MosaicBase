@@ -1,4 +1,5 @@
 import { BRAND_NAME } from "@mosaic-base/brand";
+import { PUBLIC_SITE_NAMESPACE, publicSiteCopy, type CategoryTranslations } from "@mosaic-base/site-contract";
 /**
  * Seed_Definition：种子数据的引擎无关描述（onboarding-seed-abstraction spec，Requirement 1.1/1.2）。
  *
@@ -15,7 +16,7 @@ import { BRAND_NAME } from "@mosaic-base/brand";
  * 记录"这个环境最初使用了哪个模板"，不是已有环境的自动升级开关；已有数据的修复
  * 或迁移仍必须使用 TypeORM migration。
  */
-export const BOOTSTRAP_DATA_REVISION = "2026-11-19.3";
+export const BOOTSTRAP_DATA_REVISION = "2026-11-28.1";
 
 /**
  * 单张表的种子数据描述。
@@ -202,6 +203,7 @@ export interface CategorySeedRow {
     name: string;
     code: string;
     description: string;
+    translations: CategoryTranslations;
     icon: string;
     isBuiltIn: boolean;
     config: Record<string, unknown>;
@@ -209,25 +211,34 @@ export interface CategorySeedRow {
 }
 
 const starterCategories = [
-    { name: "Blog", code: "blog", icon: "book-open", description: "Editorial posts, explainers and practical guides." },
-    { name: "Announcements", code: "announcements", icon: "megaphone", description: "Company news, important notices and events." },
-    { name: "Product updates", code: "product", icon: "rocket", description: "New features, launches and release notes." },
-    { name: "Research", code: "research", icon: "flask-conical", description: "Research findings, evaluations and technical reports." },
-    { name: "Safety & trust", code: "safety", icon: "shield-check", description: "Safety, privacy and responsible use updates." },
-    { name: "Customer stories", code: "case-studies", icon: "briefcase-business", description: "Real-world applications and customer case studies." },
-];
+    ["blog", "book-open", "Blog", "Editorial posts, explainers and practical guides.", "博客", "文章、观点与实用指南。"],
+    ["announcements", "megaphone", "Announcements", "Company news, important notices and events.", "公告", "公司新闻、重要通知和活动。"],
+    ["product", "rocket", "Product updates", "New features, launches and release notes.", "产品动态", "新功能、产品发布和版本说明。"],
+    ["research", "flask-conical", "Research", "Research findings, evaluations and technical reports.", "研究", "研究成果、评估和技术报告。"],
+    ["safety", "shield-check", "Safety & trust", "Safety, privacy and responsible use updates.", "安全与信任", "安全、隐私与负责任使用方面的更新。"],
+    ["case-studies", "briefcase-business", "Customer stories", "Real-world applications and customer case studies.", "客户案例", "实际应用和客户案例。"],
+] as const;
 
 export const categorySeed: SeedTableDefinition<CategorySeedRow> = {
     table: "op_sys_category",
     uniqueBy: ["code"],
-    rows: starterCategories.map((category, index) => ({
-        ...category,
+    rows: starterCategories.map(([code, icon, name, description, chineseName, chineseDescription], index) => ({
+        code, icon, name, description,
+        translations: { "en-US": { name, description }, "zh-CN": { name: chineseName, description: chineseDescription } },
         id: index + 1,
         isBuiltIn: false,
         config: { maxCoverImages: 3, maxVersions: 10 },
         sortWeight: 100 - index * 10,
     })),
 };
+
+export const publicSiteMessageSeed = {
+    table: "op_sys_i18n_entry",
+    uniqueBy: ["namespace", "key"],
+    rows: Object.entries(publicSiteCopy).map(([key, [english, chinese]]) => ({
+        namespace: PUBLIC_SITE_NAMESPACE, key, translations: { "en-US": english, "zh-CN": chinese },
+    })),
+} satisfies SeedTableDefinition<{ namespace: string; key: string; translations: Record<string, string> }>;
 
 // ============================================================================
 // op_sys_article（对应 mosaic-minimal.sql 第 251-256 行，1 行）
@@ -560,13 +571,13 @@ export const serviceRegistrySeed: SeedTableDefinition<ServiceRegistrySeedRow> = 
 };
 
 /**
- * 全部 10 张通用系统种子表的定义，按依赖顺序排列：
+ * 通用系统种子表的定义，按依赖顺序排列：
  * - `documentSeed` 先于 `documentPermSeed`（后者的 `documentId` 外键引用前者）
  * - `articleSeed` 先于 `articleVersionSeed`（后者的 `articleId` 外键引用前者）
  * - `dictionaryCollectionSeed` 先于 `dictionarySeed`（后者的 `collection` 引用前者的 `name`）
  * - `serviceRegistrySeed` 无跨表依赖，放在最后
  *
- * 当前共 80 条定义记录。需要运行时解析外键的 Auth baseline 另由
+ * 需要运行时解析外键的 Auth baseline 另由
  * `auth-bootstrap-seed.ts` 定义并在同一个 SeedRunner 事务内执行，不能靠硬编码
  * 自增 ID 塞进本数组。
  *
@@ -579,6 +590,7 @@ export const SEED_DEFINITIONS: SeedTableDefinition[] = [
     documentPermSeed,
     roleMenuSeed,
     categorySeed,
+    publicSiteMessageSeed,
     articleSeed,
     articleVersionSeed,
     dictionaryCollectionSeed,

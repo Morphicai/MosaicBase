@@ -16,6 +16,6 @@ export const getSitePresentation = cache(async () => {
   const site = preview
     ? await homeCopyPreviewClient(preview).site.getConfig(locale).catch(() => null)
     : await getChromeSite(locale);
-  const language = preference.locale.startsWith('zh') ? 'zh-CN' : 'en-US';
+  const language = preference.locale;
   return { preference, site, language };
 });

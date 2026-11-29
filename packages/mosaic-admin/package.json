@@ -23,6 +23,7 @@
     "@mosaic-base/common": "workspace:*",
     "@mosaic-base/permission": "workspace:*",
     "@mosaic-base/site-contract": "workspace:*",
+    "@mosaic-base/site-kit": "workspace:*",
     "@tiptap/extension-image": "^3.31.4",
     "@tiptap/extension-link": "^3.31.4",
     "@tiptap/pm": "^3.31.4",

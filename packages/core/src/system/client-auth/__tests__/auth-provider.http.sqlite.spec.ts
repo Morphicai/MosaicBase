@@ -173,6 +173,25 @@ describe("Google Provider HTTP → SQLite acceptance fixture", () => {
         delete process.env.SQLITE_DATABASE_PATH;
     });
 
+    it("consumes the provider state before presenting a bundled-site cancellation", async () => {
+        const realms = database.getRepository(AuthRealmEntity);
+        const realm = await realms.findOneOrFail({ where: { realmKey: "fixture" } });
+        const previous = realm.publicConfig;
+        await realms.update(realm.realmId, { publicConfig: { completionRedirectUri: "/auth/callback" } });
+        try {
+            const browser = request.agent(app.getHttpServer());
+            const started = await browser.post("/api/auth/realms/fixture/begin").send({ connectionKey: "google-one" }).expect(200);
+            const state = new URL(started.body.data.authorizationUrl).searchParams.get("state");
+            const callback = await browser.get("/api/auth/callback").query({ state, error: "access_denied", error_description: "internal provider detail" }).expect(302);
+            expect(callback.headers.location).toBe("/auth/callback?auth_result=cancelled");
+            expect(callback.headers["set-cookie"]).toBeUndefined();
+            await browser.get("/api/auth/callback").query({ state, error: "access_denied" }).expect(400);
+            await browser.get("/api/auth/callback").query({ state: "unknown-state", error: "access_denied" }).expect(400);
+        } finally {
+            await realms.update(realm.realmId, { publicConfig: previous });
+        }
+    });
+
     async function beginAndSign(connectionKey: string, code: string, claims: Record<string, unknown>, key = privateKey) {
         const started = await request(app.getHttpServer()).post("/api/auth/realms/fixture/begin")
             .send({ connectionKey }).expect(200);

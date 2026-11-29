@@ -10,7 +10,7 @@ Mosaic Default Site is the bundled customer-facing site and a reference for how 
 | --- | --- |
 | `site.config` | Site branding, SEO and language on every SSR pass; page headers update on browser soft navigation |
 | `platform.locale` | Request preference and enabled options, plus same-origin save and subscriptions in the browser |
-| `i18n.messages` | Optional CMS overrides of the built-in 404 copy |
+| `i18n.messages` | Published UI copy for navigation, home, content and account pages |
 | `content.dynamic` | Published `home.*` entries such as the title, introduction and highlights; otherwise the home uses brand copy and available app links |
 | `auth.client` | The selected browser/Node Auth MF, sign-in/profile and real identity-expiry notifications |
 | `platform.http` | Base provider for these SDKs; public reads carry no identity |
@@ -23,6 +23,10 @@ Applications can consume site-defined public models through `content.entries`.
 See the [content SDK guide](../../docs/SDK.md#site-defined-content).
 
 The `site-kit` server adapter reads the authorized registry snapshot and creates request-scoped SDKs. Its browser `SiteRuntime` uses the same revision for optional Auth, capability acquisition and recovery after identity changes. The default site's account menu and profile use the server-verified session during the first browser handoff. A failed verification or a changed identity removes that projection. The account entry opens a login dialog in place; `/auth` is the standalone fallback. Normal Next navigation within the app and document navigation between Zones use no custom page transition.
+
+Default Site and the optional Content Zone compose `SiteLayout` from `@mosaic-base/site-kit/ui`. It includes the shared `SiteHeader` and `SiteFooter`, which are also available individually. Both apps import `@mosaic-base/site-kit/styles.css` for the same theme. Pass published site configuration and the registered navigation from the server, and mount the layout inside `SiteRuntime` for locale and authentication.
+
+`ArticleCover` gives recent posts and article cards an equal-size placeholder when the cover is absent or unavailable. Pass a stable article or category key as `toneKey`. The bundled stylesheet supplies the default 3:2 ratio, and the containing layout can set `--article-cover-ratio`.
 
 Pages, navigation, theme UI, language URLs and application data display belong to this package. Media uses the URLs of real uploaded assets — there is no separate media SDK without consumers. The public SDK creates and disposes a Shell per read, and React's cache only merges work inside a single render; completed article or site reads are never cached across requests. Authentication is isolated per request. When an optional browser capability fails, the SSR body survives with a retry offered, and no stale private profile is shown while the identity is unknown.
 
@@ -59,6 +63,10 @@ installation. The protected file holds only the renderer service's key. Its
 customer Auth realm defaults to `default-client`. Set a consistent public
 Portal URL on Core and Portal for same-origin writes. For more details see
 [MF registry setup](../../docs/MF_REGISTRY.md).
+
+The home page can show recent posts from enabled built-in content sections.
+`MOSAIC_PORTAL_BASE_URL` is the private Portal origin used to read that public feed.
+The standard Compose file sets it automatically.
 
 Standard Compose starts `default-site` on private port 8184. Reach it through Portal on 8086.
 For source development, run `pnpm dev:site` and configure Portal with

@@ -1,26 +1,44 @@
 import 'server-only';
 import { cache } from 'react';
 import { headers } from 'next/headers';
-import { readSiteLocale, getChromeSite, getSite, withPublicSdk, cmsText, resolvePortalText } from '@mosaic-base/site-kit/server';
+import { readSiteLocale, getChromeSite, fetchZoneNav, getDefaultLanguage, getSite, publicSiteText, withPublicSdk } from '@mosaic-base/site-kit/server';
 import { uiText } from '@mosaic-base/site-kit';
+import { localizedCategory } from '@mosaic-base/site-contract';
+import type { Article } from '@mosaic-base/client-sdk';
 import { numericId, type ContentRoot } from './content-path';
 import { readSections, sectionDisplay } from './section-display';
 
 export const blogPreference = cache(async () => readSiteLocale(await headers()));
 
+export const readContentChrome = cache(async (fixedLanguage?: string) => {
+  const preference = await blogPreference();
+  const language = fixedLanguage ?? preference.locale;
+  const [site, copy] = await Promise.all([
+    getChromeSite(language),
+    publicSiteText(language),
+  ]);
+  const nav = await fetchZoneNav(uiText(language), copy, language).catch(() => []);
+  return { site, nav, preference, language, copy };
+});
+
 export const blogCategory = () => process.env.MOSAIC_CONTENT_BLOG_CATEGORY?.trim();
 
 export const readBlog = cache(async (entry?: string, keyword = '', page = 1, fixedLanguage?: string,
-                                    root: ContentRoot = 'blog', categoryId?: string) => {
+                                    root: ContentRoot = 'blog', categoryId?: string, sortByPublication = false) => {
   if ((categoryId && !numericId(categoryId)) || (root !== 'blog' && entry && !numericId(entry))) return null;
   const preference = await blogPreference();
   const supported = preference.supportedLocales;
   if (fixedLanguage && !supported.includes(fixedLanguage)) return null;
   const preferred = fixedLanguage ?? (supported.includes(preference.locale) ? preference.locale : supported[0]);
-  const uiLanguage = (fixedLanguage ?? preference.locale).startsWith('zh') ? 'zh-CN' : 'en-US';
   if (!preferred) throw new Error('No site content language available');
   const base = (fixedLanguage ? '/' + fixedLanguage : '') + '/' + root;
-  const display = sectionDisplay(root, preferred, await readSections(preferred));
+  const [copy, sections, defaultLanguage] = await Promise.all([
+    publicSiteText(preferred), readSections(preferred), getDefaultLanguage().catch(() => 'en-US'),
+  ]);
+  const localizeArticle = <T extends Article>(article: T): T => article.category
+    ? { ...article, category: localizedCategory(article.category, preferred, defaultLanguage) }
+    : article;
+  const display = sectionDisplay(root, copy, sections);
   const { category, codes, title: baseLabel, description, layout } = display;
   if (root === 'blog' && !category) throw new Error('No blog category configured');
   const languages = [...new Set([preferred, ...supported])];
@@ -31,8 +49,10 @@ export const readBlog = cache(async (entry?: string, keyword = '', page = 1, fix
         for (const language of languages) {
           const peek = await sdk.list({ categoryCode: code, categoryScope: 'exact', pageSize: 1, language });
           const found = peek.items[0]?.category;
-          if (found?.code === code)
-            return { id: String(found.id), code, name: found.name, description: found.description || undefined, icon: found.icon };
+          if (found?.code === code) {
+            const localized = localizedCategory(found, preferred, defaultLanguage);
+            return { id: String(found.id), code, name: localized.name, description: localized.description || undefined, icon: found.icon };
+          }
         }
         return null;
       }))).filter(value => value !== null);
@@ -44,7 +64,7 @@ export const readBlog = cache(async (entry?: string, keyword = '', page = 1, fix
     }
     if (!entry) {
       const list = category ? await sdk.list({ categoryCode: category, categoryScope: 'exact', page, pageSize: 10, keyword, language: preferred,
-        ...(root !== 'blog' ? { sortBy: 'publishedAt' as const, sortOrder: 'DESC' as const } : {}) })
+        ...(root !== 'blog' || sortByPublication ? { sortBy: 'publishedAt' as const, sortOrder: 'DESC' as const } : {}) })
         : { items: [], total: 0, page, pageSize: 10, totalPages: 0 };
       return { label: baseLabel, data: { kind: 'list' as const, ...list } };
     }
@@ -72,14 +92,14 @@ export const readBlog = cache(async (entry?: string, keyword = '', page = 1, fix
     return null;
   });
   if (!target) return null;
-  const { data, label } = target;
-  const fallback = uiText(uiLanguage);
-  const copy = resolvePortalText(await cmsText(uiLanguage), fallback);
+  const { data: resource, label } = target;
+  const data = resource.kind === 'detail' ? { ...resource, article: localizeArticle(resource.article) }
+    : resource.kind === 'list' ? { ...resource, items: resource.items.map(localizeArticle) }
+      : resource;
   return {
-    data, preference, uiLanguage, base, layout, description: ('description' in target ? target.description : description), listHref: base + (categoryId ? '/' + categoryId : ''),
+    data, preference, base, layout, description: ('description' in target ? target.description : description), listHref: base + (categoryId ? '/' + categoryId : ''),
     detailPrefix: root === 'article' ? '/article/content' : base,
-    copy: { blog: baseLabel, searchPlaceholder: root === 'blog' ? copy.searchPlaceholder : uiLanguage === 'zh-CN' ? '搜索文章' : 'Search articles',
-      searchButton: copy.searchButton, previous: fallback.previous, next: fallback.next, language: fallback.language },
+    copy, sectionLabel: baseLabel,
     title: data.kind === 'detail' ? data.article.title : label,
   };
 });
@@ -88,6 +108,9 @@ export const readBlogMeta = cache(async (entry?: string, fixedLanguage?: string,
   const [result, site] = await Promise.all([readBlog(entry, '', 1, fixedLanguage, root, categoryId), getChromeSite(fixedLanguage)]);
   return { result, site };
 });
+
+export type ContentView = NonNullable<Awaited<ReturnType<typeof readBlog>>>;
+export type ContentChrome = Awaited<ReturnType<typeof readContentChrome>>;
 
 export function blogQuery(query: { q?: string | string[]; page?: string | string[] }) {
   const raw = typeof query.page === 'string' ? Number(query.page) : 1;

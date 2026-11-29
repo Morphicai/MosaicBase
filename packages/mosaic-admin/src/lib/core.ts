@@ -107,9 +107,9 @@ export type AdminSsoMethod = { realmKey: string; connectionKey: string; name: st
  * 登录页的管理域 SSO 方式。公开配置匿名可读;读不到(尚未配置、Core 暂不可用)
  * 时退回空列表——登录页保持纯密码登录,不因 SSO 缺席打不开。
  */
-export async function adminSsoMethods(): Promise<AdminSsoMethod[]> {
+export async function adminSsoMethods(locale?: string): Promise<AdminSsoMethod[]> {
   try {
-    const value = await core<{ methods?: AdminSsoMethod[] }>("auth/admin/public-config");
+    const value = await core<{ methods?: AdminSsoMethod[] }>(`auth/admin/public-config${locale ? `?locale=${encodeURIComponent(locale)}` : ""}`);
     if (!Array.isArray(value?.methods)) return [];
     return value.methods.filter((m) => m && typeof m.realmKey === "string" && typeof m.connectionKey === "string" && typeof m.name === "string");
   } catch { return []; }

@@ -47,7 +47,7 @@ export default async function RootLayout({
   // 页头页脚的站点配置：有语言前缀的页面用该语言，其余页面用默认语言。读不到时为 null，不抛错。
   const site = await getChromeSite(locale);
   // 全局导航 = 注册数据驱动(随业务启停联动);目录不可用时降级为空导航,不阻断渲染。
-  const nav = await fetchZoneNav(uiText(locale)).catch(() => []);
+  const nav = await fetchZoneNav(uiText(locale), undefined, locale).catch(() => []);
 
   return (
     <html lang={htmlLang} suppressHydrationWarning>

@@ -9,6 +9,7 @@ import { DocumentEntity } from "../../system/document/entities/document.entity";
 import { DocumentPermEntity } from "../../system/document/entities/document-perm.entity";
 import { RoleMenuEntity } from "../../system/role/entities/role-menu.entity";
 import { CategoryEntity } from "../../system/category/entities/category.entity";
+import { I18nEntryEntity } from "../../system/i18n/entities/i18n-entry.entity";
 import { ArticleEntity } from "../../system/article/entities/article.entity";
 import { ArticleVersionEntity } from "../../system/article-version/entities/article-version.entity";
 import { DictionaryCollectionEntity } from "../../system/dictionary/entities/dictionary-collection.entity";
@@ -105,6 +106,7 @@ const ALL_SEED_TABLE_ENTITIES = [
     DocumentPermEntity,
     RoleMenuEntity,
     CategoryEntity,
+    I18nEntryEntity,
     ArticleEntity,
     ArticleVersionEntity,
     DictionaryCollectionEntity,

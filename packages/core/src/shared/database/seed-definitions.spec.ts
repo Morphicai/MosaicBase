@@ -1,4 +1,4 @@
-import { BOOTSTRAP_DATA_REVISION, SEED_DEFINITIONS, roleSeed, roleMenuSeed, categorySeed, serviceRegistrySeed, articleSeed, articleVersionSeed } from "./seed-definitions";
+import { BOOTSTRAP_DATA_REVISION, SEED_DEFINITIONS, roleSeed, roleMenuSeed, categorySeed, serviceRegistrySeed, articleSeed, articleVersionSeed, publicSiteMessageSeed } from "./seed-definitions";
 import { PLATFORM_CODES } from "@mosaic-base/platform-permissions";
 import { AUTH_BOOTSTRAP_DEFINITION } from "./auth-bootstrap-definition";
 import { defaultSiteConfig } from "@mosaic-base/site-contract";
@@ -11,6 +11,7 @@ describe("clean-install seed inventory", () => {
         op_sys_document_perm: 0,
         op_sys_role_menu: 61,
         op_sys_category: 6,
+        op_sys_i18n_entry: publicSiteMessageSeed.rows.length,
         op_sys_article: 2,
         op_sys_article_version: 2,
         op_sys_dictionary_collection: 0,
@@ -19,8 +20,8 @@ describe("clean-install seed inventory", () => {
     };
 
     it("documents the current clean installation template", () => {
-        expect(BOOTSTRAP_DATA_REVISION).toBe("2026-11-19.3");
-        expect(SEED_DEFINITIONS).toHaveLength(10);
+        expect(BOOTSTRAP_DATA_REVISION).toBe("2026-11-28.1");
+        expect(SEED_DEFINITIONS).toHaveLength(11);
         expect(Object.fromEntries(SEED_DEFINITIONS.map((definition) => [definition.table, definition.rows.length])))
             .toEqual(expectedRowsByTable);
         expect(serviceRegistrySeed.rows.map(row => row.key).sort()).toEqual(["mosaic-core", "mosaic-portal"]);
@@ -63,6 +64,9 @@ describe("clean-install seed inventory", () => {
         expect(categorySeed.rows.map(row => row.icon)).toEqual(["book-open", "megaphone", "rocket", "flask-conical", "shield-check", "briefcase-business"]);
         const blog = categorySeed.rows.find(row => row.code === "blog")!;
         expect(articleSeed.rows.every(row => row.categoryId === blog.id)).toBe(true);
+        expect(blog.translations).toMatchObject({ "en-US": { name: "Blog" }, "zh-CN": { name: "博客" } });
+        expect(categorySeed.rows.every(row => row.translations["zh-CN"].description && row.translations["en-US"].description)).toBe(true);
+        expect(publicSiteMessageSeed.rows).toContainEqual({ namespace: "portal", key: "nav.news", translations: { "en-US": "News", "zh-CN": "新闻" } });
     });
 
     it("does not bootstrap deferred business services, including when their addresses are configured", () => {

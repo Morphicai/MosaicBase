@@ -1,5 +1,5 @@
 import { cache } from 'react';
-import { apiBaseUrl } from '../platform/server';
+import { apiBaseUrl, withPublicSdk } from '../platform/server';
 import { concreteZoneEntryPath, navItemsFromZoneRoutes, type NavItem, type ZoneRouteRow } from './nav';
 
 /**
@@ -26,9 +26,17 @@ async function readZoneRoutes(): Promise<ZoneRouteRow[]> {
 }
 
 /** 取当前注册的全局导航项;目录不可用时抛错由调用方决定降级。 */
-export const fetchZoneNav = cache(async (text: Parameters<typeof navItemsFromZoneRoutes>[1]): Promise<NavItem[]> =>
-    navItemsFromZoneRoutes(await readZoneRoutes(), text, true),
-);
+export const fetchZoneNav = cache(async (text: Parameters<typeof navItemsFromZoneRoutes>[1], copy?: Parameters<typeof navItemsFromZoneRoutes>[3], locale?: string): Promise<NavItem[]> => {
+    const rows = await readZoneRoutes();
+    const references = rows.flatMap(row => row.menuTitleReference ? [row.menuTitleReference] : []);
+    const resolved = locale && references.length
+        ? await withPublicSdk('i18n.messages', sdk => sdk.resolveText?.(references, locale) ?? Promise.resolve([])).catch(() => [])
+        : [];
+    let index = 0;
+    return navItemsFromZoneRoutes(rows.map(row => row.menuTitleReference
+        ? { ...row, resolvedMenuTitle: resolved[index++] ?? undefined }
+        : row), text, true, copy);
+});
 
 /** Sitemap lists concrete registered entry paths, without inventing locale or article URLs. */
 export const fetchZoneEntryPaths = cache(async (): Promise<string[]> =>

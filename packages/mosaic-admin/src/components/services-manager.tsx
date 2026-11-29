@@ -53,6 +53,7 @@ import { defaultServiceListView, ServiceListToolbar, type HealthStatus, type Int
 import { matches } from "@mosaic-base/permission";
 import { EntityIcon } from "@/components/ui/entity-icon";
 import { IconPicker } from "@/components/ui/icon-picker";
+import { PublicTextInput } from "@/components/content-reference-field";
 import zhMessages from "@/lib/messages/zh-CN.json";
 import enMessages from "@/lib/messages/en-US.json";
 import type { ServiceEntry, ServiceStatus, ServiceWorkspace } from "@/lib/service-management";
@@ -90,6 +91,7 @@ const editable = (s: ServiceEntry) =>
             "pathPattern",
             "parentKey",
             "menuTitle",
+            "menuTitleReference",
             "menuIcon",
             "healthPath",
             "metricsPath",
@@ -163,6 +165,7 @@ export function ServicesManager({
     const canReadDeployments = mfPermissions.some(permission => matches(permission, "platform:deploy:read"));
     const detailTitleRef = useRef<HTMLHeadingElement>(null);
     const [editingDeclaration, setEditingDeclaration] = useState(false);
+    const [menuDraft, setMenuDraft] = useState<{ row: ServiceEntry; text: string; reference: ServiceEntry["menuTitleReference"] }>();
     const [originDraft, setOriginDraft] = useState<{ origin: string; source?: ApplicationDeclaration } | null>(null);
     const [data, setData] = useState(initial),
         [draft, setDraft] = useState<Draft | null>(null),
@@ -562,6 +565,13 @@ export function ServicesManager({
                                                 <DropdownMenuContent align="end">
                                                     <DropdownMenuItem onSelect={() => select(row)}>{t.showDetails}</DropdownMenuItem>
                                                     {canEdit(row) && <DropdownMenuItem onSelect={() => editService(row)}>{t.edit}</DropdownMenuItem>}
+                                                    {canWrite && !row.builtin && !canEditService(row) && row.entryType && row.entryType !== "none" &&
+                                                        <DropdownMenuItem onSelect={() => {
+                                                            const reference = row.menuTitleReference;
+                                                            const direct = reference?.kind === "text" && reference.parts.every(part => typeof part === "string");
+                                                            setMenuDraft({ row, text: direct ? reference!.parts.join("") : "", reference: direct ? null : reference });
+                                                            setError("");
+                                                        }}>{t.menuTitle}</DropdownMenuItem>}
                                                     {canEdit(row) && <DropdownMenuItem onSelect={() => toggleAvailability(row)}>
                                                         {row.enabled === false ? t.resumeIntegration : t.pauseIntegration}
                                                     </DropdownMenuItem>}
@@ -978,7 +988,14 @@ export function ServicesManager({
                                     "parentKey",
                                     t.parentEntryKey,
                                 )}
-                                {textField("menuTitle", t.menuTitle)}
+                                <div className="space-y-2">
+                                    <Label htmlFor="service-menuTitle">{t.menuTitle}</Label>
+                                    <PublicTextInput id="service-menuTitle" value={draft.data.menuTitle ?? ""}
+                                        reference={draft.data.menuTitleReference} locale={locale} disabled={busy}
+                                        onChange={(menuTitle, menuTitleReference) => setDraft({
+                                            ...draft, data: { ...draft.data, menuTitle, menuTitleReference },
+                                        })} />
+                                </div>
                                 <IconPicker
                                     label={t.serviceIcon}
                                     name={draft.data.name?.trim() || draft.data.key}
@@ -1265,6 +1282,30 @@ export function ServicesManager({
                             </DialogFooter>
                         </form>
                     )}
+                </DialogContent>
+            </Dialog>
+            <Dialog open={!!menuDraft} onOpenChange={open => { if (!open && !busy) setMenuDraft(undefined); }}>
+                <DialogContent>
+                    <DialogHeader>
+                        <DialogTitle>{t.menuTitle}</DialogTitle>
+                        <DialogDescription>{zh ? "留空时使用应用声明的菜单名称。" : "Leave empty to use the application's menu title."}</DialogDescription>
+                    </DialogHeader>
+                    {menuDraft && <form className="space-y-4" onSubmit={event => {
+                        event.preventDefault();
+                        void run(async () => {
+                            const reference = menuDraft.reference ?? (menuDraft.text.trim() ? { kind: "text", parts: [menuDraft.text] } : null);
+                            await request(`services/${menuDraft.row.key}/menu-title`, "PUT", { ...baseline(menuDraft.row), reference });
+                            setMenuDraft(undefined);
+                            setNotice("saved");
+                            await refresh();
+                        });
+                    }}>
+                        <Label htmlFor="managed-menu-title">{t.menuTitle}</Label>
+                        <PublicTextInput id="managed-menu-title" value={menuDraft.text} reference={menuDraft.reference}
+                            locale={locale} disabled={busy} onChange={(text, reference) => setMenuDraft({ ...menuDraft, text, reference })} />
+                        {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
+                        <DialogFooter><Button disabled={busy}>{t.saveService}</Button></DialogFooter>
+                    </form>}
                 </DialogContent>
             </Dialog>
             <Dialog

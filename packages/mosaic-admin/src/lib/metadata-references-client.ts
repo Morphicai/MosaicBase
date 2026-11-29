@@ -13,11 +13,11 @@ export type MetadataCandidateGroup = {
 };
 
 type PreviewEntry = Pick<ReferenceTarget, "path" | "field"> & { value: unknown; key?: string };
-type PreviewContext = Pick<ReferenceTarget, "locale" | "appKey" | "modelKey">;
+type PreviewContext = Pick<ReferenceTarget, "locale" | "appKey" | "modelKey" | "translations">;
 type Preview = { data: Record<string, unknown>; fieldLocales: Record<string, string>; issues: Record<string, string> };
 
 async function request<T>(path: string, signal: AbortSignal, body?: string): Promise<T> {
-  const response = await fetch("/api/content/metadata/references" + path, {
+  const response = await fetch("/api/" + path, {
     signal: AbortSignal.any([signal, AbortSignal.timeout(15_000)]),
     cache: "no-store",
     ...(body !== undefined && { method: "POST", headers: { "Content-Type": "application/json" }, body }),
@@ -34,7 +34,7 @@ export function useMetadataCandidates({ path, appKey, modelKey, locale }: Refere
   const [result, setResult] = useState<{ query: string; attempt: number; groups?: MetadataCandidateGroup[] }>();
   useEffect(() => {
     const abort = new AbortController();
-    request<MetadataCandidateGroup[]>(`/candidates?${query}`, abort.signal).then(groups => {
+    request<MetadataCandidateGroup[]>(`content/metadata/references/candidates?${query}`, abort.signal).then(groups => {
       if (!abort.signal.aborted) setResult({ query, attempt, groups });
     }, () => {
       if (!abort.signal.aborted) setResult({ query, attempt });
@@ -45,7 +45,7 @@ export function useMetadataCandidates({ path, appKey, modelKey, locale }: Refere
   return { groups: current?.groups, failed: !!current && !current.groups, retry: () => setAttempt(value => value + 1) };
 }
 
-export function useMetadataProjection({ locale, appKey, modelKey }: PreviewContext, entries: PreviewEntry[]) {
+export function useMetadataProjection({ locale, appKey, modelKey, translations }: PreviewContext, entries: PreviewEntry[]) {
   const values = entries.filter(entry => entry.value !== undefined);
   const payload = values.length ? JSON.stringify({ locale, appKey, modelKey, entries: values }) : undefined;
   const [attempt, setAttempt] = useState(0);
@@ -54,14 +54,14 @@ export function useMetadataProjection({ locale, appKey, modelKey }: PreviewConte
     if (!payload) return;
     const abort = new AbortController();
     const timeout = setTimeout(() => {
-      request<Preview>("/preview", abort.signal, payload).then(preview => {
+      request<Preview>(translations ? "i18n/text/preview" : "content/metadata/references/preview", abort.signal, payload).then(preview => {
         if (!abort.signal.aborted) setResult({ payload, attempt, preview });
       }, () => {
         if (!abort.signal.aborted) setResult({ payload, attempt });
       });
     }, 150);
     return () => { clearTimeout(timeout); abort.abort(); };
-  }, [payload, attempt]);
+  }, [payload, attempt, translations]);
   const current = payload !== undefined && result?.payload === payload && result.attempt === attempt ? result : undefined;
   return {
     pending: !!payload && !current,

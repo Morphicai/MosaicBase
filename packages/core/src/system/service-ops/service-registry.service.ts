@@ -2,6 +2,7 @@ import { BadRequestException, ConflictException, Injectable, Logger, NotFoundExc
 import { InjectRepository } from "@nestjs/typeorm";
 import { EntityManager, Repository } from "typeorm";
 import { createHash } from "node:crypto";
+import { isPublicTextReference, type TextReference } from "@mosaic-base/site-contract";
 import { validate as validatePermissionCode } from "@mosaic-base/permission";
 import { parseRoutePattern, isReservedRootedPattern, matchRoutePattern, compareRouteSpecificity, ROUTE_PATTERN_MAX_LENGTH, type ParsedRoutePattern } from "@mosaic-base/common";
 import { ServiceRegistryEntity } from "./service-registry.entity";
@@ -30,6 +31,7 @@ export interface ServiceEntry {
     entryType?: "none" | "embed" | "zone";
     embedUrl?: string;
     menuTitle?: string;
+    menuTitleReference?: TextReference | null;
     menuIcon?: string;
     /** Gateway 业务域 scope，由平台分配，不由 manifest 自声明。 */
     scope?: string;
@@ -60,6 +62,7 @@ export interface EmbedMenuNode {
     scope?: string;
     trustLevel?: ServiceTrustLevel;
     menuTitle: string;
+    menuTitleReference?: TextReference;
     menuIcon?: string;
     permCode?: string;
     permCodes?: string[];
@@ -129,6 +132,7 @@ function toEntry(row: ServiceRegistryEntity): { key: string; sortOrder: number }
                 ? `${gatewayOrigin()}/admin/${row.scope}/`
                 : row.embedUrl ?? undefined,
         menuTitle: row.menuTitle ?? undefined,
+        ...(row.menuTitleReference && { menuTitleReference: row.menuTitleReference }),
         menuIcon: row.menuIcon ?? undefined,
         scope: row.scope ?? undefined,
         permCode: row.permCode ?? undefined,
@@ -401,6 +405,7 @@ export class ServiceRegistryService implements OnApplicationBootstrap {
             scope: e.scope,
             trustLevel: e.trustLevel,
             menuTitle: e.menuTitle || e.name,
+            ...(e.menuTitleReference && { menuTitleReference: e.menuTitleReference }),
             menuIcon: e.menuIcon,
             permCode: e.permCode,
             permCodes: e.permCodes,
@@ -453,13 +458,14 @@ export class ServiceRegistryService implements OnApplicationBootstrap {
     }
 
     /** zone 路由表(主 zone 的分发与全局导航按 TTL 拉取;匿名接口消费,只出这四个字段,不出 target 地址) */
-    async listZoneRoutes(): Promise<Array<{ key: string; pathPattern: string; menuTitle: string | null; sortOrder: number | null }>> {
+    async listZoneRoutes(): Promise<Array<{ key: string; pathPattern: string; menuTitle: string | null; menuTitleReference?: TextReference; sortOrder: number | null }>> {
         return (await this.rows())
             .filter((row) => row.enabled !== false && row.entryType === "zone" && row.pathPattern)
             .map((row) => ({
                 key: row.key,
                 pathPattern: row.pathPattern!,
-                menuTitle: row.menuTitle ?? null,
+                menuTitle: row.menuTitle || (row.menuTitleReference ? row.name : null),
+                ...(row.menuTitleReference && { menuTitleReference: row.menuTitleReference }),
                 sortOrder: row.sortOrder ?? null,
             }));
     }
@@ -563,6 +569,26 @@ export class ServiceRegistryService implements OnApplicationBootstrap {
         return result;
     }
 
+    async updateMenuTitle(key: string, reference: unknown, by: string, baseline: ServiceConfigurationBaseline) {
+        const row = await this.repo.findOne({ where: { key } });
+        if (!row) throw new NotFoundException("Service not found");
+        assertServiceBaseline(row, baseline);
+        if (isBuiltinCoreServiceKey(key) || row.entryType === "none")
+            throw new BadRequestException("SERVICE_MENU_TITLE_UNAVAILABLE");
+        if (reference !== null && !isPublicTextReference(reference, 100))
+            throw new BadRequestException("INVALID_MENU_TITLE_REFERENCE");
+        const menuTitleReference = reference as TextReference | null;
+        if (!changesServiceConfiguration(row, { menuTitleReference }))
+            return { key, configurationRevision: row.configurationRevision };
+        const configurationRevision = row.configurationRevision + 1;
+        const write = await this.repo.update({ id: row.id, key, configurationRevision: baseline.expectedRevision }, {
+            menuTitleReference, configurationRevision,
+        });
+        if (write.affected !== 1) throw new ConflictException("SERVICE_CONFIGURATION_CONFLICT");
+        await this.emitSafe("service.menu-title.updated", key, { configurationRevision }, by);
+        return { key, configurationRevision };
+    }
+
     async upsert(key: string, entry: ServiceEntry, by: string, baseline: ServiceConfigurationBaseline, manager?: EntityManager): Promise<{ key: string; id: number; configurationRevision: number }> {
         const repo = manager?.getRepository(ServiceRegistryEntity) ?? this.repo;
         if (isBuiltinCoreServiceKey(key)) {
@@ -648,6 +674,9 @@ export class ServiceRegistryService implements OnApplicationBootstrap {
                 : existing?.permCode ?? null;
         const embedUrl = entry.embedUrl !== undefined ? entry.embedUrl : existing?.embedUrl ?? null;
         const menuTitle = entry.menuTitle !== undefined ? entry.menuTitle : existing?.menuTitle ?? null;
+        const menuTitleReference = entry.menuTitleReference !== undefined ? entry.menuTitleReference : existing?.menuTitleReference ?? null;
+        if (menuTitleReference !== null && !isPublicTextReference(menuTitleReference, 100))
+            throw new BadRequestException("INVALID_MENU_TITLE_REFERENCE");
         const menuIcon = entry.menuIcon !== undefined ? entry.menuIcon : existing?.menuIcon ?? null;
         const fields = {
             name: entry.name,
@@ -660,6 +689,7 @@ export class ServiceRegistryService implements OnApplicationBootstrap {
             entryType,
             embedUrl,
             menuTitle,
+            menuTitleReference,
             menuIcon,
             permCode,
             permCodes,

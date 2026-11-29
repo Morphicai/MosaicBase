@@ -213,6 +213,11 @@ try {
     await memberContext.close();
   }
   if(!process.env.MOSAIC_ACCEPTANCE_PHASE||process.env.MOSAIC_ACCEPTANCE_PHASE==='all') {
+  const seedList = await page.request.get(origin + '/api/i18n/entries?namespace=portal');
+  const seededSearch = (await seedList.json()).items.find(item => item.key === 'blog.searchPlaceholder');
+  if (seededSearch) assert.equal((await page.request.delete(origin + '/api/i18n/entries/' + seededSearch.id, {
+    headers: { Origin: origin }, data: { expectedRevision: seededSearch.rowRevision },
+  })).status(), 200);
   await page.goto(origin+'/i18n');
   await check('namespace list renders without response shape errors',async()=>{await page.getByRole('heading',{name:'多语言词条'}).waitFor();});
   await page.getByRole('button',{name:'新建命名空间',exact:true}).click();
@@ -227,7 +232,7 @@ try {
   await check('keyboard focus stays inside the edit dialog and Escape closes it',async()=>{await page.keyboard.press('Tab');assert(await page.evaluate(()=>!!document.activeElement?.closest('[role=dialog]')));await page.keyboard.press('Escape');await page.getByRole('dialog').waitFor({state:'hidden'});});
   const [download]=await Promise.all([page.waitForEvent('download'),page.getByRole('button',{name:'导出',exact:true}).click()]);const file=join(artifacts,'portal.json');await download.saveAs(file);
   const exported=JSON.parse(readFileSync(file,'utf8'));assert.equal(exported.entries['blog.searchPlaceholder'].remark,'acceptance context');
-  await row.getByRole('button',{name:'删除',exact:true}).click();await page.getByRole('dialog').getByRole('button',{name:'删除',exact:true}).click();await page.getByText('没有匹配的词条',{exact:true}).waitFor();
+  await row.getByRole('button',{name:'删除',exact:true}).click();await page.getByRole('dialog').getByRole('button',{name:'删除',exact:true}).click();await row.waitFor({state:'hidden'});
   await page.getByRole('button',{name:'导入',exact:true}).click();await page.getByLabel('选择文件',{exact:true}).setInputFiles(file);await page.getByRole('button',{name:'开始导入',exact:true}).click();
   await check('export, clear and import restores all translations',async()=>{await page.getByText('日本語の検索',{exact:true}).waitFor();});
   const publicApi=`http://127.0.0.1:${apiPort}/api/i18n/portal`;
@@ -235,7 +240,13 @@ try {
   const { I18nSDK, BaseHttpService }=createRequire(join(root,'packages/client-sdk/package.json'))('./dist/index.js');
   await check('actual SDK reads anonymous API',async()=>{const sdk=new I18nSDK(new BaseHttpService({baseURL:`http://127.0.0.1:${apiPort}/api`}));assert.equal(await sdk.t('portal','blog.searchPlaceholder','ja-JP'),'日本語の検索');});
   } else if(process.env.MOSAIC_ACCEPTANCE_PHASE!=='i18n') {
-    await page.evaluate(async()=>{const r=await fetch('/api/i18n/entries',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({namespace:'portal',key:'blog.searchPlaceholder',translations:{'zh-CN':'后台维护的搜索提示','en-US':'Search from the admin','ja-JP':'日本語の検索'},remark:'acceptance context'})});if(!r.ok)throw new Error('i18n fixture creation rejected');});
+    const seedList = await page.request.get(origin + '/api/i18n/entries?namespace=portal');
+    const seededSearch = (await seedList.json()).items.find(item => item.key === 'blog.searchPlaceholder');
+    assert.equal((await page.request.put(origin + '/api/i18n/entries/' + seededSearch.id, {
+      headers: { Origin: origin }, data: { expectedRevision: seededSearch.rowRevision,
+        translations: { 'zh-CN': '后台维护的搜索提示', 'en-US': 'Search from the admin', 'ja-JP': '日本語の検索' },
+        remark: 'acceptance context' },
+    })).status(), 200);
   }
   if(!process.env.MOSAIC_ACCEPTANCE_PHASE||['all','auth'].includes(process.env.MOSAIC_ACCEPTANCE_PHASE)) {
   await page.goto(origin+'/auth-providers');

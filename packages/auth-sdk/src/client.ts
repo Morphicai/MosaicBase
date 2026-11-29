@@ -8,7 +8,7 @@ interface SessionResponse { authenticated: boolean; user: AuthUser | null; realm
 interface BeginResponse { transactionId: string; mode: "redirect" | "form" | "custom-ui"; authorizationUrl?: string; transactionToken?: string; ui?: AuthCustomUiDescriptor; form?: import("./types").AuthFormSchema; challenge?: AuthChallengeSchema }
 interface UserResponse { user?: AuthUser; verificationRequired?: boolean; message?: string }
 interface ApiEnvelope<T> { code: number; msg?: string; data: T }
-interface ApiErrorBody { code?: string | number; msg?: string; message?: string }
+interface ApiErrorBody { code?: string | number; msg?: string; message?: string; messageLocale?: string }
 
 const success = <T>(data: T): AuthResult<T> => ({ data, error: null });
 const failure = <T>(error: AuthError): AuthResult<T> => ({ data: null, error });
@@ -18,6 +18,7 @@ const invalidResponse = (message: string): AuthError => ({ code: "invalid_respon
 export class AuthClient {
   private state: Readonly<AuthState>;
   private config: AuthPublicConfig | null;
+  private configRevision = 0;
   private readonly listeners = new Set<AuthStateListener>();
   private readonly unsubscribeInvalidation?: () => void;
   private verification: { revision: number; promise: Promise<AuthResult<{ user: AuthUser | null }>> } | null = null;
@@ -68,9 +69,10 @@ export class AuthClient {
     this.listeners.clear();
   }
 
-  async getConfig(): Promise<AuthResult<AuthPublicConfig>> {
+  async getConfig(locale?: string): Promise<AuthResult<AuthPublicConfig>> {
+    const revision = ++this.configRevision;
     const result = await this.options.transport.request<AuthPublicConfig>({
-      method: "GET", path: `/auth/realms/${encodeURIComponent(this.options.realmKey)}/public-config`, noStore: true,
+      method: "GET", path: `/auth/realms/${encodeURIComponent(this.options.realmKey)}/public-config${locale ? `?locale=${encodeURIComponent(locale)}` : ""}`, noStore: true,
     });
     if (result.error) return result;
     const config = result.data;
@@ -80,7 +82,7 @@ export class AuthClient {
     if (config.defaultConnectionKey != null && (typeof config.defaultConnectionKey !== 'string' || !config.methods.some(method => method.connectionKey === config.defaultConnectionKey))) {
       return failure(invalidResponse('Default sign-in method is not published'));
     }
-    this.config = config;
+    if (!this.disposed && revision === this.configRevision) this.config = config;
     return success(config);
   }
 
@@ -88,12 +90,13 @@ export class AuthClient {
    * 标识符优先登录发现:按邮箱域名把登录路由到企业身份源(命中即应跳转到 IdP)。
    * 服务端应答只取决于域名配置;本方法只校验形状,不缓存任何路由结论。
    */
-  async discover(input: { identifier: string } | string): Promise<AuthResult<AuthLoginDiscovery>> {
+  async discover(input: { identifier: string } | string, locale?: string): Promise<AuthResult<AuthLoginDiscovery>> {
     const identifier = typeof input === "string" ? input : input?.identifier;
     if (typeof identifier !== "string" || !identifier.trim()) {
       return failure({ code: "invalid_request", message: "A sign-in identifier is required", status: null, retryable: false });
     }
-    const result = await this.options.transport.request<AuthLoginDiscovery>({ method: "POST", path: "/auth/discover", body: { identifier: identifier.trim() }, noStore: true });
+    const result = await this.options.transport.request<AuthLoginDiscovery>({ method: "POST",
+      path: `/auth/discover${locale ? `?locale=${encodeURIComponent(locale)}` : ""}`, body: { identifier: identifier.trim() }, noStore: true });
     if (result.error) return result;
     const data = result.data;
     if (!data || !["default", "sso"].includes(data.mode) ||
@@ -471,6 +474,7 @@ export function createFetchTransport(options: FetchTransportOptions): AuthHttpTr
         return failure({
           code: providerCode || (status >= 500 ? "service_error" : status === 401 ? "unauthorized" : "request_failed"),
           message: typeof envelope?.message === "string" ? envelope.message : typeof envelope?.msg === "string" ? envelope.msg : "Auth request failed",
+          ...(typeof envelope?.messageLocale === "string" && { messageLocale: envelope.messageLocale }),
           status,
           retryable: status >= 500 || status === 429,
         });

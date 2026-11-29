@@ -46,6 +46,11 @@ describe('isAppLocal', () => {
         expect(isAppLocal('/profile', [], '/en-US/blog')).toBe(false);
     });
 
+    it('switches the document between fixed and visitor languages in the same section', () => {
+        expect(isAppLocal('/blog', ['blog'], '/en-US/blog/a')).toBe(false);
+        expect(isAppLocal('/en-US/blog/a', ['blog'], '/blog')).toBe(false);
+    });
+
     it('declared app roots widen locality to cross-namespace links', () => {
         const roots = ['blog', 'docs', 'activity'];
         // zone-content 的 blog → docs:跨命名空间但同应用

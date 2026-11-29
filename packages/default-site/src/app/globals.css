@@ -1,127 +1,50 @@
 @import "tailwindcss";
+@import "@mosaic-base/site-kit/styles.css";
 
 /* v4 默认不读 JS 配置:@config 接回 tailwind.config.js 的调色板与设计令牌
    (primary-* / neutral / 语义色 / 排版间距),缺失时这些类永不生成。 */
 @config "../../tailwind.config.js";
 
-@custom-variant dark (&:where(.dark, .dark *));
-
-/* Connect the application's existing runtime theme to Tailwind 4 utilities. */
-@theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --color-muted: var(--muted);
-  --color-muted-foreground: var(--muted-foreground);
-  --color-border: var(--border);
-  --color-input: var(--border);
-  --color-card: var(--card);
-  --color-card-foreground: var(--card-foreground);
-  --color-popover: var(--popover);
-  --color-popover-foreground: var(--popover-foreground);
-  --color-accent: var(--accent);
-  --color-accent-foreground: var(--accent-foreground);
-  --color-ring: var(--primary);
-  --color-primary: var(--primary);
-  --color-primary-foreground: var(--primary-foreground);
+.home-page { padding-block-end: clamp(4rem, 8vw, 7rem); }
+.home-hero {
+  display: grid;
+  align-items: center;
+  gap: clamp(1.8rem, 5vw, 4.5rem);
+  padding-block: clamp(3rem, 7vw, 7rem);
+}
+.home-hero > div { min-inline-size: 0; }
+.home-hero .site-title { max-inline-size: 20ch; }
+.home-hero-media {
+  display: block;
+  overflow: hidden;
+  border-radius: .5rem;
+  aspect-ratio: 4 / 3;
+  background: var(--muted);
+}
+.home-hero-media img { inline-size: 100%; block-size: 100%; object-fit: cover; }
+.home-section {
+  margin-block-end: clamp(2rem, 5vw, 4rem);
+  padding-block-start: clamp(1.4rem, 3vw, 2rem);
+  border-block-start: 1px solid var(--border);
+  overflow-wrap: anywhere;
+}
+.home-section:last-child { margin-block-end: 0; }
+.home-section h2 { font-size: clamp(1.5rem, 3vw, 2.25rem); font-weight: 580; letter-spacing: -.035em; line-height: 1.2; }
+.home-promotion { display: grid; justify-items: start; gap: .8rem; }
+.home-story:hover { color: var(--primary); }
+.home-latest { display: grid; gap: clamp(1.35rem, 2vw, 2rem); margin-block-start: 1.5rem; }
+.home-story { display: grid; gap: .6rem; }
+.home-story h3 { font-size: clamp(1.25rem, 2vw, 1.5rem); font-weight: 560; line-height: 1.3; text-wrap: balance; }
+.home-story-meta { display: flex; flex-wrap: wrap; align-items: baseline; gap: .35rem .6rem; color: var(--muted-foreground); font-size: .8rem; }
+@media (min-width: 48rem) {
+  .home-hero[data-media='true'] { grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); }
+  .home-latest { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 }
 
-/* 设计系统基础样式 - 现代化配色方案 */
-:root {
-  /* 基础颜色 - 浅蓝紫色调 */
-  --background: #e8eaf4;
-  --foreground: #1a1a1a;
-  --muted: #d4d7e8;
-  --muted-foreground: #5a5f7e;
-  --border: #c4c8dc;
-  --input: #ffffff;
-  --card: #ffffff;
-  --card-foreground: #1a1a1a;
-  --popover: #ffffff;
-  --popover-foreground: #1a1a1a;
-  --site-wash: #eeebff;
-  
-  /* 语义化颜色 - 主题配色 */
-  --primary: #5542c6;
-  --primary-dark: #2d6ef5;
-  --primary-foreground: #ffffff;
-  --secondary: #10b981;
-  --secondary-dark: #059669;
-  --secondary-foreground: #ffffff;
-  --accent: #8b5cf6;
-  --accent-foreground: #ffffff;
-  
-  /* 渐变色定义 */
-  --gradient-primary: linear-gradient(135deg, #3576f6 0%, #6b93f8 100%);
-  --gradient-light: linear-gradient(135deg, #e8eaf4 0%, #f5f6fc 100%);
-  --gradient-blue: linear-gradient(135deg, #3576f6 0%, #7ea4f9 100%);
-  --gradient-hero: linear-gradient(135deg, #dbe0f5 0%, #e8eaf4 50%, #f0e8f6 100%);
-  
-  /* 状态颜色 */
-  --success: #10b981;
-  --success-foreground: #ffffff;
-  --warning: #f59e0b;
-  --warning-foreground: #ffffff;
-  --error: #ef4444;
-  --error-foreground: #ffffff;
-  --info: #3576f6;
-  --info-foreground: #ffffff;
-  
-  /* 字体 */
-  --font-sans: ui-sans-serif, system-ui, sans-serif, "Apple Color Emoji", "Segoe UI Emoji", "Segoe UI Symbol", "Noto Color Emoji";
-  --font-mono: ui-monospace, SFMono-Regular, "SF Mono", Consolas, "Liberation Mono", Menlo, monospace;
-}
-
-/* 暗色主题 - 深色配色方案 */
-.dark {
-  --background: #1a1a2e;
-  --foreground: #f1f5f9;
-  --muted: #262640;
-  --muted-foreground: #94a3b8;
-  --border: #383850;
-  --input: #262640;
-  --card: #262640;
-  --card-foreground: #f1f5f9;
-  --popover: #262640;
-  --popover-foreground: #f1f5f9;
-  --site-wash: #292145;
-  
-  --primary: #a89afa;
-  --primary-dark: #3576f6;
-  --primary-foreground: #141022;
-  --secondary: #10b981;
-  --secondary-dark: #059669;
-  --secondary-foreground: #ffffff;
-  --accent: #a78bfa;
-  --accent-foreground: #ffffff;
-  
-  --gradient-primary: linear-gradient(135deg, #5c8df7 0%, #8baef9 100%);
-  --gradient-light: linear-gradient(135deg, #1e3a6e 0%, #2d4478 100%);
-  --gradient-blue: linear-gradient(135deg, #3576f6 0%, #6b93f8 100%);
-  --gradient-hero: linear-gradient(135deg, #1a1a2e 0%, #252540 50%, #2a2045 100%);
-  
-  --success: #10b981;
-  --success-foreground: #ffffff;
-  --warning: #f59e0b;
-  --warning-foreground: #ffffff;
-  --error: #ef4444;
-  --error-foreground: #ffffff;
-  --info: #5c8df7;
-  --info-foreground: #ffffff;
-}
-
-/* 基础样式 */
-* {
-  box-sizing: border-box;
-}
-
-body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: var(--font-sans);
-  line-height: 1.5;
-  -webkit-font-smoothing: antialiased;
-  -moz-osx-font-smoothing: grayscale;
-}
+.site-account-panel { inline-size: min(100%, 26rem); margin-inline: auto; overflow-wrap: anywhere; }
+.site-account-panel > .site-title { font-size: clamp(1.75rem, 5vw, 2.4rem); }
+.site-account-back { display: inline-block; margin-block-start: 1.75rem; color: var(--muted-foreground); font-size: .875rem; text-underline-offset: .2rem; }
+.site-account-back:hover { color: var(--foreground); text-decoration: underline; }
 
 /* Article HTML comes from the sanitized CMS pipeline; typography stays scoped. */
 .rich-text-content {

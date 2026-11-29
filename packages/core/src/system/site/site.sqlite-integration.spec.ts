@@ -69,6 +69,48 @@ describe("public site settings HTTP boundary", () => {
     const http = () => request(app.getHttpServer());
     const stored = async () => (await http().get("/api/site").set("Authorization", authorization).expect(200)).body.data;
     const save = (config: unknown, expectedRevision: number) => http().put("/api/site").set("Authorization", authorization).send({ config, expectedRevision });
+    it("resolves published translation references via the public batch endpoint", async () => {
+        const reference = {
+            kind: "message", namespace: "portal", key: "auth.signInPassword",
+            fallback: { text: "Sign in with password", locale: "en-US" },
+        };
+        const projection = await http().post("/api/i18n/text/resolve").send({
+            locale: "zh-CN", values: [{ kind: "text", parts: ["→ ", reference] }, { ...reference, key: "removed.message" }],
+        }).expect("Cache-Control", "no-store").expect(200);
+        expect(projection.body.data).toEqual([
+            { text: "→ 使用密码登录", locale: "zh-CN" },
+            { text: "Sign in with password", locale: "en-US" },
+        ]);
+        await http().post("/api/i18n/text/resolve").send({
+            locale: "zh-CN", values: [{ kind: "ref", scope: "app:private", group: "brand", field: "name" }],
+        }).expect(400);
+    });
+    it("publishes the Setup-seeded password label and keeps another application's override independent", async () => {
+        const control = "/api/auth/control";
+        const post = (path: string, body: object) => http().post(control + path).set("Authorization", authorization).send(body)
+            .expect(response => { if (response.status !== 201) throw new Error(`POST ${path}: ${JSON.stringify(response.body)}`); });
+        const { data: current } = (await http().get(control + "/summary").set("Authorization", authorization).expect(200)).body;
+        const domain = String(current.realms.find(realm => realm.realmKey === "default-client").identityDomainId);
+        const suffix = randomUUID().slice(0, 8);
+        const connectionKey = `localized-password-${suffix}`;
+        const { data: connection } = (await post("/connections", { connectionKey, driverKey: "local-password" })).body;
+        const connectionId = String(connection.connectionId);
+        const primary = `localized-primary-${suffix}`;
+        const partner = `localized-partner-${suffix}`;
+        await post("/realms", { realmKey: primary, name: "Primary site", identityDomainId: domain });
+        await post(`/realms/${primary}/connections`, { connectionId, isDefault: true });
+        await post("/applications", { applicationKey: partner, name: "Partner", sessionIssuerRef: "client-session", completionPolicyRef: "client-jit" });
+        await post("/realms", { realmKey: partner, name: "Partner site", applicationKey: partner, identityDomainId: domain });
+        await post(`/realms/${partner}/connections`, { connectionId, displayOrder: 20, bindingConfig: { displayName: "Partner password" } });
+        for (const [locale, name] of [["en-US", "Sign in with password"], ["zh-CN", "使用密码登录"]]) {
+            const publicConfig = (key: string) => http().get(`/api/auth/realms/${key}/public-config`).query({ locale }).expect(200);
+            expect((await publicConfig(primary)).body.data).toMatchObject({ defaultConnectionKey: connectionKey,
+                methods: [{ connectionKey, name, nameLocale: locale, displayOrder: 0 }] });
+            expect((await publicConfig(partner)).body.data.methods[0]).toMatchObject({
+                connectionKey, name: "Partner password", displayOrder: 20,
+            });
+        }
+    });
     it("negotiates anonymously and persists only a same-origin, enabled explicit choice", async () => {
         const path = "/api/public/locale";
         const automatic = await http().get(path).set("Accept-Language", "zh").expect("Cache-Control", "no-store").expect(200);

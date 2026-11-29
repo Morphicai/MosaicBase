@@ -146,6 +146,7 @@ services:
       target: default-site
     environment:
       MOSAIC_API_URL: http://core:8084/api
+      MOSAIC_PORTAL_BASE_URL: http://portal:8086
       MOSAIC_INTERNAL_CALL_SECRET: ${MOSAIC_INTERNAL_CALL_SECRET}
       MOSAIC_APP_ID: mosaic-default-site
       MOSAIC_SERVICE_KEY: mosaic-default-site

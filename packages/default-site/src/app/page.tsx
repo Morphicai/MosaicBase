@@ -1,12 +1,11 @@
 import type { Metadata } from 'next';
-import { ArrowRight, ArrowUpRight, Layers3 } from 'lucide-react';
+import { ArrowRight } from 'lucide-react';
 import { BRAND_NAME } from '@mosaic-base/brand';
 import type { DynamicContentSDK, PublishedPromotion } from '@mosaic-base/client-sdk';
-import { apiBaseUrl, fetchZoneNav, withPublicSdk } from '@mosaic-base/site-kit/server';
+import { apiBaseUrl, fetchZoneNav, publicSiteText, withPublicSdk } from '@mosaic-base/site-kit/server';
 import { uiText } from '@mosaic-base/site-kit';
-import { AppLink } from '@mosaic-base/site-kit/ui';
-import { Card } from '../components/card';
-import { Button } from '../components/site-controls';
+import { AppLink, ArticleCover, OssImage, SiteButton as Button, SiteText } from '@mosaic-base/site-kit/ui';
+import { readHomePublications } from '../lib/home-publications';
 import { getSitePresentation } from '../lib/request-locale';
 import { homeCopyPreviewApi, homeCopyPreviewClient } from '../lib/home-copy-preview';
 
@@ -51,68 +50,75 @@ async function readPromotion(language?: string): Promise<PublishedPromotion | nu
 
 export default async function HomePage() {
   const { site, language, preference } = await getSitePresentation();
+  const copy = await publicSiteText(language);
   const locale = preference.supportedLocales.includes(preference.locale) ? preference.locale : undefined;
-  const [blocks, nav, promotion] = await Promise.all([
-    readHomeBlocks(locale).catch(() => null), fetchZoneNav(uiText(language)).catch(() => []), readPromotion(locale).catch(() => undefined),
+  const navRequest = fetchZoneNav(uiText(language), copy, language).catch(() => []);
+  const [blocks, nav, promotion, latest] = await Promise.all([
+    readHomeBlocks(locale).catch(() => null),
+    navRequest,
+    readPromotion(locale).catch(() => undefined),
+    navRequest.then(entries => readHomePublications(entries, language)),
   ]);
   const entries = nav.filter(item => item.href !== '/');
-  const zh = language === 'zh-CN';
-  const description = blocks?.heroSubtitle || site?.description || (entries.length
-    ? zh ? '从下方选择一个入口，开始浏览。' : 'Choose a section below to get started.'
-    : zh ? '欢迎访问本站。' : 'Welcome to the site.');
-  const cta = { title: blocks?.ctaLabel, href: blocks?.ctaHref, image: blocks?.heroImage };
+  const primaryEntry = entries.find(item => item.publication === 'article') ?? entries[0];
+  const action = blocks?.ctaLabel && blocks.ctaHref ? { label: blocks.ctaLabel, href: blocks.ctaHref } : primaryEntry;
+  const dateFormat = new Intl.DateTimeFormat(language, { dateStyle: 'medium', timeZone: 'UTC' });
+  const subtitle = blocks?.heroSubtitle || site?.description || copy['home.welcome'];
 
-  return (
-    <div className="mx-auto max-w-6xl space-y-10 px-4 py-8 sm:px-6 sm:py-12">
-      {!blocks && <p role="status" className="text-sm text-muted-foreground">{zh ? '首页内容暂时无法加载。' : 'Homepage content is temporarily unavailable.'}</p>}
-      <section aria-labelledby="home-title">
-        <Card className="relative isolate overflow-hidden px-6 py-10 sm:px-12 sm:py-14">
-          <div aria-hidden="true" className="pointer-events-none absolute inset-0 -z-10 bg-[radial-gradient(ellipse_at_top_right,var(--site-wash),transparent_62%)]" />
-          <span className="mb-6 flex size-11 items-center justify-center rounded-xl border border-border bg-card text-primary shadow-xs">
-            <Layers3 aria-hidden="true" className="size-5" />
-          </span>
-          <h1 id="home-title" dir="auto" className="max-w-3xl break-words text-4xl font-semibold tracking-tight sm:text-5xl">{blocks?.heroTitle || site?.name || BRAND_NAME}</h1>
-          <p dir="auto" className="mt-4 max-w-2xl text-base leading-relaxed text-muted-foreground sm:text-lg">{description}</p>
-          {cta.title && cta.href && (
-            <div className="mt-7"><Button asChild><AppLink href={cta.href}>{cta.title}<ArrowRight aria-hidden="true" /></AppLink></Button></div>
-          )}
-          {cta.image && <img src={cta.image} alt="" className="mt-7 max-h-96 w-full rounded-xl object-cover" />}
-        </Card>
-      </section>
-      {entries.length > 0 && <section aria-labelledby="site-entries" className="space-y-4">
-        <h2 id="site-entries" className="text-lg font-semibold tracking-tight">{zh ? '探索站点' : 'Explore the site'}</h2>
-        <ul className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
-          {entries.map(item => <li key={item.href}>
-            <AppLink href={item.href} className="group block rounded-xl">
-              <Card className="flex-row items-center justify-between gap-4 px-5 py-4 group-hover:border-primary/35 group-hover:bg-muted">
-                <span className="min-w-0 truncate text-sm font-medium">{item.label}</span>
-                <ArrowUpRight aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />
-              </Card>
+  return <div className="site-container home-page">
+    <section className="home-hero" data-media={Boolean(blocks?.heroImage)} aria-labelledby="home-title">
+      <div>
+        <h1 id="home-title" className="site-title" lang={blocks?.heroTitle ? language : site?.language}><bdi>{blocks?.heroTitle || site?.name || BRAND_NAME}</bdi></h1>
+        <p className="site-lead mt-5" lang={blocks?.heroSubtitle ? language : site?.description ? site.language : undefined}><bdi>{subtitle}</bdi></p>
+        {action && <Button asChild className="site-primary-action mt-7"><AppLink href={action.href}>{action.label}<ArrowRight aria-hidden className="rtl:rotate-180" /></AppLink></Button>}
+      </div>
+      {blocks?.heroImage && <OssImage src={blocks.heroImage} alt="" className="home-hero-media" fallbackSrc="" loading="eager" />}
+    </section>
+    {!blocks && <HomeNotice title={copy['home.introUnavailable']} retry={copy['site.retry']} />}
+    {(latest.items.length > 0 || latest.unavailable) && <section className="home-section" aria-labelledby="home-latest">
+      <div className="flex flex-wrap items-baseline justify-between gap-3">
+        <h2 id="home-latest"><SiteText copy={copy} label="home.latest" /></h2>
+        {latest.items.length > 0 && latest.href && <AppLink href={latest.href} className="text-sm font-medium underline-offset-4 hover:underline"><SiteText copy={copy} label="home.viewSection" /></AppLink>}
+      </div>
+      {latest.items.length > 0 && <ul className="home-latest">
+        {latest.items.map(item => {
+          const source = item.coverImages?.[0] || item.coverImage;
+          const date = item.publishedAt && new Date(item.publishedAt);
+          return <li key={item.id}>
+            <AppLink href={item.href} className="home-story">
+              <ArticleCover source={source} toneKey={item.category?.code || item.id} />
+              <div className="home-story-meta">
+                {item.category?.name && <bdi>{item.category.name}</bdi>}
+                {date && Number.isFinite(date.valueOf()) && <time dateTime={date.toISOString()}>{dateFormat.format(date)}</time>}
+              </div>
+              <h3 lang={item.language}><bdi>{item.title}</bdi></h3>
             </AppLink>
-          </li>)}
-        </ul>
-      </section>}
-      {promotion === undefined && <p role="status" className="text-sm text-muted-foreground">{zh ? '推广说明暂时无法加载。' : 'The promotion is temporarily unavailable.'}</p>}
-      {promotion && <Card className="space-y-3 px-6 py-7" lang={promotion.language} dir="auto">
-        <h2 className="text-lg font-semibold">{promotion.title}</h2>
-        <div className="rich-text-content" dangerouslySetInnerHTML={{ __html: promotion.body }} />
-        {promotion.actionHref && promotion.actionLabel && <Button asChild><AppLink href={promotion.actionHref}>{promotion.actionLabel}</AppLink></Button>}
-      </Card>}
-      {blocks?.introHtml && (
-        <Card className="px-6 py-7 sm:px-8">
-          <section className="rich-text-content" dangerouslySetInnerHTML={{ __html: blocks.introHtml }} />
-        </Card>
-      )}
-      {blocks && blocks.highlights.length > 0 && (
-        <section className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-          {blocks.highlights.map((item, index) => (
-            <Card key={index} className="p-6">
-            {item.title && <h2 dir="auto" className="font-semibold">{item.title}</h2>}
-            {item.description && <p dir="auto" className="text-sm text-muted-foreground">{item.description}</p>}
-            </Card>
-          ))}
-        </section>
-      )}
-    </div>
-  );
+          </li>;
+        })}
+      </ul>}
+      {latest.unavailable && <HomeNotice title={copy['home.latestUnavailable']} retry={copy['site.retry']} />}
+    </section>}
+    {promotion === undefined && <HomeNotice title={copy['home.promotionUnavailable']} retry={copy['site.retry']} />}
+    {promotion && <section className="home-section home-promotion" lang={promotion.language} dir="auto">
+      <h2>{promotion.title}</h2>
+      <div className="rich-text-content max-w-2xl" dangerouslySetInnerHTML={{ __html: promotion.body }} />
+      {promotion.actionHref && promotion.actionLabel && <Button asChild variant="outline"><AppLink href={promotion.actionHref}>{promotion.actionLabel}</AppLink></Button>}
+    </section>}
+    {blocks?.introHtml && <section className="home-section">
+      <div className="rich-text-content max-w-3xl" dangerouslySetInnerHTML={{ __html: blocks.introHtml }} />
+    </section>}
+    {blocks && blocks.highlights.length > 0 && <div className="home-section grid grid-cols-1 gap-x-10 gap-y-6 sm:grid-cols-2">
+      {blocks.highlights.map((item, index) => <section key={index}>
+        {item.title && <h2 dir="auto">{item.title}</h2>}
+        {item.description && <p dir="auto" className="mt-2 text-muted-foreground">{item.description}</p>}
+      </section>)}
+    </div>}
+  </div>;
+}
+
+function HomeNotice({ title, retry }: { title: string; retry: string }) {
+  return <p role="status" className="my-4 flex flex-wrap items-baseline gap-x-3 text-sm text-muted-foreground">
+    {title}
+    <a href="/" className="font-medium text-foreground underline underline-offset-4">{retry}</a>
+  </p>;
 }

@@ -1,51 +1,13 @@
-'use client';
+import { publicSiteText } from '@mosaic-base/site-kit/server';
+import { getSitePresentation } from '../../../lib/request-locale';
+import { CallbackResult } from './CallbackResult';
 
-import { useEffect, useState } from 'react';
-import { useAuth } from '@mosaic-base/auth-ui';
-import { safeReturnPath } from '@mosaic-base/site-kit';
-
-/**
- * Fixed Portal return target for an administrator-configured Realm callback.
- * It restores only a same-origin, browser-local intent saved before redirect;
- * no URL parameter can become an open redirect through this page.
- */
-export default function AuthCallbackPage() {
-  const [message, setMessage] = useState('Completing your secure sign-in…');
-  const { client } = useAuth();
-
-  useEffect(() => {
-    if (!client) return;
-    if (new URLSearchParams(window.location.search).get('auth_link') === 'required') {
-      window.location.replace('/auth?auth_link=required');
-      return;
-    }
-    let active = true;
-    const complete = async () => {
-      const result = await client.getUser();
-      if (!active) return;
-      if (result.error) {
-        setMessage('The authentication service is temporarily unavailable. Refresh this page to try again.');
-        return;
-      }
-      if (!result.data.user) {
-        setMessage('Your sign-in session could not be verified. Please try again.');
-        return;
-      }
-      const target = safeReturnPath(window.sessionStorage.getItem('mosaic:auth:return-to'));
-      window.sessionStorage.removeItem('mosaic:auth:return-to');
-      window.location.replace(target);
-    };
-    void complete();
-    return () => { active = false; };
-  }, [client]);
-
-  return (
-    <main className="min-h-screen bg-[radial-gradient(circle_at_top,rgba(99,102,241,0.12),transparent_42%),#fafafa] px-6 py-24 text-slate-900 dark:bg-slate-950 dark:text-slate-100">
-      <div className="mx-auto max-w-md border-l-2 border-primary-500 pl-6">
-        <p className="text-xs font-semibold uppercase tracking-[0.2em] text-primary-600">Secure sign-in</p>
-        <h1 className="mt-3 text-2xl font-semibold tracking-tight">Finishing sign-in</h1>
-        <p className="mt-3 text-sm leading-6 text-slate-600 dark:text-slate-300">{message}</p>
-      </div>
-    </main>
-  );
+export default async function AuthCallbackPage({ searchParams }: {
+  searchParams: Promise<{ error?: string; auth_link?: string; auth_result?: string }>;
+}) {
+  const [{ language }, query] = await Promise.all([getSitePresentation(), searchParams]);
+  const failure = query.auth_result === 'cancelled' || query.error === 'access_denied' ? 'cancelled'
+    : query.auth_result === 'denied' ? 'denied'
+    : query.auth_result === 'unavailable' || typeof query.error === 'string' ? 'unavailable' : undefined;
+  return <CallbackResult copy={await publicSiteText(language)} failure={failure} linkRequired={query.auth_link === 'required'} />;
 }

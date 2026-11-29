@@ -1,4 +1,4 @@
-import type { ContentReferenceField, ContentReferenceValue, MetadataReference } from "@mosaic-base/site-contract";
+import { isTranslationReference, type ContentReferenceField, type ContentReferenceValue, type MetadataReference, type TranslationReference } from "@mosaic-base/site-contract";
 
 export type EditableContentText = string | ContentReferenceValue;
 export type MetadataReferences = Record<string, ContentReferenceValue>;
@@ -9,6 +9,7 @@ export type ReferenceTarget = {
   languages?: string[];
   appKey?: string;
   modelKey?: string;
+  translations?: boolean;
 };
 
 const object = (value: unknown): value is Record<string, unknown> => !!value && typeof value === "object" && !Array.isArray(value);
@@ -19,7 +20,9 @@ export function isMetadataReference(value: unknown): value is MetadataReference 
     typeof value.field === "string" && (value.language === undefined || typeof value.language === "string");
 }
 
-export function referenceLabel({ scope, group, field, language }: MetadataReference) {
+export function referenceLabel(reference: MetadataReference | TranslationReference) {
+  if (reference.kind === "message") return `${reference.namespace} · ${reference.key}`;
+  const { scope, group, field, language } = reference;
   return [scope === "shared" ? "" : scope, group, field, language].filter(Boolean).join(" · ");
 }
 
@@ -35,7 +38,7 @@ export function isContentReference(value: unknown): value is ContentReferenceVal
   if (!object(value)) return false;
   switch (value.kind) {
     case "ref": return isMetadataReference(value);
-    case "text": return Array.isArray(value.parts) && value.parts.every(literalOrReference);
+    case "text": return Array.isArray(value.parts) && value.parts.every(part => literalOrReference(part) || isTranslationReference(part));
     case "url": return typeof value.base === "string" &&
       (value.path === undefined || (Array.isArray(value.path) && value.path.every(literalOrReference))) &&
       (value.query === undefined || (object(value.query) && Object.values(value.query).every(literalOrReference)));

@@ -22,6 +22,10 @@
 
 博客默认使用封面卡片，新闻使用带摘要的时间列表，公告使用紧凑列表。无封面文章使用栏目图形；公开详情和固定版本预览共用正文样式。
 
+公开栏目和详情通过 `@mosaic-base/site-kit/ui` 的 `SiteLayout` 复用首页的页头、页脚和语言菜单，使用同一份主题。全局入口读取已启用的服务目录，栏目面包屑留在正文区。切换语言时在当前网址更新页头、内容和页脚。读取失败会保留当前页面并提供重试。登录弹窗随应用的 `auth.client` 能力启用，授权预览保留独立的阅读布局。
+
+Setup 会初始化 `portal` 中英文菜单和界面词条，以及六个可编辑的双语分类。启用其他站点语言后，在「翻译」补界面词条，在「文章分类」补同一分类的名称和描述。前台使用访客语言，并按站点默认语言和英语回退。栏目标题和简介仍可在发布的元数据组中定制。
+
 在 **内容管理 → 元数据** 新建一个共享、公开的元数据组，例如 `site.publications`，并将其 key 配给 `MOSAIC_CONTENT_SECTIONS_GROUP`。组中只放公开展示设置。需要定制哪个字段就添加哪个字段，并开启该字段的公开权限：
 
 | 字段 | 类型 | 示例 |
@@ -51,6 +55,7 @@
 配置 `MOSAIC_API_URL`、`MOSAIC_CONTENT_BLOG_CATEGORY`，将 `MOSAIC_APP_ID` 和
 `MOSAIC_SERVICE_KEY` 设为 `zone-content`，并用 `MOSAIC_SERVICE_IDENTITY_SECRET_FILE`
 提供该应用的专用身份文件。平台 Browser MF 走 Portal 的 `/mf/<digest>/`，Node MF 走 Core 私网。
+生产环境使用 `MOSAIC_INTERNAL_CALL_SECRET` 在服务端读取导航目录，标准 Compose 叠加已传入该配置。
 
 ## 开发与验证
 

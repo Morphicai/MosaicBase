@@ -13,6 +13,7 @@ export function nativeArticleCollections() {
                 { name: "code", type: "text", required: true, maxLength: 100, unique: true },
                 { name: "name", type: "text", required: true, maxLength: 100 },
                 { name: "description", type: "textarea", maxLength: 500 },
+                { name: "translations", type: "json" },
                 { name: "icon", type: "text", maxLength: 32 },
                 { name: "config", type: "json" },
                 { name: "extensions", type: "json" },

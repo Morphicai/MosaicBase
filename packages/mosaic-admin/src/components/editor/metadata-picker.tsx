@@ -68,9 +68,12 @@ export function MetadataPickerFields({ target, initial, onPick, onOpenChange, in
 
   useEffect(() => {
     if (!selected || !ready || confirm !== selected.id) return;
-    setConfirm(undefined);
-    onPick(selected.reference, selected.source.type);
-    onOpenChange(false);
+    const frame = requestAnimationFrame(() => {
+      setConfirm(undefined);
+      onPick(selected.reference, selected.source.type);
+      onOpenChange(false);
+    });
+    return () => cancelAnimationFrame(frame);
   }, [confirm, onOpenChange, onPick, ready, selected]);
 
   function apply() {

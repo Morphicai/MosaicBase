@@ -1,37 +1,21 @@
-'use client';
-
-import { Suspense } from 'react';
-import { useSearchParams } from 'next/navigation';
-import { AuthPanel } from '@mosaic-base/auth-ui';
-import { BRAND_NAME } from "@mosaic-base/brand";
-import { Logo } from '@mosaic-base/site-kit/ui';
+import { BRAND_NAME } from '@mosaic-base/brand';
+import { publicSiteText } from '@mosaic-base/site-kit/server';
 import { safeReturnPath } from '@mosaic-base/site-kit';
+import { AppLink } from '@mosaic-base/site-kit/ui';
+import { getSitePresentation } from '../../lib/request-locale';
+import { StandaloneLogin } from './LoginForms';
 
-function AuthPageInner() {
-  const searchParams = useSearchParams();
-  const returnTo = safeReturnPath(searchParams.get('redirect'));
-  const mode = searchParams.get('mode') === 'register' ? 'register' : 'login';
-
-  return (
-    <main className="min-h-screen bg-[#f6f8fc] dark:bg-slate-950 px-4 py-14">
-      <div className="mb-8 flex items-center justify-center gap-3 text-slate-950 dark:text-white">
-        <Logo size={40} /><span className="text-xl font-semibold tracking-tight">{BRAND_NAME}</span>
-      </div>
-      <AuthPanel
-        appearance={{ theme: 'system' }}
-        title={`Welcome to ${BRAND_NAME}`}
-        initialMode={mode}
-        identifierFirst
-        onSuccess={() => { window.location.assign(returnTo); }}
-        onRedirect={(authorizationUrl) => {
-          window.sessionStorage.setItem('mosaic:auth:return-to', returnTo);
-          window.location.assign(authorizationUrl);
-        }}
-      />
-    </main>
-  );
-}
-
-export default function AuthPage() {
-  return <Suspense fallback={<main className="min-h-screen px-4 py-14">Loading sign-in methods…</main>}><AuthPageInner /></Suspense>;
+export default async function AuthPage({ searchParams }: {
+  searchParams: Promise<{ redirect?: string; mode?: string }>;
+}) {
+  const [{ site, language }, query] = await Promise.all([getSitePresentation(), searchParams]);
+  const copy = await publicSiteText(language);
+  const returnTo = safeReturnPath(typeof query.redirect === 'string' ? query.redirect : null);
+  return <div className="site-container py-12 sm:py-20">
+    <div className="site-account-panel">
+      <p className="mb-5 text-sm font-semibold text-muted-foreground" lang={site?.language} dir="auto">{site?.name || BRAND_NAME}</p>
+      <StandaloneLogin copy={copy} returnTo={returnTo} mode={query.mode === 'register' ? 'register' : 'login'} />
+      <AppLink href="/" className="site-account-back">{copy['auth.back']}</AppLink>
+    </div>
+  </div>;
 }

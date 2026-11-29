@@ -121,6 +121,24 @@ Full rules are in [ENVIRONMENT](ENVIRONMENT.md) and [AUTH_ARCHITECTURE](AUTH_ARC
 
 ### One-command lifecycle
 
+For a local release check, build all application images from the same Git revision:
+
+```sh
+node scripts/build-cms-images.mjs --commit HEAD --with-content
+```
+
+The command builds Core, Admin, Portal, Default Site and the optional Content Zone from a Git
+archive. It ignores working-tree edits, labels each image with the full source revision, and prints
+an `IMAGE_OVERLAY` path only after all images are built. Start Compose with that file last and
+`up -d --no-build --wait`. Omit `--with-content` and the content Compose file for a base-only run.
+PostgreSQL remains a separate service.
+
+For a local reset, stop the previous stack using its project name and the same Compose files.
+Keep its named volumes. Start the new stack under a new project name (`docker compose -p <name>`)
+with the new image overlay. Open `/setup` and create the administrator. A fresh installation does
+not import demonstration articles. To switch back, stop the new project and start the previous
+project with its original overlay and volumes.
+
 You do not have to start services one by one. The repository ships a generic
 [deploy toolkit](../deploy/README.md): `deploy/stack.sh` builds, starts, waits for health and
 prints a summary; `deploy/sync.sh` incrementally syncs the source tree to another Docker host;
@@ -167,7 +185,8 @@ configuration are created separately from the operator's inputs.
 | --- | ---: | --- |
 | Editable roles | 7 | Administrator, Operations, Developer, Product manager, Growth marketer, Content editor, Read-only reviewer |
 | Role grants | 61 | Concrete Core platform permissions, grouped by job responsibility |
-| Editable article categories | 6 | Blog, Announcements, Product updates, Research, Safety & trust, Customer stories |
+| Editable article categories | 6 | Blog, Announcements, Product updates, Research, Safety & trust, Customer stories, each with English and Simplified Chinese names and descriptions |
+| Public UI translations | One entry per built-in key | English and Simplified Chinese navigation, language controls, and content labels in the `portal` namespace |
 | Articles and article versions | 0 | Editors add the first publication after Setup |
 | Service registry | 2 | Core and Portal seed rows; the built-in catalog determines their live display names and URLs |
 | Documents, document grants and dictionary | 0 | No example templates, `dynamic-content` collection or demo activity configuration |

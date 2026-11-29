@@ -30,10 +30,10 @@ export function articleLanguage(site: Pick<SiteConfig, "defaultLanguage" | "enab
     return language;
 }
 
-export function projectedCategory(category: Pick<CategoryEntity, "id" | "code" | "name" | "description" | "icon"> | undefined, extensions?: ExtensionValues): CategoryEntity | null {
+export function projectedCategory(category: Pick<CategoryEntity, "id" | "code" | "name" | "description" | "icon" | "translations"> | undefined, extensions?: ExtensionValues): CategoryEntity | null {
     if (!category) return null;
-    const { id, code, name, description, icon } = category;
-    return Object.assign(new CategoryEntity(), { id, code, name, description, icon }, extensions && { extensions });
+    const { id, code, name, description, icon, translations } = category;
+    return Object.assign(new CategoryEntity(), { id, code, name, description, icon }, translations && { translations }, extensions && { extensions });
 }
 
 interface ListingRow {
@@ -49,7 +49,7 @@ const stateProjection = `jsonb_build_object('editRevision', s.edit_revision, 'au
     'deletedAt', s.deleted_at, 'deletedBy', s.deleted_by, 'archived', s.archived, 'updatedAt', s.updated_at) AS state`;
 const categoryProjection = `CASE WHEN c.id IS NULL THEN NULL ELSE jsonb_build_object('id', c.id, 'code', c.code, 'name', c.name, 'description', c.description,
     'icon', c.icon, 'config', c.config, 'sortWeight', c.sort_weight, 'parent', c.parent_id, 'createdAt', c.created_at, 'updatedAt', c.updated_at,
-    'extensions', c.extensions, 'metadataReferences', c.metadata_references) END AS category`;
+    'extensions', c.extensions, 'metadataReferences', c.metadata_references, 'translations', c.translations) END AS category`;
 
 @Injectable()
 export class ArticleContentReads {

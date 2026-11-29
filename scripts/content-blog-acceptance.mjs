@@ -76,7 +76,10 @@ try {
   const login = await api('login', 'POST', { account: 'admin', password });
   token = login.accessToken.startsWith('Bearer ') ? login.accessToken : 'Bearer ' + login.accessToken;
   const group = await api('category', 'POST', { name: 'Content Blog', code: category });
-  await api('system/i18n/entries', 'POST', { namespace: 'portal', key: 'blog.searchPlaceholder', translations: { 'en-US': 'Find in the fixture blog', 'zh-CN': '在测试博客中搜索' } });
+  const { list: messages } = await api('system/i18n/entries?namespace=portal');
+  const searchWord = messages.find(row => row.key === 'blog.searchPlaceholder');
+  await api('system/i18n/entries/' + searchWord.id, 'PUT', { expectedRevision: searchWord.rowRevision,
+    translations: { 'en-US': 'Find in the fixture blog', 'zh-CN': '在测试博客中搜索' } });
   const site = await api('site'); site.config.publicUrl = portalOrigin;
   await api('site', 'PUT', { config: site.config, expectedRevision: site.revision });
   const common = { apiUrl, origin: portalOrigin, token, getIdentity: serviceKey => coreCommand('service-identity', { serviceKey }) };
@@ -131,7 +134,7 @@ try {
   await remove(legacy.key, legacyRow);
 
   await startSite('zone-content', 'blog', blogPort, process.env.MOSAIC_BLOG_ARTIFACT || '.next', {
-    ...blogSelection.environment, MOSAIC_CONTENT_BLOG_CATEGORY: category,
+    ...blogSelection.environment, MOSAIC_CONTENT_BLOG_CATEGORY: category, MOSAIC_INTERNAL_CALL_SECRET: portalSecret,
   });
   assert.equal((await install('install')).state, 'ready');
   assert.equal((await install('install')).state, 'ready');
@@ -203,16 +206,19 @@ try {
   const view = request => request.headers().accept === 'application/vnd.mosaic.content-blog+json';
   const viewUrl = url => url.pathname === basePath;
   await visitor.route(viewUrl, r => view(r.request()) ? r.fulfill({ status: 503 }) : r.continue());
-  await visitor.getByRole('combobox', { name: 'Language' }).selectOption('zh-CN');
+  await visitor.getByTestId('site-language-trigger').click();
+  await visitor.getByRole('menuitemradio').and(visitor.locator('[lang="zh-CN"]')).click();
   await visitor.getByRole('alert').getByRole('button', { name: 'Retry' }).waitFor();
   assert.equal(await visitor.getByRole('heading', { name: 'Needle Original', exact: true }).count(), 1);
+  assert.match(await visitor.getByTestId('site-language-trigger').getAttribute('aria-label'), /^Language:/);
   await visitor.unroute(viewUrl);
   await visitor.getByRole('button', { name: 'Retry' }).click();
   await visitor.getByRole('heading', { name: '中文测试文章', exact: true }).waitFor();
   assert.equal(await visitor.evaluate(() => window.contentBlogDocument), 'same-page');
   assert.equal(visitor.url(), portalOrigin + basePath);
   await visitor.goto(portalOrigin + '/blog');
-  assert.equal(await visitor.getByRole('combobox', { name: '语言' }).inputValue(), 'zh-CN');
+  await visitor.getByTestId('site-language-trigger').click();
+  assert.equal(await visitor.getByRole('menuitemradio').and(visitor.locator('[lang="zh-CN"]')).getAttribute('aria-checked'), 'true');
   await context.close();
   console.log('PASS browser: cookie, translated detail, failed update and same-document retry');
 

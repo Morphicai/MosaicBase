@@ -7,9 +7,19 @@ export type MetadataReference = {
     language?: string;
 };
 
+export type TranslationReference = {
+    kind: "message";
+    namespace: string;
+    key: string;
+    fallback: { text: string; locale: string };
+    parameters?: Record<string, string | MetadataReference>;
+};
+
+export type TextReferencePart = string | MetadataReference | TranslationReference;
+
 export type MetadataTextValue = {
     kind: "text";
-    parts: (string | MetadataReference)[];
+    parts: TextReferencePart[];
 };
 
 export type MetadataUrlValue = {

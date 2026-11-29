@@ -16,6 +16,7 @@ services:
       core: { condition: service_healthy }
     environment:
       MOSAIC_API_URL: http://core:8084/api
+      MOSAIC_INTERNAL_CALL_SECRET: ${MOSAIC_INTERNAL_CALL_SECRET}
       MOSAIC_CONTENT_PORTAL_URL: http://portal:8086
       MOSAIC_APP_ID: zone-content
       MOSAIC_SERVICE_KEY: zone-content

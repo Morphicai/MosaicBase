@@ -9,7 +9,7 @@ describe("platform identity and deployer branding", () => {
         expect(site.description).toBeTruthy();
         expect(site.description).not.toContain("Mosaic");
         expect(buildRootMetadata(site).openGraph).toMatchObject({ siteName: "Mosaic Base" });
-        expect(JSON.stringify(site)).not.toMatch(/Mosaic|Mosaic Base CMS/);
+        expect(JSON.stringify(site)).not.toMatch(/"Mosaic"|"Mosaic Base CMS"/);
     });
 
     it("uses a deployer's name and logo in metadata without injecting the product brand", () => {

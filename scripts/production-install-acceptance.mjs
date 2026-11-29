@@ -430,9 +430,12 @@ try {
             assert.equal((await fetch(new URL(media.url, portalOrigin))).status, 200);
         }
     });
-    await request("i18n/entries", "POST", {
-        namespace: "portal",
-        key: "blog.searchPlaceholder",
+    const searchEntryQuery = "i18n/entries?namespace=portal&keyword=blog.searchPlaceholder";
+    const { items: messages } = await request(searchEntryQuery);
+    const searchWord = messages.find(row => row.key === "blog.searchPlaceholder");
+    assert.ok(searchWord, "Setup seeded the public blog search label");
+    await request("i18n/entries/" + searchWord.id, "PUT", {
+        expectedRevision: searchWord.rowRevision,
         translations: {
             "zh-CN": "容器持久化搜索",
             "en-US": "Container-managed search",
@@ -643,8 +646,8 @@ try {
                 "Persistent container site",
             );
             assert(
-                (await request("i18n/entries?namespace=portal")).items.some(
-                    (item) =>
+                (await request(searchEntryQuery)).items.some(
+                    (item) => item.key === "blog.searchPlaceholder" &&
                         item.translations["en-US"] ===
                         "Container-managed search",
                 ),

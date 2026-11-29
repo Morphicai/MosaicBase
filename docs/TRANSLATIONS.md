@@ -11,17 +11,24 @@ separately, and AI translation is not available yet.
   also accepts manual language tags such as `ar`, `ja-JP` and `sr-Latn`. Imports and edits store
   canonical Unicode locale identifiers. Including two spellings of the same language, such as
   `iw` and `he`, in one entry returns a validation error.
-- When a target translation is empty or blank, the `zh-CN` source text for that key is used; if
-  the source is empty too, the key is omitted. This rule is independent of the site default
-  language. An omitted locale means `zh-CN` — applications should pass their current language
-  explicitly.
+- Public site UI keys seeded under `portal` use the requested locale, then the site default
+  language, then English. Other `portal` keys may also use their `zh-CN` source text. Other namespaces
+  use the requested locale and `zh-CN`. Blank values are skipped, and an omitted locale means
+  `zh-CN`. Applications should pass their current language explicitly.
 - Keys are case-sensitive and exact: `Title` and `title` are different keys, and legitimate names
   such as `constructor` can be exported and re-imported. Namespaces use lowercase slugs; keys do
   not repeat the `portal.` prefix.
 - `I18nSDK.load()` returns a map, and `t()` returns the key string itself for a missing key. The
   application is responsible for built-in copy and for loading/failure feedback.
-- Being able to store a language code does not mean every Portal page and Admin screen is
-  translated; the current interface language baseline is Chinese and English.
+
+Setup seeds the public UI dictionary in English and Simplified Chinese, including the homepage,
+content tools, login, callback feedback and profile. To add a site language,
+enable it in Site Settings, then fill the corresponding locale on the entries in **Translations →
+portal**. Default Site and the optional Content Zone read the same entries on their next request.
+Manage category names and descriptions on the category record in **Article Categories**. The
+directory, category page and article labels read those values for the visitor's locale.
+The public `portal` dictionary includes the resolved language of each value so the site can
+mark fallback text with its actual language for assistive technology.
 
 ## Editing and conflicts
 
@@ -113,8 +120,71 @@ When a public application follows the Portal preference, resolve the language th
 [`platform.locale` capability](SDK.md#public-language-preference) and pass its `getLocale()` result
 to `load`, `t` or `refresh`. An application can instead explicitly use the article or route language.
 Keep `en-US` enabled if English should also be available for localized business data. English is
-the preference fallback when a browser language cannot be matched; missing individual translation
-keys still follow the source-text rule above.
+the preference fallback when a browser language cannot be matched. Individual keys follow the
+dictionary fallback rules above.
+
+### Text references
+
+Login method names and custom menu labels can contain direct text, metadata and translation
+references. In Admin, open the reference menu or type `{{`, then choose a source. A translation
+stores its namespace, key and fallback. A sentence can also bind a named parameter to a published
+metadata field. The resolver tries the display language first, then the configured default language
+and finally the stored fallback. Translation values render as plain text.
+
+```ts
+import type { TextReference } from '@mosaic-base/site-contract';
+
+const label: TextReference = {
+  kind: 'text',
+  parts: [{
+    kind: 'message',
+    namespace: 'portal',
+    key: 'auth.signInPassword',
+    fallback: { text: 'Sign in with password', locale: 'en-US' },
+  }],
+};
+const sdk = await shell.getSdk('i18n.messages');
+const [resolved] = await sdk.resolveText([label], locale);
+```
+
+`loadExact(namespace, locale)` reads a single language with `resolvedLocales` and no source-language
+fallback. `refreshExact(namespace, locale)` refreshes that cache entry. `resolveText(values, locale)`
+resolves public text references in a single request. It reports the actual text language where
+known and returns `null` for an unavailable value with no applicable fallback. The public endpoint
+accepts up to 100 labels, each limited to 100 characters after resolution.
+
+Independent React applications can import `TextReferenceInput` and `ResolvedTextView` from
+`@mosaic-base/site-kit/reference-input` in the [Developer Kit](DEVELOPER_KIT.md). Pass a controlled
+`{ text, reference }` value and a `renderPicker` adapter. The adapter supplies metadata and
+translation choices from the application's authorized search and calls `insert(reference, 'insert')`
+or `insert(reference, 'replace')`. Resolve a batch in SSR and pass each result as `preview`.
+Re-resolve using the active locale on the client. Only the public runtime read needs to be available
+on the public page.
+
+Publish login method names per project in **Project login → Publish settings**.
+New local-password publications default to `portal / auth.signInPassword`, seeded by Setup in
+English and Simplified Chinese. An application can override the name with direct text or another
+translation. Call `auth.getConfig(locale)` to read the resolved method name, and continue using
+the Realm and `connectionKey` when starting or completing the login.
+
+### API messages
+
+`ssoRequired` is the first localized API error. Core checks the enabled site languages and uses
+`mosaic_locale`, the weighted `Accept-Language` header, then English. An independent backend can
+pass its current language as `Accept-Language`, including through the Auth SDK fetch transport's
+`headers` option. When a selected language lacks a translation, `messageLocale` reports the
+language of the fallback text.
+
+The error keeps HTTP 403, `code: "ssoRequired"` and `data.bizCode: 200007`. `X-Request-ID`
+matches `data.requestId`. Localized errors use `Cache-Control: private, no-store`, and the Auth SDK
+uses the stable code for logic and the localized message for display.
+
+For another Core business message, declare its code, local translations and permitted template
+parameter names in `api-message.ts`. Pass display values explicitly selected by the handler in
+the error payload's `messageParameters`. Core uses the shared text interpolator and omits those
+inputs from the response body. Core bounds the language settings lookup to
+200 ms and uses the built-in translations if the lookup fails. Unexpected server errors return a
+generic message and keep their request ID. [Core API message definitions](../packages/core/src/shared/libs/log4js/api-message.ts)
 
 The default cache is isolated per namespace/locale with a 60-second TTL and merges identical
 in-flight reads; `cacheTtlMs` overrides it. `refresh(namespace, locale)` reloads only that scope,

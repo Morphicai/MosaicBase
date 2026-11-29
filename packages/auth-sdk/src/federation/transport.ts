@@ -24,6 +24,7 @@ function errorResult(body: any, status: number | null): AuthResult<never> {
   return { data: null, error: {
     code: typeof body?.code === 'string' ? body.code : status === 401 ? 'unauthorized' : status !== null ? 'request_failed' : 'network_error',
     message: typeof body?.message === 'string' ? body.message : typeof body?.msg === 'string' ? body.msg : 'Auth request failed',
+    ...(typeof body?.messageLocale === 'string' && { messageLocale: body.messageLocale }),
     status, retryable: status === null || status >= 500 || status === 429,
   } };
 }

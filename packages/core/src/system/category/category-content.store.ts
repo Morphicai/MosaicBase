@@ -19,7 +19,7 @@ export async function lockArticleCatalog(engine: ContentEngine, req: ContentTran
     await engine.queryTransaction(req, "SELECT pg_advisory_xact_lock(301084927, 1)");
 }
 
-type CategoryDocument = Pick<CategoryEntity, "id" | "code" | "name" | "description" | "icon" | "config" | "sortWeight" | "extensions" | "metadataReferences"> & {
+type CategoryDocument = Pick<CategoryEntity, "id" | "code" | "name" | "description" | "translations" | "icon" | "config" | "sortWeight" | "extensions" | "metadataReferences"> & {
     parent?: number | null;
     createdAt: string;
     updatedAt: string;
@@ -31,6 +31,7 @@ export function categoryEntity(doc: CategoryDocument): CategoryEntity {
         config: doc.config ?? null, sortWeight: doc.sortWeight, parentId: doc.parent ?? null, isBuiltIn: false,
         createDate: new Date(doc.createdAt), updateDate: new Date(doc.updatedAt),
         ...(doc.extensions && { extensions: doc.extensions }),
+        ...(doc.translations && { translations: doc.translations }),
         ...(doc.metadataReferences && { metadataReferences: doc.metadataReferences }),
     });
 }
@@ -68,9 +69,9 @@ export class CategoryContentStore {
 
     async initialize(req: ContentTransaction): Promise<void> {
         await lockArticleCatalog(this.engine, req);
-        for (const { code, name, description, icon, config, sortWeight } of categorySeed.rows) {
+        for (const { code, name, description, translations, icon, config, sortWeight } of categorySeed.rows) {
             if (!await this.byCode(code, req)) {
-                await this.engine.localApi().create({ ...collection, data: { code, name, description, icon, config, sortWeight }, req });
+                await this.engine.localApi().create({ ...collection, data: { code, name, description, translations, icon, config, sortWeight }, req });
             }
         }
     }
@@ -123,11 +124,11 @@ export class CategoryContentStore {
             const schema = await systemExtensionFields(this.engine, CATEGORY_MODEL_KEY, req, true);
             if (await this.byCode(input.code, req)) throw categoryExists();
             await this.validateParent(input.parentId, undefined, req);
-            const { name, code, description, icon, sortWeight, config } = input;
+            const { name, code, description, translations, icon, sortWeight, config } = input;
             const references = nativeReferences(input.metadataReferences, categoryFields);
             if (!name?.trim() && !references?.name) throw new BadRequestException("CATEGORY_NAME_REQUIRED");
             const saved = await this.engine.localApi().create<CategoryDocument>({ ...collection, req,
-                data: { name: name || code, code, description, icon, parent: input.parentId, sortWeight, config,
+                data: { name: name || code, code, description, translations, icon, parent: input.parentId, sortWeight, config,
                     ...(references && { metadataReferences: references }),
                     ...(input.extensions !== undefined && { extensions: applySystemExtensions(schema, input) }) } });
             await this.track(saved, schema, policy, req);
@@ -144,7 +145,7 @@ export class CategoryContentStore {
             if (!current) throw categoryMissing();
             if (input.code !== undefined && current.code !== input.code && await this.byCode(input.code, req)) throw categoryExists();
             if (input.parentId !== undefined) await this.validateParent(input.parentId, id, req);
-            const data = Object.fromEntries(["name", "code", "description", "sortWeight", "icon"].filter(key => input[key] !== undefined)
+            const data = Object.fromEntries(["name", "code", "description", "translations", "sortWeight", "icon"].filter(key => input[key] !== undefined)
                 .map(key => [key, input[key]]));
             const references = nativeReferences(input.metadataReferences, categoryFields) ?? current.metadataReferences;
             if (!(input.name ?? current.name)?.trim() && !references?.name) throw new BadRequestException("CATEGORY_NAME_REQUIRED");

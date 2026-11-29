@@ -1,9 +1,11 @@
-import { Controller, Get, Header, HttpException, HttpStatus, Param, Query, Req } from "@nestjs/common";
+import { BadRequestException, Body, Controller, Get, Header, HttpCode, HttpException, HttpStatus, Optional, Param, Post, Query, Req } from "@nestjs/common";
 import { ApiOperation, ApiTags } from "@nestjs/swagger";
 import { Request } from "express";
 import { AnonymousAuth } from "../../shared/decorators/auth-mode.decorator";
 import { ResultData } from "../../shared/utils/result";
 import { DEFAULT_LOCALE, I18nService } from "./i18n.service";
+import { canonicalLanguageTag, isPublicTextReference, PUBLIC_SITE_NAMESPACE } from "@mosaic-base/site-contract";
+import { PUBLIC_LABEL_MAX_LENGTH, PublicTextService } from "./public-text.service";
 
 /** C 端/子应用读文案的公开口子。匿名 + IP 限频,与其他公开接口同款内存桶 */
 const READ_LIMIT_PER_MINUTE = 120;
@@ -23,21 +25,36 @@ function checkRate(ip: string): boolean {
 @AnonymousAuth("external")
 @Controller("i18n")
 export class PublicI18nController {
-    constructor(private readonly i18nService: I18nService) {}
+    constructor(private readonly i18nService: I18nService, @Optional() private readonly text?: PublicTextService) {}
+
+    @Post("text/resolve")
+    @HttpCode(200)
+    @Header("Cache-Control", "no-store")
+    async resolveText(@Body() input: { values?: unknown; locale?: unknown }, @Req() req: Request): Promise<ResultData> {
+        if (!checkRate(req.ip || "unknown")) throw new HttpException("Too many requests", HttpStatus.TOO_MANY_REQUESTS);
+        const locale = canonicalLanguageTag(input?.locale);
+        const values = input?.values;
+        if (!this.text || !locale || !Array.isArray(values) || values.length > 100 || JSON.stringify(values).length > 32_768 ||
+            !values.every(value => isPublicTextReference(value, PUBLIC_LABEL_MAX_LENGTH))) {
+            throw new BadRequestException("INVALID_PUBLIC_TEXT_REFERENCES");
+        }
+        return ResultData.ok(await this.text.resolve(values, locale));
+    }
 
     @Get(":namespace")
     @Header("Cache-Control", "no-store")
-    @ApiOperation({ summary: "读取 namespace 的多语言键值 map(缺失回退 zh-CN 源文)" })
+    @ApiOperation({ summary: "读取命名空间词条；可禁用回退以仅读取指定语言" })
     async read(
         @Param("namespace") namespace: string,
         @Query("locale") locale = DEFAULT_LOCALE,
+        @Query("exact") exact: string | undefined,
         @Req() req: Request,
     ): Promise<ResultData> {
         const ip = req.ip || "unknown";
         if (!checkRate(ip)) {
             throw new HttpException("请求太频繁，请稍后再试", HttpStatus.TOO_MANY_REQUESTS);
         }
-        const map = await this.i18nService.publicRead(namespace, locale);
-        return ResultData.ok({ namespace, locale, messages: map });
+        const { messages, resolvedLocales } = await this.i18nService.publicReadResolved(namespace, locale, exact === "true");
+        return ResultData.ok({ namespace, locale, messages, ...((exact === "true" || namespace === PUBLIC_SITE_NAMESPACE) && { resolvedLocales }) });
     }
 }

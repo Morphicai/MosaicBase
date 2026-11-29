@@ -1,4 +1,4 @@
-import { Inject, Injectable } from "@nestjs/common";
+import { Inject, Injectable, Optional } from "@nestjs/common";
 import { InjectRepository } from "@nestjs/typeorm";
 import { Repository } from "typeorm";
 import { IAtomicCacheService } from "@mosaic-base/cache-contract";
@@ -10,6 +10,8 @@ import { AuthProviderIntegrationEntity } from "./onboarding/auth-provider-integr
 import { authApplicationKeyScalar } from "./auth-application-domain";
 import { BUILTIN_APPLICATION_KEYS } from "./entities/auth-application.entity";
 import { collectLoginDomainClaims, loginDomainOfIdentifier, publishedConnectionIdsFor } from "./auth-login-domains";
+import { isPublicTextReference, type TextReference } from "@mosaic-base/site-contract";
+import { PublicTextService } from "../i18n/public-text.service";
 
 const NS = "auth-sso-discovery";
 const DIRECTORY_KEY = "login-domain-directory";
@@ -19,7 +21,7 @@ export type LoginDiscoveryResult =
     | { mode: "default" }
     | { mode: "sso"; realmKey: string; connectionKey: string; displayName: string; enforced: boolean };
 
-export type LoginDomainRoute = { realmKey: string; connectionKey: string; displayName: string; enforced: boolean };
+export type LoginDomainRoute = { realmKey: string; connectionKey: string; displayName: string; enforced: boolean; textReference?: TextReference };
 
 /**
  * 标识符优先登录发现:按邮箱域名把登录路由到企业身份源 Connection。
@@ -36,15 +38,19 @@ export class AuthSsoDiscoveryService {
         @InjectRepository(AuthRealmConnectionEntity) private readonly bindings: Repository<AuthRealmConnectionEntity>,
         @InjectRepository(AuthProviderIntegrationEntity) private readonly integrations: Repository<AuthProviderIntegrationEntity>,
         @Inject(ATOMIC_CACHE_SERVICE) private readonly state: IAtomicCacheService,
+        @Optional() private readonly text?: PublicTextService,
     ) {}
 
-    async discover(identifier: unknown): Promise<LoginDiscoveryResult> {
+    async discover(identifier: unknown, locale?: string): Promise<LoginDiscoveryResult> {
         const domain = loginDomainOfIdentifier(identifier);
         if (!domain) return { mode: "default" };
         try {
             const directory = await this.directory();
             const route = directory.get(domain);
-            return route ? { mode: "sso", ...route } : { mode: "default" };
+            if (!route) return { mode: "default" };
+            const { textReference, ...publicRoute } = route;
+            const translated = this.text && textReference ? (await this.text.resolve([textReference], locale).catch(() => []))[0] : null;
+            return { mode: "sso", ...publicRoute, displayName: translated?.text ?? publicRoute.displayName };
         } catch {
             // 目录加载或缓存不可用:发现回落默认登录方式,绝不向客户端泄露故障差异。
             return { mode: "default" };
@@ -104,10 +110,13 @@ export class AuthSsoDiscoveryService {
         const binding = candidates[0];
         if (!binding) return null;
         const realm = enabledRealms.get(String(binding.realmId))!;
+        const displayName = binding.bindingConfig?.displayName;
+        const reference = binding.bindingConfig?.displayNameReference;
         return {
             realmKey: realm.realmKey,
             connectionKey: connection.connectionKey,
-            displayName: connection.displayName || connection.connectionKey,
+            displayName: typeof displayName === "string" && displayName.trim() ? displayName : connection.displayName || connection.connectionKey,
+            ...(isPublicTextReference(reference, 100) && { textReference: reference }),
             enforced,
         };
     }

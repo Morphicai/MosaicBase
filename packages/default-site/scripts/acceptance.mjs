@@ -171,7 +171,11 @@ try {
   const zoneConfiguration = await api('system/services', { method: 'POST', body: zoneConfig });
   let siteState = await api('site'); const site = siteState.config; site.publicUrl = origin; site.copy['en-US'].name = 'Mosaic reference v1'; site.copy['zh-CN'].name = '马赛克参考站';
   siteState = await api('site', { method: 'PUT', body: {config:site,expectedRevision:siteState.revision} });
-  const entry = await api('system/i18n/entries', { method: 'POST', body: { namespace: 'portal', key: 'blog.searchPlaceholder', translations: { 'en-US': 'MF search v1', 'zh-CN': 'MF 搜索词条' } } });
+  const { list: messages } = await api('system/i18n/entries?namespace=portal');
+  const searchWord = messages.find(row => row.key === 'blog.searchPlaceholder');
+  const entry = await api('system/i18n/entries/' + searchWord.id, { method: 'PUT', body: {
+    expectedRevision: searchWord.rowRevision, translations: { 'en-US': 'MF search v1', 'zh-CN': 'MF 搜索词条' },
+  } });
   const category = await api('category', { method: 'POST', body: { name: 'Site acceptance', code: 'site-acceptance' } });
   const sharp = requireCore('sharp'), bytes = await sharp({ create: { width: 96, height: 64, channels: 3, background: '#3868bf' } }).png().toBuffer();
   async function upload(accessType, name) {

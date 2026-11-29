@@ -7,7 +7,7 @@ import { homedir } from 'node:os';
 import { createRequire } from 'node:module';
 import { applicationSourceFiles, kitInstallConfiguration } from './app-generator.mjs';
 
-export const kitRootPackages = ['@mosaic-base/shell', '@mosaic-base/auth-sdk', '@mosaic-base/auth-ui', '@mosaic-base/client-sdk', '@mosaic-base/server-sdk', '@mosaic-base/admin-embed', '@mosaic-base/app-runtime', '@mosaic-base/app-build'];
+export const kitRootPackages = ['@mosaic-base/shell', '@mosaic-base/auth-sdk', '@mosaic-base/auth-ui', '@mosaic-base/client-sdk', '@mosaic-base/server-sdk', '@mosaic-base/admin-embed', '@mosaic-base/app-runtime', '@mosaic-base/app-build', '@mosaic-base/site-kit'];
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 const json = path => JSON.parse(readFileSync(path, 'utf8'));
 const digest = (bytes, algorithm = 'sha256') => createHash(algorithm).update(bytes).digest(algorithm === 'sha512' ? 'base64' : 'hex');

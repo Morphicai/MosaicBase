@@ -1,5 +1,6 @@
 import type { EditableExtensionValue, ExtensionInput } from "./content-models-contract";
 import type { MetadataReferences } from "./content-references";
+import type { CategoryTranslations } from "@mosaic-base/site-contract";
 
 export type AdminSelf = {
   id: string; account: string; fullName: string; email: string; phoneNum: string;
@@ -65,6 +66,7 @@ export type ArticleInput = {
 export type CategoryRow = {
   id: number; name: string; code: string; description?: string;
   icon?: string | null;
+  translations?: CategoryTranslations;
   parentId?: number | null; isBuiltIn: boolean; sortWeight: number;
   config?: { maxCoverImages?: number; maxVersions?: number } | null;
   children?: CategoryRow[];
@@ -78,6 +80,7 @@ export type CategoryInput = {
   code: string;
   description?: string;
   icon?: string | null;
+  translations?: CategoryTranslations;
   parentId?: number | null;
   sortWeight?: number;
   config?: { maxCoverImages?: number; maxVersions?: number };

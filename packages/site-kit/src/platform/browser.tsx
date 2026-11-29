@@ -134,7 +134,7 @@ export function SiteRuntime({ bootstrap, realmKey, initialState, initialConfig, 
     return () => { active = false; ready.reject(new Error('Application scope retired')); if (host) void host.dispose(); else void current?.dispose(); };
   }, [mapping, realmKey, authEnabled, attempt, localeHost]);
   return <Context.Provider value={{ getSdk, enableAuth: () => enable(true), epoch, locale, language }}>
-    <AuthProvider client={auth} realmKey={realmKey} initialState={initialState} initialConfig={initialConfig} preserveInitialState={initialVerification} verifyOnAttach={false}>
+    <AuthProvider client={auth} realmKey={realmKey} initialState={initialState} initialConfig={initialConfig} locale={language} preserveInitialState={initialVerification} verifyOnAttach={false}>
       {(failed || retrying) && <div data-testid="site-capability-notice" role={retrying ? 'status' : 'alert'} aria-busy={retrying} className="border-b border-border bg-muted text-foreground">
         <div className="mx-auto flex max-w-7xl flex-col items-start gap-3 px-4 py-3 text-sm sm:flex-row sm:items-center sm:justify-between sm:px-6">
           <p className="min-w-0 break-words">{retrying ? text.capabilitiesReconnecting : text.capabilitiesUnavailable}</p>

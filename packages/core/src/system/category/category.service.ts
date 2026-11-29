@@ -6,6 +6,28 @@ import { CreateCategoryDto, UpdateCategoryDto, FindAllCategoryDto } from "./dto"
 import { ArticleHttpCode } from "../article/enums/article-http-code.enum";
 import { ContentTransaction } from "../content-engine/content-engine.service";
 import { CategoryContentStore } from "./category-content.store";
+import { canonicalLanguageTag, type CategoryTranslations } from "@mosaic-base/site-contract";
+
+function normalizeTranslations(input: CategoryTranslations | undefined): CategoryTranslations | undefined {
+    if (input === undefined) return undefined;
+    const invalid = () => new BadRequestException("CATEGORY_TRANSLATIONS_INVALID");
+    if (!input || typeof input !== "object" || Array.isArray(input)) throw invalid();
+    const translations = new Map<string, CategoryTranslations[string]>();
+    for (const [tag, copy] of Object.entries(input)) {
+        const locale = canonicalLanguageTag(tag);
+        if (!locale || translations.has(locale) || !copy || typeof copy !== "object" || Array.isArray(copy) ||
+            Object.keys(copy).some(key => key !== "name" && key !== "description")) throw invalid();
+        const clean: CategoryTranslations[string] = {};
+        for (const [key, limit] of [["name", 100], ["description", 500]] as const) {
+            const value = copy[key];
+            if (value === undefined) continue;
+            if (typeof value !== "string" || value.trim().length > limit) throw invalid();
+            if (value.trim()) clean[key] = value.trim();
+        }
+        translations.set(locale, clean);
+    }
+    return Object.fromEntries([...translations].filter(([, copy]) => copy.name || copy.description));
+}
 
 @Injectable()
 export class CategoryService {
@@ -25,9 +47,10 @@ export class CategoryService {
      * 创建分类
      */
     async create(createCategoryDto: CreateCategoryDto): Promise<CategoryEntity> {
+        const translations = normalizeTranslations(createCategoryDto.translations);
         if (this.content?.enabled) {
             this.validateCategoryConfig(createCategoryDto.config);
-            return this.content.create(createCategoryDto);
+            return this.content.create({ ...createCategoryDto, translations });
         }
         if (createCategoryDto.metadataReferences !== undefined) throw new BadRequestException("CONTENT_REFERENCES_UNAVAILABLE");
         if (!createCategoryDto.name?.trim()) throw new BadRequestException("CATEGORY_NAME_REQUIRED");
@@ -67,6 +90,7 @@ export class CategoryService {
                 name: createCategoryDto.name,
                 code: createCategoryDto.code,
                 description: createCategoryDto.description,
+                ...(translations !== undefined && { translations }),
                 icon: createCategoryDto.icon ?? null,
                 parentId: createCategoryDto.parentId,
                 sortWeight: createCategoryDto.sortWeight,
@@ -205,7 +229,8 @@ export class CategoryService {
      * 更新分类
      */
     async update(id: number, updateCategoryDto: UpdateCategoryDto): Promise<CategoryEntity> {
-        if (this.content?.enabled) return this.content.update(id, updateCategoryDto, config => this.validateCategoryConfig(config));
+        const translations = normalizeTranslations(updateCategoryDto.translations);
+        if (this.content?.enabled) return this.content.update(id, { ...updateCategoryDto, translations }, config => this.validateCategoryConfig(config));
         if (updateCategoryDto.metadataReferences !== undefined) throw new BadRequestException("CONTENT_REFERENCES_UNAVAILABLE");
         if (typeof updateCategoryDto.name === "string" && !updateCategoryDto.name.trim()) throw new BadRequestException("CATEGORY_NAME_REQUIRED");
         if (updateCategoryDto.extensions !== undefined) throw new BadRequestException("CONTENT_EXTENSIONS_UNAVAILABLE");
@@ -263,6 +288,7 @@ export class CategoryService {
             // 更新分类：save 走 entity，保持未提交字段原样（update 在 SQLite 对部分字段会写 null）
             const updateData = Object.fromEntries(["name", "code", "description", "parentId", "sortWeight", "icon"].filter(key => updateCategoryDto[key] !== undefined).map(key => [key, updateCategoryDto[key]]));
             if (config !== undefined) updateData.config = config;
+            if (translations !== undefined) updateData.translations = translations;
             const merged = this.categoryRepository.merge(category, updateData);
             await this.categoryRepository.save(merged);
             const updatedCategory = await this.findOne(id);

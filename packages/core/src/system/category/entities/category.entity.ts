@@ -11,6 +11,7 @@ import {
 import { ApiProperty } from "@nestjs/swagger";
 import { ArticleEntity } from "../../article/entities/article.entity";
 import type { ExtensionValues } from "../../content-engine/system-content-models";
+import type { CategoryTranslations } from "@mosaic-base/site-contract";
 
 @Entity("op_sys_category")
 export class CategoryEntity {
@@ -32,6 +33,9 @@ export class CategoryEntity {
     @ApiProperty({ description: "分类描述" })
     @Column({ type: "text", nullable: true, comment: "分类描述" })
     public description: string;
+
+    @Column({ type: "simple-json", nullable: true })
+    public translations?: CategoryTranslations;
 
     @ApiProperty({ description: "分类图标标识", nullable: true })
     @Column({ type: "varchar", length: 32, nullable: true })

@@ -1,5 +1,5 @@
 import { AuthProviderSourceService } from "../auth-provider-source.service";
-import { BadRequestException, ConflictException, ForbiddenException, HttpException, Injectable, NotFoundException, ServiceUnavailableException } from "@nestjs/common";
+import { BadRequestException, ConflictException, ForbiddenException, HttpException, Injectable, NotFoundException, Optional, ServiceUnavailableException } from "@nestjs/common";
 import { InjectRepository } from "@nestjs/typeorm";
 import { createHash, randomBytes, randomUUID, timingSafeEqual } from "crypto";
 import { AuthProviderBeginResult, AuthProviderConnection, AuthProviderInput, AuthProviderTransaction, NativeCredentialRequestDescriptor, AuthFormSchema, AuthChallengeSchema, ProviderVerificationRequired, assertAuthLoginMode, assertCustomUiDescriptor, assertAdapterInput, assertAdapterPublicData, serializeProviderIdentity, parseProviderIdentity, assertAuthChallengeSchema, assertAuthFormSchema, assertAuthFormValues, providerAccountIssuer, assertNoSensitiveIdentityOutput } from "@mosaic-base/auth-provider-contract";
@@ -19,6 +19,8 @@ import { normalizeIssuer } from "./jwt-verifier";
 import { AuthEntryDomain, authEntryDomainOf } from "../auth-entry-domain";
 import { authApplicationKeyScalar } from "../auth-application-domain";
 import { AdminSsoCompletionService } from "../admin-sso-completion.service";
+import { isPublicTextReference, type TextReference } from "@mosaic-base/site-contract";
+import { PublicTextService } from "../../i18n/public-text.service";
 
 export interface ProviderBeginResponse {
     transactionId: string;
@@ -36,6 +38,7 @@ export interface ProviderCompleteResponse {
     user: Awaited<ReturnType<ClientIdentityDirectoryService["resolveOrCreate"]>> | null;
     tokens: ClientSessionTokens | null;
     completionRedirectUri: string;
+    callbackOutcome?: "cancelled" | "denied" | "unavailable";
     verificationRequired?: boolean;
     trialOnly?: boolean;
     /** 管理域事务专用:C 端会话未签发,管理端 BFF 用一次性票据完成交接。 */
@@ -47,6 +50,7 @@ export interface PublicAuthMethodDescriptor {
     kind: string;
     slug: string;
     name: string;
+    nameLocale?: string;
     icon: string;
     logo?: import("@mosaic-base/auth-provider-contract").AuthMethodLogo;
     displayOrder: number;
@@ -80,6 +84,7 @@ export class AuthProviderRuntimeService {
         private readonly sessions: ClientSessionService,
         private readonly sources: AuthProviderSourceService,
         private readonly adminCompletion: AdminSsoCompletionService,
+        @Optional() private readonly text?: PublicTextService,
     ) {}
 
     async begin(realmKey: string, connectionKey?: string, operation = "signIn", applicationKey?: string): Promise<ProviderBeginResponse> {
@@ -230,8 +235,8 @@ export class AuthProviderRuntimeService {
         return challenge;
     }
 
-    async publicConfig(realmKey: string): Promise<{ realmKey: string; name: string; version: string; defaultConnectionKey: string | null; methods: PublicAuthMethodDescriptor[] }> {
-        const discovered = await this.discoverMethods(realmKey);
+    async publicConfig(realmKey: string, locale?: string): Promise<{ realmKey: string; name: string; version: string; defaultConnectionKey: string | null; methods: PublicAuthMethodDescriptor[] }> {
+        const discovered = await this.discoverMethods(realmKey, locale);
         const methods = discovered.methods;
         return {
             realmKey: discovered.realm.realmKey,
@@ -248,34 +253,36 @@ export class AuthProviderRuntimeService {
      * 控制台,默认 admin-app;第三应用传自己的 applicationKey 列自己的方式——不按
      * AuthEntryDomain 字面归属硬编码,与完成分发(completionLane)同一口径。
      */
-    async adminPublicConfig(applicationKey: string = BUILTIN_APPLICATION_KEYS.admin): Promise<{ methods: { realmKey: string; connectionKey: string; name: string; icon: string; logo?: import("@mosaic-base/auth-provider-contract").AuthMethodLogo; displayOrder: number }[] }> {
+    async adminPublicConfig(applicationKey: string = BUILTIN_APPLICATION_KEYS.admin, locale?: string): Promise<{ methods: { realmKey: string; connectionKey: string; name: string; nameLocale?: string; icon: string; logo?: import("@mosaic-base/auth-provider-contract").AuthMethodLogo; displayOrder: number }[] }> {
         const realms = await this.realms.find({ where: { enabled: true } });
-        const methods: { realmKey: string; connectionKey: string; name: string; icon: string; logo?: import("@mosaic-base/auth-provider-contract").AuthMethodLogo; displayOrder: number }[] = [];
+        const methods: { realmKey: string; connectionKey: string; name: string; nameLocale?: string; icon: string; logo?: import("@mosaic-base/auth-provider-contract").AuthMethodLogo; displayOrder: number }[] = [];
         const lane = await this.applicationLane(applicationKey);
         for (const realm of realms) {
             if (lane !== "admin-prebind" || authApplicationKeyScalar(realm) !== applicationKey) continue;
-            const discovered = await this.discoverMethodsForRealm(realm);
+            const discovered = await this.discoverMethodsForRealm(realm, locale);
             for (const method of discovered.methods) {
                 // 管理端只接受 redirect 跳转类来源;表单/自定义 UI 模式不进入管理登录页。
                 if (method.mode !== "redirect") continue;
-                methods.push({ realmKey: realm.realmKey, connectionKey: method.connectionKey, name: method.name, icon: method.icon, ...(method.logo ? { logo: method.logo } : {}), displayOrder: method.displayOrder });
+                methods.push({ realmKey: realm.realmKey, connectionKey: method.connectionKey, name: method.name,
+                    ...(method.nameLocale && { nameLocale: method.nameLocale }), icon: method.icon, ...(method.logo ? { logo: method.logo } : {}), displayOrder: method.displayOrder });
             }
         }
         methods.sort((a, b) => a.displayOrder - b.displayOrder || a.connectionKey.localeCompare(b.connectionKey));
         return { methods };
     }
 
-    private async discoverMethods(realmKey: string): Promise<{ realm: AuthRealmEntity; methods: PublicAuthMethodDescriptor[]; defaultConnectionKey: string | null }> {
+    private async discoverMethods(realmKey: string, locale?: string): Promise<{ realm: AuthRealmEntity; methods: PublicAuthMethodDescriptor[]; defaultConnectionKey: string | null }> {
         const realm = await this.realms.findOne({ where: { realmKey, enabled: true } });
         // C 端公开配置只列 client-jit 泳道应用的 Realm(review H2 对称收口):
         // admin-prebind 泳道应用(含第三应用)的管理方式对 C 端入口不可见。
         if (!realm || (await this.applicationLane(authApplicationKeyScalar(realm))) !== "client-jit") throw new NotFoundException("Auth realm not found or disabled");
-        return this.discoverMethodsForRealm(realm);
+        return this.discoverMethodsForRealm(realm, locale);
     }
 
-    private async discoverMethodsForRealm(realm: AuthRealmEntity): Promise<{ realm: AuthRealmEntity; methods: PublicAuthMethodDescriptor[]; defaultConnectionKey: string | null }> {
+    private async discoverMethodsForRealm(realm: AuthRealmEntity, locale?: string): Promise<{ realm: AuthRealmEntity; methods: PublicAuthMethodDescriptor[]; defaultConnectionKey: string | null }> {
         const bindings = await this.bindings.find({ where: { realmId: realm.realmId, enabled: true }, order: { displayOrder: "ASC" } as any });
         const methods: PublicAuthMethodDescriptor[] = [];
+        const labels: Array<TextReference | null> = [];
         let defaultConnectionKey: string | null = null;
         for (const binding of bindings) {
             if (!binding.enabled) continue;
@@ -289,18 +296,28 @@ export class AuthProviderRuntimeService {
             if (descriptor) {
                 const displayName = binding.bindingConfig?.displayName;
                 if (typeof displayName === "string" && displayName.trim() && displayName.length <= 100) descriptor.name = displayName;
+                const reference = binding.bindingConfig?.displayNameReference;
+                labels.push(isPublicTextReference(reference, 100) ? reference : null);
                 methods.push(descriptor);
                 if (binding.isDefault) defaultConnectionKey = descriptor.connectionKey;
+            }
+        }
+        if (this.text && labels.some(Boolean)) {
+            const resolved = await this.text.resolve(labels, locale).catch(() => []);
+            for (const [index, label] of resolved.entries()) {
+                if (!label) continue;
+                methods[index].name = label.text;
+                if (label.locale) methods[index].nameLocale = label.locale;
             }
         }
         methods.sort((a, b) => a.displayOrder - b.displayOrder || a.connectionKey.localeCompare(b.connectionKey));
         return { realm, methods, defaultConnectionKey };
     }
 
-    async completeByProviderState(state: string, input: AuthProviderInput): Promise<ProviderCompleteResponse> {
+    async completeByProviderState(state: string, input: AuthProviderInput, providerError?: string): Promise<ProviderCompleteResponse> {
         const transactionId = await this.state.consumeProviderState(state);
         if (!transactionId) throw new BadRequestException("Auth callback state is missing, expired or already consumed");
-        return this.complete(transactionId, { ...input, state });
+        return this.complete(transactionId, { ...input, state }, undefined, { providerError });
     }
 
     async invoke(transactionId: string, action: string, values: unknown, transactionToken: string): Promise<{ data: Record<string, unknown>; form?: AuthFormSchema; challenge?: AuthChallengeSchema; completionTicket?: string }> {
@@ -398,7 +415,8 @@ export class AuthProviderRuntimeService {
         return source;
     }
 
-    async complete(transactionId: string, input: AuthProviderInput, sourceIp?: string): Promise<ProviderCompleteResponse> {
+    async complete(transactionId: string, input: AuthProviderInput, sourceIp?: string,
+        callback?: { providerError?: string }): Promise<ProviderCompleteResponse> {
         const raw = await this.state.getTransaction<Record<string, unknown>>(transactionId);
         if (!raw) throw new BadRequestException("Auth transaction is missing, expired or already consumed");
         const transaction = deserializeTransaction(raw);
@@ -407,11 +425,12 @@ export class AuthProviderRuntimeService {
             if (typeof input.completionTicket !== "string" || !/^[A-Za-z0-9_-]{43}$/.test(input.completionTicket) || secretDigest(input.completionTicket) !== transaction.context.readyTicketDigest) throw new BadRequestException("Invalid authentication completion ticket");
         } else if (transaction.context.mode === "custom-ui" || transaction.context.readyTicketDigest || !this.registry.get(transaction.driverKey).complete) throw new BadRequestException("Authentication requires a verified completion ticket");
         if (!await this.state.claimTransaction(transactionId, remainingTtl(transaction))) throw new ConflictException("Auth transaction is busy");
-        try { await this.actionSource(transaction); return await this.completeTransaction(transactionId, input, sourceIp); }
+        try { await this.actionSource(transaction); return await this.completeTransaction(transactionId, input, sourceIp, callback); }
         finally { await this.state.releaseTransaction(transactionId); }
     }
 
-    private async completeTransaction(transactionId: string, input: AuthProviderInput, sourceIp?: string): Promise<ProviderCompleteResponse> {
+    private async completeTransaction(transactionId: string, input: AuthProviderInput, sourceIp?: string,
+        callback?: { providerError?: string }): Promise<ProviderCompleteResponse> {
 
         const raw = await this.state.consumeTransaction<Record<string, unknown>>(transactionId);
         if (!raw) throw new BadRequestException("Auth transaction is missing, expired or already consumed");
@@ -442,6 +461,7 @@ export class AuthProviderRuntimeService {
         }
         const driver = this.registry.get(connection.driverKey);
         try {
+            if (callback?.providerError) throw new BadRequestException("Authentication cancelled by provider");
             const providerConnection = await this.sources.resolve(connection, { trialOnly: transaction.context.trialOnly === true, binding });
             if (transaction.context.challengeSchema) {
                 const challenge = await this.state.getChallenge<Record<string, unknown>>(transactionId) as unknown as AuthChallengeSchema | null;
@@ -540,6 +560,14 @@ export class AuthProviderRuntimeService {
         } catch (error) {
             await this.markTransaction(transactionId, pendingLinkId(error) ? AuthTransactionStatus.CONSUMED : AuthTransactionStatus.FAILED);
             if (transaction.context.challengeSchema) await this.state.setChallenge(transactionId, { ...(transaction.context.challengeSchema as AuthChallengeSchema), status: "rejected" }, 60);
+            if (callback && !pendingLinkId(error) && transaction.context.trialOnly !== true
+                && transactionApplicationKey(transaction) === BUILTIN_APPLICATION_KEYS.client
+                && realm.publicConfig?.completionRedirectUri === "/auth/callback") {
+                return {
+                    user: null, tokens: null, completionRedirectUri: "/auth/callback",
+                    callbackOutcome: callback.providerError === "access_denied" ? "cancelled" : error instanceof ForbiddenException ? "denied" : "unavailable",
+                };
+            }
             throw error;
         }
     }

@@ -4,7 +4,10 @@
 
 `ExampleLogin.tsx` is the frontend entry: it manages its own interaction state, runs actions through the bridge, and hands a short-lived completion ticket to `onReady`. The component never touches the platform-initiated token and never declares a platform `userId`.
 
-The Portal development example page is `/examples/auth-custom-ui`. The component registers in the local registry and is used only when the Realm's public method actually declares `mode: custom-ui, ui: { componentKey: 'example-login' }`. Production isolation follows the existing `/examples` policy.
+`DemoPage.tsx` registers the component in the example app. Run
+`node scripts/auth-login-modes-ui-e2e.mjs` from the repository root after building Auth SDK and Auth
+UI. It starts the example on a temporary localhost port and provides the fixture Realm through
+Playwright. There is no Portal or Content route for this example.
 
 Tests inject a deterministic verifier — that is not a real provider authentication capability. When shipping your own extension, publish server and React as separate entry points, register a Runtime Driver and a Config Adapter, and control access through the existing deployment allowlist. Manifest `runtimeMethods` and `describePublicMethod` both declare all three current modes, and `begin` for custom-ui returns the same `componentKey`. Provider tokens and secrets exist only on the server side.
 

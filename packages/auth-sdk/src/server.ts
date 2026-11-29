@@ -10,7 +10,7 @@ export type ServerAuthClientOptions = {
 });
 
 export interface ServerAuthClient {
-  getConfig(): Promise<AuthResult<AuthPublicConfig>>;
+  getConfig(locale?: string): Promise<AuthResult<AuthPublicConfig>>;
   getUser(): Promise<AuthResult<{ user: AuthUser | null }>>;
   dispose(): void;
 }
@@ -27,7 +27,7 @@ export function createServerAuthClient(options: ServerAuthClientOptions): Server
     }),
   });
   return {
-    getConfig: () => client.getConfig(),
+    getConfig: locale => client.getConfig(locale),
     getUser: () => client.getUser(),
     dispose: () => client.dispose(),
   };

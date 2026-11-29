@@ -2,6 +2,7 @@ import { ArgumentsHost, Catch, ExceptionFilter, HttpException, HttpStatus } from
 
 import { Logger } from "./log4j.util";
 import { sanitizeLogUrl } from "./log-sanitize";
+import { apiRequestId } from "./api-message";
 
 @Catch()
 export class ExceptionsFilter implements ExceptionFilter {
@@ -31,9 +32,13 @@ Response: ${exceptionMessage}
                 // 与 HttpExceptionsFilter 同构:结构化业务码透传,无则回落状态码
                 const payload = exception instanceof HttpException ? exception.getResponse() : null;
                 const businessCode = payload && typeof payload === "object" && typeof (payload as any).code === "string" ? (payload as any).code : status;
+                const requestId = apiRequestId(request);
+                response.setHeader("X-Request-ID", requestId);
+                response.setHeader("Cache-Control", "no-store");
                 response.status(status).json({
                     code: businessCode,
-                    msg: `Service Error: ${exceptionMessage}`,
+                    msg: status >= 500 ? "Internal server error" : `Service Error: ${exceptionMessage}`,
+                    data: { requestId },
                 });
             } catch (responseError) {
                 // 如果发送响应失败，记录错误但不抛出异常

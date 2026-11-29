@@ -174,7 +174,11 @@ export async function projectContentReferenceValue(
                 return { value: formatOutput(field, valueFor(field, converted(field, source), "output")), language: source.language };
             }
             if (input.kind === "text") {
-                const parts = await Promise.all(input.parts.map(value => fragment(value, read)));
+                const parts = await Promise.all(input.parts.map(value => {
+                    if (typeof value === "object" && value.kind === "message")
+                        throw new InvalidMetadata("This field only accepts metadata references");
+                    return fragment(value, read);
+                }));
                 return { value: valueFor(field, parts.map(part => part.value).join(""), "output"),
                     language: parts.find(part => part.language)?.language };
             }

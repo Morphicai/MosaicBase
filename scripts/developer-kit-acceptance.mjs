@@ -59,6 +59,7 @@ import type { I18nSDK, ArticleSDK } from '@mosaic-base/client-sdk';
 import type { AuthClient } from '@mosaic-base/auth-sdk';
 import type { AuthPanelProps } from '@mosaic-base/auth-ui';
 import type { EmbedContext } from '@mosaic-base/admin-embed';
+import { TextReferenceInput, ResolvedTextView } from '@mosaic-base/site-kit/reference-input';
 import { MosaicServerSdk } from '@mosaic-base/server-sdk';
 import { defineApp, defineSdk } from '@mosaic-base/app-runtime';
 import { createDiscoveryHandler } from '@mosaic-base/app-runtime/server';
@@ -68,6 +69,8 @@ export const bootstrap = startShell;
 export const browserLoader = createModuleLoader;
 export const nodeLoader = createNodeModuleLoader;
 export const serverSdk = MosaicServerSdk;
+export const textInput = TextReferenceInput;
+export const resolvedText = ResolvedTextView;
 export const middleware = createDiscoveryHandler;
 export const compile = buildApplication;
 export const app = defineApp({ appKey: 'notes', name: 'Notes', entries: [] });
@@ -76,7 +79,20 @@ export const sdk = defineSdk({ list(ctx: { owner: string }) { return [ctx.owner]
   const types = execFileSync(pnpm,['exec','tsc','--noEmit','--strict','--skipLibCheck','false','--target','ES2022','--module','NodeNext','--moduleResolution','NodeNext','--lib','ES2022,DOM','smoke.ts'],{cwd:consumer,env:{...environment,NPM_CONFIG_USERCONFIG:npmrc},encoding:'utf8'});
   writeFileSync(join(artifacts,'types.log'),types);
   check('the independent consumer compiles actual SDK, React and Node bootstrap declarations without skipping library checks',()=>{});
-  const runtime = execFileSync(process.execPath,['--input-type=module','-e',"const a=await import('@mosaic-base/shell/bootstrap');const b=await import('@mosaic-base/shell/node');const c=await import('@mosaic-base/server-sdk');if(typeof a.startShell!=='function'||typeof b.createNodeModuleLoader!=='function'||typeof c.MosaicServerSdk!=='function')throw Error('Missing runtime entry');console.log('SDK runtime entries resolved');"],{cwd:consumer,env:environment,encoding:'utf8'});
+  const runtime = execFileSync(process.execPath, ['--input-type=module', '-e', `
+import assert from 'node:assert/strict';
+import { startShell } from '@mosaic-base/shell/bootstrap';
+import { createNodeModuleLoader } from '@mosaic-base/shell/node';
+import { MosaicServerSdk } from '@mosaic-base/server-sdk';
+import { TextReferenceInput, ResolvedTextView } from '@mosaic-base/site-kit/reference-input';
+import { createElement } from 'react';
+import { renderToString } from 'react-dom/server';
+for (const entry of [startShell, createNodeModuleLoader, MosaicServerSdk, TextReferenceInput]) {
+  assert.equal(typeof entry, 'function');
+}
+const html = renderToString(createElement(ResolvedTextView, { value: { text: '<登录>', locale: 'zh-CN' } }));
+assert.equal(html, '<bdi lang="zh-CN">&lt;登录&gt;</bdi>');
+`], { cwd: consumer, env: environment, encoding: 'utf8' });
   writeFileSync(join(artifacts,'runtime.log'),runtime);
   check('native Node resolves bootstrap glue and server SDK from the independent install',()=>{});
   const application=join(artifacts,'journal');

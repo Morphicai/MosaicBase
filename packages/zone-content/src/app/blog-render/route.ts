@@ -1,4 +1,4 @@
-import { blogQuery, readBlog } from '@/lib/blog';
+import { blogQuery, readBlog, readContentChrome } from '@/lib/blog';
 import { parseContentPath } from '@/lib/content-path';
 export const dynamic = 'force-dynamic';
 export async function GET(request: Request) {
@@ -8,7 +8,10 @@ export async function GET(request: Request) {
   const target = parseContentPath(request.headers.get('x-mosaic-content-path') ?? '');
   if (!target) return new Response(null, { status: 404, headers });
   try {
-    const result = await readBlog(target.entry, keyword, page, undefined, target.root, target.categoryId);
-    return new Response(result ? JSON.stringify(result) : null, { status: result ? 200 : 404, headers });
+    const [result, chrome] = await Promise.all([
+      readBlog(target.entry, keyword, page, undefined, target.root, target.categoryId, query.get('sort') === 'published'),
+      readContentChrome(),
+    ]);
+    return new Response(JSON.stringify({ ...result, chrome }), { status: result ? 200 : 404, headers });
   } catch { return new Response(null, { status: 503, headers }); }
 }

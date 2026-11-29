@@ -345,5 +345,9 @@ export function contentMigrations(sql: { raw(text: string): unknown }) {
             );
             ${CONTENT_REFERENCE_NATIVE_SCHEMA}
         `)),
+    }, {
+        name: "20261128_000017_category_translations",
+        up: ({ db }: { db: { execute(query: unknown): Promise<unknown> } }) =>
+            db.execute(sql.raw("ALTER TABLE mosaic_categories ADD COLUMN translations jsonb")),
     }];
 }

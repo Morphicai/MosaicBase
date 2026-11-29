@@ -14,6 +14,37 @@ test('namespace and locale caches are separate, caller mutation does not poison 
   assert.equal((await sdk.load('portal', 'zh-CN')).key, 'onezh-CN');
   await sdk.load('other', 'en-US'); assert.equal(f.calls(), 3);
 });
+test('resolved locale metadata shares the existing cache and is isolated from callers', async () => {
+  let calls = 0;
+  const sdk = new I18nSDK({ get: async () => {
+    calls++;
+    return { code: 200, data: {
+      namespace: 'portal', locale: 'ar', messages: { 'nav.news': 'News' }, resolvedLocales: { 'nav.news': 'en-US' },
+    } };
+  } } as unknown as BaseHttpService);
+  const copy = await sdk.loadResolved('portal', 'ar');
+  assert.equal(copy.resolvedLocales?.['nav.news'], 'en-US');
+  copy.resolvedLocales!['nav.news'] = 'ar';
+  assert.equal((await sdk.loadResolved('portal', 'ar')).resolvedLocales?.['nav.news'], 'en-US');
+  assert.deepEqual(await sdk.load('portal', 'ar'), { 'nav.news': 'News' });
+  assert.equal(calls, 1);
+});
+test('exact reads have their own cache and reject incorrect language metadata', async () => {
+  let calls = 0;
+  let language = 'fr';
+  const sdk = new I18nSDK({ get: async (path: string) => {
+    calls++;
+    const exact = path.endsWith('&exact=true');
+    return { code: 200, data: { namespace: 'portal', locale: 'fr',
+      messages: { key: exact ? 'Bonjour' : 'Hi' }, resolvedLocales: { key: exact ? language : 'en-US' } } };
+  } } as any);
+  assert.deepEqual(await sdk.load('portal', 'fr'), { key: 'Hi' });
+  await Promise.all([sdk.loadExact('portal', 'fr'), sdk.loadExact('portal', 'fr')]);
+  assert.equal(calls, 2);
+  language = 'en-US';
+  await assert.rejects(sdk.refreshExact('portal', 'fr'), /exact-language/);
+  assert.deepEqual(await sdk.load('portal', 'fr'), { key: 'Hi' });
+});
 test('clearing or expiration reloads changed values', async () => {
   const f = fixture(), sdk = new I18nSDK(f.http);
   await sdk.load('portal'); f.change(); sdk.clearCache(); assert.equal(await sdk.t('portal', 'key'), 'twozh-CN');

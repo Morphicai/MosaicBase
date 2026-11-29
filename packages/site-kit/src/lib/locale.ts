@@ -12,6 +12,18 @@
 /** 站点配置不可达且没有旧值可用时，proxy 回退到的默认语言。 */
 export const FALLBACK_LANGUAGE = "en-US";
 
+const RTL_SCRIPTS = new Set(['Adlm', 'Arab', 'Armi', 'Avst', 'Hebr', 'Mand', 'Merc', 'Mero', 'Narb', 'Nbat',
+    'Nkoo', 'Orkh', 'Palm', 'Phli', 'Phlp', 'Phnx', 'Prti', 'Rohg', 'Samr', 'Sarb', 'Sogd', 'Sogo', 'Syrc', 'Thaa', 'Yezi']);
+
+export function writingDirection(locale: string): 'ltr' | 'rtl' {
+    try {
+        const script = new Intl.Locale(locale).maximize().script;
+        return script && RTL_SCRIPTS.has(script) ? 'rtl' : 'ltr';
+    } catch {
+        return 'ltr';
+    }
+}
+
 /**
  * URL 里的语言段只支持带地区的写法（`zh-CN`），不支持单独的 `zh`：
  * 两个字母的单段容易与普通路由冲突。

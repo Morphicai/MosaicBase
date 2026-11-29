@@ -1,15 +1,18 @@
 import { Catch, HttpException, ExceptionFilter, ArgumentsHost } from "@nestjs/common";
 import { Logger } from "./log4j.util";
 import { sanitizeLogUrl } from "./log-sanitize";
+import { apiMessage, apiRequestId, type ReadApiLanguages } from "./api-message";
 
 @Catch(HttpException)
 export class HttpExceptionsFilter implements ExceptionFilter {
-    catch(exception: any, host: ArgumentsHost) {
+    constructor(private readonly readApiLanguages?: ReadApiLanguages) {}
+
+    async catch(exception: any, host: ArgumentsHost) {
         const ctx = host.switchToHttp();
         const response = ctx.getResponse();
         const request = ctx.getRequest();
         const status = exception.getStatus();
-        const requestId = String(request.headers?.["x-mosaic-request-id"] || request.headers?.["x-request-id"] || "");
+        const requestId = apiRequestId(request);
         const exceptionResponse = exception.getResponse();
         const logFormat = `-----------------------------------------------------------------------
         Request original url: ${sanitizeLogUrl(request.originalUrl)}
@@ -37,18 +40,22 @@ export class HttpExceptionsFilter implements ExceptionFilter {
         // 否则回落 HTTP 状态码——此前恒取 status 会把规范承诺的稳定业务码抹掉,
         // 且与无过滤器的测试环境行为不一致。
         const businessCode = typeof (exceptionResponse as any)?.code === "string" ? (exceptionResponse as any).code : status;
+        const localized = await apiMessage(businessCode, request, this.readApiLanguages, exceptionResponse?.messageParameters);
+        response.setHeader("X-Request-ID", requestId);
+        if (localized) response.setHeader("Cache-Control", "private, no-store");
         // 结构化载荷透传:message/error/code 之外的字段(failureCode、
         // grants/volumes/errors/conflicts 等清单)进 data,供 BFF 失败码归一
         // 与前端确认框渲染;此前只留 code/msg 会把清单吞掉。
         const structured = typeof exceptionResponse === "object" && exceptionResponse !== null
             ? Object.fromEntries(Object.entries(exceptionResponse as Record<string, unknown>)
-                .filter(([key]) => !["message", "error", "code"].includes(key)))
+                .filter(([key]) => !["message", "error", "code", "messageParameters"].includes(key)))
             : {};
         response.status(status).json({
             code: businessCode,
-            error: exceptionResponse?.message || exception.message,
-            msg: msg,
-            data: { requestId, ...structured },
+            error: localized?.text ?? (exceptionResponse?.message || exception.message),
+            msg: localized?.text ?? msg,
+            ...(localized && { messageLocale: localized.locale }),
+            data: { ...structured, requestId },
         });
     }
 }

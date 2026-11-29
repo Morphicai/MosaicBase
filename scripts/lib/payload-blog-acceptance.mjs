@@ -78,11 +78,12 @@ export async function verifyPayloadBrowser({ origin, englishHome, translatedHome
         await page.goto(detail, { waitUntil: "load" });
         await expect(page.locator('article[lang="sr-Latn"]').getByRole("heading", { name: translatedArticle, exact: true })).toBeVisible();
         await page.evaluate(() => { window.mosaicContentDocument = "blog"; });
+        await page.getByTestId("site-language-trigger").click();
         const [blogSaved, blogView] = await Promise.all([
             saveLanguage(),
             page.waitForResponse(response => response.url() === detail &&
                 response.request().headers().accept === "application/vnd.mosaic.content-blog+json", { timeout: 15000 }),
-            page.getByRole("combobox", { name: "Language" }).selectOption("en-US"),
+            page.getByRole("menuitemradio").and(page.locator('[lang="en-US"]')).click(),
         ]);
         assert.equal(blogSaved.status(), 200, "Portal accepted the selected Blog language");
         assert.equal(blogView.status(), 200, "Blog returned the translated view for the same URL");

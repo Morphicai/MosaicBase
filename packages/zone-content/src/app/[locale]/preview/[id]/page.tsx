@@ -2,8 +2,7 @@ import { withPublicSdk } from '@mosaic-base/site-kit/server';
 import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
 import { ArticleContent } from '@/components/article/ArticleContent';
-import { getEnabledSite } from '@mosaic-base/site-kit/server';
-import { uiText } from '@mosaic-base/site-kit';
+import { getEnabledSite, publicSiteText } from '@mosaic-base/site-kit/server';
 
 export const metadata: Metadata = { robots: { index: false, follow: false }, referrer: "no-referrer" };
 export const dynamic = 'force-dynamic';
@@ -28,21 +27,21 @@ export default async function PreviewPage({
   const site = await getEnabledSite(locale);
   if (!site) notFound();
 
-  const text = uiText(locale);
+  const copy = await publicSiteText(locale);
   const article = await withPublicSdk('content.articles', sdk => sdk.getPreview(id, token, locale)).catch(error => {
     if ((error as { status?: number }).status === 410) return 'removed' as const;
     throw error;
   });
   if (!article) notFound();
-  if (article === 'removed') return <main className="mx-auto max-w-2xl px-6 py-24"><p role="status" className="text-sm text-muted-foreground">{text.previewRemoved}</p></main>;
+  if (article === 'removed') return <main className="site-container py-24"><p role="status" className="text-sm text-muted-foreground">{copy['content.previewRemoved']}</p></main>;
 
   return (
     <div className="min-h-screen bg-background text-foreground">
       <div className="border-b bg-amber-50 px-4 py-2 text-center text-xs text-amber-800">
-        {text.previewBanner}
+        {copy['content.preview']}
       </div>
-      <main className="publication-shell">
-        <ArticleContent article={article} language={locale} />
+      <main className="site-container publication-shell publication-detail-shell">
+        <ArticleContent article={article} language={locale} copy={copy} />
       </main>
     </div>
   );

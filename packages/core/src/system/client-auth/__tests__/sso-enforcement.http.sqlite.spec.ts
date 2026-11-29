@@ -1,10 +1,15 @@
 import { AuthProviderSourceService } from "../auth-provider-source.service";
 import "../providers/__tests__/federation-test-runtime";
 import "reflect-metadata";
+import { HttpExceptionsFilter } from "../../../shared/libs/log4js/http-exceptions-filter";
+import { ExceptionsFilter } from "../../../shared/libs/log4js/exceptions-filter";
+import { formatApiMessage } from "../../../shared/libs/log4js/api-message";
+
+jest.mock("../../../shared/libs/log4js/log4j.util", () => ({ Logger: { info: jest.fn(), error: jest.fn() } }));
 import axios from "axios";
 import cookieParser from "cookie-parser";
 import { ConfigService } from "@nestjs/config";
-import { INestApplication } from "@nestjs/common";
+import { Controller, Get, INestApplication } from "@nestjs/common";
 import { JwtService } from "@nestjs/jwt";
 import { Test } from "@nestjs/testing";
 import { MemoryCacheService } from "@mosaic-base/cache-contract";
@@ -13,6 +18,8 @@ import { createPublicKey, createSign, generateKeyPairSync, KeyObject } from "cry
 import { createServer, Server } from "http";
 import request from "supertest";
 import { Connection, createConnection } from "typeorm";
+import { createPortal } from "../../../../../portal/src/server";
+import { createHttpAuthTransport } from "../../../../../auth-sdk/src/federation/transport";
 import { ClientUserEntity } from "../../../business/client-user/entities/client-user.entity";
 import { AuthProviderController } from "../auth-provider.controller";
 import { AuthStateStoreService } from "../auth-state-store.service";
@@ -41,6 +48,12 @@ import { LoginProtectionService } from "../../user/login-protection.service";
 
 const ISSUER = "https://idp.example.test";
 
+@Controller("response-test")
+class ResponseTestController {
+    @Get("unknown-error")
+    fail() { throw new Error("fixture-internal-error-details"); }
+}
+
 function signedIdToken(key: KeyObject, claims: Record<string, unknown>): string {
     const encode = (value: unknown) => Buffer.from(JSON.stringify(value)).toString("base64url");
     claims = { iat: Math.floor(Date.now() / 1000), ...claims };
@@ -61,6 +74,8 @@ describe("Enforced SSO HTTP → SQLite acceptance", () => {
     let database: Connection;
     let app: INestApplication;
     let upstream: Server;
+    let portal: Server;
+    let readLanguages: () => Promise<string[]>;
     let upstreamPort: number;
     const tokens = new Map<string, string>();
     const { privateKey } = generateKeyPairSync("rsa", { modulusLength: 2048 });
@@ -149,7 +164,7 @@ describe("Enforced SSO HTTP → SQLite acceptance", () => {
         const runtime = new AuthProviderRuntimeService(connections, realms, bindings, database.getRepository(AuthTransactionEntity),
             registry, state, { resolve: async () => ({ clientSecret: "fixture-secret" }) } as any, directory, sessions, sources, { establishSession: jest.fn() } as any);
         const module = await Test.createTestingModule({
-            controllers: [AuthProviderController],
+            controllers: [AuthProviderController, ResponseTestController],
             providers: [
                 { provide: AuthProviderRuntimeService, useValue: runtime },
                 { provide: LocalPasswordEnrollmentService, useValue: new LocalPasswordEnrollmentService(
@@ -165,10 +180,15 @@ describe("Enforced SSO HTTP → SQLite acceptance", () => {
         app = module.createNestApplication();
         app.setGlobalPrefix("api");
         app.use(cookieParser());
-        await app.init();
+        readLanguages = async () => ["en-US", "zh-CN", "fr-CA"];
+        app.useGlobalFilters(new ExceptionsFilter(), new HttpExceptionsFilter(() => readLanguages()));
+        await app.listen(0, "127.0.0.1");
+        portal = createPortal({ apiBaseUrl: (await app.getUrl()) + "/api" });
+        await new Promise<void>(resolve => portal.listen(0, "127.0.0.1", resolve));
     });
 
     afterAll(async () => {
+        if (portal) await new Promise<void>(resolve => portal.close(() => resolve()));
         await app?.close();
         await database?.close();
         await new Promise<void>((resolve) => upstream.close(() => resolve()));
@@ -177,7 +197,7 @@ describe("Enforced SSO HTTP → SQLite acceptance", () => {
         delete process.env.SQLITE_DATABASE_PATH;
     });
 
-    async function signIn(connectionKey: string, code: string, email: string, options?: { realmKey?: string; applicationKey?: string }) {
+    async function callbackPath(connectionKey: string, code: string, email: string, options?: { realmKey?: string; applicationKey?: string }) {
         const realmKey = options?.realmKey ?? "app";
         const started = await request(app.getHttpServer()).post(`/api/auth/realms/${realmKey}/begin`)
             .send({ connectionKey, ...(options?.applicationKey ? { applicationKey: options.applicationKey } : {}) });
@@ -187,7 +207,14 @@ describe("Enforced SSO HTTP → SQLite acceptance", () => {
             iss: ISSUER, aud: "fixture-client", sub: `sub-${code}`, nonce: url.searchParams.get("nonce"),
             exp: Math.floor(Date.now() / 1000) + 300, email,
         }));
-        return request(app.getHttpServer()).get("/api/auth/callback").query({ state: url.searchParams.get("state"), code });
+        return "/auth/callback?" + new URLSearchParams({ state: url.searchParams.get("state")!, code });
+    }
+
+    async function signIn(connectionKey: string, code: string, email: string, options?: { realmKey?: string; applicationKey?: string; language?: string; preference?: string }) {
+        const callback = request(app.getHttpServer()).get("/api" + await callbackPath(connectionKey, code, email, options));
+        if (options?.language) callback.set("Accept-Language", options.language);
+        if (options?.preference) callback.set("Cookie", `mosaic_locale=${options.preference}`);
+        return callback;
     }
 
     it("allows the enforcing connection to sign in with its enforced-domain email and binds it", async () => {
@@ -201,13 +228,91 @@ describe("Enforced SSO HTTP → SQLite acceptance", () => {
     });
 
     it("rejects the same email through another declaring connection with ssoRequired and no session", async () => {
-        const response = await signIn("hint-idp", "hint-bypass", "alice@corp.com");
+        const response = await signIn("hint-idp", "hint-bypass", "alice@corp.com", { language: "en-US" });
         expect(response.status).toBe(403);
-        expect(response.body).toMatchObject({ code: "ssoRequired" });
+        expect(response.body).toMatchObject({ code: "ssoRequired", messageLocale: "en-US", data: { bizCode: 200007 } });
+        const chinese = await signIn("hint-idp", "hint-bypass-zh", "alice@corp.com", { language: "en-US", preference: "zh-CN" });
+        expect(chinese.status).toBe(403);
+        expect(chinese.body).toMatchObject({ code: "ssoRequired", messageLocale: "zh-CN", data: { bizCode: 200007 } });
+        expect(chinese.body.msg).not.toBe(response.body.msg);
         expect(response.headers["set-cookie"]).toBeUndefined();
         // 绕行被拒不产生新账号、不移动邮箱绑定
         expect(await database.getRepository(ClientUserEntity).count()).toBe(1);
         expect(await database.getRepository(AuthAccountIdentifierEntity).count()).toBe(1);
+    });
+
+    it("preserves localized business errors and request identity through Portal and Auth SDK", async () => {
+        const cases = [
+            { language: "en-US", expected: "en-US" },
+            { language: "zh-CN;q=0.9, en-US;q=0.7", expected: "zh-CN" },
+            { language: "en-US", preference: "zh-CN", expected: "zh-CN" },
+            { language: "zh-CN", preference: "fr-CA", expected: "en-US" },
+        ];
+        const address = portal.address();
+        if (typeof address !== "object" || !address) throw new Error("Portal unavailable");
+        const seen = new Set<string>();
+        const run = async (input: typeof cases[number], index: number) => {
+            const path = await callbackPath("hint-idp", `portal-localization-${index}`, "alice@corp.com");
+            let upstreamResponse: Response;
+            const unexpected = async () => { throw new Error("Unexpected method"); };
+            const transport = createHttpAuthTransport({
+                async get<T>(path: string): Promise<T> {
+                    upstreamResponse = await fetch(`http://127.0.0.1:${address.port}/api${path}`, {
+                        headers: { "Accept-Language": input.language, ...(input.preference && { Cookie: `mosaic_locale=${input.preference}` }) },
+                    });
+                    const data = await upstreamResponse.clone().json();
+                    if (!upstreamResponse.ok) throw Object.assign(new Error("HTTP request failed"), { status: upstreamResponse.status, data });
+                    return data as T;
+                },
+                post: unexpected, put: unexpected, patch: unexpected, delete: unexpected,
+            }, new AbortController().signal);
+            const result = await transport.request({ method: "GET", path, noStore: true });
+            expect(result.error).toMatchObject({ code: "ssoRequired", status: 403, messageLocale: input.expected, retryable: false });
+            const response = upstreamResponse!;
+            const body = await response.json();
+            expect(body).toMatchObject({ code: "ssoRequired", messageLocale: input.expected, data: { bizCode: 200007 } });
+            expect(body.msg).toBe(result.error?.message);
+            expect(response.headers.get("cache-control")).toBe("private, no-store");
+            expect(response.headers.get("set-cookie")).toBeNull();
+            expect(response.headers.get("x-request-id")).toBe(body.data.requestId);
+            expect(body.data.requestId).toMatch(/^[0-9a-f-]{36}$/);
+            seen.add(body.data.requestId);
+            return body.msg;
+        };
+        const translated = await Promise.all(cases.map(run));
+        expect(translated[0]).not.toBe(translated[1]);
+        expect(translated[1]).toBe(translated[2]);
+        expect(translated[0]).toBe(translated[3]);
+        expect(seen.size).toBe(cases.length);
+
+        readLanguages = async () => ["en-US"];
+        try {
+            expect(await run({ language: "en-US", preference: "zh-CN", expected: "en-US" }, 4)).toBe(translated[0]);
+            readLanguages = async () => { throw new Error("Fixture unavailable"); };
+            expect(await run({ language: "zh-CN", expected: "zh-CN" }, 5)).toBe(translated[1]);
+            readLanguages = () => new Promise(() => {});
+            expect(await run({ language: "zh-CN", expected: "zh-CN" }, 6)).toBe(translated[1]);
+        } finally {
+            readLanguages = async () => ["en-US", "zh-CN", "fr-CA"];
+        }
+    });
+
+    it("returns a generic message and preserves the caller's request ID for unknown errors", async () => {
+        const response = await request(portal).get("/api/response-test/unknown-error")
+            .set("X-Request-ID", "response-fixture").set("Accept-Language", "zh-CN").expect(500);
+        expect(response.headers["cache-control"]).toBe("no-store");
+        expect(response.headers["x-request-id"]).toBe("response-fixture");
+        expect(response.body).toEqual({ code: 500, msg: "Internal server error", data: { requestId: "response-fixture" } });
+    });
+
+    it("interpolates only declared public message parameters and falls back for an unusable template", () => {
+        const definition = { translations: { "zh-CN": "使用 {provider} 登录", "en-US": "Use your company sign-in" }, parameters: ["provider"] };
+        expect(formatApiMessage(definition, "zh-CN", { provider: "North Team", internalToken: "unused" }))
+            .toEqual({ text: "使用 North Team 登录", locale: "zh-CN" });
+        expect(formatApiMessage(definition, "zh-CN", { provider: { internalToken: "unused" } }))
+            .toEqual({ text: "Use your company sign-in", locale: "en-US" });
+        expect(formatApiMessage({ ...definition, translations: { ...definition.translations, "zh-CN": "{internalToken}" } }, "zh-CN", { internalToken: "unused" }))
+            .toEqual({ text: "Use your company sign-in", locale: "en-US" });
     });
 
     it("signs in a non-enforced email through an ordinary connection", async () => {

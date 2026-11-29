@@ -26,9 +26,9 @@ export class AdminSsoController {
     @Get("public-config")
     @AnonymousAuth("external")
     @ApiOperation({ summary: "管理域 SSO 登录方式(只含展示名与跳转入口,无任何配置细节)" })
-    async publicConfig(@Query("applicationKey") applicationKey?: string): Promise<ResultData> {
+    async publicConfig(@Query("applicationKey") applicationKey?: string, @Query("locale") locale?: string): Promise<ResultData> {
         // applicationKey 缺省 admin-app;第三应用(admin-prebind 泳道)传自己的 key 列自己的方式(D11)。
-        return ResultData.ok(await this.runtime.adminPublicConfig(applicationKey?.trim() || undefined));
+        return ResultData.ok(await this.runtime.adminPublicConfig(applicationKey?.trim() || undefined, locale));
     }
 
     @Post("sso/exchange")

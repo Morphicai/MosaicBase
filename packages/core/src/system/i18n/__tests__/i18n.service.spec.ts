@@ -5,6 +5,7 @@
  */
 import { BadRequestException, NotFoundException } from "@nestjs/common";
 import { I18nService } from "../i18n.service";
+import { createTextReferenceResolver, isPublicTextReference, type MetadataReference, type TranslationReference } from "@mosaic-base/site-contract";
 
 const mkRepo = (rows: any[] = []) => ({
     manager: { getRepository: jest.fn(() => ({ findOne: jest.fn().mockResolvedValue({ contentRevision: 7 }) })) },
@@ -49,6 +50,26 @@ describe("I18nService", () => {
         it("namespace 无键抛 404", async () => {
             await expect(svc(mkRepo([])).publicRead("nope", "zh-CN")).rejects.toThrow(NotFoundException);
         });
+
+        it("keeps fallback languages out of exact locale reads", async () => {
+            const service = svc(mkRepo(rows));
+            await expect(service.publicReadResolved("portal", "en-US", true)).resolves.toEqual({
+                messages: { a: "A" }, resolvedLocales: { a: "en-US" },
+            });
+            await expect(service.publicRead("portal", "en-US")).resolves.toEqual({ a: "A", b: "乙" });
+        });
+
+        it("uses the full target locale, site default and English for seeded public labels", async () => {
+            const repo = mkRepo([
+                { key: "nav.news", translations: { "fr-CA": "Actualités", fr: "Infos", "zh-CN": "新闻", "en-US": "News" } },
+                { key: "nav.articles", translations: { fr: "Articles du site", "en-US": "Articles" } },
+                { key: "nav.announcements", translations: { "zh-CN": "公告", "en-US": "Announcements" } },
+            ]);
+            const service = new I18nService(repo as any, undefined, undefined, { get: async () => ({ defaultLanguage: "fr" }) } as any);
+            expect(await service.publicRead("portal", "fr-CA")).toEqual({
+                "nav.news": "Actualités", "nav.articles": "Articles du site", "nav.announcements": "Announcements",
+            });
+        });
     });
 
     describe("create 校验", () => {
@@ -65,6 +86,47 @@ describe("I18nService", () => {
         });
     });
 
+});
+
+describe("shared text references", () => {
+    const brand: MetadataReference = { kind: "ref", scope: "shared", group: "brand", field: "name" };
+    const message: TranslationReference = {
+        kind: "message", namespace: "portal", key: "signIn", fallback: { text: "Sign in", locale: "en-US" },
+        parameters: { brand },
+    };
+
+    it("resolves mixed fragments and reuses reads across multiple consumers", async () => {
+        const messages = jest.fn(async () => ({ signIn: "{brand}にログイン" }));
+        const metadata = jest.fn(async () => ({ text: "Mosaic", locale: "ja" }));
+        const resolve = createTextReferenceResolver({ messages, metadata }, "ja", "en-US");
+        const label = { kind: "text", parts: ["→ ", message, " · ", brand] } as const;
+        const value = { kind: label.kind, parts: [...label.parts] };
+        await expect(Promise.all([resolve(value, 100), resolve(message, 100)])).resolves.toEqual([
+            { text: "→ Mosaicにログイン · Mosaic", locale: "ja" },
+            { text: "Mosaicにログイン", locale: "ja" },
+        ]);
+        expect(messages).toHaveBeenCalledTimes(1);
+        expect(metadata).toHaveBeenCalledTimes(1);
+        expect(metadata).toHaveBeenCalledWith(brand, "ja");
+    });
+
+    it("tries default language and falls back to stored text when sources disappear", async () => {
+        const metadata = jest.fn(async () => undefined);
+        const resolve = createTextReferenceResolver({
+            messages: async (_, locale) => locale === "en-US" ? { signIn: "Continue" } : {},
+            metadata,
+        }, "fr", "en-US");
+        await expect(resolve(message, 100)).resolves.toEqual({ text: "Continue", locale: "en-US" });
+        await expect(resolve(message, 7)).resolves.toEqual(message.fallback);
+        await expect(resolve(brand, 100, { text: "Company" })).resolves.toEqual({ text: "Company" });
+    });
+
+    it("rejects private references including references inside a message", () => {
+        const privateReference = { ...brand, scope: "app:demo" };
+        expect(isPublicTextReference(brand, 100)).toBe(true);
+        expect(isPublicTextReference(privateReference, 100)).toBe(false);
+        expect(isPublicTextReference({ ...message, parameters: { brand: privateReference } }, 100)).toBe(false);
+    });
 });
 
 describe("listEntries", () => {

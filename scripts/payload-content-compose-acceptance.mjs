@@ -208,7 +208,7 @@ async function homepage(expected) {
     const response = await fetch(portal, { signal: AbortSignal.timeout(15000) });
     assert.ok(response.ok, `Portal homepage returned ${response.status}`);
     const html = await response.text();
-    const heading = html.match(/<h1 id="home-title"[^>]*>([^<]+)<\/h1>/)?.[1];
+    const heading = html.match(/<h1 id="home-title"[^>]*>(?:<bdi[^>]*>)?([^<]+)/)?.[1];
     assert.equal(heading, expected, 'Homepage did not render the expected title');
     return html;
 }
@@ -293,6 +293,18 @@ try {
     assert.equal((await fetch(admin + '/setup', { signal: AbortSignal.timeout(15000) })).status, 200);
     await api('/setup/initialize', { method: 'POST', body: { account, password, siteName } });
     const { accessToken: token } = await api('/login', { method: 'POST', body: { account, password } });
+    const seededBlog = await api('/category/code/blog', { token });
+    assert.equal(seededBlog.translations['en-US'].name, 'Blog');
+    assert.equal(seededBlog.translations['zh-CN'].name, '博客');
+    for (const [locale, label] of [['en-US', 'News'], ['zh-CN', '新闻']]) {
+        const response = await fetch(portal + '/api/i18n/portal?locale=' + locale);
+        assert.equal(response.status, 200);
+        const { messages, resolvedLocales } = (await response.json()).data;
+        assert.equal(messages['nav.news'], label);
+        assert.equal(resolvedLocales['nav.news'], locale);
+        for (const key of ['home.latest', 'content.onThisPage', 'auth.callback.cancelled', 'profile.title']) assert.ok(messages[key]?.trim(), key);
+    }
+    console.log('PASS fresh Setup seeds editable bilingual category and public dictionary records');
     let verifyUpgrade;
     if (candidateCore) {
         const { seedPayloadUpgrade } = await import('./lib/payload-content-upgrade.mjs');
@@ -301,7 +313,7 @@ try {
         await docker([...base, 'up', '-d', '--no-deps', '--no-build', '--force-recreate', '--wait', '--wait-timeout', '120', 'core'], { stream: true });
         await verifyUpgrade();
     }
-    await homepage(siteName);
+    assert.ok(!(await homepage(siteName)).includes('id="home-latest"'), 'Fresh site can render without registered publications');
     await api('/system/content/home-copy/home.hero.title', { method: 'PUT', token, body: { value: englishHome } });
     await api('/system/dictionary', { method: 'POST', token, status: 409,
         body: { collection: 'dynamic-content', key: 'home.hero.title', value: 'Rejected legacy write' } });
@@ -395,7 +407,11 @@ try {
                 } });
                 return draft;
             };
-            const release = await publish(news, 'New release on Mosaic');
+            const release = await publish(news, 'New release on Mosaic', {
+                content: '<p>New release on Mosaic body</p><h2>Overview</h2><p>The first paragraph.</p><h2>Configuration</h2><p>Choose an enabled application.</p>' +
+                    '<h2>Results</h2><table><thead><tr>' + '<th scope="col">A wide heading</th>'.repeat(8) +
+                    '</tr></thead><tbody><tr>' + '<td>Example</td>'.repeat(8) + '</tr></tbody></table><pre>' + 'very_long_setting_name'.repeat(20) + '</pre>',
+            });
             const notice = await publish(notices, 'Maintenance announcement');
             await publish({ id: (await api('/category/code/' + env.MOSAIC_CONTENT_BLOG_CATEGORY, { token })).id, code: 'publication-long-title' },
                 'An editorial guide for teams publishing multilingual articles across several independent applications');
@@ -425,6 +441,8 @@ try {
                 }
             }
             for (const [path, snippet] of expected) await checkPage(path, snippet);
+            const homeWithStories = await checkPage('/', 'Latest updates');
+            assert.match(homeWithStories, new RegExp('href="/news/' + release.id + '"'));
             const newsPage = await checkPage('/news', 'New release on Mosaic');
             assert.ok(!newsPage.includes('Maintenance announcement'));
             assert.equal((await fetch(portal + '/news/' + notice.id)).status, 404);
@@ -436,6 +454,48 @@ try {
             assert.equal((await json.json()).data.article.title, 'New release on Mosaic');
             assert.equal((await fetch(portal + '/blog-render')).status, 404);
             console.log('PASS optional Content prefixes register without taking another route, share scoped HTML/JSON and preserve the public article boundary');
+
+            const site = await api('/site', { token });
+            await api('/site', { token, method: 'PUT', body: { expectedPresentationRevision: site.presentationRevision, expectedPolicyRevision: site.policyRevision,
+                config: { ...site.config, enabledLanguages: [...site.config.enabledLanguages, 'fr-CA', 'ar'] } } });
+            const { list: portalMessages } = await api('/system/i18n/entries?namespace=portal&pageSize=200', { token });
+            const newsWord = portalMessages.find(row => row.key === 'nav.news');
+            await api('/system/i18n/entries/' + newsWord.id, { token, method: 'PUT', body: {
+                expectedRevision: newsWord.rowRevision, translations: { ...newsWord.translations, 'fr-CA': 'Actualités' },
+            } });
+            const signInWord = portalMessages.find(row => row.key === 'site.signInTitle');
+            await api('/system/i18n/entries/' + signInWord.id, { token, method: 'PUT', body: {
+                expectedRevision: signInWord.rowRevision, translations: { ...signInWord.translations, ar: 'تسجيل الدخول' },
+            } });
+            const arabicTitle = 'إصدار جديد لمنصة موزاييك';
+            const arabicArticle = await publish(news, arabicTitle, {
+                language: 'ar', slug: 'release-note-ar', content: '<p>دليل إعداد منصة موزاييك</p><h2>المقدمة</h2><h2>الإعداد</h2><h2>النتيجة</h2>',
+            });
+            const translatedCategory = await api('/category/' + news.id, { token, method: 'PUT', body: {
+                translations: { 'fr-CA': { name: 'Nouveautés du produit', description: 'Les mises à jour du produit' } },
+            } });
+            assert.equal(translatedCategory.translations['fr-CA'].name, 'Nouveautés du produit');
+            const readFrench = async (path, expectedCopy) => {
+                const response = await fetch(portal + path, { headers: { 'Accept-Language': 'fr-CA' } });
+                assert.equal(response.status, 200, path);
+                const html = await response.text();
+                assert.ok(html.includes(expectedCopy), path + ' did not render ' + expectedCopy);
+                return html;
+            };
+            const newsFrench = await readFrench('/news', 'Actualités');
+            assert.ok(newsFrench.includes('No published articles yet'), 'Missing French copy falls back to English');
+            await readFrench('/article', 'Nouveautés du produit');
+            await readFrench('/article/' + news.id, 'Nouveautés du produit');
+            assert.match(await readFrench('/article/content/' + release.id, 'Nouveautés du produit'), /<article[^>]*lang="en-US"/);
+            const homeDeadline = Date.now() + 70000;
+            let frenchHome = '';
+            while (!frenchHome.includes('Actualités')) {
+                frenchHome = await fetch(portal, { headers: { 'Accept-Language': 'fr-CA' } }).then(response => response.text());
+                assert.ok(frenchHome.includes('Actualités') || Date.now() < homeDeadline, 'French navigation did not reach the homepage');
+                if (!frenchHome.includes('Actualités')) await delay(500);
+            }
+            assert.ok(frenchHome.includes('Announcements'), 'Missing French navigation label falls back to English');
+            console.log('PASS operator-added fr-CA dictionary and category on homepage, directory, category and fallback article');
 
             const group = '/manage/content/metadata/groups/shared/' + env.MOSAIC_CONTENT_SECTIONS_GROUP;
             const owner = (path, method, body) => api(group + path, { token, method, body });
@@ -464,22 +524,78 @@ try {
             if (sectionsScreenshots) {
                 const { chromium } = await import('playwright');
                 const { expect } = await import('playwright/test');
+                const source = await api('/auth/onboarding/sources', { token, method: 'POST', body: {
+                    providerKind: 'username-password', displayName: 'Local password', values: {
+                        allowUsername: true, allowEmail: false, allowPhone: false, registrationEnabled: true,
+                        minimumPasswordLength: 10, maximumPasswordLength: 128,
+                    },
+                } });
+                await api(`/auth/control/connections/${source.sourceKey}/status`, { token, method: 'POST', body: { enabled: true } });
+                await api('/auth/control/realms/default-client/connections', { token, method: 'POST', body: {
+                    connectionId: String(source.source.connectionId), enabled: true, isDefault: true,
+                } });
                 const edge = await chromium.launch({ channel: 'msedge', headless: true });
                 try {
-                    const desktop = await edge.newPage({ locale: 'en-US', viewport: { width: 1360, height: 950 } });
+                    const desktop = await edge.newPage({ locale: 'en-US', viewport: { width: 1440, height: 950 } });
+                    await desktop.goto(portal + '/');
+                    await desktop.getByRole('banner').getByRole('button', { name: 'Publications', exact: true }).press('Enter');
+                    await expect(desktop.getByRole('banner').getByRole('link', { name: 'Blog', exact: true })).toBeVisible();
+                    const homeNav = await desktop.getByRole('banner').getByRole('link').evaluateAll(links => links.map(link => link.getAttribute('href')));
+                    const homeFooter = await desktop.getByRole('contentinfo').innerText();
                     await desktop.goto(portal + '/blog');
+                    const publications = desktop.getByRole('banner').getByRole('button', { name: 'Publications', exact: true });
+                    await publications.press('Enter');
+                    await expect(desktop.getByRole('banner').getByRole('link', { name: 'Blog', exact: true })).toHaveAttribute('aria-current', 'page');
+                    assert.deepEqual(await desktop.getByRole('banner').getByRole('link').evaluateAll(links => links.map(link => link.getAttribute('href'))), homeNav);
+                    assert.equal(await desktop.getByRole('contentinfo').innerText(), homeFooter);
+                    await publications.press('Escape');
+                    await expect(publications).toBeFocused();
+                    await expect(desktop.locator('.publication-sections').getByRole('link', { name: 'Blog', exact: true })).toHaveAttribute('aria-current', 'page');
                     await expect(desktop.getByRole('heading', { name: 'Blog', exact: true })).toBeVisible();
                     await expect(desktop.getByRole('heading', { name: /An editorial guide/ })).toBeVisible();
                     assert.ok(await desktop.locator('.publication-cover img').count());
-                    assert.ok(await desktop.locator('.publication-cover:not(:has(img))').count());
+                    const placeholder = desktop.locator('.publication-cover .site-article-cover-placeholder').first();
+                    await expect(placeholder).toBeVisible();
+                    const placeholderSize = await placeholder.boundingBox();
+                    const coverSize = await desktop.locator('.publication-cover:has(img)').first().boundingBox();
+                    assert.ok(Math.abs(placeholderSize.height / placeholderSize.width - coverSize.height / coverSize.width) < .01);
                     await desktop.screenshot({ path: `${sectionsScreenshots}/blog-desktop.png`, fullPage: true });
+                    await desktop.goto(portal + '/article/content/' + release.id);
+                    for (const selector of ['.publication-crumbs', 'article h1', '.publication-share', '.publication-prose']) {
+                        const { x, width } = await desktop.locator(selector).boundingBox();
+                        assert.ok(Math.abs(x + width / 2 - 720) <= 1, selector + ' should be centered');
+                        assert.ok(width <= 736, selector + ' should fit the reading column');
+                    }
+                    await expect(desktop.getByRole('navigation', { name: 'On this page' })).toBeVisible();
+                    await desktop.getByRole('navigation', { name: 'On this page' }).getByRole('link', { name: 'Results' }).click();
+                    assert.equal(new URL(desktop.url()).hash, '#article-section-3');
+                    for (const width of [320, 390]) {
+                        await desktop.setViewportSize({ width, height: 800 });
+                        await expect(desktop.locator('article table')).toBeVisible();
+                        assert.equal(await desktop.evaluate(() => document.documentElement.scrollWidth), width);
+                        assert.ok(await desktop.locator('article pre').evaluate(element => element.scrollWidth > element.clientWidth));
+                    }
+                    await desktop.setViewportSize({ width: 1440, height: 950 });
+                    await desktop.getByRole('button', { name: 'Appearance' }).focus();
+                    await desktop.keyboard.press('Enter');
+                    await desktop.getByRole('menuitemradio', { name: 'Dark' }).click();
+                    await expect(desktop.locator('html')).toHaveClass(/dark/);
+                    const signIn = desktop.getByRole('button', { name: 'Sign In', exact: true });
+                    await signIn.focus();
+                    await desktop.keyboard.press('Enter');
+                    await expect(desktop.getByRole('dialog', { name: 'Sign in' })).toBeVisible();
+                    await desktop.screenshot({ path: `${sectionsScreenshots}/login-dark.png` });
+                    await desktop.keyboard.press('Escape');
+                    await expect(signIn).toBeFocused();
+                    await desktop.screenshot({ path: `${sectionsScreenshots}/article-desktop.png`, fullPage: true });
                     const mobile = await edge.newPage({ locale: 'en-US', viewport: { width: 360, height: 800 }, isMobile: true, hasTouch: true });
                     const errors = [];
                     mobile.on('pageerror', error => errors.push(error.message));
                     await mobile.goto(portal + '/blog/' + article.id);
                     await expect(mobile.getByRole('heading', { name: article.lastTitle })).toBeVisible();
                     const originalDocument = await mobile.evaluate(() => performance.timeOrigin);
-                    await mobile.getByRole('combobox', { name: 'Language' }).selectOption('zh-CN');
+                    await mobile.getByTestId('site-language-trigger').click();
+                    await mobile.getByRole('menuitemradio').and(mobile.locator('[lang="zh-CN"]')).click();
                     await expect(mobile.getByRole('heading', { name: '内容引擎验收文章' })).toBeVisible({ timeout: 18000 });
                     assert.equal(new URL(mobile.url()).pathname, '/blog/' + article.id);
                     assert.equal(await mobile.evaluate(() => performance.timeOrigin), originalDocument);
@@ -491,9 +607,87 @@ try {
                     await expect(mobile.getByRole('heading', { name: '发布动态', exact: true })).toBeVisible();
                     assert.ok(await mobile.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
                     assert.deepEqual(errors, []);
-                    console.log('PASS Edge desktop/mobile: covered and text-only cards, same-document translation, retained locale and no mobile overflow');
+                    console.log('PASS Edge desktop/mobile: cover and placeholder dimensions, same-document translation, retained locale and no mobile overflow');
+                    const french = await edge.newPage({ locale: 'en-US' });
+                    await french.goto(portal + '/article/content/' + release.id);
+                    const documentStart = await french.evaluate(() => performance.timeOrigin);
+                    await french.getByTestId('site-language-trigger').click();
+                    await french.getByRole('menuitemradio').and(french.locator('[lang="fr-CA"]')).click();
+                    await french.getByRole('banner').getByRole('button', { name: 'Publications', exact: true }).press('Enter');
+                    await expect(french.getByRole('banner').getByRole('link', { name: 'Actualités' })).toBeVisible();
+                    await expect(french.locator('article').getByText('Nouveautés du produit', { exact: true })).toBeVisible();
+                    assert.equal(new URL(french.url()).pathname, '/article/content/' + release.id);
+                    assert.equal(await french.evaluate(() => performance.timeOrigin), documentStart);
+                    await french.screenshot({ path: `${sectionsScreenshots}/article-fr-ca.png`, fullPage: true });
+                    console.log('PASS Edge runtime-added fr-CA language updates the navigation and category in the same document');
+                    const rtl = await edge.newPage({ locale: 'ar', viewport: { width: 320, height: 800 }, isMobile: true, hasTouch: true });
+                    await rtl.goto(portal + '/article/content/' + arabicArticle.id);
+                    await expect(rtl.locator('html')).toHaveAttribute('dir', 'rtl');
+                    await expect(rtl.getByRole('heading', { name: arabicTitle, exact: true, level: 1 })).toBeVisible();
+                    assert.equal(await rtl.evaluate(() => document.documentElement.scrollWidth), 320);
+                    await expect(rtl.getByText('On this page', { exact: true }).first()).toBeVisible();
+                    await rtl.goto(portal + '/auth?redirect=https://example.invalid/');
+                    await expect(rtl.getByRole('heading', { name: 'تسجيل الدخول' })).toBeVisible();
+                    await rtl.goto(portal + '/auth/login-embed');
+                    await expect(rtl.getByRole('heading', { name: 'تسجيل الدخول' })).toBeVisible();
+                    await rtl.goto(portal + '/auth/callback?auth_result=cancelled');
+                    await expect(rtl.getByRole('heading', { name: 'Sign-in was cancelled' }).locator('bdi')).toHaveAttribute('lang', 'en-US');
+                    const registered = await rtl.context().request.post(portal + `/api/auth/realms/default-client/connections/${source.sourceKey}/register`, {
+                        headers: { Origin: portal }, data: { username: 'public_site_reader', password: randomSecret() },
+                    });
+                    assert.equal((await registered.json()).code, 200);
+                    const accountPage = await rtl.goto(portal + '/profile');
+                    assert.ok((await accountPage.text()).includes('public_site_reader'));
+                    await expect(rtl.getByRole('heading', { name: 'public_site_reader', exact: true })).toBeVisible();
+                    await rtl.context().clearCookies();
+                    await rtl.goto(portal + '/profile');
+                    assert.equal(new URL(rtl.url()).pathname, '/auth');
+                    await expect(rtl.getByText('public_site_reader', { exact: true })).toHaveCount(0);
+                    console.log('PASS shared article grid, long-form navigation, keyboard login, theme, RTL, auth status and verified profile SSR');
+                    const editor = await edge.newPage({ locale: 'en-US' });
+                    await editor.goto(admin + '/login');
+                    await editor.locator('input[name="account"]').fill(account);
+                    await editor.locator('input[name="password"]').fill(password);
+                    await editor.getByRole('button', { name: /^(登录|Sign in)$/i }).click();
+                    await editor.waitForURL(admin + '/');
+                    await editor.goto(admin + '/categories');
+                    await editor.getByRole('row').filter({ hasText: 'Release news' }).getByRole('button', { name: /Edit|编辑/ }).click();
+                    const form = editor.getByRole('dialog');
+                    await form.locator('#cat-language').click();
+                    await editor.getByRole('option', { name: /français/i }).click();
+                    await expect(form.locator('#cat-local-name')).toHaveValue('Nouveautés du produit');
+                    const editedDescription = 'Mises à jour depuis le tableau de bord';
+                    await form.locator('#cat-local-description').fill(editedDescription);
+                    const [saved] = await Promise.all([
+                        editor.waitForResponse(response => response.request().method() === 'PUT' && response.url().endsWith('/api/categories/' + news.id)),
+                        form.getByRole('button', { name: /^(保存|Save)$/i }).click(),
+                    ]);
+                    assert.equal(saved.status(), 200);
+                    assert.equal((await api('/category/' + news.id, { token })).translations['fr-CA'].description, editedDescription);
+                    await readFrench('/article', editedDescription);
+                    console.log('PASS Edge Admin edits a category translation through its normal form and the public directory reads it');
                 } finally { await edge.close(); }
             }
+            for (let index = 1; index <= 11; index++) {
+                await publish(news, 'Pagination fixture ' + index, { slug: 'pagination-fixture-' + index });
+            }
+            const matchingPage = '/article/' + news.id + '?q=Pagination+fixture';
+            const firstPage = await checkPage(matchingPage, 'Pagination fixture');
+            assert.ok(firstPage.includes('q=Pagination+fixture&amp;page=2'));
+            const secondPage = await checkPage(matchingPage + '&page=2', 'Pagination fixture');
+            assert.ok(secondPage.includes('q=Pagination+fixture&amp;page=1'));
+            assert.ok(!secondPage.includes('New release on Mosaic'));
+            await checkPage('/article/' + news.id + '?q=nothing-matches-this', 'No matching articles');
+
+            await docker([...selected, 'stop', 'zone-content']);
+            try {
+                const outage = await checkPage('/', 'Latest updates are temporarily unavailable.');
+                assert.ok(outage.includes(englishHome));
+            } finally {
+                await docker([...selected, 'up', '-d', '--no-build', '--wait', '--wait-timeout', '120', 'zone-content']);
+            }
+            await checkPage('/', 'Latest updates');
+            console.log('PASS scoped search and pagination, home article feed fallback and recovery');
         }
         if (withBrowser) {
             const { verifyPayloadBrowser } = await import('./lib/payload-blog-acceptance.mjs');

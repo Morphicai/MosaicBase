@@ -15,6 +15,7 @@ import { ContentReferenceField } from "@/components/content-reference-field";
 import { changeMetadataReference } from "@/lib/content-references";
 import type { ContentReferenceValue } from "@mosaic-base/site-contract";
 import { changeExtensionValue, type SystemContentFields } from "@/lib/content-models-contract";
+import { languageName } from "@/components/language-picker";
 import type { CategoryInput, CategoryRow, SiteLanguages } from "@/lib/contracts";
 
 type Flat = CategoryRow & { depth: number; articlesLabel?: string };
@@ -22,7 +23,7 @@ type Flat = CategoryRow & { depth: number; articlesLabel?: string };
 const EMPTY: CategoryInput = { name: "", code: "", description: "", icon: null, parentId: null, sortWeight: 0, config: { maxCoverImages: 3, maxVersions: 10 } };
 
 function toEdit(c: CategoryRow): CategoryInput {
-  return { name: c.name, code: c.code, description: c.description || "", icon: c.icon ?? null, parentId: c.parentId ?? null, sortWeight: c.sortWeight ?? 0, config: { maxCoverImages: c.config?.maxCoverImages ?? 3, maxVersions: c.config?.maxVersions ?? 10 }, metadataReferences: c.metadataReferences };
+  return { name: c.name, code: c.code, description: c.description || "", translations: c.translations ?? undefined, icon: c.icon ?? null, parentId: c.parentId ?? null, sortWeight: c.sortWeight ?? 0, config: { maxCoverImages: c.config?.maxCoverImages ?? 3, maxVersions: c.config?.maxVersions ?? 10 }, metadataReferences: c.metadataReferences };
 }
 
 function ApiError({ message }: { message: string }) {
@@ -45,6 +46,7 @@ export function CategoryFormDialog({ mode, category, flat, canWrite, triggerLabe
   const [open, setOpen] = useState(false);
   const [form, setForm] = useState<CategoryInput>(mode === "edit" && category ? toEdit(category) : EMPTY);
   const [error, setError] = useState("");
+  const [language, setLanguage] = useState(languages?.defaultLanguage ?? "");
   const [refreshing, start] = useTransition();
   const [submitting, setSubmitting] = useState(false);
   const pending = refreshing || submitting;
@@ -66,6 +68,11 @@ export function CategoryFormDialog({ mode, category, flat, canWrite, triggerLabe
   }
   function setReference(path: string, value?: ContentReferenceValue) {
     setForm(current => ({ ...current, metadataReferences: changeMetadataReference(current.metadataReferences, path, value) }));
+  }
+  function setTranslation(field: "name" | "description", value: string) {
+    setForm(current => ({ ...current, translations: {
+      ...current.translations, [language]: { ...current.translations?.[language], [field]: value },
+    } }));
   }
 
   async function submit() {
@@ -122,6 +129,25 @@ export function CategoryFormDialog({ mode, category, flat, canWrite, triggerLabe
               <Input id="cat-desc" value={form.description || ""} maxLength={500} onChange={e => set("description", e.target.value)} placeholder={text("admin.ui.describewhatbelongsinthiscategory")} />
             </ContentReferenceField>
           </div>
+          {languages && language && <div className="space-y-3 rounded-lg border p-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <Label htmlFor="cat-language">{text("admin.category.translations")}</Label>
+              <Select value={language} onValueChange={setLanguage}>
+                <SelectTrigger id="cat-language" className="max-w-full"><SelectValue /></SelectTrigger>
+                <SelectContent>
+                  {languages.enabledLanguages.map(tag => <SelectItem key={tag} value={tag}>{languageName(tag, tag)}</SelectItem>)}
+                </SelectContent>
+              </Select>
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="cat-local-name">{text("admin.category.translatedname")}</Label>
+              <Input id="cat-local-name" value={form.translations?.[language]?.name ?? ""} maxLength={100} onChange={event => setTranslation("name", event.target.value)} />
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="cat-local-description">{text("admin.category.translateddescription")}</Label>
+              <Input id="cat-local-description" value={form.translations?.[language]?.description ?? ""} maxLength={500} onChange={event => setTranslation("description", event.target.value)} />
+            </div>
+          </div>}
           <IconPicker label={text("admin.category.iconlabel")} name={form.name} value={form.icon} onChange={icon => set("icon", icon)} disabled={pending} />
           <div className="grid grid-cols-2 gap-4">
             <div className="space-y-1.5">

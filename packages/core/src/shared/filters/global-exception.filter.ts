@@ -1,6 +1,7 @@
 import { ExceptionFilter, Catch, ArgumentsHost, HttpException, HttpStatus, Logger } from "@nestjs/common";
 import { Request, Response } from "express";
 import { SentryExceptionCaptured } from "@sentry/nestjs";
+import { apiMessage } from "../libs/log4js/api-message";
 
 /**
  * 全局异常过滤器
@@ -11,7 +12,7 @@ export class GlobalExceptionFilter implements ExceptionFilter {
     private readonly logger = new Logger(GlobalExceptionFilter.name);
 
     @SentryExceptionCaptured()
-    catch(exception: unknown, host: ArgumentsHost): void {
+    async catch(exception: unknown, host: ArgumentsHost): Promise<void> {
         const ctx = host.switchToHttp();
         const response = ctx.getResponse<Response>();
         const request = ctx.getRequest<Request>();
@@ -21,6 +22,8 @@ export class GlobalExceptionFilter implements ExceptionFilter {
 
         // 提取错误信息
         const errorInfo = this.extractErrorInfo(exception);
+        const localized = await apiMessage(errorInfo.code, request, undefined, errorInfo.messageParameters);
+        if (localized && !response.headersSent) response.setHeader("Cache-Control", "private, no-store");
 
         // 生成错误响应
         const errorResponse = {
@@ -28,7 +31,8 @@ export class GlobalExceptionFilter implements ExceptionFilter {
             timestamp: new Date().toISOString(),
             path: request.url,
             method: request.method,
-            message: status >= 500 ? "服务内部错误" : errorInfo.message,
+            message: status >= 500 ? "服务内部错误" : localized?.text ?? errorInfo.message,
+            ...(localized && { messageLocale: localized.locale }),
             error: errorInfo.error,
             ...(errorInfo.code ? { code: errorInfo.code } : {}),
             // 结构化载荷透传(failureCode 与 grants/volumes/errors 等清单字段),
@@ -88,14 +92,14 @@ export class GlobalExceptionFilter implements ExceptionFilter {
      * @param exception 异常对象
      * @returns 错误信息
      */
-    private extractErrorInfo(exception: unknown): { message: string; error: string; code?: string; extras?: Record<string, unknown> } {
+    private extractErrorInfo(exception: unknown): { message: string; error: string; code?: string; messageParameters?: unknown; extras?: Record<string, unknown> } {
         if (exception instanceof HttpException) {
             const response = exception.getResponse();
             const code = typeof response === "object" && response !== null && typeof (response as any).code === "string"
                 ? (response as any).code : undefined;
             let extras: Record<string, unknown> | undefined;
             if (typeof response === "object" && response !== null) {
-                const reserved = new Set(["message", "error", "code", "statusCode", "timestamp", "path", "method", "requestId"]);
+                const reserved = new Set(["message", "error", "code", "statusCode", "timestamp", "path", "method", "requestId", "messageParameters"]);
                 extras = Object.fromEntries(Object.entries(response as Record<string, unknown>).filter(([key]) => !reserved.has(key)));
                 if (Object.keys(extras).length === 0) extras = undefined;
             }
@@ -103,6 +107,7 @@ export class GlobalExceptionFilter implements ExceptionFilter {
                 message: typeof response === "string" ? response : (response as any).message || exception.message,
                 error: exception.name,
                 code,
+                messageParameters: typeof response === "object" && response !== null ? (response as Record<string, unknown>).messageParameters : undefined,
                 extras,
             };
         }

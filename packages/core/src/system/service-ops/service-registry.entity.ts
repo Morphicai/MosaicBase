@@ -1,5 +1,6 @@
 import { Column, CreateDateColumn, Entity, Index, PrimaryGeneratedColumn, UpdateDateColumn } from "typeorm";
 import { ServiceTrustLevel } from "./service-trust.constants";
+import type { TextReference } from "@mosaic-base/site-contract";
 
 /**
  * 服务目录专表。曾经复用字典集合行,但字典是通用业务数据的地盘——
@@ -58,6 +59,9 @@ export class ServiceRegistryEntity {
 
     @Column({ name: "menu_title", length: 100, nullable: true })
     menuTitle: string | null;
+
+    @Column({ name: "menu_title_reference", type: "simple-json", nullable: true })
+    menuTitleReference: TextReference | null;
 
     @Column({ name: "menu_icon", length: 50, nullable: true })
     menuIcon: string | null;

@@ -3,6 +3,7 @@ import { notFound, redirect } from 'next/navigation';
 import type { ContentRoot } from '../../lib/content-path';
 import { BlogUnavailable, BlogView } from './BlogView';
 import { blogPreference, blogQuery, readBlog, readBlogMeta } from '../../lib/blog';
+import { publicSiteText } from '@mosaic-base/site-kit/server';
 
 export type Query = { q?: string | string[]; page?: string | string[] };
 export async function renderBlog(query: Query, entry?: string, fixedLanguage?: string, root: ContentRoot = 'blog', categoryId?: string) {
@@ -11,14 +12,14 @@ export async function renderBlog(query: Query, entry?: string, fixedLanguage?: s
   try {
     result = await readBlog(entry, keyword, page, fixedLanguage, root, categoryId);
   } catch {
-    return <BlogUnavailable language={fixedLanguage ?? (await blogPreference()).locale} root={root} />;
+    return <BlogUnavailable copy={await publicSiteText(fixedLanguage ?? (await blogPreference()).locale)} />;
   }
   if (!result) notFound();
   if (result.data.kind === 'redirect') {
     const params = new URLSearchParams({ ...(keyword ? { q: keyword } : {}), ...(page !== 1 ? { page: String(page) } : {}) });
     redirect('/blog/' + result.data.id + (params.size ? '?' + params : ''));
   }
-  return <BlogView key={JSON.stringify([root, categoryId, entry, keyword, page, fixedLanguage])} initial={result} keyword={keyword} fixedLanguage={fixedLanguage} />;
+  return <BlogView initial={result} keyword={keyword} fixedLanguage={fixedLanguage} />;
 }
 
 export async function blogMetadata(query: Query, entry?: string, fixedLanguage?: string, root: ContentRoot = 'blog', categoryId?: string): Promise<Metadata> {

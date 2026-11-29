@@ -1,4 +1,4 @@
-import { Module } from "@nestjs/common";
+import { forwardRef, Module } from "@nestjs/common";
 import { AuthModule } from "../auth/auth.module";
 import { ContentEngineModule } from "../content-engine/content-engine.module";
 import { OssModule } from "../oss/oss.module";
@@ -8,7 +8,7 @@ import { AppMetadataController, MetadataController, PublicMetadataController } f
 import { MetadataService } from "./metadata.service";
 
 @Module({
-    imports: [AuthModule, ContentEngineModule, OssModule, SiteModule, ServiceOpsModule],
+    imports: [forwardRef(() => AuthModule), ContentEngineModule, OssModule, SiteModule, ServiceOpsModule],
     controllers: [MetadataController, PublicMetadataController, AppMetadataController],
     providers: [MetadataService],
     exports: [MetadataService],

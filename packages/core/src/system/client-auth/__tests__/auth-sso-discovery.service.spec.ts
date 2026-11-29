@@ -1,7 +1,7 @@
 import { AuthSsoDiscoveryService } from "../auth-sso-discovery.service";
 
 describe("AuthSsoDiscoveryService", () => {
-    function setup() {
+    function setup(text?: ConstructorParameters<typeof AuthSsoDiscoveryService>[5]) {
         const connections: any[] = [];
         const realms: any[] = [];
         const bindings: any[] = [];
@@ -13,7 +13,7 @@ describe("AuthSsoDiscoveryService", () => {
             delete: jest.fn(async (_ns: string, key: string) => { store.delete(key); }),
         } as any;
         const repo = (rows: any[]) => ({ find: jest.fn(async () => rows) }) as any;
-        const service = new AuthSsoDiscoveryService(repo(connections), repo(realms), repo(bindings), repo(integrations), state);
+        const service = new AuthSsoDiscoveryService(repo(connections), repo(realms), repo(bindings), repo(integrations), state, text);
         return { service, connections, realms, bindings, integrations, store, state };
     }
 
@@ -45,6 +45,20 @@ describe("AuthSsoDiscoveryService", () => {
         await expect(service.discover("a@localhost")).resolves.toEqual({ mode: "default" });
         await expect(service.discover("")).resolves.toEqual({ mode: "default" });
         await expect(service.discover(42)).resolves.toEqual({ mode: "default" });
+    });
+
+    it("localizes the selected publication without caching one visitor's display name for another", async () => {
+        const text = { resolve: jest.fn(async (_: unknown, locale: string) => [{ text: locale === "zh-CN" ? "企业登录" : "Company sign-in", locale }]) };
+        const { service, connections, realms, bindings, state } = setup(text as unknown as ConstructorParameters<typeof AuthSsoDiscoveryService>[5]);
+        realms.push(realm("1", "app"));
+        connections.push(connection("10", "corp-idp", ["corp.com"], { ssoEnforced: true }));
+        bindings.push(binding("100", "1", "10", { bindingConfig: { displayNameReference: {
+            kind: "message", namespace: "portal", key: "auth.company", fallback: { text: "Company sign-in", locale: "en-US" },
+        } } }));
+        const route = { mode: "sso", realmKey: "app", connectionKey: "corp-idp", enforced: true };
+        await expect(service.discover("alice@corp.com", "zh-CN")).resolves.toEqual({ ...route, displayName: "企业登录" });
+        await expect(service.discover("alice@corp.com", "en-US")).resolves.toEqual({ ...route, displayName: "Company sign-in" });
+        expect(state.set).toHaveBeenCalledTimes(1);
     });
 
     it("never consults accounts: identical answers regardless of the local part", async () => {

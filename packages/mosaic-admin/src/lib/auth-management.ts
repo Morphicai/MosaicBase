@@ -1,4 +1,5 @@
 import { core, CoreError } from "./core";
+import type { MetadataReference, MetadataTextValue } from "@mosaic-base/site-contract";
 import type {
     OnboardingFieldDefinition,
     OnboardingAdapterManifest,
@@ -53,7 +54,7 @@ export type AuthBinding = {
     enabled: boolean;
     displayOrder: number;
     isDefault: boolean;
-    bindingConfig?: { displayName?: string };
+    bindingConfig?: { displayName?: string; displayNameReference?: MetadataReference | MetadataTextValue | null };
 };
 export type AuthDispute = {
     id: string;

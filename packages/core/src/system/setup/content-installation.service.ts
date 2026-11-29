@@ -5,6 +5,8 @@ import type { Connection, QueryRunner } from "typeorm";
 import { CategoryService } from "../category/category.service";
 import { ContentEngine } from "../content-engine/content-engine.service";
 import { SiteService } from "../site/site.service";
+import { publicSiteMessageSeed } from "../../shared/database/seed-definitions";
+import { PayloadI18nStore } from "../i18n/i18n-store";
 import type { InitializeSystemDto } from "./dto/initialize-system.dto";
 
 interface PairRow { installation_id: string; }
@@ -70,6 +72,21 @@ export class ContentInstallationService {
         await this.content.transaction(async req => {
             await this.site.initializeContentSite(req, { installationId, siteName: dto.siteName, siteDescription: dto.siteDescription });
             await this.categories.initializeContentCategories(req);
+            const translations = new PayloadI18nStore(this.content, undefined, req);
+            const namespace = publicSiteMessageSeed.rows[0].namespace;
+            const existing = await translations.entries({ namespace });
+            const keys = new Set(existing.list.map(row => row.key));
+            const missing = publicSiteMessageSeed.rows.filter(row => !keys.has(row.key));
+            if (missing.length) {
+                await translations.ensureNamespace(namespace);
+                const revision = (await translations.namespaceRevisions([namespace])).get(namespace) ?? 0;
+                if (!await translations.setNamespaceRevision(namespace, revision, revision + 1)) {
+                    throw new ConflictException("I18N_NAMESPACE_REVISION_CONFLICT");
+                }
+                for (const { key, translations: values } of missing) {
+                    await translations.insert(namespace, key, { translations: values, remark: null });
+                }
+            }
         });
     }
 }

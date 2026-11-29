@@ -61,7 +61,7 @@ export async function readRequestAuth(headers: Headers, config = false): Promise
       capabilityOptions: { 'auth.client': { realmKey } },
     } });
     const sdk = await (shell.getSdk as (key: string) => Promise<NodeCapabilities['auth.client']>)('auth.client');
-    const [session, publicConfig] = await Promise.all([sdk.getUser(), config ? sdk.getConfig() : null]);
+    const [session, publicConfig] = await Promise.all([sdk.getUser(), config ? readSiteLocale(headers).then(({ locale }) => sdk.getConfig(locale)) : null]);
     return { session, publicConfig };
   } catch {
     const unavailable = { data: null, error: { code: 'service_unavailable', message: 'Identity capability is unavailable', status: 503, retryable: true } } as const;

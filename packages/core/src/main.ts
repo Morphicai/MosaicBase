@@ -32,6 +32,7 @@ import { ExceptionsFilter } from "./shared/libs/log4js/exceptions-filter";
 import { initializeLogDirectory } from "./shared/utils/log-init";
 import { requestStatsMiddleware } from "./shared/utils/request-stats";
 import { SentryLoggerService } from "./shared/libs/sentry-logger.service";
+import { SiteService } from "./system/site/site.service";
 
 async function bootstrap() {
     // 初始化日志目录
@@ -146,7 +147,8 @@ async function bootstrap() {
     app.useGlobalInterceptors(new TransformInterceptor());
     // 所有异常
     app.useGlobalFilters(new ExceptionsFilter());
-    app.useGlobalFilters(new HttpExceptionsFilter());
+    const site = app.get(SiteService);
+    app.useGlobalFilters(new HttpExceptionsFilter(() => site.enabledLanguages()));
     // 获取配置端口
     const port = (config.get("app.port") as number) || 8084;
     const listenHost = process.env.APP_LISTEN_HOST;

@@ -143,6 +143,13 @@ export class ServiceOpsController {
         return ResultData.ok(await this.registry.rollbackGatewayConfig(key, this.by(req), baseline));
     }
 
+    @Put("services/:key/menu-title")
+    @Perm("platform:service:write")
+    async updateMenuTitle(@Param("key") key: string,
+        @Body() body: ServiceConfigurationBaseline & { reference: unknown }, @Req() req: Request): Promise<ResultData> {
+        return ResultData.ok(await this.registry.updateMenuTitle(key, body?.reference, this.by(req), body));
+    }
+
     @Delete("services/:key")
     @Perm("platform:service:write")
     @ApiOperation({ summary: "下线服务登记" })

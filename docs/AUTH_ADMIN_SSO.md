@@ -30,6 +30,8 @@ custom-ui methods never appear there.
    (`GET /api/auth/admin/public-config`, anonymous): only methods published to a Realm of an
    `admin-prebind`-lane application, `redirect` mode only. With no such method — or when Core is
    unreachable — the page falls back to password sign-in.
+   The request carries the Admin interface `locale`. Core resolves each published button name
+   for that locale and returns `nameLocale` when it knows the displayed text's language.
 2. The user clicks an SSO button → the Admin BFF `POST /api/auth/admin/sso/begin` (same-origin
    check, field allowlist) → the BFF proxies to the unified chain
    `POST /api/auth/realms/:realmKey/begin` with `{ connectionKey, applicationKey: "admin-app" }`.

@@ -4,7 +4,7 @@ import { useEffect, useImperativeHandle, type Ref } from "react";
 import { EditorContent, Node, useEditor, type JSONContent } from "@tiptap/react";
 import StarterKit from "@tiptap/starter-kit";
 import { Fragment, Slice } from "@tiptap/pm/model";
-import type { MetadataReference, MetadataTextValue } from "@mosaic-base/site-contract";
+import type { MetadataTextValue, MetadataReference, TranslationReference } from "@mosaic-base/site-contract";
 import { typeMetadataShortcut, shortcutIsPresent, type MetadataShortcut } from "@/components/editor/metadata-shortcut";
 import { dropMetadata, metadataTokenNode } from "@/components/editor/metadata-token";
 import { MetadataTokenPreviews, metadataTokenAttrs, plainMetadataNode as token, readPlainMetadata } from "@/components/editor/metadata-token-view";
@@ -12,7 +12,7 @@ import type { ReferenceTarget } from "@/lib/content-references";
 import { cn } from "@/lib/utils";
 
 type Part = MetadataTextValue["parts"][number];
-export type TextReferenceHandle = { insert: (reference: MetadataReference, range?: MetadataShortcut["range"]) => boolean; focus: () => void };
+export type TextReferenceHandle = { insert: (reference: MetadataReference | TranslationReference, range?: MetadataShortcut["range"]) => boolean; focus: () => void };
 
 const plainDocument = Node.create({ name: "doc", topNode: true, content: "paragraph" });
 const extensions = [
@@ -111,7 +111,10 @@ export function TextReferenceEditor({ parts, onChange, multiline = false, disabl
         ? { from: Math.min(initialSelection.from + 1, end), to: Math.min(initialSelection.to + 1, end) }
         : end);
     },
-    onUpdate({ editor }) { onChange(asParts(editor.getJSON())); },
+    onUpdate({ editor }) {
+      const next = asParts(editor.getJSON());
+      onChange(target.translations ? next : next.filter(part => typeof part === "string" || part.kind === "ref"));
+    },
   });
 
   useEffect(() => { editor?.setEditable(!disabled, false); }, [editor, disabled]);

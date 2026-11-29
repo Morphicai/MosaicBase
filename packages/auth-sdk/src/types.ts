@@ -39,6 +39,7 @@ export interface AuthError {
   message: string;
   status: number | null;
   retryable: boolean;
+  messageLocale?: string;
 }
 
 export type AuthResult<T> = { data: T; error: null } | { data: null; error: AuthError };
@@ -61,6 +62,7 @@ export interface AuthMethod {
   kind: string;
   slug: string;
   name: string;
+  nameLocale?: string;
   icon: string;
   /** Public login-method image; UI resolves themes and loading fallback. */
   logo?: { url: string; darkUrl?: string };

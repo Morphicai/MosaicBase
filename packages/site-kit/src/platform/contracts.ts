@@ -6,7 +6,7 @@ export interface SiteCapabilities {
   'content.articles': Pick<ArticleSDK, 'list' | 'getById' | 'getBySlug' | 'getPreview' | 'search'>;
   'content.dynamic': DynamicContentReader;
   'content.entries': Pick<ContentEntriesSDK, 'getSingleton' | 'getRecord' | 'list' | 'getMetadata'>;
-  'i18n.messages': Pick<I18nSDK, 'load' | 't' | 'clearCache' | 'refresh'>;
+  'i18n.messages': Pick<I18nSDK, 'load' | 't' | 'clearCache' | 'refresh'> & Partial<Pick<I18nSDK, 'loadResolved' | 'loadExact' | 'refreshExact' | 'resolveText'>>;
 }
 export type BrowserCapabilities = SiteCapabilities & { 'auth.client': AuthClient; 'platform.locale': BrowserLocale };
 export type NodeCapabilities = SiteCapabilities & { 'auth.client': ServerAuthClient; 'platform.locale': LocaleReader };

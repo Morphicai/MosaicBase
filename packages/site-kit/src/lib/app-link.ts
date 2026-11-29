@@ -35,5 +35,8 @@ export function isAppLocal(href: string, appRoots: readonly string[], currentPat
     const hrefLanguage = languageFromPathname(href);
     const currentLanguage = languageFromPathname(currentPathname);
     if (hrefLanguage && currentLanguage && hrefLanguage !== currentLanguage) return false;
-    return root === hrefAppRoot(currentPathname) || appRoots.includes(root);
+    // A section with both prefixed and plain routes must also refresh its root layout
+    // when moving between a fixed language and the visitor preference.
+    if (root === hrefAppRoot(currentPathname)) return hrefLanguage === currentLanguage;
+    return appRoots.includes(root);
 }

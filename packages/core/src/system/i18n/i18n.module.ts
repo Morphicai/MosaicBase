@@ -8,10 +8,12 @@ import { PublicI18nController } from "./public-i18n.controller";
 import { ContentEngineModule } from "../content-engine/content-engine.module";
 import { MetadataModule } from "../metadata/metadata.module";
 import { SiteModule } from "../site/site.module";
+import { PublicTextService } from "./public-text.service";
 
 @Module({
     imports: [TypeOrmModule.forFeature([I18nEntryEntity, I18nNamespaceState]), ContentEngineModule, MetadataModule, SiteModule],
     controllers: [I18nController, PublicI18nController],
-    providers: [I18nService],
+    providers: [I18nService, PublicTextService],
+    exports: [PublicTextService],
 })
 export class I18nModule {}

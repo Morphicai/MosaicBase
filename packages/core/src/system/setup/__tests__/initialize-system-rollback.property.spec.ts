@@ -10,6 +10,7 @@ import { DocumentEntity } from "../../document/entities/document.entity";
 import { DocumentPermEntity } from "../../document/entities/document-perm.entity";
 import { RoleMenuEntity } from "../../role/entities/role-menu.entity";
 import { CategoryEntity } from "../../category/entities/category.entity";
+import { I18nEntryEntity } from "../../i18n/entities/i18n-entry.entity";
 import { ArticleEntity } from "../../article/entities/article.entity";
 import { ArticleVersionEntity } from "../../../system/article-version/entities/article-version.entity";
 import { DictionaryCollectionEntity } from "../../dictionary/entities/dictionary-collection.entity";
@@ -118,6 +119,7 @@ const ALL_ENTITIES = [
     DocumentPermEntity,
     RoleMenuEntity,
     CategoryEntity,
+    I18nEntryEntity,
     ArticleEntity,
     ArticleVersionEntity,
     DictionaryCollectionEntity,

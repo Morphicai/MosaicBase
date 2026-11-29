@@ -1,6 +1,7 @@
 import type { ApplicationDeclaration, MfRegistry } from "./service-workspace-contract";
 import { core, CoreError } from "./core";
 import { matches } from "@mosaic-base/permission";
+import type { MetadataReference, MetadataTextValue } from "@mosaic-base/site-contract";
 export type ServiceEntry = {
     id?: number;
     configurationRevision?: number;
@@ -18,6 +19,7 @@ export type ServiceEntry = {
     pathPattern?: string;
     parentKey?: string;
     menuTitle?: string;
+    menuTitleReference?: MetadataReference | MetadataTextValue | null;
     menuIcon?: string;
     permCode?: string | null;
     permCodes?: string[] | null;
@@ -94,6 +96,7 @@ const routes: Array<[string, string, string]> = [
     ["POST", "services", "system/services"],
     ["POST", "services/discover", "system/services/discover"],
     ["PUT", `services/${key}`, ""],
+    ["PUT", `services/${key}/menu-title`, ""],
     ["DELETE", `services/${key}`, ""],
     [
         "POST",
@@ -146,7 +149,7 @@ export async function serviceManagement(
         }
     }
     if (diagnose && body && Object.keys(body).length) throw new CoreError("validation", 400);
-    if (!read && ((new RegExp(`^services/${key}$`).test(route) && ["PUT", "DELETE"].includes(request.method)) || /\/(gateway\/rollback|manifest\/(approve|reject))$/.test(route))) {
+    if (!read && ((new RegExp(`^services/${key}$`).test(route) && ["PUT", "DELETE"].includes(request.method)) || /\/(menu-title|gateway\/rollback|manifest\/(approve|reject))$/.test(route))) {
         const input = body as Record<string, unknown> | undefined;
         if (!input || !Number.isSafeInteger(input.expectedRevision) || Number(input.expectedRevision) < 1 || Number(input.expectedRevision) >= 2147483647 || !Number.isSafeInteger(input.expectedServiceId) || Number(input.expectedServiceId) < 1) throw new CoreError("validation",400);
         if (/\/manifest\/(approve|reject)$/.test(route) && (typeof input.expectedFingerprint !== "string" || !/^[a-f0-9]{64}$/.test(input.expectedFingerprint))) throw new CoreError("validation",400);

@@ -1,10 +1,14 @@
 "use client";
 
-import { useRef, useState, type FormEvent, type ReactNode, type RefObject } from "react";
+import { useEffect, useRef, useState, type FormEvent, type ReactNode, type RefObject } from "react";
 import { Braces, Link2, Plus, Undo2, Unlink, X } from "lucide-react";
-import type { ContentReferenceValue, MetadataReference, MetadataTextValue, MetadataUrlValue } from "@mosaic-base/site-contract";
+import type { ContentReferenceValue, MetadataReference, MetadataUrlValue } from "@mosaic-base/site-contract";
+import { TextReferenceInput } from "@mosaic-base/site-kit/reference-input";
 import { Popover } from "radix-ui";
 import { MetadataPicker, MetadataPickerFields } from "@/components/editor/metadata-picker";
+import { TranslationPickerFields } from "@/components/editor/translation-picker";
+import { useInterfaceLocale, useInterfaceText } from "@/components/providers";
+import { LanguagePicker } from "@/components/language-picker";
 import { hasMetadataShortcut, type MetadataShortcut } from "@/components/editor/metadata-shortcut";
 import type { RichEditorHandle } from "@/components/editor/rich-editor";
 import { MetadataFieldPreview, MetadataPreviewError } from "@/components/editor/metadata-preview";
@@ -12,7 +16,6 @@ import { MetadataIconButton, MetadataReferenceActions } from "@/components/edito
 import { TextReferenceEditor, type TextReferenceHandle } from "@/components/editor/text-reference-editor";
 import { referenceLabel, type ReferenceTarget } from "@/lib/content-references";
 import { useMetadataPreview } from "@/lib/metadata-references-client";
-import { useInterfaceText } from "@/components/providers";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -30,7 +33,7 @@ export type ContentReferenceFieldProps = {
   children: ReactNode | ((actions: { onShortcut: (shortcut: MetadataShortcut) => void; onDropReference: () => void }) => ReactNode);
 };
 
-type Part = MetadataTextValue["parts"][number];
+type Part = string | MetadataReference;
 type Pick = { target: ReferenceTarget; initial?: MetadataReference; onPick: React.ComponentProps<typeof MetadataPicker>["onPick"] };
 
 export function ContentTextInput({ value, onChange, id, placeholder, rows, ...props }:
@@ -44,6 +47,46 @@ export function ContentTextInput({ value, onChange, id, placeholder, rows, ...pr
   return <ContentReferenceField {...props} directText={value} multiline={rows !== undefined}>
     {rows === undefined ? <Input {...literal} /> : <Textarea {...literal} rows={rows} />}
   </ContentReferenceField>;
+}
+
+/** Public labels carry plain text as the fallback and share the content reference composer. */
+export function PublicTextInput({ id, value, reference, onChange, locale, languages, disabled, required }: {
+  id: string;
+  value: string;
+  reference?: Exclude<ContentReferenceValue, { kind: "url" }> | null;
+  onChange: (value: string, reference: Exclude<ContentReferenceValue, { kind: "url" }> | null) => void;
+  locale: string;
+  languages?: string[];
+  disabled?: boolean;
+  required?: boolean;
+}) {
+  const zh = useInterfaceLocale() === "zh-CN";
+  const [previewLanguage, setPreviewLanguage] = useState<string>();
+  const [siteLanguages, setSiteLanguages] = useState<string[]>();
+  useEffect(() => {
+    if (languages) return;
+    const abort = new AbortController();
+    fetch("/api/site", { signal: abort.signal }).then(async response => {
+      if (!response.ok) return;
+      const { config } = await response.json();
+      if (Array.isArray(config?.enabledLanguages)) setSiteLanguages(config.enabledLanguages);
+    }).catch(() => {});
+    return () => abort.abort();
+  }, [languages]);
+  const options = [...new Set([locale, ...(languages ?? siteLanguages ?? ["en-US", "zh-CN"])])];
+  const currentLanguage = previewLanguage && options.includes(previewLanguage) ? previewLanguage : locale;
+  return <div className="space-y-2">
+    <TextReferenceInput value={{ text: value, reference: reference ?? null }} onChange={next => onChange(next.text, next.reference)}
+      renderEditor={({ writeText, writeReference }) => <ContentTextInput id={id} value={value} onChange={writeText}
+        disabled={disabled} reference={reference ?? undefined}
+        target={{ path: id, field: { type: "text", required, maxLength: 100 }, locale: currentLanguage, languages: options, translations: true }}
+        onReferenceChange={next => { if (next?.kind !== "url") writeReference(next ?? null); }}
+      />} />
+    {reference && options.length > 1 && <div className="max-w-44">
+      <LanguagePicker label={zh ? "预览语言" : "Preview language"} tags={options} value={currentLanguage}
+        disabled={disabled} onChange={setPreviewLanguage} />
+    </div>}
+  </div>;
 }
 
 function UrlParts({ value, target, disabled, onChange, open }: {
@@ -111,8 +154,11 @@ type Menu = { mode: "inline" | "field" | "actions"; shortcut?: MetadataShortcut 
 
 export function ContentReferenceField({ target, reference, onReferenceChange, disabled = false, directText, multiline, richEditor, menuActions, children }: ContentReferenceFieldProps) {
   const t = useInterfaceText();
+  const zh = useInterfaceLocale() === "zh-CN";
+  const referenceTitle = target.translations ? (zh ? "插入引用" : "Insert reference") : t("admin.content.reference.title");
   const [picker, setPicker] = useState<Pick>();
   const [menu, setMenu] = useState<Menu>();
+  const [source, setSource] = useState<"metadata" | "translation">("metadata");
   const [textTarget, setTextTarget] = useState<{ label: string; selection?: { from: number; to: number } }>();
   const frame = useRef<HTMLDivElement>(null);
   const popup = useRef<HTMLDivElement>(null);
@@ -126,6 +172,7 @@ export function ContentReferenceField({ target, reference, onReferenceChange, di
   const plain = target.field.type === "text" && directText !== undefined && (!reference || reference.kind === "text");
   const inlineAvailable = plain || (!reference && !!richEditor);
   const insertingInline = !disabled && menu?.mode === "inline" && inlineAvailable;
+  const canTranslate = target.translations === true && target.field.type === "text" && (menu?.mode !== "inline" || plain);
   const composed = reference?.kind === "text" || (plain && insertingInline);
   const hasMenu = !disabled && (inlineAvailable || reference?.kind !== "ref" || !!undo);
   const select = (next: Pick) => { trigger.current = document.activeElement as HTMLElement; setPicker(next); };
@@ -198,17 +245,21 @@ export function ContentReferenceField({ target, reference, onReferenceChange, di
           onRemove={() => replace(undefined)} />}
       </div>}
       {composed && preview.failed && <div className="mt-2"><MetadataPreviewError retry={preview.retry} /></div>}
+      {composed && target.translations && preview.language && preview.language !== target.locale &&
+        <p className="mt-1 text-xs text-muted-foreground" role="status">
+          {zh ? "当前文案语言" : "Displayed language"} · {preview.language}
+        </p>}
       {menu?.shortcut && <Popover.Anchor virtualRef={{ current: menu.shortcut.anchor }} />}
       {hasMenu && <span className="metadata-field-menu-trigger">
         <Popover.Trigger asChild>
-          <MetadataIconButton variant={menu ? "secondary" : "ghost"} label={t("admin.content.reference.title")}>
+          <MetadataIconButton variant={menu ? "secondary" : "ghost"} label={referenceTitle}>
             <Braces />
           </MetadataIconButton>
         </Popover.Trigger>
       </span>}
     </div>
     {menu && <Popover.Portal>
-      <Popover.Content ref={popup} aria-label={t("admin.content.reference.title")}
+      <Popover.Content ref={popup} aria-label={referenceTitle}
         align={menu.shortcut ? "start" : "end"} sideOffset={6} collisionPadding={12}
         className="z-[60] max-h-[var(--radix-popover-content-available-height)] w-80 max-w-[var(--radix-popover-content-available-width)] space-y-2.5 overflow-y-auto overscroll-contain rounded-xl border bg-popover p-3 text-popover-foreground shadow-lg"
         onOpenAutoFocus={event => {
@@ -232,7 +283,7 @@ export function ContentReferenceField({ target, reference, onReferenceChange, di
             {inlineAvailable && !reference && <>
               <Button type="button" variant={insertingInline ? "secondary" : "ghost"} size="xs" onClick={() => {
                 setMenu({ mode: "inline" }); requestAnimationFrame(focusSearch);
-              }}>{t("admin.content.reference.inline")}</Button>
+              }}>{target.translations ? (zh ? "在文字中插入" : "Insert into text") : t("admin.content.reference.inline")}</Button>
               <Button type="button" variant={menu.mode === "field" ? "secondary" : "ghost"} size="xs" onClick={() => {
                 setMenu({ mode: "field" }); requestAnimationFrame(focusSearch);
               }}>{t("admin.content.reference.whole")}</Button>
@@ -246,7 +297,17 @@ export function ContentReferenceField({ target, reference, onReferenceChange, di
             }}><Undo2 /></MetadataIconButton>}
             {!reference && menuActions?.(closeMenu)}
           </div>}
-        {menu.mode !== "actions" && <MetadataPickerFields key={menu.mode} inline={insertingInline} shortcut={!!menu.shortcut} floating
+        {menu.mode !== "actions" && canTranslate && <div className="flex gap-1">
+          <Button type="button" variant={source === "metadata" ? "secondary" : "ghost"} size="xs"
+            aria-pressed={source === "metadata"} onClick={() => setSource("metadata")}>{zh ? "元数据" : "Metadata"}</Button>
+          <Button type="button" variant={source === "translation" ? "secondary" : "ghost"} size="xs"
+            aria-pressed={source === "translation"} onClick={() => setSource("translation")}>{zh ? "翻译" : "Translations"}</Button>
+        </div>}
+        {menu.mode !== "actions" && canTranslate && source === "translation" && <TranslationPickerFields target={target} onPick={value => {
+          if (!insertingInline) { replace({ kind: "text", parts: [value] }); return; }
+          if (composer.current?.insert(value, menu.shortcut?.range)) closeWithFocus();
+        }} />}
+        {menu.mode !== "actions" && (!canTranslate || source === "metadata") && <MetadataPickerFields key={menu.mode} inline={insertingInline} shortcut={!!menu.shortcut} floating
           target={insertingInline ? { ...target, field: { type: "text" } } : target} includeImage={insertingInline && !!richEditor}
           onOpenChange={open => { if (!open) closeWithFocus(); }}
           onPick={(source, type) => {

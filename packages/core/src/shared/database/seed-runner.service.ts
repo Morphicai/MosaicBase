@@ -35,7 +35,7 @@ export class SeedRunnerService {
      */
     async run(queryRunner: QueryRunner, options: { includeContent?: boolean } = {}): Promise<void> {
         const definitions = options.includeContent === false
-            ? SEED_DEFINITIONS.filter(({ table }) => !["op_sys_category", "op_sys_article", "op_sys_article_version"].includes(table))
+            ? SEED_DEFINITIONS.filter(({ table }) => !["op_sys_category", "op_sys_article", "op_sys_article_version", "op_sys_i18n_entry"].includes(table))
             : SEED_DEFINITIONS;
         for (const definition of definitions) {
             await this.runTable(queryRunner, definition);

@@ -28,7 +28,7 @@ const THEME_CSS_VARS: Record<'light' | 'dark', Record<string, string>> = {
     '--background': '#ffffff',
     '--foreground': '#171717',
     '--muted': '#f5f5f5',
-    '--muted-foreground': '#737373',
+    '--muted-foreground': '#616161',
     '--border': '#e5e5e5',
     '--input': '#ffffff',
     '--card': '#ffffff',

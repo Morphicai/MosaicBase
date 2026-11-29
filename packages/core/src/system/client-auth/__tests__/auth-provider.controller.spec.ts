@@ -53,9 +53,21 @@ describe("AuthProviderController", () => {
     it("uses the fixed OIDC callback state and trusted runtime redirect", async () => {
         const { controller, runtime, response } = setup();
         await controller.callback("provider-state", "authorization-code", {} as any, response);
-        expect(runtime.completeByProviderState).toHaveBeenCalledWith("provider-state", { state: "provider-state", code: "authorization-code" });
+        expect(runtime.completeByProviderState).toHaveBeenCalledWith("provider-state", { state: "provider-state", code: "authorization-code" }, undefined);
         expect(response.redirect).toHaveBeenCalledWith("/after-login");
         expect(response.cookie).toHaveBeenCalledTimes(2);
+    });
+
+    it("returns a verified callback failure to the configured site without setting a session", async () => {
+        const { controller, runtime, response } = setup();
+        runtime.completeByProviderState.mockResolvedValueOnce({
+            user: null, tokens: null, completionRedirectUri: "/auth/callback", callbackOutcome: "cancelled",
+        });
+        await controller.callback("provider-state", "", {} as any, response, "access_denied");
+        expect(runtime.completeByProviderState).toHaveBeenCalledWith("provider-state", { state: "provider-state", code: "" }, "access_denied");
+        expect(response.redirect).toHaveBeenCalledWith("/auth/callback?auth_result=cancelled");
+        expect(response.setHeader).toHaveBeenCalledWith("Cache-Control", "private, no-store, max-age=0");
+        expect(response.cookie).not.toHaveBeenCalled();
     });
 
     it("keeps a pending link in a short httpOnly Cookie without issuing a platform session", async () => {

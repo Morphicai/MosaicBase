@@ -1,4 +1,10 @@
-jest.mock('@mosaic-base/site-kit/server', () => ({ cmsText: async () => () => undefined, resolvePortalText: (_cms: unknown, ui: unknown) => ui }));
+jest.mock('@mosaic-base/site-kit/server', () => ({
+    publicSiteText: async (locale: string) => {
+        const { publicSiteCopy } = jest.requireActual('@mosaic-base/site-contract');
+        return Object.fromEntries(Object.entries(publicSiteCopy).map(([key, values]) => [key, (values as string[])[locale === 'zh-CN' ? 1 : 0]]));
+    },
+}));
+jest.mock('@mosaic-base/site-kit/ui', () => ({ AppLink: 'a', SiteButton: 'span' }));
 jest.mock('../../lib/request-locale', () => ({ getSitePresentation: async () => presentation }));
 import type { ReactElement } from "react";
 

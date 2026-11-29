@@ -54,13 +54,13 @@ export class AuthProviderController {
     @AnonymousAuth("external")
     @HttpCode(200)
     @ApiOperation({ summary: "标识符优先登录发现:按邮箱域名路由到企业身份源(按对端地址限流,不泄露账号存在性)" })
-    async discover(@Body() dto: DiscoverLoginDto, @Req() request: Request, @Res({ passthrough: true }) response: Response): Promise<ResultData> {
+    async discover(@Body() dto: DiscoverLoginDto, @Req() request: Request, @Res({ passthrough: true }) response: Response, @Query("locale") locale?: string): Promise<ResultData> {
         noStore(response);
         const retryAfterSeconds = await this.protection.beforeSsoDiscover(request.socket?.remoteAddress || request.ip || "unknown");
         if (retryAfterSeconds) {
             return ResultData.fail(AppHttpCode.LOGIN_RATE_LIMITED, "Login protection required", { protection: { challengeRequired: false, retryAfterSeconds } });
         }
-        return ResultData.ok(await this.discovery.discover(dto.identifier));
+        return ResultData.ok(await this.discovery.discover(dto.identifier, locale));
     }
 
     @Post("trials/realms/:realmKey/begin")
@@ -74,8 +74,8 @@ export class AuthProviderController {
     @Get("realms/:realmKey/public-config")
     @AnonymousAuth("external")
     @ApiOperation({ summary: "读取 Realm 安全公开配置与可用登录方式" })
-    async publicConfig(@Param("realmKey") realmKey: string): Promise<ResultData> {
-        return ResultData.ok(await this.runtime.publicConfig(realmKey));
+    async publicConfig(@Param("realmKey") realmKey: string, @Query("locale") locale?: string): Promise<ResultData> {
+        return ResultData.ok(await this.runtime.publicConfig(realmKey, locale));
     }
 
     @Get("session")
@@ -176,9 +176,15 @@ export class AuthProviderController {
         @Query("code") code: string,
         @Req() _request: Request,
         @Res() response: Response,
+        @Query("error") providerError?: string,
     ): Promise<void> {
         try {
-            const result = await this.runtime.completeByProviderState(state, { state, code });
+            const result = await this.runtime.completeByProviderState(state, { state, code }, providerError);
+            if (result.callbackOutcome) {
+                noStore(response);
+                response.redirect(appendQuery(result.completionRedirectUri, "auth_result", result.callbackOutcome));
+                return;
+            }
             if (result.trialOnly) {
                 response.type("html").send("<!doctype html><meta charset=utf-8><title>登录方式已验证</title><p>登录方式已验证，可返回管理后台发布。</p>");
                 return;

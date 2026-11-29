@@ -3,10 +3,10 @@
 import type { ComponentProps } from 'react';
 import { Slot } from 'radix-ui';
 import { cva, type VariantProps } from 'class-variance-authority';
-import { cn } from '@mosaic-base/site-kit';
+import { cn } from '../../lib/utils';
 
-// shadcn/ui New York button, using the default site's semantic colors.
-export const buttonVariants = cva(
+// shadcn/ui New York button, using the public site's semantic colors.
+const buttonVariants = cva(
   'inline-flex h-10 shrink-0 items-center justify-center gap-2 rounded-md px-3.5 text-sm font-medium whitespace-nowrap outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background disabled:pointer-events-none disabled:opacity-50 [&_svg]:size-4 [&_svg]:shrink-0',
   {
     variants: {
@@ -20,7 +20,7 @@ export const buttonVariants = cva(
   },
 );
 
-export function Button({ className, variant, asChild, ...props }: ComponentProps<'button'>
+export function SiteButton({ className, variant, asChild, ...props }: ComponentProps<'button'>
   & VariantProps<typeof buttonVariants> & { asChild?: boolean }) {
   const Component = asChild ? Slot.Root : 'button';
   return <Component data-slot="button" className={cn(buttonVariants({ variant }), className)} {...props} />;

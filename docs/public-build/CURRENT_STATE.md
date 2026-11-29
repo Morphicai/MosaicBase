@@ -20,7 +20,7 @@
 
 新后台是 [mosaic-admin](../../packages/mosaic-admin/README.md)，入口为 8090，采用 Next App Router、应用内官方 shadcn 组件、本地中英文 JSON 与浅深主题。已有内容编辑/发布、真实媒体上传与选取、通用站点配置、文章译文、账号与角色、C 端用户管理。
 
-新安装采用英文系统默认数据：Administrator、Content editor、Member 三个角色，未填写姓名时的 System administrator，以及认证目录和服务标签。新站点默认语言为 en-US，同时启用 zh-CN；欢迎文章的中文内容与英文译文分别发布，后台界面语言独立切换。升级只修改仍等于旧默认值的系统标签，已有站点语言、文章、词条与自定义名称保留。
+新安装的角色、分类、词条和数据库边界见[自部署指南：首次安装的数据](../SELF_HOSTING.md#data-on-a-fresh-installation)。Setup 不导入示例文章。后台界面语言与 C 端页面语言分别选择。
 
 后台实现与验证状态摘要如下。具体来源、日期和环境见[后台清单](ADMIN_FUNCTION_VERIFICATION.md)。
 
@@ -43,9 +43,9 @@
 
 功能边界与去向仍以 [后台功能参考表](ADMIN_MIGRATION_REFERENCE.md) 为准。旧后台已退役，尚未迁移的旧业务不属于当前交付，不恢复被否决的 `mosaic-admin` 或自建 UI 组件包。iframe 接入不表示 module loader 或 Auth Core 独立部署已经完成。
 
-C 端由 Portal 按服务目录分发；默认站承载首页、认证和站点级入口，博客与文档由内容 Zone 承载，营销页面由独立 Zone 承载。导航按服务登记组合，Zone 按需部署，见 [应用接入](../APPLICATIONS.md) 和 [自部署指南](../SELF_HOSTING.md)。首页、博客与站点元信息读取公开配置和已发布内容；未发布内容不进入公开读取。
+C 端由 Portal 按服务目录分发。默认站提供首页、认证和站点级入口；[可选内容站](../../packages/zone-content/README.md)负责博客、新闻、公告和分类目录，使用与默认站相同的页头、页脚和主题。内容详情的外层与导航对齐，正文独立居中。登录弹窗跟随页头选定的语言。登录方式和应用菜单可[引用翻译词条](../TRANSLATIONS.md#text-references)。
 
-`/docs`提供中英安装/Setup、SDK与开发部署说明，同一正文目录驱动导航、搜索与章节锚点，文章/词条保留真实SSR/CSR示例，接口入口见[SDK指南](../SDK.md)。本地体验站的Mosaic理念博客通过正常CMS发布，图像和正文真实可读，内容源是可选择的运营资料，不由Setup导入。两项交付与限制见主需求T14/T15；C端Zone已有 Notes 完整业务参考，仓库外扩展仍按T17单独验证。
+`/docs` 由独立的 [Mosaic 官网](https://github.com/Morphicai/mosaic-site)登记和维护。基座的公开内容仅来自已发布数据；可选内容应用须显式登记入口。开发者接入见[应用接入](../APPLICATIONS.md)和[SDK 指南](../SDK.md)。
 
 ## 品牌与命名
 
@@ -59,7 +59,7 @@ C 端由 Portal 按服务目录分发；默认站承载首页、认证和站点�
 | --- | --- |
 | 外部认证 | 本地来源与 SDK 链路已验证；真实云授权、供应商凭据轮换、邮件/SMS 投递仍按部署和供应商配置验收 |
 | 默认媒体存储 | 内置本地文件系统；运行配置与路径见 [部署指南](../SELF_HOSTING.md)；跨实例持久化/恢复不以图片预览通过代替 |
-| Docker | core/portal/admin三target与CMS Compose已有；历史容器记录存在，当前production空卷Setup、镜像依赖/隔离与公私媒体字节/卷重建已验；最终候选/公网另验 |
+| Docker | 默认组合为 Core、Portal、Default Site、Admin 和 PostgreSQL，Content Zone 按需启动。构建与空卷启动方式见[自部署指南](../SELF_HOSTING.md#one-command-lifecycle) |
 | 后台使用闭环 | 个人资料/改密/帮助已有真实页和验收；账号/角色/C端用户完整写流程已有独立验收；编辑器核心窄屏/键盘/失败流程已有独立验收；服务治理/扩展入口已有当前验收，C端应用化继续推进 |
 | API 类型检查 | 定向测试及生产构建通过不代替全库 tsc；旧依赖/测试类型问题独立跟踪 |
 | AI 翻译 | 等 Agent 基础后再实现翻译 Agent |

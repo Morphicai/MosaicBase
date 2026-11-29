@@ -13,7 +13,7 @@ describe("AuthProviderRuntimeService", () => {
             : null)) })) },
     });
 
-    function setup(untrustedCanonical = false, untrustedEmail = false, untrustedPhone = false) {
+    function setup(untrustedCanonical = false, untrustedEmail = false, untrustedPhone = false, text?: any) {
         const state = new Map<string, any>();
         const pending = new Map<string, any>();
         const realm = { realmId: "r1", realmKey: "shop", identityDomainId: "d1", enabled: true } as any;
@@ -57,7 +57,7 @@ describe("AuthProviderRuntimeService", () => {
         const directory: any = { resolveOrCreate: jest.fn(async () => ({ userId: "u1", status: "active" })), linkVerifiedIdentity: jest.fn(async () => ({ userId: "u1" })) };
         const sessions: any = { issueFor: jest.fn(async () => ({ accessToken: "platform", refreshToken: "refresh", expiresIn: 60, sessionId: "sid" })) };
         const adminCompletion: any = { establishSession: jest.fn(async () => ({ redirectUri: "https://admin.example/login/sso?admin_sso_ticket=ticket" })), exchangeTicket: jest.fn() };
-        const service = new AuthProviderRuntimeService(connections, realms, bindings, transactions, registry, stateStore, credentials, directory, sessions, fixtureSources(credentials), adminCompletion);
+        const service = new AuthProviderRuntimeService(connections, realms, bindings, transactions, registry, stateStore, credentials, directory, sessions, fixtureSources(credentials), adminCompletion, text);
         return { service, stateStore, directory, sessions, adminCompletion, connection, binding, bindings, realm, credentials };
     }
 
@@ -71,6 +71,24 @@ describe("AuthProviderRuntimeService", () => {
         expect(sessions.issueFor).toHaveBeenCalled();
         expect(stateStore.consumeTransaction).toHaveBeenCalledWith(started.transactionId);
         await expect(service.complete(started.transactionId, {})).rejects.toThrow("missing");
+    });
+
+    it("renders the published name for a new language while preserving an active login transaction", async () => {
+        const resolve = jest.fn(async (_: unknown, locale: string) => [{ text: locale === "zh-CN" ? "登录" : "Sign in", locale }]);
+        const { service, binding } = setup(false, false, false, { resolve });
+        jest.spyOn((service as any).sources, "describePublicMethod").mockResolvedValue({
+            name: "Default name", mode: "form", kind: "password", icon: "key", slug: "password",
+        });
+        binding.bindingConfig = { displayName: "Default name", displayNameReference: {
+            kind: "text", parts: [{ kind: "message", namespace: "portal", key: "site.signIn",
+                fallback: { text: "Sign in", locale: "en-US" } }],
+        } };
+        const started = await service.begin("shop");
+        const english = await service.publicConfig("shop", "en-US");
+        const chinese = await service.publicConfig("shop", "zh-CN");
+        expect(english.methods[0]).toMatchObject({ connectionKey: "mock", name: "Sign in", nameLocale: "en-US" });
+        expect(chinese.methods[0]).toMatchObject({ connectionKey: "mock", name: "登录", nameLocale: "zh-CN" });
+        expect(await service.complete(started.transactionId, {})).toMatchObject({ tokens: { accessToken: "platform" } });
     });
 
     it("rejects configuration or Domain changes during an in-flight transaction", async () => {
@@ -154,7 +172,10 @@ describe("AuthProviderRuntimeService", () => {
     });
 
     it("publishes only admin-realm redirect methods as minimal display descriptors", async () => {
-        const { service, realm, connection } = setup();
+        const { service, realm, connection } = setup(false, false, false, { resolve: async (_: unknown, locale: string) => [
+            { text: locale === "zh-CN" ? "飞书登录" : "Feishu", ...(locale && { locale }) },
+        ] });
+        const label = { kind: "message", namespace: "portal", key: "auth.feishu", fallback: { text: "Feishu", locale: "en-US" } };
         const consoleRealm = { realmId: "r2", realmKey: "console", enabled: true, applicationKey: "admin-app" };
         const legacyRealm = { realmId: "r3", realmKey: "console-legacy", enabled: true, applicationKey: "admin-app" };
         jest.spyOn((service as any).realms, "find").mockResolvedValue([realm, consoleRealm, legacyRealm]);
@@ -164,7 +185,7 @@ describe("AuthProviderRuntimeService", () => {
             where.connectionId === "c3" ? formConnection : redirectConnection);
         jest.spyOn((service as any).bindings, "find").mockImplementation(async ({ where }: any) =>
             where.realmId === "r3" ? [{ realmId: "r3", connectionId: "c3", enabled: true, displayOrder: 1 }]
-                : where.realmId === "r2" ? [{ realmId: "r2", connectionId: "c2", enabled: true, displayOrder: 0 }]
+                : where.realmId === "r2" ? [{ realmId: "r2", connectionId: "c2", enabled: true, displayOrder: 0, bindingConfig: { displayNameReference: label } }]
                 : [{ realmId: "r1", connectionId: "c1", enabled: true, displayOrder: 0 }]);
         jest.spyOn((service as any).sources, "describePublicMethod").mockImplementation(async (row: any) =>
             row.connectionKey === "legacy-form"
@@ -173,6 +194,8 @@ describe("AuthProviderRuntimeService", () => {
         const config = await service.adminPublicConfig();
         // 精确匹配:C 端 Realm 不进入,表单模式不进入,输出只含展示字段(无 issuer/clientId/publicConfig/secrets)。
         expect(config.methods).toEqual([{ realmKey: "console", connectionKey: "feishu-admin", name: "Feishu", icon: "custom", logo: { url: "https://assets.example/feishu.svg" }, displayOrder: 0 }]);
+        const translated = await service.adminPublicConfig("admin-app", "zh-CN");
+        expect(translated.methods).toEqual([{ ...config.methods[0], name: "飞书登录", nameLocale: "zh-CN" }]);
     });
 
     it("returns an empty admin public config when no admin realms exist", async () => {

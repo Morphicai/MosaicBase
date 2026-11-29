@@ -127,6 +127,10 @@ export class CategoryConfigDto {
 }
 
 export class CreateCategoryDto {
+    @ValidateIf((_, value) => value !== undefined)
+    @IsObject()
+    readonly translations?: import("@mosaic-base/site-contract").CategoryTranslations;
+
     @IsOptional()
     @IsObject()
     readonly metadataReferences?: Record<string, unknown>;

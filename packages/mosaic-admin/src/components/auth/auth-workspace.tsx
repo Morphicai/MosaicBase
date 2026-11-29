@@ -44,6 +44,8 @@ import { Badge } from "@/components/ui/badge";
 import zhMessages from "@/lib/messages/zh-CN.json";
 import enMessages from "@/lib/messages/en-US.json";
 import { useInterfaceLocale } from "@/components/providers";
+import { PublicTextInput } from "@/components/content-reference-field";
+import { defaultPasswordLoginLabel, type MetadataReference, type MetadataTextValue } from "@mosaic-base/site-contract";
 import type { ProviderUiTranslations } from "@mosaic-base/auth-provider-contract";
 import type {
     AuthWorkspace,
@@ -76,6 +78,15 @@ type FieldsProps = {
     configured?: Record<string, boolean>;
     disabled?: boolean;
 };
+
+function publicationName(connection: AuthConnection, current?: { displayName?: string; displayNameReference?: MetadataReference | MetadataTextValue | null }) {
+    const password = connection.driverKey === "local-password";
+    const defaults = password ? defaultPasswordLoginLabel() : undefined;
+    return {
+        name: current?.displayName || defaults?.displayName || connection.displayName || connection.connectionKey,
+        reference: current?.displayNameReference ?? (!current?.displayName ? defaults?.displayNameReference ?? null : null),
+    };
+}
 export function ProviderFields({
     fields,
     values,
@@ -294,6 +305,7 @@ export function AuthWorkspaceView({
         /** true = 发布到管理域 Realm(无默认方式概念,只按 displayOrder 排序)。 */
         admin?: boolean;
         name: string;
+        reference?: MetadataReference | MetadataTextValue | null;
         order: number;
         isDefault: boolean;
     } | null>(null);
@@ -1199,12 +1211,7 @@ export function AuthWorkspaceView({
                                                                         {
                                                                             connection:
                                                                                 c,
-                                                                            name:
-                                                                                binding
-                                                                                    ?.bindingConfig
-                                                                                    ?.displayName ||
-                                                                                c.displayName ||
-                                                                                c.connectionKey,
+                                                                            ...publicationName(c, binding?.bindingConfig),
                                                                             order:
                                                                                 binding?.displayOrder ||
                                                                                 0,
@@ -1503,12 +1510,7 @@ export function AuthWorkspaceView({
                                                                                 admin: true,
                                                                                 connection:
                                                                                     c,
-                                                                                name:
-                                                                                    binding
-                                                                                        ?.bindingConfig
-                                                                                        ?.displayName ||
-                                                                                    c.displayName ||
-                                                                                    c.connectionKey,
+                                                                                ...publicationName(c, binding?.bindingConfig),
                                                                                 order:
                                                                                     binding?.displayOrder ||
                                                                                     0,
@@ -2257,7 +2259,8 @@ export function AuthWorkspaceView({
                                             isDefault: publishing.isDefault,
                                             displayOrder: publishing.order,
                                             bindingConfig: {
-                                                displayName: publishing.name,
+                                                ...(publishing.name.trim() && { displayName: publishing.name }),
+                                                displayNameReference: publishing.reference ?? null,
                                             },
                                         },
                                     );
@@ -2269,17 +2272,14 @@ export function AuthWorkspaceView({
                             <Label htmlFor="publish-name">
                                 {t.publicButtonLabel}
                             </Label>
-                            <Input
+                            <PublicTextInput
                                 disabled={busy}
                                 id="publish-name"
                                 required
                                 value={publishing.name}
-                                onChange={(e) =>
-                                    setPublishing({
-                                        ...publishing,
-                                        name: e.target.value,
-                                    })
-                                }
+                                reference={publishing.reference}
+                                locale={locale}
+                                onChange={(name, reference) => setPublishing({ ...publishing, name, reference })}
                             />
                             <Label htmlFor="publish-order">
                                 {t.displayOrder}
@@ -2315,7 +2315,7 @@ export function AuthWorkspaceView({
                             )}
                             {error && <p role="alert">{error}</p>}
                             <DialogFooter>
-                                <Button disabled={busy}>{t.publish}</Button>
+                                <Button disabled={busy || (!publishing.name.trim() && !publishing.reference)}>{t.publish}</Button>
                             </DialogFooter>
                         </form>
                     )}

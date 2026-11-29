@@ -22,10 +22,16 @@
     "./ui": {
       "types": "./dist/ui.d.ts",
       "default": "./dist/ui.js"
-    }
+    },
+    "./reference-input": {
+      "types": "./dist/components/TextReferenceInput.d.ts",
+      "default": "./dist/components/TextReferenceInput.js"
+    },
+    "./styles.css": "./styles.css"
   },
   "files": [
-    "dist"
+    "dist",
+    "styles.css"
   ],
   "scripts": {
     "build": "tsc",
@@ -45,6 +51,7 @@
     "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",
     "lucide-react": "^0.454.0",
+    "radix-ui": "1.7.0",
     "tailwind-merge": "^3.4.0"
   },
   "peerDependencies": {

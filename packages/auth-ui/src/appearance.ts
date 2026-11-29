@@ -4,7 +4,7 @@ export interface AuthAppearance {
   theme?: 'light' | 'dark' | 'system';
   variant?: 'card' | 'embedded';
   variables?: Partial<{
-    accentColor: string; textColor: string; mutedColor: string;
+    accentColor: string; accentTextColor: string; textColor: string; mutedColor: string; errorColor: string;
     backgroundColor: string; inputBackgroundColor: string; borderColor: string;
     borderRadius: string; fontFamily: string; spacing: string;
   }>;
@@ -37,6 +37,8 @@ export const authStyles = `
 }
 .mosaic-auth button, .mosaic-auth input, .mosaic-auth select { font: inherit; }
 .mosaic-auth button { touch-action: manipulation; }
+.mosaic-auth .auth-heading { margin: 0 0 1.15rem; font-size: clamp(1.65rem, 5vw, 2.25rem); font-weight: 650; letter-spacing: -.035em; line-height: 1.15; }
+.mosaic-auth .auth-intro { margin: -.5rem 0 1rem; color: var(--auth-muted-color); font-size: .875rem; }
 .mosaic-auth button:disabled { cursor: default !important; opacity: .6; }
 .mosaic-auth button:focus-visible, .mosaic-auth input:focus-visible, .mosaic-auth select:focus-visible {
   outline: 2px solid var(--auth-accent-color); outline-offset: 3px;

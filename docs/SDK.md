@@ -136,7 +136,7 @@ await preference.setLocale('zh-CN') // writes only when explicitly called
 stop() // or dispose the owning Shell
 ```
 
-Type `BrowserLocale` is exported by `@mosaic-base/shell`. A successful save does not navigate. React descendants of `SiteRuntime` can read the reactive preference with `useLocale()` from `@mosaic-base/site-kit/browser`; use the locale SDK to write. `useSiteLanguage()` gives the application's display language, so a route with its own language can remain fixed while the preference changes. Apps update their server content separately: the default site uses an App Router refresh and the standalone blog requests a page fragment.
+Type `BrowserLocale` is exported by `@mosaic-base/shell`. A successful save does not navigate. React descendants of `SiteRuntime` can read the reactive preference with `useLocale()` from `@mosaic-base/site-kit/browser`; use the locale SDK to write. `useSiteLanguage()` gives the application's display language, so a route with its own language can remain fixed while the preference changes. The shared `SiteLayout` lets the host choose how to update server content. Default Site uses an App Router refresh, while Content Zone requests the localized page and layout data at the current URL.
 
 Default resolution is saved preference, then the browser's first supported match, then `en-US`. The current preference remains distinct from the language of a particular brand string, entry or article. See [translation entries](TRANSLATIONS.md) for the explicit read pattern.
 

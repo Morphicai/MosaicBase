@@ -7,6 +7,7 @@
 // 组件
 export { OssImage, transformOssUrl } from './OssImage';
 export type { OssImageProps } from './OssImage';
+export { ArticleCover } from './ArticleCover';
 
 export { RichTextContent, transformOssHtml } from './RichTextContent';
 export type { RichTextContentProps } from './RichTextContent';

@@ -10,10 +10,11 @@ import { uiText, type UiText } from "./ui-text";
 
 import { cache } from "react";
 import { withPublicSdk } from "../platform/server";
+import { PUBLIC_SITE_NAMESPACE, publicSiteCopy, type PublicSiteCopy, type PublicSiteCopyKey } from "@mosaic-base/site-contract";
 
 async function loadMessages(locale: string): Promise<Record<string, string>> {
     try {
-        return await withPublicSdk('i18n.messages', sdk => sdk.load('portal', locale));
+        return await withPublicSdk('i18n.messages', sdk => sdk.load(PUBLIC_SITE_NAMESPACE, locale));
     } catch {
         return {};
     }
@@ -30,6 +31,21 @@ export const cmsText = cache(async (locale: string): Promise<CmsText> => {
             ? value.trim()
             : undefined;
     };
+});
+
+export const publicSiteText = cache(async (locale: string): Promise<PublicSiteCopy> => {
+    const dictionary = await withPublicSdk('i18n.messages', async sdk => typeof sdk.loadResolved === 'function'
+        ? sdk.loadResolved(PUBLIC_SITE_NAMESPACE, locale)
+        : { messages: await sdk.load(PUBLIC_SITE_NAMESPACE, locale), resolvedLocales: undefined }).catch(() => undefined);
+    const builtInLocale = locale === 'zh-CN' ? 'zh-CN' : 'en-US';
+    const fallbackLocales: NonNullable<PublicSiteCopy['fallbackLocales']> = {};
+    const pairs = Object.entries(publicSiteCopy).map(([key, values]) => {
+        const text = dictionary?.messages[key]?.trim();
+        const resolved = text ? dictionary?.resolvedLocales?.[key] : builtInLocale;
+        if (resolved && resolved !== locale) fallbackLocales[key as PublicSiteCopyKey] = resolved;
+        return [key, text || values[builtInLocale === 'zh-CN' ? 1 : 0]];
+    });
+    return { ...Object.fromEntries(pairs), fallbackLocales } as PublicSiteCopy;
 });
 
 /** Portal 里替换 ui-text 的便捷拼装：按 locale 选用指定 CMS keys,fallback 到 ui-text。 */

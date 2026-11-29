@@ -14,6 +14,10 @@ export async function runI18nAcceptance({ page, browser, origin, portalOrigin, a
   const id = async () => (await list()).items.find(item => item.key === 'blog.searchPlaceholder').id;
   const update = async (english, chinese = '后台搜索提示', japanese = '検索のヒント') => { const current = (await list()).items.find(item => item.key === 'blog.searchPlaceholder'); const response = await page.request.put(origin + '/api/i18n/entries/' + current.id, { headers: { Origin: origin }, data: { expectedRevision: current.rowRevision, translations: { 'zh-CN': chinese, 'en-US': english, 'ja-JP': japanese }, remark: 'Runtime acceptance' } }); assert.equal(response.status(), 200); };
   const settle = async target => target.evaluate(async () => { await new Promise(requestAnimationFrame); await new Promise(requestAnimationFrame); await Promise.all(document.getAnimations().map(animation => animation.finished.catch(() => {}))); });
+  const seeded = (await list()).items.find(item => item.key === 'blog.searchPlaceholder');
+  if (seeded) assert.equal((await page.request.delete(origin + '/api/i18n/entries/' + seeded.id, {
+    headers: { Origin: origin }, data: { expectedRevision: seeded.rowRevision },
+  })).status(), 200);
   await chooseLanguage(page, 'en-US'); await page.goto(origin + '/i18n'); await page.getByRole('button', { name: 'New namespace', exact: true }).click();
   await dialog().getByLabel('Namespace', { exact: true }).fill('portal'); await dialog().getByLabel('Key', { exact: true }).fill('blog.searchPlaceholder');
   await dialog().getByLabel('zh-CN', { exact: true }).fill('后台搜索提示'); await dialog().getByLabel('en-US', { exact: true }).fill('Managed search v1');

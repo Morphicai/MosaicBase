@@ -27,6 +27,7 @@ import { assertGoogleMethodConfig } from "./providers/google-preset";
 import { AuthProviderRegistry } from "./providers/auth-provider-registry.service";
 import { AuthProviderSourceService } from "./auth-provider-source.service";
 import { AuthSsoDiscoveryService } from "./auth-sso-discovery.service";
+import { defaultPasswordLoginLabel, isPublicTextReference } from "@mosaic-base/site-contract";
 
 // Public OIDC fields such as `accessTokenAudience` and `jwksUrl` contain “token/key”
 // in their names but are not credentials. Reject explicit secret-bearing names instead.
@@ -269,6 +270,7 @@ export class AuthControlPlaneService {
     }
 
     async bindConnection(realmKey: string, dto: BindAuthConnectionDto, actorId?: string): Promise<Record<string, unknown>> {
+        validateBindingConfig(dto.bindingConfig);
         const realm = await this.realms.findOne({ where: { realmKey, enabled: true } });
         const connection = await this.connections.findOne({ where: { connectionId: dto.connectionId, enabled: true } });
         if (!realm || !connection || connection.archivedAt) throw new NotFoundException("Auth realm or connection not found");
@@ -290,7 +292,11 @@ export class AuthControlPlaneService {
         if (existing) throw new ConflictException("Auth connection already bound to realm");
         const enabled = dto.enabled !== false;
         if (!enabled && dto.isDefault) throw new BadRequestException("Disabled binding cannot be default");
-        if (enabled) await this.assertPublishable(connection, { bindingConfig: dto.bindingConfig } as AuthRealmConnectionEntity);
+        const config = dto.bindingConfig;
+        const bindingConfig = sanitizePublicConfig(connection.driverKey === "local-password" &&
+            config?.displayName === undefined && config?.displayNameReference === undefined
+            ? { ...config, ...defaultPasswordLoginLabel() } : config);
+        if (enabled) await this.assertPublishable(connection, { bindingConfig } as AuthRealmConnectionEntity);
         // 发布即参与目标应用的域名路由:同应用内已有声明在此复核(应用内唯一,跨应用不冲突)
         await this.assertPublishableDomains(connection, authApplicationKeyScalar(realm));
 
@@ -303,7 +309,7 @@ export class AuthControlPlaneService {
             enabled,
             isDefault: dto.isDefault === true,
             displayOrder: dto.displayOrder ?? 0,
-            bindingConfig: sanitizePublicConfig(dto.bindingConfig),
+            bindingConfig,
         }));
         await this.discovery.invalidate();
         await this.operationLogs.createLog({ module: "auth-control", action: "bind_connection", description: `绑定 Auth Connection ${connection.connectionKey} 到 ${realm.realmKey}`, userId: actorId, afterData: { realmKey, connectionId: connection.connectionId, isDefault: row.isDefault } });
@@ -324,7 +330,7 @@ export class AuthControlPlaneService {
             throw new BadRequestException("Unavailable Connection cannot be the default");
         }
         if (dto.bindingConfig) {
-            if (Object.keys(dto.bindingConfig).some(key => !["displayName", "requireFreshInspection"].includes(key))) throw new BadRequestException("Unknown publication field");
+            validateBindingConfig(dto.bindingConfig);
             binding.bindingConfig = { ...binding.bindingConfig, ...dto.bindingConfig };
         }
         if (dto.enabled === true || dto.isDefault === true) await this.assertPublishable(connection, binding);
@@ -674,6 +680,17 @@ export class AuthControlPlaneService {
                 : "A supported persistent database and configured atomic authentication-state backend are required for production.",
         };
     }
+}
+
+function validateBindingConfig(input?: Record<string, unknown>) {
+    if (!input) return;
+    if (Object.keys(input).some(key => !["displayName", "displayNameReference", "requireFreshInspection"].includes(key)))
+        throw new BadRequestException("Unknown publication field");
+    const { displayName, displayNameReference } = input;
+    if (displayName !== undefined && (typeof displayName !== "string" || !displayName.trim() || displayName.length > 100))
+        throw new BadRequestException("INVALID_LOGIN_METHOD_NAME");
+    if (displayNameReference != null && !isPublicTextReference(displayNameReference, 100))
+        throw new BadRequestException("INVALID_LOGIN_METHOD_NAME_REFERENCE");
 }
 
 function sanitizePublicConfig(input: Record<string, unknown> | undefined): Record<string, unknown> | null {

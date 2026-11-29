@@ -1,10 +1,13 @@
 import { matches } from "@mosaic-base/permission";
 import { core, CoreError, publicOrigin } from "./core";
+import { dictionary } from "./dictionary";
+import type { ResolvedText, TextReference } from "@mosaic-base/site-contract";
 export type EmbedEntry = {
     key: string;
     scope?: string;
     trustLevel?: string;
     menuTitle: string;
+    menuTitleReference?: TextReference;
     embedUrl?: string;
     permCode?: string;
     permCodes?: string[];
@@ -56,10 +59,28 @@ export async function embedEntries(
     token: string,
     user: { type: number; perms: string[] },
 ) {
-    return filterEmbedEntries(
+    const tree = filterEmbedEntries(
         await core<EmbedEntry[]>("system/services/entries", token),
         user,
     );
+    const lookup: EmbedEntry[] = [];
+    function visit(nodes: EmbedEntry[]) {
+        for (const node of nodes) {
+            if (node.menuTitleReference) lookup.push(node);
+            if (node.children) visit(node.children);
+        }
+    }
+    visit(tree);
+    if (!lookup.length) return tree;
+    const { locale } = await dictionary();
+    const resolved = await core<Array<ResolvedText | null>>("i18n/text/resolve", undefined, "POST", {
+        locale, values: lookup.map(node => node.menuTitleReference),
+    }).catch(() => []);
+    lookup.forEach((node, index) => {
+        node.menuTitle = resolved[index]?.text ?? node.menuTitle;
+        delete node.menuTitleReference;
+    });
+    return tree;
 }
 export async function embedApi(
     request: Request,

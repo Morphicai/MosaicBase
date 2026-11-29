@@ -121,6 +121,13 @@
 
 可选内容渲染器 SHALL 为博客、新闻、公告、分类和详情提供适配宽窄屏的版式，处理有无封面、空态和读取故障。已发布的页面与授权预览 SHALL 使用同一个正文渲染组件。
 
+公开栏目和详情 SHALL 与默认首页复用同一套 Header、Footer 和主题。品牌来自已发布的站点配置，全局导航来自已启用的服务目录。公开页面 SHALL 在页头提供同址语言选择；使用内置 Auth 能力时页头 SHALL 提供弹窗登录。
+
+#### Scenario: 从首页进入内容栏目
+- **WHEN** 访客通过默认首页导航进入已登记的公开栏目或详情
+- **THEN** 两处显示相同的站点品牌、已启用的入口与页脚，且遵循相同的浅色或深色主题
+- **AND** 访客从内容页的页头切换语言后，页头、页脚和正文随成功返回的新语言更新
+
 #### Scenario: 使用窄屏浏览
 - **WHEN** 访客浏览包含封面、无封面及双语长标题的列表和正文
 - **THEN** 内容和阅读控件可见，页面不产生横向溢出，同址语言切换仍可操作
@@ -132,3 +139,68 @@
 #### Scenario: 通过后台发布栏目配置
 - **WHEN** 编辑栏目标题或分类来源并保存草稿，随后发布
 - **THEN** 发布前维持当前页面，发布后使用有效的新配置，未配置字段使用安装时设置
+
+### Requirement: 初始分类和公开界面支持多语言
+
+Setup SHALL seed the editable starter categories with English and Simplified Chinese names and descriptions. Category editing SHALL support translations in enabled site languages. Public category cards, category pages and article labels SHALL select the viewer's language, followed by the site default and English where available. One category keeps one identity and URL.
+
+#### Scenario: Fresh Setup and operator-added language
+
+- **WHEN** an operator finishes Setup and enables Content, then adds a language and edits a category translation in the admin console
+- **THEN** the starter categories include editable bilingual values, and subsequent public requests use the new translation on the directory, category page and article label with no rebuild
+- **AND** a locale change on a public content page keeps the URL and document
+
+### Requirement: 内容栏目支持一致的内容发现
+
+博客、新闻、公告及文章分类目录 SHALL 使用对应的默认布局及当前已发布的版式配置。已支持的搜索、分页和分类选择 SHALL 对同一公开范围生效。列表 SHALL 有封面和无封面版式，并分别呈现无发布内容、无匹配和读取失败。
+
+#### Scenario: 浏览内置栏目
+
+- **WHEN** 四个栏目入口均已登记，分类中有带封面和无封面的已发布条目
+- **THEN** 博客以卡片、新闻以时间列表、公告以紧凑列表、文章目录以分类导航展示默认布局
+- **AND** 入口、分类、标题与日期可读。已发布的栏目版式配置优先于默认布局
+- **AND** 缺少封面或图片读取失败的卡片显示等比例占位，保持标题和正文入口可用
+
+#### Scenario: 在已启用栏目之间浏览
+
+- **WHEN** 访客打开有多个内置栏目可用的公开内容列表
+- **THEN** 标题下方显示已启用的栏目入口并标记当前栏目，列表的搜索字段继续作用于当前栏目或分类
+
+#### Scenario: 在某分类搜索和分页
+
+- **WHEN** 访客从 `/article` 打开一个分类，输入关键词后翻页
+- **THEN** 结果保持当前分类和搜索条件，只有符合公开范围和当前语言的已发布内容
+- **AND** 无结果时可清除查询，读取失败时可重试
+
+### Requirement: 文章详情采用居中阅读栏
+
+文章详情的面包屑、文章状态提示、封面和分享区 SHALL 对齐共享导航内容网格。标题、摘要和正文 SHALL 使用居中阅读栏。标题居中，正文按内容语言的阅读方向排版。媒体与宽表格 SHALL 在可用空间内展示，公开详情与授权预览 SHALL 采用相同正文排版。
+
+#### Scenario: 宽屏居中阅读
+
+- **WHEN** 访客以 1440px 视口打开 `/article/content/8` 或等价的已发布文章
+- **THEN** 标题区域和正文的中心对齐站点内容网格中心，正文宽度不超过 46rem
+- **AND** 面包屑起点、可用封面和分享区按导航内容网格对齐，宽屏目录显示时正文仍保持居中
+
+#### Scenario: 窄屏、左右书写方向和富文本
+
+- **WHEN** 访客以 320px 或 390px 视口阅读含长标题、混合语种、宽表格或代码块的文章
+- **THEN** 页面可读且无整页横向滚动，宽表格与代码块可在自身区域滚动
+- **AND** 对齐使用页面的逻辑起始边，文章片段仍保留其实际书写方向
+
+#### Scenario: 有可导航章节的长文
+
+- **WHEN** 一篇文章至少有三个可导航章节
+- **THEN** 访客可通过目录跳至这些章节，窄屏可展开目录，并能分享当前详情地址
+
+#### Scenario: 切换文章语言
+
+- **WHEN** 访客在详情切换到另一种已启用语言
+- **THEN** 地址与文档保持，文章和栏目文案使用该语言的公开版本
+- **AND** 目标译文不存在时保留现有原文回退提示并标明实际文章语言
+
+#### Scenario: 无封面详情与授权预览
+
+- **WHEN** 访客打开一篇无封面的已发布文章，且编辑者通过授权预览查看同一排版
+- **THEN** 详情直接排布后续内容，阅读栏与有封面时使用相同的宽度和居中规则
+- **AND** 预览延用相同文章排版及可用宽度，仍保留预览状态提示

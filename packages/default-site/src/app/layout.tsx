@@ -5,11 +5,10 @@ import type { AuthState } from "@mosaic-base/auth-sdk";
 import "./globals.css";
 import { HarnessScript } from '@harness-fe/next';
 import { SiteRuntime } from '@mosaic-base/site-kit/browser';
-import { AppRootsProvider, ThemeProvider } from '@mosaic-base/site-kit/ui';
-import LayoutClient from './LayoutClient';
+import { AppRootsProvider, SiteLayout, ThemeProvider } from '@mosaic-base/site-kit/ui';
 import { buildRootMetadata } from '@mosaic-base/site-kit/server';
-import { fetchZoneNav } from '@mosaic-base/site-kit/server';
-import { uiText } from '@mosaic-base/site-kit';
+import { fetchZoneNav, publicSiteText } from '@mosaic-base/site-kit/server';
+import { uiText, writingDirection } from '@mosaic-base/site-kit';
 import { BRAND_NAME } from "@mosaic-base/brand";
 import { getSitePresentation } from '../lib/request-locale';
 import { getSiteAuth } from '../lib/request-auth';
@@ -41,9 +40,10 @@ export default async function RootLayout({
     preview ? null : initializeSiteHost().catch(() => null), getSitePresentation(),
   ]);
   const bootstrap = host?.browser;
+  const copy = await publicSiteText(language);
   const [authResult, nav] = await Promise.all([
     host?.node.bindings['auth.client'] && (requiresSession || requiresConfig) ? getSiteAuth(requiresConfig) : null,
-    bootstrap ? fetchZoneNav(uiText(language)).catch(() => []) : [],
+    bootstrap ? fetchZoneNav(uiText(language), copy, language).catch(() => []) : [],
   ]);
   const session = authResult?.session, publicConfig = authResult?.publicConfig;
   const initialState: AuthState = !session
@@ -53,7 +53,7 @@ export default async function RootLayout({
       : { status: session.data.user ? 'authenticated' : 'anonymous', user: session.data.user, realmKey };
 
   return (
-    <html lang={language} suppressHydrationWarning>
+    <html lang={language} dir={writingDirection(language)} suppressHydrationWarning>
       <body className="antialiased min-h-screen flex flex-col bg-background text-foreground">
         {process.env.NODE_ENV === 'development' && !preview && <HarnessScript
           projectId="mosaic-default-site"
@@ -64,14 +64,14 @@ export default async function RootLayout({
           {/* On a new installation Core does not issue a Shell bootstrap until Setup is complete. */}
           <AppRootsProvider roots={['', 'auth', 'profile']}>
             {bootstrap ? <SiteRuntime bootstrap={bootstrap} realmKey={realmKey} initialState={initialState} initialConfig={publicConfig?.data || undefined} initialLocale={preference} defaultLanguage={language} languageFromUrl={false}>
-              <LayoutClient site={site} nav={nav} preference={preference} language={language}
+              {pagePath.startsWith('/auth/login-embed') ? <main>{children}</main> : <SiteLayout site={site} nav={nav} preference={preference} language={language} copy={copy}
                 canSetLocale={bootstrap.modules[bootstrap.bindings['platform.locale']]?.enabled === true}
                 canSignIn={bootstrap.modules[bootstrap.bindings['auth.client']]?.enabled === true}>
                 {children}
-              </LayoutClient>
+              </SiteLayout>}
             </SiteRuntime> : <main className="flex-1">
-              {requiresConfig || pagePath === '/profile' ? <p className="mx-auto max-w-3xl px-6 py-16" role="status">
-                {language === 'zh-CN' ? '登录暂不可用，请稍后再试。' : 'Sign-in is unavailable. Please try again later.'}
+              {requiresConfig || pagePath === '/profile' ? <p className="site-container py-16" role="status">
+                {copy['auth.methodsUnavailable']}
               </p> : children}
             </main>}
           </AppRootsProvider>

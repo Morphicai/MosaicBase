@@ -2,7 +2,7 @@ import { BadRequestException, ConflictException, Injectable, NotFoundException, 
 import { InjectRepository } from "@nestjs/typeorm";
 import { Repository } from "typeorm";
 import { setTimeout as pause } from "timers/promises";
-import { canonicalLanguageTag } from "@mosaic-base/site-contract";
+import { canonicalLanguageTag, PUBLIC_SITE_NAMESPACE, publicSiteCopy } from "@mosaic-base/site-contract";
 import { configurationDigest, issueConfigurationConfirmation, verifyConfigurationConfirmation } from "../../shared/utils/configuration-confirmation";
 import { I18nEntryEntity } from "./entities/i18n-entry.entity";
 import { ContentEngine } from "../content-engine/content-engine.service";
@@ -20,7 +20,7 @@ export class I18nService {
     private readonly store: I18nStore;
 
     constructor(@InjectRepository(I18nEntryEntity) repo: Repository<I18nEntryEntity>, @Optional() engine?: ContentEngine,
-        @Optional() private readonly metadata?: MetadataService, @Optional() site?: SiteService) {
+        @Optional() private readonly metadata?: MetadataService, @Optional() private readonly site?: SiteService) {
         this.store = engine?.supportsTransactions ? new PayloadI18nStore(engine, metadata && site ? { metadata, site } : undefined) : new TypeOrmI18nStore(repo);
     }
 
@@ -223,14 +223,29 @@ export class I18nService {
     }
 
     async publicRead(namespace: string, languageTag: string): Promise<Record<string, string>> {
+        return (await this.publicReadResolved(namespace, languageTag)).messages;
+    }
+
+    async publicReadResolved(namespace: string, languageTag: string, exact = false): Promise<{ messages: Record<string, string>; resolvedLocales: Record<string, string> }> {
         const locale = canonicalLanguageTag(languageTag);
         if (typeof namespace !== "string" || !I18N_NAMESPACE.test(namespace) || !locale) throw new BadRequestException("I18N_LOCALE_INVALID");
-        const { rows, messages } = await this.readTranslations(namespace, [locale, DEFAULT_LOCALE]);
+        const defaultSiteLanguage = !exact && namespace === PUBLIC_SITE_NAMESPACE
+            ? await this.site?.get().then(config => config.defaultLanguage).catch(() => undefined) : undefined;
+        const languages = exact ? [locale] : namespace === PUBLIC_SITE_NAMESPACE
+            ? [locale, defaultSiteLanguage, "en-US"].filter((tag): tag is string => Boolean(tag))
+            : [locale, DEFAULT_LOCALE];
+        const legacyFallback = exact ? languages : [...new Set([...languages, DEFAULT_LOCALE])];
+        const { rows, messages } = await this.readTranslations(namespace, legacyFallback);
         if (!rows.length) throw new NotFoundException("I18N_NAMESPACE_NOT_FOUND");
-        return Object.fromEntries(rows.flatMap(row => {
+        const resolved = rows.flatMap(row => {
             const translations = messages.get(row.key);
-            const text = translations?.[locale]?.trim() ? translations[locale] : translations?.[DEFAULT_LOCALE];
-            return text?.trim() ? [[row.key, text]] : [];
-        }));
+            const fallbackOrder = namespace === PUBLIC_SITE_NAMESPACE && Object.hasOwn(publicSiteCopy, row.key) ? languages : legacyFallback;
+            const tag = fallbackOrder.find(candidate => translations?.[candidate]?.trim());
+            return tag ? [{ key: row.key, tag, text: translations![tag] }] : [];
+        });
+        return {
+            messages: Object.fromEntries(resolved.map(({ key, text }) => [key, text])),
+            resolvedLocales: Object.fromEntries(resolved.map(({ key, tag }) => [key, tag])),
+        };
     }
 }

@@ -418,6 +418,8 @@ export function parseResolvedSiteConfig(value: unknown): ResolvedSiteConfig {
 }
 
 export * from "./content-references";
+export * from "./text-reference";
+export * from "./public-site-copy";
 
 export type MetadataScalar = "text" | "number" | "boolean" | "link";
 

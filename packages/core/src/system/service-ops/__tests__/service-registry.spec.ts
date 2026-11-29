@@ -234,6 +234,19 @@ describe("ServiceRegistryService zone 校验", () => {
         const out = await svc(mkRepo(mixed)).listZoneRoutes();
         expect(out).toEqual([{ key: "z1", pathPattern: "/activity/*", menuTitle: null, sortOrder: 0 }]);
     });
+
+    it("keeps a managed entry's menu override separate from its registered route", async () => {
+        const repo = mkRepo([{ key: "z1", id: 1, configurationRevision: 1, name: "Z1", baseUrl: "http://z1",
+            enabled: true, entryType: "zone", pathPattern: "/activity/*", menuTitle: "Declared", declarationOwnerId: 2 }]);
+        const service = svc(repo);
+        const reference = { kind: "text", parts: ["Custom"] };
+        const updated = await service.updateMenuTitle("z1", reference, "operator", repo.baseline("z1"));
+        expect(await service.listZoneRoutes()).toEqual([expect.objectContaining({
+            key: "z1", pathPattern: "/activity/*", menuTitle: "Declared", menuTitleReference: reference,
+        })]);
+        await service.updateMenuTitle("z1", null, "operator", { expectedServiceId: 1, expectedRevision: updated.configurationRevision });
+        expect((await service.listZoneRoutes())[0].menuTitleReference).toBeUndefined();
+    });
 });
 
 describe("ServiceRegistryService 旧 API 前缀迁移", () => {

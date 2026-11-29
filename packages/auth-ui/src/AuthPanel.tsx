@@ -24,6 +24,9 @@ export interface AuthPanelProps {
   connectionKey?: string;
   slots?: { header?: ReactNode; beforeForm?: ReactNode; afterForm?: ReactNode; footer?: ReactNode };
   title?: string;
+  titleLevel?: 1 | 2;
+  messages?: Readonly<Record<string, string>>;
+  messageLocales?: Readonly<Record<string, string | undefined>>;
   initialMode?: "login" | "register";
   /** Identifier-first entry: ask for an email first and route known enterprise domains to their SSO. */
   identifierFirst?: boolean;
@@ -36,12 +39,27 @@ export interface AuthPanelProps {
 const shell: CSSProperties = { boxSizing: "border-box", width: "min(100%, 420px)", margin: "0 auto", padding: "var(--auth-spacing)", border: "1px solid var(--auth-border-color)", borderRadius: "calc(var(--auth-border-radius) + 6px)", background: "var(--auth-background-color)", color: "var(--auth-text-color)", boxShadow: "0 16px 45px rgba(22, 32, 54, .08)", overflowWrap: "anywhere" };
 const field: CSSProperties = { boxSizing: "border-box", width: "100%", minHeight: 44, border: "1px solid var(--auth-border-color)", borderRadius: "var(--auth-border-radius)", padding: "10px 12px", color: "var(--auth-text-color)", background: "var(--auth-input-background-color)", fontSize: 15 };
 const fieldStyle = field;
-const primary: CSSProperties = { ...field, border: "none", background: "var(--auth-accent-color)", color: "var(--auth-background-color)", fontWeight: 650, cursor: "pointer", marginTop: 8 };
+const primary: CSSProperties = { ...field, border: "none", background: "var(--auth-accent-color)", color: "var(--auth-accent-text-color, var(--auth-background-color))", fontWeight: 650, cursor: "pointer", marginTop: 8 };
 const secondary: CSSProperties = { ...field, fontWeight: 600, cursor: "pointer", display: "flex", alignItems: "center", justifyContent: "center", gap: 12, overflowWrap: "anywhere" };
 const label: CSSProperties = { display: "block", marginBottom: 6, fontSize: 13, fontWeight: 600 };
-export function AuthPanel({ className, style, appearance, renderMethodIcon, connectionKey, slots = {}, title = "Sign in", initialMode = "login", identifierFirst = false, onSuccess, onRedirect, fieldRenderers = {}, renderField }: AuthPanelProps) {
-  const { client, loginUi, state, config, configError, loadingConfig, reloadConfig } = useAuth();
+export function AuthPanel({ className, style, appearance, renderMethodIcon, connectionKey, slots = {}, title = "Sign in", titleLevel = 2, messages, messageLocales, initialMode = "login", identifierFirst = false, onSuccess, onRedirect, fieldRenderers = {}, renderField }: AuthPanelProps) {
+  const { client, loginUi, state, config, configError, loadingConfig, reloadConfig, locale } = useAuth();
   const formId = useId();
+  const Heading = titleLevel === 1 ? "h1" : "h2";
+  function t(key: string, fallback: string, variables?: Record<string, string>) {
+    const value = messages?.[key] || fallback;
+    return variables ? value.replace(/\{([\w]+)\}/g, (match, token: string) => variables[token] ?? match) : value;
+  }
+
+  function errorText(error: Pick<AuthError, "message" | "code" | "status">) {
+    if (error.code === "link_required") return t("auth.linkHelp", error.message);
+    if (error.status === 403) return t("auth.permission", error.message);
+    return t("auth.error", error.message);
+  }
+
+  function identifierText(kind: IdentifierKind) {
+    return t("auth." + kind, kind === "email" ? "Email" : kind === "phone" ? "Phone" : "Username");
+  }
   const [mode, setMode] = useState<"login" | "register">(initialMode);
   const [kind, setKind] = useState<IdentifierKind | null>(null);
   const [identifier, setIdentifier] = useState("");
@@ -120,7 +138,7 @@ export function AuthPanel({ className, style, appearance, renderMethodIcon, conn
     // realmKey 来自服务端发现应答(跨 Realm 企业 SSO);缺省走本入口 Realm。
     const result = await client.begin({ connectionKey, ...(realmKey ? { realmKey } : {}) });
     if (result.error) {
-      setError(result.error.message);
+      setError(errorText(result.error));
       await refreshIfUnavailable(result.error);
       setBusy(false);
       return;
@@ -139,9 +157,9 @@ export function AuthPanel({ className, style, appearance, renderMethodIcon, conn
     event.preventDefault();
     if (!client || !identifier.trim() || discovering) return;
     setDiscovering(true); setError(null);
-    const result = await client.discover(identifier.trim());
+    const result = await client.discover(identifier.trim(), locale);
     setDiscovering(false);
-    if (result.error) { setError(result.error.message); return; }
+    if (result.error) { setError(errorText(result.error)); return; }
     setDiscovery(result.data); setDiscoveryChecked(true);
     // enforced 域名:入口层只提供企业 IdP 路由,直接发起跳转,不展示本地凭据表单。
     if (result.data.mode === "sso" && result.data.enforced === true) await startRedirect(result.data.connectionKey!, result.data.realmKey);
@@ -165,7 +183,7 @@ export function AuthPanel({ className, style, appearance, renderMethodIcon, conn
     setBusy(true); setError(null); setNotice(null);
     try {
       const started = formTransactionId ? null : await client.begin({ connectionKey: selectedMethod.connectionKey, operation: effectiveMode === "register" ? "signUp" : "signIn" });
-      if (started?.error) { setError(started.error.message); await refreshIfUnavailable(started.error); return; }
+      if (started?.error) { setError(errorText(started.error)); await refreshIfUnavailable(started.error); return; }
       if (revision !== selectionRevision.current) return;
       const schema = started?.data?.form || activeSchema;
       attemptSchema = schema;
@@ -184,14 +202,14 @@ export function AuthPanel({ className, style, appearance, renderMethodIcon, conn
         const values = Object.fromEntries(Object.entries(submittedValues).filter(([key]) => actionFields.some(field => field.id === key)));
         const result = await client.invoke({ transactionId, action: requestedAction, values });
         if (revision !== selectionRevision.current) return;
-        if (result.error) { setError(result.error.message); return; }
+        if (result.error) { setError(errorText(result.error)); return; }
         if (result.data.completionTicket) {
           const finished = await client.finish({ transactionId, completionTicket: result.data.completionTicket });
           setFormTransactionId(null);
           setFormSchema(null); setFormChallenge(null);
           if (finished.error) {
             if (finished.error.code === "link_required") setPendingLink(true);
-            setError(finished.error.code === "link_required" ? "Sign in to your existing account again to link this method." : finished.error.message);
+            setError(finished.error.code === "link_required" ? t("auth.linkHelp", "Sign in to your existing account again to link this method.") : errorText(finished.error));
             return;
           }
           setFormValues({}); onSuccess?.(finished.data.user); return;
@@ -211,7 +229,7 @@ export function AuthPanel({ className, style, appearance, renderMethodIcon, conn
       if (revision !== selectionRevision.current) return;
       if (result.error) {
         if (result.error.code === "link_required") setPendingLink(true);
-        setError(result.error.message); await refreshIfUnavailable(result.error); return;
+        setError(errorText(result.error)); await refreshIfUnavailable(result.error); return;
       }
       if (result.data.verificationRequired) {
         setFormValues({}); setMode("login");
@@ -234,7 +252,7 @@ export function AuthPanel({ className, style, appearance, renderMethodIcon, conn
     const result = await client.begin({ connectionKey: selectedMethod.connectionKey });
     if (revision !== selectionRevision.current) return;
     setBusy(false);
-    if (result.error) { setError(result.error.message); return; }
+    if (result.error) { setError(errorText(result.error)); return; }
     if (!result.data.challenge) { setError("This method did not return a challenge."); return; }
     setFormChallenge(result.data.challenge); setFormSchema(result.data.form || result.data.challenge.form || null);
     setFormTransactionId(result.data.transactionId);
@@ -254,11 +272,11 @@ export function AuthPanel({ className, style, appearance, renderMethodIcon, conn
         void client.complete({ transactionId: id, values: {} }).then(result => {
           if (!active) return;
           setBusy(false); setFormTransactionId(null);
-          if (result.error) setError(result.error.message);
+          if (result.error) setError(errorText(result.error));
           else if (result.data.user) onSuccess?.(result.data.user);
         });
       } else if (["expired", "rejected"].includes(next.status)) setFormTransactionId(null);
-    }, { ...formChallenge.polling, onError: error => { if (active) { setError(error.message); setFormTransactionId(null); } } }).then(stop => { unsubscribe = stop; if (!active) stop(); });
+    }, { ...formChallenge.polling, onError: error => { if (active) { setError(errorText(error)); setFormTransactionId(null); } } }).then(stop => { unsubscribe = stop; if (!active) stop(); });
     return () => { active = false; unsubscribe?.(); };
   }, [client, formTransactionId]);
 
@@ -276,8 +294,8 @@ export function AuthPanel({ className, style, appearance, renderMethodIcon, conn
     if (custom !== undefined && custom !== null) return custom;
     const common = { id: `${formId}-field-${field.id}`, 'aria-describedby': field.help ? `${formId}-field-${field.id}-help` : undefined,
       value: value === undefined ? '' : value as any, required: field.required, placeholder: field.placeholder, onChange: (event: ChangeEvent<HTMLInputElement | HTMLSelectElement>) => onChange(event.target.value) };
-    if (!field.renderer && field.type === "qrcode") return formChallenge?.payload ? <QRCodeSVG value={formChallenge.payload} title={field.label} size={192} marginSize={4} /> : <p role="status">Start this method to display a code.</p>;
-    if (!field.renderer && field.type === "device-approval") return <p role="status">Confirm this request on your device.</p>;
+    if (!field.renderer && field.type === "qrcode") return formChallenge?.payload ? <QRCodeSVG value={formChallenge.payload} title={field.label} size={192} marginSize={4} /> : <p role="status">{t("auth.showCode", "Start this method to display a code.")}</p>;
+    if (!field.renderer && field.type === "device-approval") return <p role="status">{t("auth.deviceApproval", "Confirm this request on your device.")}</p>;
     if (field.renderer || ["custom", "captcha"].includes(field.type)) return <p role="alert">No local renderer is registered for {field.label}.</p>;
     if (field.type === "select") return <select {...common as any} style={fieldStyle}><option value="">Choose an option</option>{(field.options || []).map(option => <option key={option.value} value={option.value}>{option.label}</option>)}</select>;
     if (field.type === "checkbox") return <input id={common.id} aria-describedby={common['aria-describedby']} type="checkbox" checked={Boolean(value)} onChange={event => onChange(event.target.checked)} />;
@@ -297,7 +315,7 @@ export function AuthPanel({ className, style, appearance, renderMethodIcon, conn
       : await client.register({ connectionKey: selectedMethod.connectionKey, [selectedKind]: identifier, password });
     if (result.error) {
       if (result.error.code === "link_required") setPendingLink(true);
-      setError(result.error.code === "link_required" ? "Sign in to your existing account again to link this method." : result.error.message);
+      setError(result.error.code === "link_required" ? t("auth.linkHelp", "Sign in to your existing account again to link this method.") : errorText(result.error));
       await refreshIfUnavailable(result.error);
       setBusy(false);
       return;
@@ -319,70 +337,70 @@ export function AuthPanel({ className, style, appearance, renderMethodIcon, conn
     const result = await client.completePendingLink();
     setBusy(false);
     if (result.error) {
-      setError(result.error.status === 403 ? "Sign out, then sign in to your existing account again before linking." : result.error.message);
+      setError(result.error.status === 403 ? t("auth.linkSignOut", "Sign out, then sign in to your existing account again before linking.") : errorText(result.error));
       return;
     }
     setPendingLink(false);
     onSuccess?.(result.data.user);
   };
 
-  return <section className={["mosaic-auth", className].filter(Boolean).join(" ")} data-theme={appearance?.theme || "system"} data-variant={appearance?.variant || "card"} style={{ ...shell, ...(appearance?.variant === "embedded" ? { border: 0, boxShadow: "none", padding: 0, borderRadius: 0, background: "transparent" } : {}), ...appearanceStyle(appearance), ...style }} aria-label="Authentication">
+  return <section className={["mosaic-auth", className].filter(Boolean).join(" ")} data-theme={appearance?.theme || "system"} data-variant={appearance?.variant || "card"} style={{ ...shell, ...(appearance?.variant === "embedded" ? { border: 0, boxShadow: "none", padding: 0, borderRadius: 0, background: "transparent" } : {}), ...appearanceStyle(appearance), ...style }} aria-label={t("auth.name", "Authentication")}>
     <style>{authStyles}</style>
     {slots.header}
-    <h2 style={{ margin: "0 0 6px", fontSize: 26, lineHeight: 1.2 }}>{title}</h2>
-    <p style={{ margin: "0 0 24px", color: "var(--auth-muted-color)", fontSize: 14 }}>Choose how you’d like to sign in.</p>
-    {pendingLink && <p role="status" style={{ color: "var(--auth-accent-color)", fontSize: 14 }}>This sign-in method needs confirmation from your existing account. Sign in to that account again, then complete linking.</p>}
+  <Heading className="auth-heading" lang={messageLocales?.[initialMode === "register" ? "auth.register" : "site.signInTitle"]}>{title}</Heading>
+    {methods.length > 1 && <p className="auth-intro">{t("auth.choose", "Choose how you’d like to sign in.")}</p>}
+    {pendingLink && <p role="status" style={{ color: "var(--auth-accent-color)", fontSize: 14 }}> {t("auth.linkHelp", "This sign-in method needs confirmation from your existing account. Sign in to that account again, then complete linking.")}</p>}
     {error && <p role="alert" style={{ color: "var(--auth-error-color)", fontSize: 13 }}>{error}</p>}
     {notice && <p role="status" style={{ color: "var(--auth-accent-color)", fontSize: 14 }}>{notice}</p>}
 
     {state.status === "authenticated" && <div aria-live="polite">
-      <p>Signed in as {state.user?.nickname || state.user?.username || state.user?.email || state.user?.phone || "your account"}.</p>
-      {pendingLink && <button type="button" style={primary} disabled={busy || !client} onClick={() => { void completeLink(); }}>{busy ? "Please wait…" : "Complete account linking"}</button>}
-      <button type="button" style={secondary} onClick={() => { void client?.signOut(); }}>Sign out</button>
+      <p>{t("auth.signedIn", "Signed in as {name}.", { name: state.user?.nickname || state.user?.username || state.user?.email || state.user?.phone || t("auth.account", "your account") })}</p>
+      {pendingLink && <button type="button" style={primary} disabled={busy || !client} onClick={() => { void completeLink(); }}>{busy ? t("auth.wait", "Please wait…") : t("auth.completeLink", "Complete account linking")}</button>}
+      <button type="button" style={secondary} onClick={() => { void client?.signOut(); }}> {t("site.signOut", "Sign out")}</button>
     </div>}
 
     {state.status !== "authenticated" && <>
       {slots.beforeForm}
-      {state.status === "unavailable" && <p role="alert" style={{ color: "var(--auth-error-color)" }}>Session status is temporarily unavailable. Try again.</p>}
-      {loadingConfig && !config && <p role="status">Loading sign-in methods…</p>}
+      {state.status === "unavailable" && <p role="alert" style={{ color: "var(--auth-error-color)" }}>{t("auth.sessionUnavailable", "Session status is temporarily unavailable. Try again.")}</p>}
+      {loadingConfig && !config && <p role="status">{t("auth.methodsLoading", "Loading sign-in methods…")}</p>}
       {configError && <div role="alert" style={{ color: "var(--auth-error-color)" }}>
-        <p>Sign-in methods are temporarily unavailable.</p>
-        <button type="button" onClick={() => { void reloadConfig(); }}>Retry</button>
+        <p>{t("auth.methodsUnavailable", "Sign-in methods are temporarily unavailable.")}</p>
+        <button type="button" onClick={() => { void reloadConfig(); }}>{t("site.retry", "Retry")}</button>
       </div>}
       {!loadingConfig && !configError && methods.length === 0 && <div role="status">
-        <p>No sign-in methods are enabled for this project.</p>
-        <button type="button" onClick={() => { void reloadConfig(); }}>Check again</button>
+        <p>{t("auth.noMethods", "No sign-in methods are enabled for this project.")}</p>
+        <button type="button" onClick={() => { void reloadConfig(); }}>{t("site.retry", "Check again")}</button>
       </div>}
-      {identifierFirst && !discoveryChecked && <form onSubmit={event => { void runDiscovery(event); }} aria-label="Email sign-in lookup">
-        <label htmlFor={`${formId}-lookup`} style={{ ...label, marginTop: 12 }}>Email</label>
+      {identifierFirst && !discoveryChecked && <form onSubmit={event => { void runDiscovery(event); }} aria-label={t("auth.lookup", "Email sign-in lookup")}>
+        <label htmlFor={`${formId}-lookup`} style={{ ...label, marginTop: 12 }}>{t("auth.email", "Email")}</label>
         <input id={`${formId}-lookup`} type="email" value={identifier} onChange={event => setIdentifier(event.target.value)} autoComplete="email" style={field} required disabled={discovering} />
-        <button type="submit" style={primary} disabled={busy || discovering || !client}>{discovering ? "Please wait…" : "Continue"}</button>
+        <button type="submit" style={primary} disabled={busy || discovering || !client}>{discovering ? t("auth.wait", "Please wait…") : t("auth.continue", "Continue")}</button>
       </form>}
       {identifierFirst && discoveryChecked && <div style={{ margin: "12px 0" }}>
-        {discovery?.mode === "sso" && <p role="status" style={{ color: "var(--auth-accent-color)", fontSize: 14, margin: "0 0 6px" }}>Enterprise sign-in: {discovery.displayName}</p>}
-        {discovery?.mode === "sso" && !discovery.enforced && <button type="button" style={primary} disabled={busy || !client} onClick={() => { void startRedirect(discovery.connectionKey!, discovery.realmKey); }}>Continue with {discovery.displayName}</button>}
-        <button type="button" style={{ border: 0, background: "transparent", color: "var(--auth-accent-color)", cursor: "pointer", padding: 0, fontSize: 13 }} onClick={resetDiscovery}>Use a different email</button>
+        {discovery?.mode === "sso" && <p role="status" style={{ color: "var(--auth-accent-color)", fontSize: 14, margin: "0 0 6px" }}>{t("auth.enterprise", "Enterprise sign-in: {name}", { name: discovery.displayName || "" })}</p>}
+        {discovery?.mode === "sso" && !discovery.enforced && <button type="button" style={primary} disabled={busy || !client} onClick={() => { void startRedirect(discovery.connectionKey!, discovery.realmKey); }}>{t("auth.continueWith", "Continue with {name}", { name: discovery.displayName || "" })}</button>}
+        <button type="button" style={{ border: 0, background: "transparent", color: "var(--auth-accent-color)", cursor: "pointer", padding: 0, fontSize: 13 }} onClick={resetDiscovery}>{t("auth.useAnotherEmail", "Use a different email")}</button>
       </div>}
-      {!configError && showMethodList && contentMethods.length > 0 && <div ref={methodChoices} role="tablist" aria-label="Sign-in methods" className="auth-method-tabs" onKeyDown={event => {
+      {!configError && showMethodList && contentMethods.length > 0 && <div ref={methodChoices} role="tablist" aria-label={t("auth.methods", "Sign-in methods")} className="auth-method-tabs" onKeyDown={event => {
         if (!["ArrowLeft", "ArrowRight", "Home", "End"].includes(event.key)) return;
         const tabs = Array.from(event.currentTarget.querySelectorAll<HTMLButtonElement>('[role="tab"]:not(:disabled)'));
         if (!tabs.length) return;
         const current = tabs.indexOf(document.activeElement as HTMLButtonElement);
-        const next = event.key === "Home" ? 0 : event.key === "End" ? tabs.length - 1 : (current + (event.key === "ArrowRight" ? 1 : -1) + tabs.length) % tabs.length;
+        const next = event.key === "Home" ? 0 : event.key === "End" ? tabs.length - 1 : (current + ((event.key === "ArrowRight") === (getComputedStyle(event.currentTarget).direction !== "rtl") ? 1 : -1) + tabs.length) % tabs.length;
         event.preventDefault(); tabs[next]?.focus();
       }}>
-        {contentMethods.map((method, index) => <button key={method.connectionKey} id={`${formId}-tab-${index}`} type="button" role="tab" className="auth-method-tab" data-auth-connection={method.connectionKey} data-testid={`auth-${method.mode}-${method.connectionKey}`} aria-selected={selectedMethod?.connectionKey === method.connectionKey} aria-controls={`${formId}-panel`} tabIndex={selectedMethod?.connectionKey === method.connectionKey || !selectedMethod && index === 0 ? 0 : -1} title={method.name} disabled={busy || !client} onClick={() => { if (selectedMethod?.connectionKey !== method.connectionKey || method.mode === "custom-ui" && !customActive) resetSelection(method.connectionKey); }}>
+        {contentMethods.map((method, index) => <button key={method.connectionKey} id={`${formId}-tab-${index}`} type="button" role="tab" className="auth-method-tab" data-auth-connection={method.connectionKey} data-testid={`auth-${method.mode}-${method.connectionKey}`} aria-selected={selectedMethod?.connectionKey === method.connectionKey} aria-controls={`${formId}-panel`} tabIndex={selectedMethod?.connectionKey === method.connectionKey || !selectedMethod && index === 0 ? 0 : -1} title={method.name} lang={method.nameLocale} disabled={busy || !client} onClick={() => { if (selectedMethod?.connectionKey !== method.connectionKey || method.mode === "custom-ui" && !customActive) resetSelection(method.connectionKey); }}>
           {method.name}
         </button>)}
       </div>}
-      {!configError && showMethodList && selectionMissing && <p role="status">The selected sign-in method is no longer available. Choose another method to continue.</p>}
+      {!configError && showMethodList && selectionMissing && <p role="status">{t("auth.methodRemoved", "The selected sign-in method is no longer available. Choose another method to continue.")}</p>}
       {!configError && showMethodList && selectedMethod && <div role="tabpanel" id={`${formId}-panel`} aria-labelledby={selectedTabId} className="auth-method-content">
-        {selectedMethod?.mode === "form" && selectedMethod.challenge !== undefined && !formTransactionId && <button type="button" style={primary} disabled={busy || !client} onClick={() => { void startChallenge(); }}>Start {selectedMethod.name}</button>}
+        {selectedMethod?.mode === "form" && selectedMethod.challenge !== undefined && !formTransactionId && <button type="button" style={primary} disabled={busy || !client} onClick={() => { void startChallenge(); }}>{t("auth.startMethod", "Start {name}", { name: selectedMethod.name })}</button>}
         {formChallenge && <div aria-live="polite">
-          {formChallenge.kind === "qrcode" && formChallenge.payload && !activeSchema?.fields.some(field => field.type === "qrcode") && <QRCodeSVG value={formChallenge.payload} title="Scan to sign in" size={192} marginSize={4} />}
-          <p role="status">{({ pending: "Waiting for confirmation", scanned: "Code scanned", confirming: "Confirm on your device", confirmed: "Confirmation received", expired: "Request expired. Start again.", rejected: "Request rejected. Start again." })[formChallenge.status]}</p>
+          {formChallenge.kind === "qrcode" && formChallenge.payload && !activeSchema?.fields.some(field => field.type === "qrcode") && <QRCodeSVG value={formChallenge.payload} title={t("auth.scan", "Scan to sign in")} size={192} marginSize={4} />}
+          <p role="status">{t("auth.challenge." + formChallenge.status, ({ pending: "Waiting for confirmation", scanned: "Code scanned", confirming: "Confirm on your device", confirmed: "Confirmation received", expired: "Request expired. Start again.", rejected: "Request rejected. Start again." })[formChallenge.status])}</p>
         </div>}
-        {selectedMethod.mode === "custom-ui" && (customActive ? <div className="auth-custom-content"><CustomLogin key={selectedMethod.connectionKey + ":" + selectedMethod.ui?.componentKey} client={client} method={selectedMethod} registry={loginUi} onSuccess={onSuccess} onBusy={setBusy} onCancelled={() => resetSelection(null)} /></div> : <button type="button" style={primary} disabled={busy || !client} onClick={() => resetSelection(selectedMethod.connectionKey)}>Start {selectedMethod.name}</button>)}
+        {selectedMethod.mode === "custom-ui" && (customActive ? <div className="auth-custom-content"><CustomLogin key={selectedMethod.connectionKey + ":" + selectedMethod.ui?.componentKey} client={client} method={selectedMethod} registry={loginUi} messages={messages} onSuccess={onSuccess} onBusy={setBusy} onCancelled={() => resetSelection(null)} /></div> : <button type="button" style={primary} disabled={busy || !client} onClick={() => resetSelection(selectedMethod.connectionKey)}>{t("auth.startMethod", "Start {name}", { name: selectedMethod.name })}</button>)}
         {selectedMethod?.mode === "form" && activeSchema && <form onSubmit={event => { void submitForm(event); }} aria-label={selectedMethod.name}>
           {activeSchema.notice && <p role={activeSchema.notice.kind === "error" ? "alert" : "status"} style={{ color: activeSchema.notice.kind === 'error' ? 'var(--auth-error-color)' : 'var(--auth-accent-color)', fontSize: 13 }}>{activeSchema.notice.message}</p>}
           <fieldset disabled={busy || !client} style={{ border: 0, margin: 0, padding: 0 }}>
@@ -390,32 +408,32 @@ export function AuthPanel({ className, style, appearance, renderMethodIcon, conn
             <label style={{ ...label, marginTop: 12 }}>{field.label}{renderSchemaField(field)}</label>
             {field.help && <p id={`${formId}-field-${field.id}-help`} style={{ margin: '4px 0 12px', color: 'var(--auth-muted-color)', fontSize: 12, lineHeight: 1.5 }}>{field.help}</p>}
           </div>)}
-          {activeSchema.fields.length === 0 && !activeSchema.actions ? <button type="button" style={primary} onClick={() => { void restartForm(); }}>重新开始</button> : !formChallenge || activeSchema.fields.some(field => !field.readOnly && !["qrcode", "device-approval"].includes(field.type)) ? activeSchema.actions ? activeSchema.actions.map(action => <button key={action.key} type="submit" formNoValidate data-auth-action={action.key} style={primary} disabled={busy || activeSchema.fields.some(unsupportedField) || !!action.availableAt && Date.parse(action.availableAt) > (clock || Date.now())}>{busy ? "Please wait…" : action.availableAt && Date.parse(action.availableAt) > (clock || Date.now()) ? action.label + " (" + Math.ceil((Date.parse(action.availableAt) - (clock || Date.now())) / 1000) + "s)" : action.label}</button>) : <button type="submit" style={primary} disabled={busy || activeSchema.fields.some(unsupportedField)}>{busy ? "Please wait…" : effectiveMode === "register" ? "Create account" : activeSchema.submitLabel || "Continue"}</button> : null}
+          {activeSchema.fields.length === 0 && !activeSchema.actions ? <button type="button" style={primary} onClick={() => { void restartForm(); }}>{t("auth.restart", "Start again")}</button> : !formChallenge || activeSchema.fields.some(field => !field.readOnly && !["qrcode", "device-approval"].includes(field.type)) ? activeSchema.actions ? activeSchema.actions.map(action => <button key={action.key} type="submit" formNoValidate data-auth-action={action.key} style={primary} disabled={busy || activeSchema.fields.some(unsupportedField) || !!action.availableAt && Date.parse(action.availableAt) > (clock || Date.now())}>{busy ? t("auth.wait", "Please wait…") : action.availableAt && Date.parse(action.availableAt) > (clock || Date.now()) ? action.label + " (" + Math.ceil((Date.parse(action.availableAt) - (clock || Date.now())) / 1000) + "s)" : action.label}</button>) : <button type="submit" style={primary} disabled={busy || activeSchema.fields.some(unsupportedField)}>{busy ? t("auth.wait", "Please wait…") : effectiveMode === "register" ? t("auth.register", "Create account") : activeSchema.submitLabel || t("auth.continue", "Continue")}</button> : null}
           </fieldset>
 
         </form>}
         {selectedMethod?.mode === "form" && !activeSchema && policy && selectedKind && <>
         <form onSubmit={(event) => { void submitPassword(event); }}>
-          <label htmlFor={`${formId}-identifier`} style={label}>{selectedKind === "email" ? "Email" : selectedKind === "phone" ? "Phone" : "Username"}</label>
-          {identifierKinds.length > 1 && <select aria-label="Identifier type" value={selectedKind} onChange={(event) => { setKind(event.target.value as IdentifierKind); setIdentifier(""); }} style={{ ...field, marginBottom: 8 }}>
-            {identifierKinds.map((option) => <option key={option} value={option}>{option === "email" ? "Email" : option === "phone" ? "Phone" : "Username"}</option>)}
+          <label htmlFor={`${formId}-identifier`} style={label}>{identifierText(selectedKind)}</label>
+          {identifierKinds.length > 1 && <select aria-label={t("auth.identifierType", "Identifier type")} value={selectedKind} onChange={(event) => { setKind(event.target.value as IdentifierKind); setIdentifier(""); }} style={{ ...field, marginBottom: 8 }}>
+            {identifierKinds.map((option) => <option key={option} value={option}>{identifierText(option)}</option>)}
           </select>}
           <input id={`${formId}-identifier`} type={selectedKind === "email" ? "email" : selectedKind === "phone" ? "tel" : "text"} value={identifier} onChange={(event) => setIdentifier(event.target.value)} autoComplete={selectedKind === "email" ? "email" : "username"} style={field} required />
-          <label htmlFor={`${formId}-password`} style={{ ...label, marginTop: 16 }}>Password</label>
+          <label htmlFor={`${formId}-password`} style={{ ...label, marginTop: 16 }}>{t("auth.password", "Password")}</label>
           <input id={`${formId}-password`} type="password" value={password} onChange={(event) => setPassword(event.target.value)} autoComplete={effectiveMode === "register" ? "new-password" : "current-password"} minLength={policy.password.minimumLength} maxLength={policy.password.maximumLength} style={field} required />
-          {effectiveMode === "register" && <p style={{ margin: "8px 0", color: "var(--auth-muted-color)", fontSize: 12 }}>Use {policy.password.minimumLength}–{policy.password.maximumLength} characters.</p>}
-          <button type="submit" style={primary} disabled={busy || !client}>{busy ? "Please wait…" : effectiveMode === "register" ? "Create account" : "Sign in with password"}</button>
+          {effectiveMode === "register" && <p style={{ margin: "8px 0", color: "var(--auth-muted-color)", fontSize: 12 }}>{t("auth.passwordLength", "Use {min}–{max} characters.", { min: String(policy.password.minimumLength), max: String(policy.password.maximumLength) })}</p>}
+          <button type="submit" style={primary} disabled={busy || !client}>{busy ? t("auth.wait", "Please wait…") : effectiveMode === "register" ? t("auth.register", "Create account") : t("auth.signInPassword", "Sign in with password")}</button>
         </form>
         </>}
         {registrationEnabled && <button type="button" disabled={busy} onClick={() => { if (client && formTransactionId) void client.cancel(formTransactionId); setMode(mode === "login" ? "register" : "login"); setError(null); setNotice(null); setFormTransactionId(null); setFormSchema(null); setFormValues({}); setPassword(""); }} style={{ border: 0, background: "transparent", color: "var(--auth-accent-color)", cursor: "pointer", marginTop: 16, padding: 0 }}>
-          {effectiveMode === "login" ? "Create an account" : "Already have an account? Sign in"}
+          {effectiveMode === "login" ? t("auth.createAccount", "Create an account") : t("auth.existingAccount", "Already have an account? Sign in")}
         </button>}
       </div>}
       {slots.afterForm}
       {!configError && showMethodList && redirectMethods.length > 0 && <>
-        {contentMethods.length > 0 && <div className="auth-method-divider"><span>or continue with</span></div>}
-        <div role="group" aria-label="Other sign-in methods" className="auth-social-methods">
-          {redirectMethods.map(method => <button key={method.connectionKey} type="button" className="auth-social-button" data-auth-connection={method.connectionKey} data-testid={`auth-redirect-${method.connectionKey}`} aria-label={`Continue with ${method.name}`} title={method.name} disabled={busy || !client} onClick={() => { void startRedirect(method.connectionKey); }}>
+        {contentMethods.length > 0 && <div className="auth-method-divider"><span>{t("auth.orContinue", "or continue with")}</span></div>}
+        <div role="group" aria-label={t("auth.otherMethods", "Other sign-in methods")} className="auth-social-methods">
+          {redirectMethods.map(method => <button key={method.connectionKey} type="button" className="auth-social-button" data-auth-connection={method.connectionKey} data-testid={`auth-redirect-${method.connectionKey}`} aria-label={t("auth.continueWith", "Continue with {name}", { name: method.name })} title={method.name} disabled={busy || !client} onClick={() => { void startRedirect(method.connectionKey); }}>
             <AuthMethodIcon method={method} render={renderMethodIcon} theme={appearance?.theme} />
           </button>)}
         </div>
