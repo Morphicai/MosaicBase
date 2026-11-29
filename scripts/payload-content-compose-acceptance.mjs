@@ -561,9 +561,20 @@ try {
                     assert.ok(Math.abs(placeholderSize.height / placeholderSize.width - coverSize.height / coverSize.width) < .01);
                     await desktop.screenshot({ path: `${sectionsScreenshots}/blog-desktop.png`, fullPage: true });
                     await desktop.goto(portal + '/article/content/' + release.id);
-                    for (const selector of ['.publication-crumbs', 'article h1', '.publication-share', '.publication-prose']) {
+                    const grid = await desktop.evaluate(() => {
+                        const header = document.querySelector('.site-header-inner');
+                        const style = getComputedStyle(header);
+                        const nav = header.getBoundingClientRect();
+                        return { left: nav.left + parseFloat(style.paddingLeft), right: nav.right - parseFloat(style.paddingRight) };
+                    });
+                    const crumbs = await desktop.locator('.publication-crumbs').boundingBox();
+                    const share = await desktop.locator('.publication-share').boundingBox();
+                    assert.ok(Math.abs(crumbs.x - grid.left) <= 1, 'Article breadcrumb starts at the navigation grid');
+                    assert.ok(Math.abs(share.x - grid.left) <= 1 && Math.abs(share.x + share.width - grid.right) <= 1,
+                        'Article share region spans the navigation grid');
+                    for (const selector of ['article h1', '.publication-prose-column']) {
                         const { x, width } = await desktop.locator(selector).boundingBox();
-                        assert.ok(Math.abs(x + width / 2 - 720) <= 1, selector + ' should be centered');
+                        assert.ok(Math.abs(x + width / 2 - (grid.left + grid.right) / 2) <= 1, selector + ' should be centered');
                         assert.ok(width <= 736, selector + ' should fit the reading column');
                     }
                     await expect(desktop.getByRole('navigation', { name: 'On this page' })).toBeVisible();
