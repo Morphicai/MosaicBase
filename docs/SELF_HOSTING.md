@@ -164,10 +164,9 @@ Thresholds, HTTP/API and CLI usage for login protection are documented in
 [ADMIN_LOGIN](ADMIN_LOGIN.md). No CAPTCHA service, Redis or extra key is required, and public
 deployments must use HTTPS.
 
-New systems ship with English UI copy; the site defaults to `en-US` with `zh-CN` enabled. The
-Setup site name is written into the English copy — maintain Chinese names and descriptions
-separately. Chinese and English welcome articles are stored and published independently; existing
-custom site languages and content are left untouched.
+The site defaults to `en-US` with `zh-CN` enabled. Setup writes the site name into the English
+copy; use Site Settings to add Chinese names and descriptions. The production Compose stack
+starts with an empty article catalog.
 
 ### Data on a fresh installation
 

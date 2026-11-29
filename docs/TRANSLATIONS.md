@@ -30,6 +30,12 @@ directory, category page and article labels read those values for the visitor's 
 The public `portal` dictionary includes the resolved language of each value so the site can
 mark fallback text with its actual language for assistive technology.
 
+To change the name of the built-in password method, open its publication settings for the target
+project in **Project Login**. Use the default reference `portal / auth.signInPassword`, select a
+different entry, or type a fixed label. In Default Site and Content Zone, select a language in the
+site header before opening the login dialog. The dialog uses that language and has no separate
+selector.
+
 ## Editing and conflicts
 
 A namespace appears in the list only after its first entry is created. An edit starts from a read
