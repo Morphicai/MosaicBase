@@ -129,9 +129,12 @@ node scripts/build-cms-images.mjs --commit HEAD --with-content
 
 The command builds Core, Admin, Portal, Default Site and the optional Content Zone from a Git
 archive. It ignores working-tree edits, labels each image with the full source revision, and prints
-an `IMAGE_OVERLAY` path only after all images are built. Start Compose with that file last and
-`up -d --no-build --wait`. Omit `--with-content` and the content Compose file for a base-only run.
-PostgreSQL remains a separate service.
+an `IMAGE_OVERLAY` path only after all images are built. Start Compose with that file last. On an
+empty installation with the content overlay selected, run
+`up -d --no-build --wait postgres core portal default-site admin` first. Complete Setup before
+starting and registering Content Zone; its health check needs the content configuration created
+by Setup. For a base-only run, omit both `--with-content` and the content Compose file and use
+`up -d --no-build --wait`. PostgreSQL remains a separate service.
 
 For a local reset, stop the previous stack using its project name and the same Compose files.
 Keep its named volumes. Start the new stack under a new project name (`docker compose -p <name>`)
