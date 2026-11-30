@@ -1,7 +1,7 @@
 import type { InterfaceKey } from "./interface-text";
 import type { EditableContentText } from "./content-references";
 
-export const HOME_COPY_PATH = "/site/home-copy";
+export const HOME_COPY_PATH = "/site?tab=home";
 export const HOME_COPY_CORE_ROUTE = "system/content/home-copy";
 export const HOME_COPY_READ = "platform:dictionary:read";
 export const HOME_COPY_WRITE = "platform:dictionary:write";

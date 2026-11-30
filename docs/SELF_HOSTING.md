@@ -171,6 +171,12 @@ The site defaults to `en-US` with `zh-CN` enabled. Setup writes the site name in
 copy; use Site Settings to add Chinese names and descriptions. The production Compose stack
 starts with an empty article catalog.
 
+**Site Settings → Default homepage** lets operators override the built-in homepage's hero heading,
+subtitle, button and image for each language. Leave the heading and subtitle empty to use the site
+name and description. A custom button needs a label and a link. Previously configured
+introductions and highlights are available under **Existing additional content** in the language
+in which they were saved.
+
 ### Data on a fresh installation
 
 Before Setup, migrations create the schema and the platform-owned Auth records: `client-app`,

@@ -24,11 +24,11 @@ import type { InterfaceKey } from "@/lib/interface-text";
 import { changeMetadataReference } from "@/lib/content-references";
 import type { ContentReferenceField as ReferenceSchema, ContentReferenceValue } from "@mosaic-base/site-contract";
 
-type Props = { initial: ManagedSiteConfig; canWrite: boolean; canReadMedia: boolean; canUploadMedia: boolean; extraAction?: ReactNode; extensionSchema?: SystemContentFields };
-type Section = "brand" | "seo" | "languages" | "extensions";
+type Props = { initial: ManagedSiteConfig; canWrite: boolean; canReadMedia: boolean; canUploadMedia: boolean; homePanel?: ReactNode; startOnHome?: boolean; extensionSchema?: SystemContentFields };
+type Section = "brand" | "home" | "seo" | "languages" | "extensions";
 const emptyCopy = (): LocalizedCopy => ({ name: "", description: "", seo: { title: "", description: "" } });
 
-export function SiteConfigForm({ initial, canWrite, canReadMedia, canUploadMedia, extraAction, extensionSchema }: Props) {
+export function SiteConfigForm({ initial, canWrite, canReadMedia, canUploadMedia, homePanel, startOnHome, extensionSchema }: Props) {
   const text = useInterfaceText();
   const router = useRouter();
   const [config, setConfig] = useState<SiteConfig>(() => structuredClone(initial.config));
@@ -41,7 +41,8 @@ export function SiteConfigForm({ initial, canWrite, canReadMedia, canUploadMedia
   const [review, setReview] = useState<{ input: SiteConfig; preview: SiteLanguageImpactPreview } | null>(null);
   const saveButton = useRef<HTMLButtonElement>(null);
   const compareButton = useRef<HTMLButtonElement>(null);
-  const [activeSection, setActiveSection] = useState<Section>("brand");
+  const [activeSection, setActiveSection] = useState<Section>(startOnHome && homePanel ? "home" : "brand");
+  const onHome = activeSection === "home";
   const [error, setError] = useState<InterfaceKey | "">("");
   const [notice, setNotice] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -159,29 +160,39 @@ export function SiteConfigForm({ initial, canWrite, canReadMedia, canUploadMedia
   }
   const returnFocus = (event: Event) => { event.preventDefault(); (conflict ? compareButton : saveButton).current?.focus(); };
 
+  function selectSection(section: Section) {
+    setActiveSection(section);
+    if (section !== "home" && !onHome) return;
+    const url = new URL(window.location.href);
+    if (section === "home") url.searchParams.set("tab", "home");
+    else url.searchParams.delete("tab");
+    window.history.replaceState(null, "", url);
+  }
+
   return (
     <div className="space-y-6">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="space-y-1.5">
           <h2 className="text-2xl font-semibold tracking-tight">{text("admin.ui.sitesettings")}</h2>
-          <p className="text-sm text-muted-foreground">{text("admin.ui.generalbrandseoandlanguagesettingsmanage")}</p>
+          <p className="text-sm text-muted-foreground">{text(onHome ? "admin.homecopy.description" : "admin.ui.generalbrandseoandlanguagesettingsmanage")}</p>
         </div>
-        <div className="flex flex-wrap gap-2">
-          {extraAction}
+        {!onHome && <div className="flex flex-wrap gap-2">
           <Button ref={saveButton} size="sm" onClick={save} disabled={!canWrite || pending || conflict}><Save className="size-4" />{pending ? text("admin.ui.saving") : text("admin.ui.saveall")}</Button>
-        </div>
+        </div>}
       </div>
-      {error && <Alert variant="destructive"><AlertDescription>{text(error)}</AlertDescription></Alert>}
-      {conflict && <div className="flex flex-wrap gap-2"><Button ref={compareButton} variant="outline" disabled={pending} onClick={compare}>{text("admin.content.comparelatest")}</Button><Button variant="outline" disabled={pending} onClick={() => { setConflict(false); setError(""); }}>{text("admin.site.previewagain")}</Button></div>}
-      {notice && <Alert><AlertDescription>{text("admin.ui.saved")}</AlertDescription></Alert>}
-      {!canWrite && <p className="text-sm text-muted-foreground">{text("admin.site.readonly")}</p>}
-      <Tabs value={activeSection} onValueChange={value => setActiveSection(value as Section)}>
+      {!onHome && error && <Alert variant="destructive"><AlertDescription>{text(error)}</AlertDescription></Alert>}
+      {!onHome && conflict && <div className="flex flex-wrap gap-2"><Button ref={compareButton} variant="outline" disabled={pending} onClick={compare}>{text("admin.content.comparelatest")}</Button><Button variant="outline" disabled={pending} onClick={() => { setConflict(false); setError(""); }}>{text("admin.site.previewagain")}</Button></div>}
+      {!onHome && notice && <Alert><AlertDescription>{text("admin.ui.saved")}</AlertDescription></Alert>}
+      {!onHome && !canWrite && <p className="text-sm text-muted-foreground">{text("admin.site.readonly")}</p>}
+      <Tabs value={activeSection} onValueChange={value => selectSection(value as Section)}>
         <TabsList className="h-auto flex-wrap">
           <TabsTrigger value="brand">{text("admin.ui.brand")}</TabsTrigger>
+          {homePanel && <TabsTrigger value="home">{text("admin.homecopy.heading")}</TabsTrigger>}
           <TabsTrigger value="seo">SEO</TabsTrigger>
           <TabsTrigger value="languages">{text("admin.ui.language2")}</TabsTrigger>
           {!!extensionSchema?.fields.length && <TabsTrigger value="extensions">{text("admin.content.system.extensions")}</TabsTrigger>}
         </TabsList>
+        {homePanel && <TabsContent value="home" forceMount className="data-[state=inactive]:hidden">{homePanel}</TabsContent>}
         <TabsContent value="brand">
           <Card>
             <CardHeader><CardTitle>{text("admin.ui.brand")}</CardTitle></CardHeader>
@@ -295,7 +306,7 @@ export function SiteConfigForm({ initial, canWrite, canReadMedia, canUploadMedia
             }} />
         </TabsContent>}
       </Tabs>
-      <p className="text-xs text-muted-foreground">{text("admin.ui.savedsettingsupdatetheportalbrandmetadata")}</p>
+      {!onHome && <p className="text-xs text-muted-foreground">{text("admin.ui.savedsettingsupdatetheportalbrandmetadata")}</p>}
       <MediaPicker purpose="site-brand" open={pickerTarget !== null} onOpenChange={open => { if (!open) setPickerTarget(null); }} onPick={onPick} canWrite={canWrite && canUploadMedia} />
       <Dialog open={!!review} onOpenChange={open => { if (!open && !pending) setReview(null); }}><DialogContent closeDisabled={pending} onCloseAutoFocus={returnFocus} className="max-h-[85vh] overflow-y-auto">
         <DialogHeader><DialogTitle>{text("admin.site.impacttitle")}</DialogTitle><DialogDescription>{text("admin.site.impacthint")}</DialogDescription></DialogHeader>

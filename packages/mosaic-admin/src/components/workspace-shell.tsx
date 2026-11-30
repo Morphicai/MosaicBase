@@ -20,7 +20,7 @@ import { CONTENT_NAVIGATION, visibleContentNavigation } from "@/lib/content-navi
 
 /** 由内容模型的定义声明的导航分组（标签已按界面语言选好）。 */
 export type ContentMenuEntry = { group: string; label: string; items: { href: string; label: string; icon?: string }[] };
-type Props = { user: AdminSelf; t: Dictionary; applications?: EmbedEntry[]; contentMenus?: ContentMenuEntry[]; systemIcons?: Record<string, string>; showContentCatalog?: boolean; canManageContentModels?: boolean; locale: string; children: React.ReactNode };
+type Props = { user: AdminSelf; t: Dictionary; applications?: EmbedEntry[]; contentMenus?: ContentMenuEntry[]; systemIcons?: Record<string, string>; showContentCatalog?: boolean; canManageContentModels?: boolean; homeSettingsEnabled?: boolean; locale: string; children: React.ReactNode };
 type NavigationCopy = Dictionary["workspaceNav"];
 type NavItem = {
   href: string;
@@ -61,7 +61,7 @@ const NAV_GROUPS = [
   },
 ] as const satisfies readonly { label: keyof NavigationCopy["groups"]; items: readonly NavItem[] }[];
 
-export function WorkspaceShell({ applications = [], contentMenus = [], systemIcons = {}, showContentCatalog = false, canManageContentModels = false, user, t, locale, children }: Props) {
+export function WorkspaceShell({ applications = [], contentMenus = [], systemIcons = {}, showContentCatalog = false, canManageContentModels = false, homeSettingsEnabled = false, user, t, locale, children }: Props) {
   const text = useInterfaceText();
   const pathname = usePathname(), router = useRouter();
   const isDemo = pathname.startsWith("/demo");
@@ -147,7 +147,7 @@ export function WorkspaceShell({ applications = [], contentMenus = [], systemIco
             {NAV_GROUPS.map(group => {
               const items: readonly NavItem[] = group.items;
               const isContent = group.label === "content";
-              const visibleItems = isContent ? visibleContentNavigation(user) : items.filter(canSee);
+              const visibleItems = isContent ? visibleContentNavigation(user, homeSettingsEnabled) : items.filter(canSee);
               const showModelList = isContent && canManageContentModels;
               const showCatalog = isContent && showContentCatalog;
               const showModelMenus = isContent && contentMenus.length > 0;

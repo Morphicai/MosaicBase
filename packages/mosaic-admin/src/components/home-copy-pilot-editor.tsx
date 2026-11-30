@@ -74,6 +74,7 @@ function CopyField({ fieldKey, label, initial, language, languages, canWrite, ca
       : <ContentReferenceField target={target} reference={reference} onReferenceChange={onReferenceChange} directText={direct}
         multiline={fieldType === "text"} disabled={!canWrite || busy}>{directControl}</ContentReferenceField>
       : directControl}
+    {fieldType === "link" && <p className="text-xs text-muted-foreground">{text("admin.homecopy.buttonhint")}</p>}
     {canWrite && <div className="flex flex-wrap items-center gap-3">
       <Button type="submit" size="sm" variant={remove ? "outline" : "default"} disabled={disabled}><Save />{text(remove ? "admin.homecopy.restore" : "admin.homecopy.save")}</Button>
       {message === "error"
@@ -90,24 +91,35 @@ function HomeCopyLanguageEditor({ initial, language, languages, canWrite, canRea
 }) {
   const text = useInterfaceText();
   const values = new Map(initial.map(row => [row.key, row.value]));
+  const intro = extended ? extendedHomeCopyFields.find(field => field.key === "home.intro.html" && values.has(field.key)) : undefined;
+  const existingHighlights = highlightCopyFields
+    .map(group => ({ ...group, fields: group.fields.filter(item => values.has(item.key)) }))
+    .filter(group => group.fields.length > 0);
   function field({ key, label, maxLength }: (typeof heroCopyFields)[number] & { maxLength?: number }) {
     return <CopyField key={key} fieldKey={key} label={text(label)} initial={values.get(key) ?? ""} language={language}
       languages={languages} canWrite={canWrite} canReadMedia={canReadMedia} referencesEnabled={extended} active={active} maxLength={maxLength} />;
   }
-  return <div className="grid items-start gap-6 xl:grid-cols-2">
+  return <div className="space-y-5">
     <Card>
       <WorkspaceSectionHeading title={text("admin.homecopy.hero")} />
-      <CardContent className="space-y-5">{heroCopyFields.map(field)}{extended && extendedHomeCopyFields.map(field)}</CardContent>
+      <CardContent className="grid gap-5 md:grid-cols-2">
+        {heroCopyFields.map(field)}
+        {extended && extendedHomeCopyFields.filter(item => item.key !== "home.intro.html").map(field)}
+      </CardContent>
     </Card>
-    <Card>
-      <WorkspaceSectionHeading title={text("admin.homecopy.highlights")} />
-      <CardContent className="space-y-5">{highlightCopyFields.map(({ index, fields }) =>
-        <details key={index} className="rounded-md border px-4 py-3">
-          <summary className="cursor-pointer text-sm font-medium">{text("admin.homecopy.highlight", { index })}</summary>
-          <div className="mt-4 space-y-4">{fields.map(field)}</div>
-        </details>
-      )}</CardContent>
-    </Card>
+    {(intro || existingHighlights.length > 0) && <details className="rounded-lg border bg-card px-5 py-4">
+      <summary className="cursor-pointer text-sm font-medium">{text("admin.homecopy.existingsections")}</summary>
+      <div className="mt-4 space-y-4">
+        <p className="text-sm text-muted-foreground">{text("admin.homecopy.existingsectionshelp")}</p>
+        {intro && field(intro)}
+        {existingHighlights.map(({ index, fields }) =>
+          <details key={index} className="rounded-md border px-4 py-3">
+            <summary className="cursor-pointer text-sm font-medium">{text("admin.homecopy.highlight", { index })}</summary>
+            <div className="mt-4 space-y-4">{fields.map(field)}</div>
+          </details>
+        )}
+      </div>
+    </details>}
   </div>;
 }
 
@@ -143,6 +155,7 @@ export function HomeCopyPilotEditor({ initial, language, languages, canWrite, ca
 
   return <div className="space-y-4">
     <LanguagePicker label={text("admin.ui.language2")} tags={languages} value={selected} onChange={switchLanguage} />
+    {!canWrite && <p className="text-sm text-muted-foreground">{text("admin.site.readonly")}</p>}
     {error === selected && <div className="flex items-center gap-2" role="alert">
       <p className="text-sm text-destructive">{text("admin.content.reference.loaderror")}</p>
       <Button type="button" variant="outline" size="sm" onClick={() => switchLanguage(selected)}>{text("admin.content.reference.retry")}</Button>

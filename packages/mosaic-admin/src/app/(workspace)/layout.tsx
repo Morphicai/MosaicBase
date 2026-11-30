@@ -7,12 +7,14 @@ import { contentGroupLabel, contentLabel, contentRecordsPath } from "@/lib/conte
 import { canManageContentScope, contentMenus, contentModelsEnabled, contentScopes, systemContentIcons } from "@/lib/content-models";
 import { visibleContentNavigation } from "@/lib/content-navigation";
 import { interfaceText } from "@/lib/interface-text";
+import { homeCopyPilotEnabled } from "@/lib/home-copy-pilot";
 
 export default async function WorkspaceLayout({ children }: { children: React.ReactNode }) {
   const [{ t, locale }, entry] = await Promise.all([dictionary(), requireAdmin()]);
   if (!entry.user) return <main className="min-h-svh bg-muted/30 p-6 pt-24"><StatusPanel t={t} /></main>;
   const token = (await sessionToken())!;
   const modelsEnabled = contentModelsEnabled();
+  const homeSettingsEnabled = homeCopyPilotEnabled();
   const [embeds, menus, scopes, icons] = await Promise.allSettled([
     embedEntries(token, entry.user),
     modelsEnabled ? contentMenus(token) : [],
@@ -32,10 +34,11 @@ export default async function WorkspaceLayout({ children }: { children: React.Re
       items: mounted.map(item => ({ href: contentRecordsPath(item.scope, item.modelKey), label: contentLabel(item.label, locale), icon: item.icon })),
     }];
   }).sort((a, b) => a.order - b.order || a.group.localeCompare(b.group));
-  const showContentCatalog = modelsEnabled && (readableGroups.length > 0 || visibleContentNavigation(entry.user).length > 0);
+  const showContentCatalog = modelsEnabled && (readableGroups.length > 0 || visibleContentNavigation(entry.user, homeSettingsEnabled).length > 0);
   const canManageContentModels = modelsEnabled && (entry.user.type === 0 || (
     scopes.status === "fulfilled" && scopes.value.some(canManageContentScope)
   ));
   return <WorkspaceShell applications={applications} contentMenus={content} systemIcons={icons.status === "fulfilled" ? icons.value : {}}
-    showContentCatalog={showContentCatalog} canManageContentModels={canManageContentModels} user={entry.user} t={t} locale={locale}>{children}</WorkspaceShell>;
+    showContentCatalog={showContentCatalog} canManageContentModels={canManageContentModels} homeSettingsEnabled={homeSettingsEnabled}
+    user={entry.user} t={t} locale={locale}>{children}</WorkspaceShell>;
 }

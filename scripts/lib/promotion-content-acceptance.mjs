@@ -27,7 +27,7 @@ export async function verifyPromotionContent({ api, token, admin, portal, accoun
     assert.equal(draft.revision, 1);
     for (const [path, marker] of [
         ['/content-models/promotions?key=trial-offer', 'promotion-title'],
-        ['/site/home-copy', 'home-promotion'],
+        ['/site?tab=home', 'home-promotion'],
         [`/articles/editor/${article.id}`, 'a-promotion'],
     ]) {
         const page = await manage(path, 'GET');

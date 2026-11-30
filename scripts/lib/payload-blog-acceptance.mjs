@@ -45,7 +45,18 @@ export async function verifyPayloadBrowser({ origin, englishHome, translatedHome
             await editor.locator('input[name="password"]').fill(admin.password);
             await editor.getByRole("button", { name: /^(登录|Sign in)$/ }).click();
             await editor.waitForURL(`${admin.origin}/`);
+            await editor.goto(`${admin.origin}/site`);
+            await editor.getByRole("tab", { name: /^(默认首页|Default homepage)$/ }).click();
+            await expect(editor).toHaveURL(`${admin.origin}/site?tab=home`);
+            await expect(editor.locator('textarea[id="home.hero.title"]')).toBeVisible();
+            const existing = editor.getByText(/^(已配置的附加内容|Existing additional content)$/);
+            await expect(existing).toBeVisible();
+            await existing.click();
+            await expect(editor.getByText(/^(介绍|Introduction)$/, { exact: true })).toBeVisible();
+            await expect(editor.getByText(/^(亮点|Highlight) 1$/, { exact: true })).toHaveCount(0);
             await editor.goto(`${admin.origin}/site/home-copy?language=sr-Latn`);
+            await expect(editor).toHaveURL(`${admin.origin}/site?tab=home&language=sr-Latn`);
+            await expect(existing).toHaveCount(0);
             const title = editor.locator('textarea[id="home.hero.title"]');
             await title.fill(translatedHome);
             const [saved] = await Promise.all([
