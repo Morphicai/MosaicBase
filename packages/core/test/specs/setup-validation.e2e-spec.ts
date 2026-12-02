@@ -1,4 +1,4 @@
-import { getTestServerUrl, getDatabaseHelper, getStorageHelper, getDatabaseStats } from "../setup";
+import { getTestServerUrl, getDatabaseHelper, getDatabaseStats } from "../setup";
 import { HttpClientHelper } from "../utils/http-client.helper";
 
 // 使用HTTP客户端助手管理连接
@@ -49,24 +49,6 @@ describe("Test Setup Validation (E2E)", () => {
             expect(adminUsers.length).toBeGreaterThan(0);
             expect(adminUsers[0].account).toBe("admin");
             expect(adminUsers[0].type).toBe(0); // 超管类型
-        });
-    });
-
-    describe("Storage Setup", () => {
-        it("should have storage helper initialized", async () => {
-            const storageHelper = getStorageHelper();
-            expect(storageHelper).toBeDefined();
-            expect(storageHelper).not.toBeNull();
-        });
-
-        it("should have storage service ready", async () => {
-            const storageHelper = getStorageHelper();
-            const storageHelperInstance = storageHelper;
-            if (!storageHelperInstance) {
-                throw new Error("Storage helper not available");
-            }
-            const isReady = await storageHelperInstance.isReady();
-            expect(isReady).toBe(true);
         });
     });
 

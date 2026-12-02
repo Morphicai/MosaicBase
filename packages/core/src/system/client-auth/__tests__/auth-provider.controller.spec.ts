@@ -102,7 +102,7 @@ describe("AuthProviderController", () => {
         const { controller, runtime, enrollment, response } = setup();
         const config = await controller.publicConfig("default-client");
         expect(config.data).toMatchObject({ methods: [expect.objectContaining({ connectionKey: "username-password" })] });
-        expect(runtime.publicConfig).toHaveBeenCalledWith("default-client");
+        expect(runtime.publicConfig).toHaveBeenCalledWith("default-client", undefined);
         const result = await controller.registerNativePassword("default-client", "username-password", { username: "native-user", password: "secure-password" }, response);
         expect(enrollment.enroll).toHaveBeenCalledWith("default-client", "username-password", { username: "native-user", password: "secure-password" });
         expect(result.data).toEqual({ user: { userId: "u2", nickname: "Native User" } });

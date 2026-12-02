@@ -99,17 +99,12 @@ describe("administrator sessions on isolated SQLite and real HTTP", () => {
         const signedIn = await api().post("/api/login").send({ account: "session_owner", password });
         const value = signedIn.body.data.accessToken;
         expect((await api().get("/api/category").set("Authorization", value)).status).toBe(200);
-        const get = atomic.get.bind(atomic);
-        // One read in UnifiedAuthGuard, then the legacy guard and Passport strategy.
-        for (const failureAt of [2, 3]) {
-            let reads = 0;
-            const fault = jest.spyOn(atomic, "get").mockImplementation((...args) => {
-                if (++reads === failureAt) throw new Error("isolated legacy credential-state failure");
-                return get(...args);
-            });
-            try { expect((await api().get("/api/category").set("Authorization", value)).status).toBe(503); }
-            finally { fault.mockRestore(); }
-        }
+        // A credential-state read failure must surface as 503, never a silent 200 fallback.
+        // Reject the state read outright so the assertion holds regardless of how many atomic
+        // reads the auth chain makes — counting specific reads here broke when the chain shrank.
+        const fault = jest.spyOn(atomic, "get").mockRejectedValue(new Error("isolated legacy credential-state failure"));
+        try { expect((await api().get("/api/category").set("Authorization", value)).status).toBe(503); }
+        finally { fault.mockRestore(); }
         expect((await api().post("/api/auth/admin/logout").set("Authorization", value)).status).toBe(200);
         expect((await api().get("/api/category").set("Authorization", value)).status).toBe(401);
         expect((await api().get("/api/category").set("Authorization", ownerToken)).status).toBe(200);

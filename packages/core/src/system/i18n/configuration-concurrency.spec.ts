@@ -27,8 +27,12 @@ import { ArticleService } from "../article/article.service";
 import { ServiceRegistryEntity } from "../service-ops/service-registry.entity";
 
 // This fixture still exercises the historical per-app federation service and its tables.
+// The schema is frozen before RetirePerAppFederation (1794900000000) so the historical federation
+// tables still exist. CategoryTranslations (1795800000000) is pulled in explicitly despite the freeze:
+// it only adds op_sys_category.translations (leaving the federation tables intact) and the
+// language-impact test reads that column through article publishing.
 const history = readdirSync(join(__dirname, "../../migrations"))
-    .filter(name => /^\d{13}-.+\.ts$/.test(name) && name.slice(0, 13) < "1794900000000")
+    .filter(name => /^\d{13}-.+\.ts$/.test(name) && (name.slice(0, 13) < "1794900000000" || name.startsWith("1795800000000-CategoryTranslations")))
     .sort()
     .flatMap(name => Object.values(require(join(__dirname, "../../migrations", name)))) as any[];
 for (const engine of ["sqlite", "mysql"] as const) {
