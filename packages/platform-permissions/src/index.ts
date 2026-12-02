@@ -74,8 +74,8 @@ export const PLATFORM = defineCatalog("platform", {
         actions: { read: "derived", write: "derived" },
     },
     secrets: {
-        purpose: "统一密钥管理:分组/键/按环境值,值 write-only;轮换单独授权",
-        actions: { read: "derived", rotate: "explicit", write: "derived" },
+        purpose: "统一密钥管理:分组/键/按环境值,值 write-only;轮换单独授权;绑定权限只允许为资源配置已有或新建密钥,不授予读值",
+        actions: { bind: "explicit", read: "derived", rotate: "explicit", write: "derived" },
     },
     deploy: {
         purpose: "部署控制面:Target/代码源/应用注册/集成闸/健康;部署触发动态码 deploy:{env}:{app} 另按 permission-codes 例外校验",
@@ -92,6 +92,13 @@ export const PLATFORM = defineCatalog("platform", {
     "operation-log": {
         purpose: "操作日志",
         actions: { read: "derived" },
+    },
+    messaging: {
+        purpose: "消息中心的场景、供应商、凭据、模板、发布、试发和应用授权",
+        actions: {
+            read: "explicit", connection: "explicit", credential: "explicit", scene: "explicit",
+            template: "explicit", publish: "explicit", test: "explicit", grant: "explicit", records: "explicit", hook: "explicit",
+        },
     },
     // 只有 write。守的是 `PUT /role/:id/perms`——「给角色配权限」这件事,
     // 已从「改角色」(platform:role:write)里拆出来:两者分开,任一单独持有

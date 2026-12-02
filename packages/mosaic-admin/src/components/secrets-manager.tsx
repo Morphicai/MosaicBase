@@ -42,7 +42,9 @@ type Editor =
   | { kind: "add-environment" }
   | { kind: "edit-environment" | "delete-environment"; environment: SecretEnvironmentItem }
   | { kind: "delete-group"; group: string }
-  | { kind: "delete-secret"; secret: SecretItem };
+  | { kind: "delete-secret"; secret: SecretItem }
+  | { kind: "promote-shared"; secret: SecretItem }
+  | { kind: "metadata"; secret: SecretItem };
 
 export type SecretsView = (
   | { kind: "groups"; groups: SecretGroupItem[] }
@@ -95,6 +97,8 @@ export function SecretsManager({
         await call(`groups/${editor.secret.groupName}/secrets/${editor.secret.keyName}/${editor.rotate ? "rotate" : "values"}`, "POST", { env: editor.environment.name, value: form.value });
       else if (editor.kind === "delete-group") await call(`groups/${editor.group}`, "DELETE");
       else if (editor.kind === "delete-secret") await call(`groups/${editor.secret.groupName}/secrets/${editor.secret.keyName}`, "DELETE");
+      else if (editor.kind === "promote-shared") await call(`groups/${editor.secret.groupName}/secrets/${editor.secret.keyName}/promote`, "POST");
+      else if (editor.kind === "metadata") await call(`groups/${editor.secret.groupName}/secrets/${editor.secret.keyName}`, "PATCH", { label: form.label, note: form.note });
       else if (editor.kind === "add-environment") await call("environments", "POST", { name: form.name, label: form.label.trim() });
       else if (editor.kind === "edit-environment") await call(`environments/${editor.environment.name}`, "PATCH", { label: form.label.trim() });
       else if (editor.kind === "delete-environment") await call(`environments/${editor.environment.name}`, "DELETE");
@@ -122,7 +126,7 @@ export function SecretsManager({
     editor?.kind === "value" ? (editor.secret.envs.some(env => env.env === editor.environment.name) ? t.editValue : t.setValue) :
     editor?.kind === "environments" ? t.environments : editor?.kind === "add-environment" ? t.addEnvironment :
     editor?.kind === "edit-environment" ? t.editEnvironment : editor?.kind === "delete-environment" ? t.deleteEnvironment :
-    editor?.kind === "delete-group" ? t.deleteGroup : t.deleteSecret;
+    editor?.kind === "delete-group" ? t.deleteGroup : editor?.kind === "promote-shared" ? t.promoteShared : editor?.kind === "metadata" ? t.editMetadata : t.deleteSecret;
 
   return (
     <div className="space-y-6">
@@ -182,7 +186,9 @@ export function SecretsManager({
           <CardContent aria-busy={refreshing}>
             {view.secrets.length > 0 ? (
               <SecretKeysTable secrets={view.secrets} environments={view.environments} t={t} canWrite={canWrite} canRotate={canRotate} locked={locked}
-                onEdit={target => open({ kind: "value", ...target })} onDelete={secret => open({ kind: "delete-secret", secret })} />
+                onEdit={target => open({ kind: "value", ...target })} onDelete={secret => open({ kind: "delete-secret", secret })}
+                onPromote={canWrite ? secret => open({ kind: "promote-shared", secret }) : undefined}
+                onEditMetadata={canWrite ? secret => { setForm({ ...emptyForm, label: secret.label ?? "", note: secret.note ?? "" }); setError(null); setEditor({ kind: "metadata", secret }); } : undefined} />
             ) : refreshing ? <SkeletonRegion label={t.loadingKeys}><SkeletonRows /></SkeletonRegion>
               : <EmptyState icon={<KeyRound />} title={t.noKeys} description={canWrite ? t.noKeysHint : undefined} action={addKey} />}
           </CardContent>
@@ -198,7 +204,8 @@ export function SecretsManager({
                editor?.kind === "environments" ? t.environmentsHint :
                editor?.kind === "delete-environment" ? t.deleteEnvironmentHint.replace("{name}", environmentLabel(editor.environment, t)) :
                editor?.kind === "delete-group" ? t.deleteGroupHint :
-               editor?.kind === "delete-secret" ? t.deleteSecretHint : ""}
+               editor?.kind === "promote-shared" ? t.promoteSharedHint :
+               editor?.kind === "delete-secret" ? (editor.secret.usages.length ? t.errors.SECRET_IN_USE : t.deleteSecretHint) : ""}
             </DialogDescription>
           </DialogHeader>
           <div className="space-y-3">
@@ -242,8 +249,16 @@ export function SecretsManager({
             {editor?.kind === "secret" && (<>
               <div className="space-y-1"><Label htmlFor="s-key">{t.keyName}</Label>
                 <Input id="s-key" value={form.keyName} onChange={(e) => setForm({ ...form, keyName: e.target.value })} placeholder="OPENAI_API_KEY" /></div>
+              <div className="space-y-1"><Label htmlFor="s-label">{t.displayName}</Label>
+                <Input id="s-label" value={form.label} onChange={(e) => setForm({ ...form, label: e.target.value })} placeholder={t.displayNameHint} /></div>
               <div className="space-y-1"><Label htmlFor="s-note">{t.note}</Label>
                 <Input id="s-note" value={form.note} onChange={(e) => setForm({ ...form, note: e.target.value })} /></div>
+            </>)}
+            {editor?.kind === "metadata" && (<>
+              <div className="space-y-1"><Label htmlFor="m-label">{t.displayName}</Label>
+                <Input id="m-label" value={form.label} onChange={(e) => setForm({ ...form, label: e.target.value })} placeholder={t.displayNameHint} /></div>
+              <div className="space-y-1"><Label htmlFor="m-note">{t.note}</Label>
+                <Input id="m-note" value={form.note} onChange={(e) => setForm({ ...form, note: e.target.value })} /></div>
             </>)}
             {editor?.kind === "value" && (<>
               <dl className="grid gap-2 rounded-md border bg-muted/25 p-3 text-sm [overflow-wrap:anywhere]">
@@ -264,12 +279,13 @@ export function SecretsManager({
             {editor?.kind === "environments" ? (canWrite && <Button disabled={locked} onClick={() => open({ kind: "add-environment" })}>
               <Plus className="size-4" aria-hidden="true" />{t.addEnvironment}
             </Button>) : <Button variant={editor?.kind.startsWith("delete-") ? "destructive" : "default"} disabled={locked ||
+              (editor?.kind === "delete-secret" && editor.secret.usages.length > 0) ||
               (editor?.kind === "group" && !form.name) ||
               (editor?.kind === "secret" && !form.keyName) ||
               (editor?.kind === "value" && !form.value) ||
               (editor?.kind === "add-environment" && !validEnvironmentName.test(form.name))}
               onClick={submit}>
-              {busy && <Loader2 className="size-4 animate-spin" />}{t.confirm}
+              {busy && <Loader2 className="size-4 animate-spin" />}{editor?.kind === "promote-shared" ? t.promoteSharedConfirm : t.confirm}
             </Button>}
           </DialogFooter>
         </DialogContent>

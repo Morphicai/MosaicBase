@@ -7,9 +7,10 @@ import { SecretGroupEntity } from "./entities/secret-group.entity";
 import { SecretEntity } from "./entities/secret.entity";
 import { SecretValueEntity } from "./entities/secret-value.entity";
 import { SecretEnvironmentEntity } from "./entities/secret-environment.entity";
+import { SecretBindingEntity } from "./entities/secret-binding.entity";
 
 @Module({
-    imports: [TypeOrmModule.forFeature([SecretGroupEntity, SecretEntity, SecretValueEntity, SecretEnvironmentEntity]), PermModule],
+    imports: [TypeOrmModule.forFeature([SecretGroupEntity, SecretEntity, SecretValueEntity, SecretEnvironmentEntity, SecretBindingEntity]), PermModule],
     providers: [SecretsService],
     controllers: [SecretsController],
     exports: [SecretsService],

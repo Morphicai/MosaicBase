@@ -6,6 +6,7 @@ import { SecretGroupEntity } from "../entities/secret-group.entity";
 import { SecretEntity } from "../entities/secret.entity";
 import { SecretValueEntity } from "../entities/secret-value.entity";
 import { SecretEnvironmentEntity } from "../entities/secret-environment.entity";
+import { SecretBindingEntity } from "../entities/secret-binding.entity";
 
 process.env.AUTH_SECRET_ENCRYPTION_KEY = randomBytes(32).toString("base64");
 
@@ -34,6 +35,7 @@ describe("SecretsService", () => {
             connection.getRepository(SecretEntity) as never,
             connection.getRepository(SecretValueEntity) as never,
             connection.getRepository(SecretEnvironmentEntity),
+            connection.getRepository(SecretBindingEntity),
             audit.service,
             mockPerms(perms),
         );
@@ -45,7 +47,7 @@ describe("SecretsService", () => {
             name: `secrets-${Date.now()}-${Math.random()}`,
             type: "better-sqlite3",
             database: ":memory:",
-            entities: [SecretGroupEntity, SecretEntity, SecretValueEntity, SecretEnvironmentEntity],
+            entities: [SecretGroupEntity, SecretEntity, SecretValueEntity, SecretEnvironmentEntity, SecretBindingEntity],
             synchronize: true,
         });
     });

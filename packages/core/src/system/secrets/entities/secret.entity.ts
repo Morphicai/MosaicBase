@@ -20,8 +20,19 @@ export class SecretEntity {
     @Column({ type: "varchar", length: 64, name: "key_name" })
     keyName: string;
 
+    /** 显示名：清单与选择器优先显示，始终附带 `分组/键名`。 */
+    @Column({ type: "varchar", length: 128, nullable: true })
+    label: string | null;
+
     @Column({ type: "varchar", length: 512, nullable: true })
     note: string | null;
+
+    /** 资源专用归属：非空表示只有该资源能列出、绑定和解析；为空表示共享密钥。 */
+    @Column({ type: "varchar", length: 64, nullable: true, name: "owner_type" })
+    ownerType: string | null;
+
+    @Column({ type: "varchar", length: 128, nullable: true, name: "owner_id" })
+    ownerId: string | null;
 
     @Column({ type: "varchar", length: 64, nullable: true, name: "created_by" })
     createdBy: string | null;
