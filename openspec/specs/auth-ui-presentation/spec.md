@@ -16,12 +16,15 @@ Methods SHALL support an optional public logo URL and dark-theme variant. UI SHA
 - **WHEN** several published methods share the google slug
 - **THEN** each remains selectable by its connectionKey and uses the Google brand icon by default
 
-### Requirement: Method selection and custom content
-UI SHALL display form/custom-ui tabs above their content and redirect methods as icon-only buttons below. Available form input SHALL be shown initially even when the Realm default is a redirect. Custom components SHALL start only after explicit activation. Successful cancellation SHALL return to the default input tab without a cancellation error. Icon-only buttons SHALL retain accessible names and tooltips; paths SHALL remain independent. Tab focus SHALL support arrow/Home/End navigation without starting authentication.
+### Requirement: Method selection layout and activation
+UI SHALL display form/custom-ui tabs above their content and redirect methods as icon-only buttons below. Available form input SHALL be shown initially even when the Realm default is a redirect. Custom components SHALL start only after explicit activation.
 
 #### Scenario: Form and social login are available
 - **WHEN** a Realm publishes form methods and redirect methods
 - **THEN** inputs appear beneath top tabs and redirect icons appear below the inputs, including when the default path is a redirect
+
+### Requirement: Method selection feedback, accessibility and keyboard access
+Successful cancellation SHALL return to the default input tab without a cancellation error. Icon-only buttons SHALL retain accessible names and tooltips; paths SHALL remain independent. Tab focus SHALL support arrow/Home/End navigation without starting authentication.
 
 #### Scenario: Keyboard method selection
 - **WHEN** a user moves tab focus with arrow keys
