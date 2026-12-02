@@ -46,7 +46,13 @@ license unchanged).
 - **Service identity:** Core writes only its own derived keys into each consumer's read-only
   identity volume; `site-identity` never carries the platform master key or the Notes identity.
   The service catalog stores no secrets.
-- **Not part of the default stack:** MySQL, RustFS/cloud object storage, Better Auth, and the
+- **Database choices:** the default stack ships a private PostgreSQL instance because PostgreSQL is
+  the built-in default, not because other databases are unsupported. The platform schema (TypeORM)
+  supports **SQLite, MySQL and PostgreSQL** as user-selectable databases, and the migration
+  discipline is kept portable across all three. The complete Payload content mode is PostgreSQL-only,
+  and MySQL currently carries known schema-drift caveats in some modules — see
+  [supported combinations](INFRASTRUCTURE.md#default-running-combinations).
+- **Not part of the default stack:** RustFS/cloud object storage, Better Auth, and the
   partner/marketing/order services. Storage variables, Compose overlays and their acceptance
   boundaries are in [STORAGE](STORAGE.md).
 - An Alpine base image is not evidence that every CPU platform works. There is no agreed resource

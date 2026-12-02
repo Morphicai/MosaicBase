@@ -285,7 +285,7 @@
 | D-01 | 对外名称、定位与品牌资产 | **已定：Mosaic Base**（简称 Mosaic），独立运营，主 Logo 为紫色 A“三块俯视图”，左宽右窄、横向底座。Foundation 是可共享的技术基础，不作为本产品名或 Logo 来源。产品是可自部署的应用平台，CMS 是首个内置应用，不追加到名称。当前资产和使用规则见 [品牌指南](BRAND.md)。自有包scope已统一 `@mosaic-base/*`、根项目 `mosaic-base`；CLI/SDK导出及存量配置/协议仍按[技术标识](NAMING.md)迁移，目标CLI `mosaic`、变量 `MOSAIC_*`、请求头 `x-mosaic-*`；数据库表保留 `op_*` |
 | D-02 | 开源许可证、资产许可与贡献方式 | **已定：MIT，版权主体 Morphix**，根 LICENSE 为 `Copyright (c) 2026 Morphix`，自有包一致；第三方保留原许可。贡献采用 MIT 入站，不增加强制 DCO/CLA；许可、品牌使用边界见 [第三方说明](../THIRD_PARTY_NOTICES.md) 和 [贡献指南](../CONTRIBUTING.md)。公开安全渠道与发布风险在 T10/T12 验收 |
 | D-03 | 后台技术方案及页面范围 | **2026-10-05 重新决定：实现新版本后台，后续在新版本上工作**，不再沿用 `optimus-ui` 演进（其在新后台覆盖相应功能前保持原样）。当前mosaic-admin已使用Next App Router与应用内官方shadcn。真实工作区范围和未迁移页面见功能验证清单，不能用预览稿导航推断全部功能完成 |
-| D-04 | Docker 支持组合与官方演示环境 | [默认组合](SELF_HOSTING.md)为 Core、Portal、Admin、Default Site、一个私有 PostgreSQL 实例、数据库认证状态和本地媒体。Redis 按需启用。SQLite 轻量内容模式单独评估。自托管以 Coolify 优先、Dokploy 第二；对象存储支持范围和公网部署按[存储指南](STORAGE.md)及[执行计划](public-build/EXECUTION_PLAN.md)验收 |
+| D-04 | Docker 支持组合与官方演示环境 | [默认组合](SELF_HOSTING.md)为 Core、Portal、Admin、Default Site、一个私有 PostgreSQL 实例、数据库认证状态和本地媒体。Redis 按需启用。平台库（TypeORM）支持 SQLite、MySQL、PostgreSQL 三种用户可选数据库，PostgreSQL 为默认内置；Payload 完整内容模式当前为 PostgreSQL-only，MySQL 部分模块存在 schema-drift 遗留、MySQL/SQLite 生产链验收待补，见[支持组合](INFRASTRUCTURE.md#default-running-combinations)。自托管以 Coolify 优先、Dokploy 第二；对象存储支持范围和公网部署按[存储指南](STORAGE.md)及[执行计划](public-build/EXECUTION_PLAN.md)验收 |
 | D-05 | 首版语言、缺失译文及生效时限 | 后台界面提供中英文。内容语言由站点选择，保存时规范化语言标签。短文案按默认语言回退，未发布的文章译文维持未发布状态。内容更新的发布验收目标为 60 秒 |
 | D-06 | 官方后台演示是否允许编辑 | **已定：公开演示不可编辑**（2026-10-05）。不发放管理员账号，目前演示实例由维护者自用，想编辑的人通过自部署。访客体验限于官网、博客、文档与自部署路径；后台以截图 / 视频呈现 |
 | D-07 | 首版版本与维护承诺 | 已定目标 v0.1.0-alpha；公开发布时固定实际版本，用户数据保护与破坏性变化说明独立于 dev 测试数据规则 |

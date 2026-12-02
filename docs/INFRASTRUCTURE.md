@@ -9,7 +9,7 @@ implementation status in the [overall status table](PUBLIC_BUILD_REQUIREMENTS.md
 
 | Capability | Default CMS production combination | Local development and optional combinations | Source entry point |
 | --- | --- | --- | --- |
-| Platform data | `mosaic_platform` on PostgreSQL 15, managed by TypeORM | Source mode uses SQLite by default or runs the full stack against PostgreSQL with `pnpm dev:cms --postgres` | [database config factory](../packages/database-config/src/database-config.factory.ts) |
+| Platform data | `mosaic_platform` on PostgreSQL 15, managed by TypeORM | Platform schema (TypeORM) supports SQLite, MySQL and PostgreSQL as user-selectable databases; source mode uses SQLite by default, MySQL via `pnpm dev:core:mysql`, or the full stack against PostgreSQL with `pnpm dev:cms --postgres` | [database config factory](../packages/database-config/src/database-config.factory.ts) |
 | Content and media metadata | `mosaic_content` on the same PostgreSQL instance, with a separate login | Payload SQLite is available for isolated experiments | [Core content engine](../packages/core/src/system/content-engine/content-engine.service.ts) |
 | Object storage | `local`, media volume, originals and thumbnails really written to disk | Optional RustFS, R2, Supabase S3, AWS S3, TOS and Aliyun OSS; cloud acceptance is separate. Memory does not persist | [storage support boundary](STORAGE.md), [local storage](../packages/core/src/system/oss/local-storage.service.ts) |
 | Cache and auth state | Ordinary cache in memory, auth state in the platform database | Redis can be selected explicitly; an auth-state failure rejects requests and never degrades to memory | [CACHE](CACHE.md), [cache factory](../packages/core/src/system/cache/cache.factory.ts) |
@@ -26,6 +26,14 @@ by a single convergence migration, fresh and incremental databases both report `
 "up to date", and CI is green — evidence in the
 [open-source readiness archive](../openspec/changes/archive/2026-10-21-public-build-open-source-readiness/tasks.md).
 That check applies to the TypeORM platform schema. Complete content mode uses PostgreSQL.
+
+**Supported platform databases:** SQLite, MySQL and PostgreSQL are all user-selectable platform-schema
+databases (a deliberate decision — PostgreSQL is only the built-in default, never the sole option).
+The three-dialect migration discipline is maintained for every platform migration. Two gaps remain
+before claiming full production parity for the non-default databases: the complete Payload content
+mode is PostgreSQL-only, and MySQL carries known schema-drift caveats in some modules plus no
+end-to-end production-chain acceptance (install / Setup / media / backup-restore / container-rebuild,
+which today is only verified on PostgreSQL). These gaps are tracked as open work.
 
 ## Data and configuration lifecycle
 

@@ -43,6 +43,13 @@ before explicitly transferring any existing registrations. See the
   The [content engine closeout](openspec/changes/archive/2026-11-28-unify-content-management-with-payload/tasks.md#后续范围)
   records the boundary. PostgreSQL is the supported complete mode; SQLite was evaluated as an
   isolated pilot and is not a production fallback.
+- **Non-default platform-database production parity** — the platform schema (TypeORM) supports
+  SQLite, MySQL and PostgreSQL as user-selectable databases and every migration keeps the
+  three-dialect discipline. Before claiming full production parity for the non-default databases,
+  two gaps must close: (a) the complete Payload content mode is PostgreSQL-only, and (b) MySQL has
+  known schema-drift caveats in some modules and no end-to-end production-chain acceptance
+  (install / Setup / media / backup-restore / container-rebuild), which today is only verified on
+  PostgreSQL. Decision recorded 2026-12-02: keep all three databases — none are removed.
 - **Mosaic notification capability** — design outbound email and other delivery channels as a
   separate platform capability, with configuration and delivery tracking owned there. Deployment
   health exposes [outage and projection timeout events](openspec/changes/deployment-control-plane/design.md#d9-告警边界)
