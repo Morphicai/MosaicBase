@@ -64,6 +64,7 @@ describe("AdminInvitation SQLite binding", () => {
             { isInvitationReady: () => true, sendInvitation: async (input: any) => { sentInvitations.push(input); } } as never,
             { isReady: () => true, send: async (input: any) => { sentCodes.push(input); } } as never,
             operationLogs as never,
+            { current: async () => ({ mode: "legacy" }) } as never,
         );
 
         // 播种:身份域 + 管理应用 + realm + 绑定 + 方式(已发布到 admin-prebind 泳道)

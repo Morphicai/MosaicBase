@@ -48,6 +48,8 @@ describe("DeployControlPlane1793300000000", () => {
         await runner.query(`INSERT INTO op_deployment (app_id, target_id, env_name) VALUES (1, 1, 'staging')`);
 
         await runner.query(`INSERT INTO op_deploy_integration (app_id, env_name) VALUES (1, 'prod')`);
+        expect(await runner.query("SELECT grants_approved, domains_approved FROM op_deploy_integration"))
+            .toEqual([{ grants_approved: "[]", domains_approved: "{}" }]);
         // 集成闸粒度 = 应用 × 环境,唯一
         await expect(runner.query(`INSERT INTO op_deploy_integration (app_id, env_name) VALUES (1, 'prod')`)).rejects.toThrow();
         await runner.query(`INSERT INTO op_deploy_integration (app_id, env_name) VALUES (1, 'staging')`);

@@ -119,6 +119,8 @@ export type AdminInvitation = {
     connectionDisplayName: string | null;
     connectionUnavailable: boolean;
     emailVerifiedAt: string | null;
+    deliveryLocale?: string | null;
+    deliveryUnconfirmed?: boolean;
     createdBy: string | null;
     createdAt: string;
 };
@@ -213,6 +215,7 @@ const routes: Array<[string, string]> = [
     ],
     ["GET", "auth/control/admin-identities"],
     ["GET", "auth/control/admin-invitations"],
+    ["GET", "auth/control/invitation-delivery"], ["POST", "auth/control/invitation-delivery"],
     ["POST", `auth/control/(identity-domains|connections|realms|admin-identities|admin-invitations)`],
     ["POST", `auth/control/admin-identities/${key}/revoke`],
     ["POST", `auth/control/admin-invitations/${key}/(revoke|resend)`],

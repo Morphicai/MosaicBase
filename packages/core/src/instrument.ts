@@ -1,4 +1,14 @@
 import * as Sentry from "@sentry/nestjs";
+import { sanitizeLogUrl } from "./shared/libs/log4js/log-sanitize";
+
+function scrubMessagingRequest(event: { request?: { url?: string; data?: unknown; headers?: unknown; cookies?: unknown } }) {
+    const request = event.request;
+    if (!request?.url || !/\/(?:messaging(?:\/|$)|auth\/invitations\/|auth\/control\/admin-invitations(?:\/|$)|invite\/)/.test(request.url)) return;
+    request.url = sanitizeLogUrl(request.url);
+    delete request.data;
+    delete request.headers;
+    delete request.cookies;
+}
 
 /**
  * DSN 从环境变量来。**没配就不初始化 Sentry**——比连到一个写死在仓库里的
@@ -17,6 +27,14 @@ if (dsn) {
         // For example, automatic IP address collection on events
         enableLogs: true,
         sendDefaultPii: false,
+        beforeSend(event) {
+            scrubMessagingRequest(event);
+            return event;
+        },
+        beforeSendTransaction(event) {
+            scrubMessagingRequest(event);
+            return event;
+        },
         // Set tracesSampleRate to 1.0 to capture 100% of transactions for performance monitoring.
         // We recommend adjusting this value in production
         tracesSampleRate: process.env.NODE_ENV === "production" ? 1 : 1.0,

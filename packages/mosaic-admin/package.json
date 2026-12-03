@@ -22,6 +22,7 @@
     "@mosaic-base/brand": "workspace:*",
     "@mosaic-base/common": "workspace:*",
     "@mosaic-base/permission": "workspace:*",
+    "@mosaic-base/server-sdk": "workspace:*",
     "@mosaic-base/site-contract": "workspace:*",
     "@mosaic-base/site-kit": "workspace:*",
     "@tiptap/extension-image": "^3.31.4",
@@ -29,8 +30,10 @@
     "@tiptap/pm": "^3.31.4",
     "@tiptap/react": "^3.31.4",
     "@tiptap/starter-kit": "^3.31.4",
+    "altcha": "3.4.0",
     "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",
+    "cmdk": "^1.1.1",
     "lucide-react": "^0.454.0",
     "next": "16.3.8",
     "next-themes": "^0.4.6",
@@ -38,10 +41,9 @@
     "react": "19.2.3",
     "react-dom": "19.2.3",
     "server-only": "^0.0.1",
-    "tailwind-merge": "^3.4.0",
-    "tw-animate-css": "^1.3.0",
     "sharp": "0.35.5",
-    "altcha": "3.4.0"
+    "tailwind-merge": "^3.4.0",
+    "tw-animate-css": "^1.3.0"
   },
   "devDependencies": {
     "@playwright/test": "1.56.1",

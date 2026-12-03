@@ -109,6 +109,7 @@ const RESERVED_SCOPES = new Set([
     "setup",
     // 与 Gateway 的平台保留 scope 清单同步:内容模型管理面,子应用不得占用。
     "manage",
+    "messaging",
 ]);
 const GATEWAY_PLANES = new Set(["page", "publicApi", "admin", "internal"]);
 const LOCAL_PATH_RE = /^\/[A-Za-z0-9._~!$&'()*+,;=:@%/-]*$/;

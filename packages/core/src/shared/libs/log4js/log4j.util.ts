@@ -1,4 +1,5 @@
 import Path from "path";
+import { SensitiveString, REDACTED } from "../../utils/sensitive-string";
 import * as Log4js from "log4js";
 import * as Util from "util";
 import dayjs from "dayjs"; // 处理时间的工具
@@ -53,6 +54,10 @@ Log4js.addLayout("nest-admin", (logConfig: any) => {
                 return;
             }
 
+            if (value instanceof SensitiveString) {
+                messageList.push(REDACTED);
+                return;
+            }
             if (typeof value !== "string") {
                 value = Util.inspect(value, false, 3, true);
             }

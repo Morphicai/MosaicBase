@@ -230,6 +230,11 @@ export class CreateAdminInvitationDto {
     @IsString()
     @MaxLength(64)
     connectionKey?: string;
+
+    @IsOptional()
+    @IsString()
+    @MaxLength(63)
+    locale?: string;
 }
 
 /** 受邀人确认邮箱验证码。 */

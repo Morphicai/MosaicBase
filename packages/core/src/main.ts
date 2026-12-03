@@ -33,6 +33,7 @@ import { initializeLogDirectory } from "./shared/utils/log-init";
 import { requestStatsMiddleware } from "./shared/utils/request-stats";
 import { SentryLoggerService } from "./shared/libs/sentry-logger.service";
 import { SiteService } from "./system/site/site.service";
+import { parseMessagingHook } from "./system/messaging/notification-hooks.controller";
 
 async function bootstrap() {
     // 初始化日志目录
@@ -88,6 +89,7 @@ async function bootstrap() {
 
     // 设置 api 访问前缀
     const prefix = config.get("app.prefix") as string;
+    const messagingPath = `/${prefix.replace(/^\/+|\/+$/g, "")}/messaging`;
     app.setGlobalPrefix(prefix);
 
     const swaggerOptions = new DocumentBuilder()
@@ -134,6 +136,11 @@ async function bootstrap() {
     );
 
     // 日志
+    app.use(`${messagingPath}/receipts`, rateLimit({ windowMs: 60_000, max: 600 }),
+        express.raw({ limit: "32kb", type: "application/json", inflate: false }));
+    app.use(`${messagingPath}/hooks`, rateLimit({ windowMs: 60_000, max: 600,
+        message: { error: { http_code: 429, message: "SMS hook rate limit reached" } },
+    }), parseMessagingHook);
     app.use(express.json({ limit: "50mb" }));
     app.use(express.urlencoded({ extended: true, limit: "50mb" }));
     // client-user 的登录态整个建立在 httpOnly cookie 上（controller 写、守卫读、

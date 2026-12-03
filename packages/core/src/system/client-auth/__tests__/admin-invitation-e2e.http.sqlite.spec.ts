@@ -156,6 +156,7 @@ describe("Admin invitation onboarding E2E (HTTP → SQLite → fixture IdP)", ()
             { isInvitationReady: () => true, sendInvitation: async (input: any) => { sentInvitations.push(input); } },
             { isReady: () => true, send: async (input: any) => { sentCodes.push(input); } } as any,
             operationLogs as any,
+            { current: async () => ({ mode: "legacy" }) } as never,
         );
         const sessions = new ClientSessionService(database.getRepository(AuthSessionEntity), realms, bindings, domains,
             connections, new JwtService({ secret: "fixture-platform-session-secret" }), config, state, { verify: async () => true } as any);

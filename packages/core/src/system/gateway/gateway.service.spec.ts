@@ -101,6 +101,9 @@ describe("GatewayService", () => {
             "/api/manage/content/site/models",
             "/api/manage/content/app/events/models/speakers/records",
             "/api/manage/content/self/models",
+            "/api/manage/messaging/self/messages",
+            "/api/messaging/receipts/connection-id",
+            "/api/messaging/hooks/hook-id",
         ]) {
             expect(gateway.parse(path)).toBeNull();
         }

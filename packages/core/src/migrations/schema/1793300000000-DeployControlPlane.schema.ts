@@ -109,8 +109,10 @@ export const TABLES: PortableTableDefinition[] = [
             { name: "app_id", type: "bigint" },
             { name: "env_name", type: "varchar", length: "64" },
             { name: "state", type: "varchar", length: "16", default: "'pending'" },
-            { name: "grants_approved", type: "text", default: "'[]'" },
-            { name: "domains_approved", type: "text", default: "'{}'" },
+            // MySQL 8.0 requires TEXT defaults to be written as expressions,
+            // even for literal values. Parentheses also work on PostgreSQL and SQLite.
+            { name: "grants_approved", type: "text", default: "('[]')" },
+            { name: "domains_approved", type: "text", default: "('{}')" },
             { name: "deployed_digest", type: "varchar", length: "64", isNullable: true },
             { name: "deployed_manifest_json", type: "text", isNullable: true },
             { name: "pending_reason_json", type: "text", isNullable: true },

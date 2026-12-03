@@ -253,7 +253,7 @@ function isScope(scope: string): boolean {
         "backups", "hooks", "proxy", "files", "ai", "operation-log", "setup",
         "oss",
         // 平台自己的内容模型管理面(统一内容管理),不是子应用 scope。
-        "manage",
+        "manage", "messaging",
     ]).has(scope);
 }
 

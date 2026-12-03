@@ -58,7 +58,6 @@ export class UnifiedAuthGuard implements CanActivate {
 
   async canActivate(context: ExecutionContext): Promise<boolean> {
     const request = context.switchToHttp().getRequest<Request>();
-    
     // 获取认证模式，默认为管理员模式
     const authMode = this.reflector.getAllAndOverride<AuthMode>(AUTH_MODE_KEY, [
       context.getHandler(),

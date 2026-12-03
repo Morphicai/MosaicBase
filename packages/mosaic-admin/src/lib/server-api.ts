@@ -3,6 +3,7 @@ import { serviceManagement } from "./service-management";
 import { authManagement } from "./auth-management";
 import { storageManagement } from "./storage-management";
 import { secretsManagement } from "./secrets-management";
+import { messagingManagement } from "./messaging-management";
 import { deployManagement } from "./deploy-management";
 import { repositoryManagement } from "./repository-management";
 import { contentManagement } from "./content-management";
@@ -173,6 +174,7 @@ export async function handleApi(request: Request, route: string): Promise<Respon
         route.startsWith("mf/") || route === "events") return await serviceManagement(request, route, user, token!, publicOrigin());
     if (route.startsWith("auth/")) return await authManagement(request, route, user, token!, publicOrigin());
     if (route === "storage" || route.startsWith("storage/")) return await storageManagement(request, route, user, token!, publicOrigin());
+    if (route.startsWith("messaging/")) return await messagingManagement(request, route, user, token!, publicOrigin());
     if (route === "secrets" || route.startsWith("secrets/")) return await secretsManagement(request, route, user, token!, publicOrigin());
     if (route === "deploy/repositories" || route.startsWith("deploy/repositories/")) return await repositoryManagement(request, route, user, token!, publicOrigin());
     if (route === "deploy" || route.startsWith("deploy/")) return await deployManagement(request, route, user, token!, publicOrigin());

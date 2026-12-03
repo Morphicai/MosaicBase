@@ -162,22 +162,32 @@ export class AuthControlPlaneController {
         return ResultData.ok(await this.adminInvitationsService.list());
     }
 
+    @Get("invitation-delivery")
+    async invitationDelivery(): Promise<ResultData> {
+        return ResultData.ok(await this.adminInvitationsService.deliveryMode());
+    }
+
+    @Post("invitation-delivery")
+    async changeInvitationDelivery(@Body() input: unknown, @Req() req: any): Promise<ResultData> {
+        return ResultData.ok(await this.adminInvitationsService.changeDeliveryMode(input, String(req.user?.id ?? "")));
+    }
+
     @Post("admin-invitations")
-    @OperationLog({ module: "auth-control", action: "create_admin_invitation", description: "创建管理端邀请" })
+    @OperationLog({ module: "auth-control", action: "create_admin_invitation", description: "创建管理端邀请", recordParams: false, recordResponse: false })
     @ApiOperation({ summary: "按邮箱创建管理端邀请（仅超管）" })
     async createAdminInvitation(@Body() dto: CreateAdminInvitationDto, @Req() req: any): Promise<ResultData> {
         return ResultData.ok(await this.adminInvitationsService.create(dto, String(req.user?.id ?? "")));
     }
 
     @Post("admin-invitations/:invitationId/revoke")
-    @OperationLog({ module: "auth-control", action: "revoke_admin_invitation", description: "撤销管理端邀请" })
+    @OperationLog({ module: "auth-control", action: "revoke_admin_invitation", description: "撤销管理端邀请", recordResponse: false })
     @ApiOperation({ summary: "撤销管理端邀请（仅超管）" })
     async revokeAdminInvitation(@Param("invitationId") invitationId: string, @Req() req: any): Promise<ResultData> {
         return ResultData.ok(await this.adminInvitationsService.revoke(invitationId, String(req.user?.id ?? "")));
     }
 
     @Post("admin-invitations/:invitationId/resend")
-    @OperationLog({ module: "auth-control", action: "resend_admin_invitation", description: "重发管理端邀请(token 轮换)" })
+    @OperationLog({ module: "auth-control", action: "resend_admin_invitation", description: "重发管理端邀请(token 轮换)", recordResponse: false })
     @ApiOperation({ summary: "重发管理端邀请（仅超管）" })
     async resendAdminInvitation(@Param("invitationId") invitationId: string, @Req() req: any): Promise<ResultData> {
         return ResultData.ok(await this.adminInvitationsService.resend(invitationId, String(req.user?.id ?? "")));

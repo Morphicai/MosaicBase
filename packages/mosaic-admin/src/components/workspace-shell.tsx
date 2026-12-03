@@ -8,7 +8,7 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuGroup, DropdownMenuItem,
 import { useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { Blocks, ContactRound, Database, Fingerprint, GitBranch, HardDrive, HelpCircle, KeyRound, LayoutDashboard, LogOut, Menu, Network, Plus, Rocket, ServerCog, ShieldCheck, UserRound, UsersRound, X, type LucideIcon } from "lucide-react";
+import { Blocks, ContactRound, Database, Fingerprint, GitBranch, HardDrive, HelpCircle, History, KeyRound, LayoutDashboard, LogOut, Mail, Menu, Network, Plug, Plus, Rocket, Send, ServerCog, ShieldCheck, UserRound, UsersRound, X, type LucideIcon } from "lucide-react";
 import { matches } from "@mosaic-base/permission";
 import { Brand } from "./brand";
 import { Controls } from "./controls";
@@ -17,6 +17,7 @@ import type { AdminSelf } from "@/lib/contracts";
 import type { Dictionary } from "@/lib/dictionary";
 import { CONTENT_MODEL_LIST_PATH, CONTENT_MODELS_PATH } from "@/lib/content-models-contract";
 import { CONTENT_NAVIGATION, visibleContentNavigation } from "@/lib/content-navigation";
+import { allowsMessagingSection, MESSAGING_SECTIONS, messagingHref, type MessagingSection } from "@/lib/messaging-navigation";
 
 /** 由内容模型的定义声明的导航分组（标签已按界面语言选好）。 */
 export type ContentMenuEntry = { group: string; label: string; items: { href: string; label: string; icon?: string }[] };
@@ -27,6 +28,10 @@ type NavItem = {
   label: keyof NavigationCopy["items"];
   icon: LucideIcon;
 } & ({ permission: string | readonly string[] } | { superAdmin: true });
+
+const messagingIcons: Record<MessagingSection, LucideIcon> = {
+  providers: Plug, send: Send, records: History,
+};
 
 const NAV_GROUPS = [
   {
@@ -55,6 +60,7 @@ const NAV_GROUPS = [
     label: "operations",
     items: [
       { href: "/services", label: "services", icon: Network, permission: ["platform:service:read", "platform:mf:read"] },
+      { href: "/messaging", label: "messaging", icon: Mail, permission: "platform:messaging:read" },
       { href: "/storage", label: "storage", icon: HardDrive, permission: "platform:storage:read" },
       { href: "/secrets", label: "secrets", icon: KeyRound, permission: "platform:secrets:read" },
     ],
@@ -67,6 +73,7 @@ export function WorkspaceShell({ applications = [], contentMenus = [], systemIco
   const isDemo = pathname.startsWith("/demo");
   const prefix = isDemo ? "/demo" : "";
   const modelListActive = pathname === CONTENT_MODEL_LIST_PATH || pathname.startsWith(`${CONTENT_MODEL_LIST_PATH}/`);
+  const messagingActive = pathname === "/messaging" || pathname.startsWith("/messaging/");
   const [open, setOpen] = useState(false), [error, setError] = useState(""), [pending, setPending] = useState(false);
 
   const canSee = (item: NavItem) => "permission" in item
@@ -153,7 +160,14 @@ export function WorkspaceShell({ applications = [], contentMenus = [], systemIco
               const showModelMenus = isContent && contentMenus.length > 0;
               if (!visibleItems.length && !showModelList && !showCatalog && !showModelMenus) return null;
               return renderGroup(t.workspaceNav.groups[group.label], <>
-                {visibleItems.map(item => renderItem(item.href, t.workspaceNav.items[item.label], item.icon, pathname === item.href || pathname.startsWith(item.href + "/"), systemIcons[item.href]))}
+                {visibleItems.map(item => item.href === "/messaging" ? <div key={item.href} className="space-y-1">
+                  {renderItem(item.href, t.workspaceNav.items[item.label], item.icon, messagingActive, systemIcons[item.href])}
+                  {messagingActive && <div className="ml-4 space-y-0.5 border-l pl-2">
+                    {MESSAGING_SECTIONS.filter(section => allowsMessagingSection(user.perms, section))
+                      .map(section => renderItem(messagingHref(section.key), locale.startsWith("zh") ? section.zh : section.en,
+                        messagingIcons[section.key], pathname === messagingHref(section.key)))}
+                  </div>}
+                </div> : renderItem(item.href, t.workspaceNav.items[item.label], item.icon, pathname === item.href || pathname.startsWith(item.href + "/"), systemIcons[item.href]))}
                 {showModelList && renderItem(CONTENT_MODEL_LIST_PATH, text("admin.content.models.heading"), Database, modelListActive)}
                 {showCatalog && renderItem(CONTENT_MODELS_PATH, text("admin.content.index.catalog"), Blocks, pathname === CONTENT_MODELS_PATH)}
                 {showModelMenus && <div className="space-y-2 pt-2">{renderContentMenus(contentMenus)}</div>}
@@ -168,7 +182,7 @@ export function WorkspaceShell({ applications = [], contentMenus = [], systemIco
   const pathKey = pathname.replace(/^\/demo/, "") || "/";
   const titleSource = demoEntry(pathKey);
   const pageTitles: Record<string, string> = { "/personal": text("admin.account.title"), "/": t.home, "/users": text("admin.ui.operatoraccounts"), "/roles": text("admin.ui.roles"), "/client-users": text("admin.ui.clientusers"), "/categories": text("admin.ui.categories"), "/media": text("admin.ui.medialibrary"), "/site": text("admin.ui.sitesettings"), "/deploy-targets": t.deployUi.navTargets, "/deployments": t.deployUi.navDeployments, "/deploy-health": t.deployUi.navHealth, [CONTENT_MODELS_PATH]: text("admin.content.index.catalog") };
-  const navPath = pathKey.startsWith("/secrets/") ? "/secrets" : pathKey;
+  const navPath = messagingActive ? "/messaging" : pathKey.startsWith("/secrets/") ? "/secrets" : pathKey;
   const navItem = NAV_GROUPS.flatMap((group): readonly NavItem[] => group.items).find(item => item.href === navPath);
   const heading = applicationTitle(applications) ?? (isDemo ? titleSource?.label : navItem && t.workspaceNav.items[navItem.label]) ?? pageTitles[pathKey] ?? (pathKey.startsWith(CONTENT_MODELS_PATH) ? text("admin.content.heading") : undefined) ?? (pathKey.startsWith("/articles/editor") ? text(pathKey.endsWith("/new") ? "admin.ui.newarticle" : "admin.ui.editarticle") : t.home);
 

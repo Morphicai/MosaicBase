@@ -70,9 +70,10 @@ import { UserEntity } from "../user/user.entity";
 import { AuthProviderIntegrationService } from "./onboarding/auth-provider-integration.service";
 import { UserModule } from "../user/user.module";
 import { I18nModule } from "../i18n/i18n.module";
+import { NotificationModule } from "../messaging/notification.module";
 
 @Module({
-    imports: [ConfigModule, forwardRef(() => AuthModule), forwardRef(() => UserModule), forwardRef(() => I18nModule), JwtModule.registerAsync({
+    imports: [ConfigModule, NotificationModule, forwardRef(() => AuthModule), forwardRef(() => UserModule), forwardRef(() => I18nModule), JwtModule.registerAsync({
         imports: [ConfigModule],
         inject: [ConfigService],
         useFactory: (config: ConfigService) => ({

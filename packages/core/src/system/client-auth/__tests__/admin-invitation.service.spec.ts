@@ -68,6 +68,7 @@ function setup(overrides?: { senderReady?: boolean; codeSenderReady?: boolean })
         update: jest.fn(async (criteria: any, patch: any) => {
             const row = matchRows(rows, criteria);
             if (row) Object.assign(row, patch);
+            return { affected: row ? 1 : 0 };
         }),
     });
     const matchRows = (rows: any[], where: any) => filterRows(rows, where)[0];
@@ -116,6 +117,7 @@ function setup(overrides?: { senderReady?: boolean; codeSenderReady?: boolean })
     const service = new AdminInvitationService(
         repos.get(AdminInvitationEntity), repos.get(AdminAuthIdentityEntity), repos.get(UserEntity), repos.get(AuthConnectionEntity),
         config, state, adminIdentityLinks as any, invitationSender, codeSender, operationLogs as any,
+        { current: async () => ({ mode: "legacy" }) } as never,
     );
     return { service, invitations, links, users, connections, bindings, realms, applications, logs, sentInvitations, sentCodes, challenges, adminIdentityLinks, invitationSender };
 }

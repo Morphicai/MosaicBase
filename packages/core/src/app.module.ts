@@ -48,6 +48,7 @@ import { DeployWebhookModule } from "./system/deploy-webhook/deploy-webhook.modu
 import { DictionaryModule } from "./system/dictionary/dictionary.module";
 import { ManagedContentModule } from "./system/managed-content/managed-content.module";
 import { MetadataModule } from "./system/metadata/metadata.module";
+import { NotificationModule } from "./system/messaging/notification.module";
 import { ShortLinkModule } from "./system/short-link/short-link.module";
 import { SecretsModule } from "./system/secrets/secrets.module";
 import { DeployModule } from "./system/deploy/deploy.module";
@@ -223,6 +224,7 @@ import { existsSync } from "fs";
         // 统一内容管理（模型工作区；存储为试点期隔离 SQLite，未启用时路由不存在）
         ManagedContentModule,
         MetadataModule,
+        NotificationModule,
         // 短链管理模块
         ShortLinkModule,
         // 统一密钥管理模块

@@ -2,6 +2,7 @@ import { ExceptionFilter, Catch, ArgumentsHost, HttpException, HttpStatus, Logge
 import { Request, Response } from "express";
 import { SentryExceptionCaptured } from "@sentry/nestjs";
 import { apiMessage } from "../libs/log4js/api-message";
+import { sanitizeLogUrl } from "../libs/log4js/log-sanitize";
 
 /**
  * 全局异常过滤器
@@ -29,7 +30,7 @@ export class GlobalExceptionFilter implements ExceptionFilter {
         const errorResponse = {
             statusCode: status,
             timestamp: new Date().toISOString(),
-            path: request.url,
+            path: sanitizeLogUrl(request.url),
             method: request.method,
             message: status >= 500 ? "服务内部错误" : localized?.text ?? errorInfo.message,
             ...(localized && { messageLocale: localized.locale }),
@@ -138,7 +139,7 @@ export class GlobalExceptionFilter implements ExceptionFilter {
         const logContext = {
             requestId: errorResponse.requestId,
             method,
-            url,
+            url: sanitizeLogUrl(url),
             ip,
             userAgent,
             statusCode: errorResponse.statusCode,

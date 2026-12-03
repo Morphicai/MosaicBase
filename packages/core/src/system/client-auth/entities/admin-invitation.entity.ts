@@ -62,6 +62,12 @@ export class AdminInvitationEntity {
     @Index({ unique: true })
     tokenHash: string;
 
+    @Column({ type: "varchar", length: 63, name: "delivery_locale", nullable: true })
+    deliveryLocale: string | null;
+
+    @Column({ type: "boolean", name: "delivery_unconfirmed", default: false })
+    deliveryUnconfirmed: boolean;
+
     @Column({ type: "simple-enum", enum: AdminInvitationStatus, default: AdminInvitationStatus.PENDING })
     status: AdminInvitationStatus;
 

@@ -28,9 +28,10 @@ type Props = {
   canWrite: boolean;
   ssoConnections: SsoConnectionOption[] | null;
   invitations: AdminInvitation[] | null;
+  invitationLanguages: string[];
 };
 
-export function UsersManager({ initial, roles, currentUserId, isSuperAdmin, canWrite, ssoConnections, invitations: initialInvitations }: Props) {
+export function UsersManager({ initial, roles, currentUserId, isSuperAdmin, canWrite, ssoConnections, invitationLanguages, invitations: initialInvitations }: Props) {
   const text = useInterfaceText();
   const locale = useInterfaceLocale();
   const router = useRouter();
@@ -55,7 +56,7 @@ export function UsersManager({ initial, roles, currentUserId, isSuperAdmin, canW
   // ── 邀请制开通(仅超管):邮箱为 join key,受邀人验邮箱后 SSO 钉死或本地密码激活 ──
   const [invitations, setInvitations] = useState<AdminInvitation[] | null>(initialInvitations);
   const [inviteOpen, setInviteOpen] = useState(false);
-  const [inviteForm, setInviteForm] = useState({ email: "", target: "new" as "new" | "existing", account: "", fullName: "", targetUserId: "", connectionKey: "" });
+  const [inviteForm, setInviteForm] = useState({ email: "", target: "new" as "new" | "existing", account: "", fullName: "", targetUserId: "", connectionKey: "", locale: "" });
 
   async function loadInvitations(): Promise<void> {
     const rows = await request("/api/auth/control/admin-invitations");
@@ -74,12 +75,17 @@ export function UsersManager({ initial, roles, currentUserId, isSuperAdmin, canW
         if (!inviteForm.targetUserId) throw new Error(text("admin.invitations.target"));
         body.targetUserId = inviteForm.targetUserId;
       }
+      if (inviteForm.locale) body.locale = inviteForm.locale;
       if (inviteForm.connectionKey) body.connectionKey = inviteForm.connectionKey;
       await request("/api/auth/control/admin-invitations", { method: "POST", body: JSON.stringify(body) }, "create");
-      setInviteOpen(false); setInviteForm({ email: "", target: "new", account: "", fullName: "", targetUserId: "", connectionKey: "" });
+      setInviteOpen(false); setInviteForm({ email: "", target: "new", account: "", fullName: "", targetUserId: "", connectionKey: "", locale: "" });
       setNotice(text("admin.invitations.created"));
       await loadInvitations();
-    } catch (createError) { setError(createError instanceof Error ? createError.message : text("admin.invitations.failed")); }
+    } catch (createError) {
+      setError(createError instanceof Error && createError.message === "INVITATION_DELIVERY_UNCONFIRMED"
+        ? text("admin.invitations.status.unconfirmed" as never) : createError instanceof Error ? createError.message : text("admin.invitations.failed"));
+      await loadInvitations().catch(() => undefined);
+    }
     finally { setPending(null); }
   }
 
@@ -89,7 +95,11 @@ export function UsersManager({ initial, roles, currentUserId, isSuperAdmin, canW
       await request(`/api/auth/control/admin-invitations/${encodeURIComponent(row.invitationId)}/${action}`, { method: "POST", body: "{}" }, "update");
       setNotice(text(action === "resend" ? "admin.invitations.resent" : "admin.invitations.revoked"));
       await loadInvitations();
-    } catch (actionError) { setError(actionError instanceof Error ? actionError.message : text("admin.invitations.failed")); }
+     } catch (actionError) {
+      setError(actionError instanceof Error && actionError.message === "INVITATION_DELIVERY_UNCONFIRMED"
+        ? text("admin.invitations.status.unconfirmed" as never) : actionError instanceof Error ? actionError.message : text("admin.invitations.failed"));
+      await loadInvitations().catch(() => undefined);
+    }
     finally { setPending(null); }
   }
 
@@ -359,7 +369,7 @@ export function UsersManager({ initial, roles, currentUserId, isSuperAdmin, canW
                       <TableCell>
                         <Badge variant={row.status === "accepted" ? "default" : row.status === "pending" ? "secondary" : "outline"}
                           className={row.status === "accepted" ? "bg-emerald-500/20 text-emerald-700 hover:bg-emerald-500/20 dark:text-emerald-300" : undefined}>
-                          {text(`admin.invitations.status.${row.status.replaceAll("_", "")}` as never)}
+                          {text(`admin.invitations.status.${row.status === "delivery_failed" && row.deliveryUnconfirmed ? "unconfirmed" : row.status.replaceAll("_", "")}` as never)}
                         </Badge>
                         <span className="block text-xs text-muted-foreground" title={text("admin.invitations.expiresat", { time: new Date(row.expiresAt).toLocaleString(locale) })}>{new Date(row.expiresAt).toLocaleDateString(locale)}</span>
                       </TableCell>
@@ -429,6 +439,16 @@ export function UsersManager({ initial, roles, currentUserId, isSuperAdmin, canW
                 </Select>
               </div>
             )}
+            {!!invitationLanguages.length && <div className="space-y-2">
+              <Label htmlFor="invitation-locale">{text("admin.invitations.language" as never)}</Label>
+              <Select value={inviteForm.locale || "_default"} onValueChange={locale => setInviteForm({ ...inviteForm, locale: locale === "_default" ? "" : locale })}>
+                <SelectTrigger id="invitation-locale"><SelectValue /></SelectTrigger>
+                <SelectContent position="popper">
+                  <SelectItem value="_default">{text("admin.invitations.defaultlanguage" as never)}</SelectItem>
+                  {invitationLanguages.map(locale => <SelectItem key={locale} value={locale}>{locale}</SelectItem>)}
+                </SelectContent>
+              </Select>
+            </div>}
             {!!ssoConnections?.length && (
               <div className="space-y-2">
                 <Label htmlFor="users-manager-inviteForm-connectionKey">{text("admin.invitations.method")}</Label>

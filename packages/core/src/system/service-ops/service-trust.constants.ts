@@ -40,6 +40,9 @@ export const GRANT_CODES = [
     "content-model:define",
     "content-record:read",
     "content-record:write",
+    "messaging:send",
+    "messaging:send-direct",
+    "messaging:read",
 ] as const;
 
 export type GrantCode = (typeof GRANT_CODES)[number];
@@ -54,6 +57,9 @@ const EXPLICIT_ONLY_GRANTS: readonly string[] = [
     "content-model:define",
     "content-record:read",
     "content-record:write",
+    "messaging:send",
+    "messaging:send-direct",
+    "messaging:read",
 ];
 
 /**

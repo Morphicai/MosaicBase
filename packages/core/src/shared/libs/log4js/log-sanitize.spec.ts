@@ -32,6 +32,12 @@ describe("sanitizeLogUrl", () => {
     it("preserves URLs without query parameters", () => {
         expect(sanitizeLogUrl("/api/auth/config")).toBe("/api/auth/config");
     });
+
+    it("redacts invitation credentials in the path", () => {
+        const token = "a".repeat(43);
+        expect(sanitizeLogUrl(`/api/auth/invitations/${token}/begin-verify`)).toBe("/api/auth/invitations/[redacted]/begin-verify");
+        expect(sanitizeLogUrl(`/invite/%61${token.slice(1)}`)).toBe("/invite/[redacted]");
+    });
 });
 
 

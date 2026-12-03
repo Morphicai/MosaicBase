@@ -44,7 +44,9 @@ export async function core<T>(path: string, token?: string, method = "GET", body
     if (value.code === 200003) throw new CoreError("disabledAccount", 403);
     // 409 只有在安装接口上才表示「已初始化」；其它资源的 409（如 slug 冲突）要带着 Core 的原因往下走。
     if (response.status === 409 && path.startsWith("setup/")) throw new CoreError("alreadyInstalled", 409);
-    if (path.startsWith("system/i18n/") || path.startsWith("system/storage") || path.startsWith("files/") || path === "article" || path.startsWith("article/")) {
+    if (path.startsWith("system/i18n/") || path.startsWith("system/storage") || path.startsWith("files/") || path === "article" ||
+      path.startsWith("article/") || path.startsWith("system/messaging/") || path.startsWith("auth/control/admin-invitations") ||
+      path === "auth/control/invitation-delivery") {
       const error = new CoreError(response.status >= 500 ? "unavailable" : "validation", response.status >= 400 ? response.status : 502, typeof value.code === "number" ? value.code : undefined);
       const detail = value.data && typeof value.data === "object" ? value.data as Record<string, unknown> : {};
       const reason = detail.failureCode ?? detail.code ?? (typeof value.code === "string" ? value.code : undefined) ?? value.msg ?? value.message;
