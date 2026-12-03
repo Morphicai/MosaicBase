@@ -18,7 +18,7 @@
 - 跨服务调用一律通过 `@mosaic-base/platform-client`/`@mosaic-base/server-sdk`
   （依赖 `platform-client-sdk` 已上线）
 - 存量单测随迁移修复
-- 验证分流生效后删除 optimus-api 侧原代码
+- 验证分流生效后删除 mosaic-core 侧原代码
 
 **BREAKING**：无对外行为变化。
 
@@ -34,7 +34,7 @@
 
 ## Impact
 
-- `packages/optimus-api`：删除 `src/business/order`，`app.module.ts` 移除对应注册
+- `packages/core`：删除 `src/business/order`，`app.module.ts` 移除对应注册
 - `packages/order-service`：新建，结构参照 `partner-service`/`marketing-service`
 - `optimus-ui`：订单相关管理页面菜单从静态路由改为动态 embed 入口
 - 依赖：`platform-client-sdk`（SDK 强约束）、`platform-gateway-topology`

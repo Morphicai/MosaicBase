@@ -8,17 +8,17 @@
 
 ### Requirement: 声明文件结构
 
-应用仓库根目录的 `mosaic.app.yaml` SHALL 声明:应用名、按环境的域名(domains)、服务数组(services:MVP SHALL 校验恰好 1 个元素)、每服务的来源/构建/端口/健康检查/持久卷(volumes)、env 条目(四态:`secret` / `generate` / `value` / `ref`)与 grants(每项 SHALL 带非空用途说明 reason)。解析 SHALL 按不可信输入严格校验,非法声明 SHALL 以稳定错误拒绝并指明字段。
+应用仓库根目录的 `mosaic.app.yaml` SHALL 声明:应用名、按环境的域名(domains)、服务数组(services:MVP SHALL 校验恰好 1 个元素)、每服务的来源/构建/端口/健康检查/持久卷(volumes)、env 条目(四态:`secret` / `generate` / `value` / `ref`)。平台授权申请 SHALL 由运行时应用声明的 `requests` 提供。解析 SHALL 按不可信输入严格校验,非法声明 SHALL 以稳定错误拒绝并指明字段。
+
+#### Scenario: 部署声明不携带平台授权
+
+- **WHEN** 部署清单出现 `grants` 字段
+- **THEN** 解析拒绝并指明此字段；应用可在运行时声明中提出权限申请
 
 #### Scenario: 合法声明解析成功
 
-- **WHEN** 仓库含结构完整的 `mosaic.app.yaml`(含 domains.prod、一个 service、volumes、grants 带 reason)
+- **WHEN** 仓库含结构完整的 `mosaic.app.yaml`(含 domains.prod、一个 service、volumes)
 - **THEN** 解析通过,部署参数全部来自声明
-
-#### Scenario: 缺用途说明被拒
-
-- **WHEN** 某 grant 条目缺 `reason` 或为空
-- **THEN** 解析被拒并指明该条目
 
 #### Scenario: 多服务声明 MVP 被拒
 
@@ -36,14 +36,14 @@ env 条目 SHALL 按 kind 处理:`secret` = 管理员在平台侧按环境填值
 
 ### Requirement: 声明 diff 驱动再审批
 
-控制面 SHALL 计算相邻部署间 manifest 的声明 diff;仅当 grants 或 domains 声明变化时,应用 × 环境 SHALL 重新进入待审批;其它字段(构建、env、volumes)变化 SHALL NOT 触发再审批。
+控制面 SHALL 计算相邻部署间 manifest 的声明 diff;仅当 域名声明新增时,应用 × 环境 SHALL 重新进入待审批;其它字段(构建、env、volumes)变化 SHALL NOT 触发再审批。
 
 #### Scenario: 无 diff 不过闸
 
-- **WHEN** 两次部署间 grants 与 domains 声明未变
+- **WHEN** 两次部署间 域名声明未新增
 - **THEN** 已批准的集成状态保持,部署不等待审批
 
-#### Scenario: 新增 grant 触发再审批
+#### Scenario: 新增域名待审批
 
-- **WHEN** 新版本 manifest 新增一条 grant
-- **THEN** 该应用 × 环境重新进入待审批,新增 grant 在批准前不生效
+- **WHEN** 在一个已部署的环境中新声明域名
+- **THEN** 新域名在批准前不会交付给供应商；应用入口和授权单独审核

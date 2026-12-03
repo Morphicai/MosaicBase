@@ -41,7 +41,7 @@ order 模块是当前业务模块里体量最大、内部逻辑最复杂的一�
 `UserService`，但真实启动验证发现 `AdminOrderController` 的旧
 `JwtAuthGuard/RolesGuard` 仍需要该模块提供 `UserService`。因此单体阶段不能提前
 删除导入；独立服务改用 introspect guard 后，`order-service` 不携带 `UserModule`，
-再从 optimus-api 删除整个 order 模块时一并消除这条依赖。
+再从 mosaic-core 删除整个 order 模块时一并消除这条依赖。
 
 ## Risks / Trade-offs
 
@@ -55,9 +55,9 @@ partner-service 迁移中发现的历史遗留 bug（表名前缀、鉴权挂错
 **[风险] 支付回调是外部第三方网关发起的请求，迁移后回调地址（域名/路径）
 如果发生变化，会导致线上支付回调失败**
 → 缓解：仓库内未发现第三方网关 URL 配置，当前公开路径固定为
-`/api/biz/order/payment-callback`。迁移后保持该路径不变，并由 `optimus-next`
+`/api/biz/order/payment-callback`。迁移后保持该路径不变，并由 `mosaic-portal`
 按 `/biz/order` 动态分流；正式切流前核对支付平台侧的 URL 指向 C 端入口，不能
-指向管理后台 Caddy 的固定 `optimus-api` 上游。
+指向管理后台 Caddy 的固定 `mosaic-core` 上游。
 
 ## Migration Plan
 

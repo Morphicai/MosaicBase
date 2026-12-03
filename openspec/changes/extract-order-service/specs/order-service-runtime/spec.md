@@ -2,7 +2,7 @@
 
 ### Requirement: 订单域独立服务承载 order 模块
 系统 SHALL 提供一个独立的 `order-service` 进程，承载 order 模块的全部对外接口，
-行为与迁移前在 optimus-api 单体内一致。
+行为与迁移前在 mosaic-core 单体内一致。
 
 #### Scenario: C 端下单功能不回归
 - **WHEN** C 端用户在迁移后提交虚拟商品/角色转区/建公会等下单请求
@@ -17,7 +17,7 @@
 - **THEN** 操作成功执行，行为与迁移前一致
 
 ### Requirement: 鉴权改为 introspect 模式
-`order-service` SHALL 使用 introspect 模式验证请求身份，不复制 optimus-api 的
+`order-service` SHALL 使用 introspect 模式验证请求身份，不复制 mosaic-core 的
 用户体系。
 
 #### Scenario: 管理端请求鉴权

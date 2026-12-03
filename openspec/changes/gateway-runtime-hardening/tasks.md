@@ -1,6 +1,6 @@
 ## 1. 平台路由所有权
 
-- [x] 1.1 审计 `optimus-api` 的平台 Controller 一级路径，补齐 `login`、`register`、`captcha`、`update`、`m` 和 `metrics-lite` 的 Gateway 旁路规则
+- [x] 1.1 审计 `mosaic-core` 的平台 Controller 一级路径，补齐 `login`、`register`、`captcha`、`update`、`m` 和 `metrics-lite` 的 Gateway 旁路规则
 - [x] 1.2 为平台路由旁路、未知 scope fail-closed 和代表性平台接口补充 Gateway 单元测试
 
 ## 2. Admin embed 运行时挂载
@@ -19,7 +19,7 @@
 ## 4. 演示应用与启动环境
 
 - [x] 4.1 修正 demo-activity 的重复 `/api` 路径，确保通过 Gateway 读取平台字典
-- [x] 4.2 启动并验证 optimus-api、optimus-ui、optimus-next、agent-service、zone-activity、order-service、partner-service、marketing-service 和 demo-activity
+- [x] 4.2 启动并验证 mosaic-core、optimus-ui、mosaic-portal、agent-service、zone-activity、order-service、partner-service、marketing-service 和 demo-activity
 - [x] 4.3 在不执行写入/支付/导出/删除的前提下，完成平台与子应用安全 GET smoke
 
 ## 5. 人工验收与发布收口
@@ -44,7 +44,7 @@
 - [ ] 5.2 使用无权限普通管理员验证菜单隐藏、直达 403 和服务端按钮接口拒绝
       （2026-09-20：服务目录数据缺口已解除，仍缺浏览器环境，本次未做）
 - [x] 5.3 运行仓库级 CI/build/test，确认当前变更与既有 `extract-order-service`、
-      `platform-closed-loop` 不冲突（2026-09-20：本地等价验证——optimus-api/
+      `platform-closed-loop` 不冲突（2026-09-20：本地等价验证——mosaic-core/
       order-service/partner-service/marketing-service 四服务构建全部成功，
       835 个测试全绿；`check:perm-sync`/`check:perm-codes`/`check:sdk-usage`
       权限与架构约束对账全部通过。未跑真正的 GitHub Actions CI 流水线）

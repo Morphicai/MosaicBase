@@ -16,7 +16,7 @@ flowchart TB
         HOST3["模块宿主(将来)<br/>loadModule(manifest) → mount(el, ctx)"]
     end
 
-    subgraph CSIDE["C 端主 zone optimus-next (Next 16)"]
+    subgraph CSIDE["C 端主 zone mosaic-portal (Next 16)"]
         ROOT["根路径页面 + 公共壳"]
         RW["rewrites 路由表<br/>/activity/* → 活动 zone"]
     end
@@ -24,7 +24,7 @@ flowchart TB
     subgraph EXT["扩展物(独立开发部署)"]
         IFR["iframe 子应用<br/>(任意技术栈)"]
         ZONE["业务 zone<br/>(独立 Next 应用, assetPrefix)"]
-        MOD["Optimus 模块<br/>(遵产物标准, 将来)"]
+        MOD["Mosaic 模块<br/>(遵产物标准, 将来)"]
     end
 
     CAT --> MENU
@@ -32,7 +32,7 @@ flowchart TB
     HOST1 <-->|"postMessage 握手<br/>ctx: token/user/perms/locale/theme"| IFR
     RW -->|"HTTP rewrite(同域,cookie 直达)"| ZONE
     HOST3 -.->|"ESM import + mount(el, ctx)"| MOD
-    IFR & ZONE & MOD -->|"introspect / @Perm 自校验"| API["optimus-api"]
+    IFR & ZONE & MOD -->|"introspect / @Perm 自校验"| API["mosaic-core"]
 ```
 
 **灵魂:通道三种,契约一份。**
@@ -61,7 +61,7 @@ flowchart TB
 
 - 每个 zone = 一个普通 Next 应用,配 `assetPrefix` 防静态资源冲突
   (Next 15+ 连 rewrite 静态资源那条都不用写了)
-- 主 zone(optimus-next)持有 rewrites 路由表,把 `/activity/*` 这类前缀
+- 主 zone(mosaic-portal)持有 rewrites 路由表,把 `/activity/*` 这类前缀
   整段转发到业务 zone 的部署地址;需要动态决策时可升级为 proxy.js
 - 同 zone 内软导航,跨 zone 硬导航——**拆分边界必须是"用户很少跨着连点的
   业务域"**,这是 zone 划分的第一原则
@@ -91,7 +91,7 @@ flowchart TB
 - 博客/文档(`/blog/*`):内容型,独立发布节奏
 - 主站壳(`/`、auth、profile)永远留在主 zone
 
-## 4. 模式三:Optimus 模块标准 v0(只定标准,不实现)
+## 4. 模式三:Mosaic 模块标准 v0(只定标准,不实现)
 
 ### 为什么标准自有,而不是直接用 Module Federation
 
@@ -112,7 +112,7 @@ flowchart TB
    `{ name, version, entry, styles?, sharedPeers: {react: "^19", antd: "^5"}, permCode, ctxVersion }`
    ——目录 entryType=module 的条目指向 manifest URL
 3. **挂载协议**(入口模块的默认导出):
-   `mount(el: HTMLElement, ctx: OptimusCtx): { unmount(): void; onCtxChange?(ctx): void }`
+   `mount(el: HTMLElement, ctx: MosaicCtx): { unmount(): void; onCtxChange?(ctx): void }`
    ——ctx 与 iframe 握手 payload 同形,加 `basePath`(基座分配的路由前缀)
 4. **共享依赖**:react/react-dom/antd 由基座提供,模块构建时 external;
    版本兼容以 sharedPeers 声明、基座加载时校验,不符拒载(启动即炸优于
@@ -130,7 +130,7 @@ flowchart TB
 ## 5. 依赖与改造点(Multi-Zones 落地时)
 
 1. 目录 schema:entryType 加 `zone` option + pathPrefix 字段(form 协议零迁移)
-2. optimus-next:next.config rewrites 表 + 跨 zone 链接排查(a 标签)
+2. mosaic-portal:next.config rewrites 表 + 跨 zone 链接排查(a 标签)
 3. 新 zone 应用:workspace 内新包(next + assetPrefix + basePath),
    模板化为 `examples/zone-template`
 4. 目录登记 + 探测(healthPath 探 zone 自身)
@@ -153,6 +153,6 @@ flowchart TB
 - 服务目录:三模式的登记/权限/观测面(entryType 从 none/embed 扩为
   none/embed/zone/module,分两次落地)
 - admin-embed 协议:模式一专用,同时其 payload 形状升格为跨模式的
-  **OptimusCtx 契约**(单独文档化)
+  **MosaicCtx 契约**(单独文档化)
 - 服务端微服务:zone/模块的后端仍走 introspect + @Perm 自校验,
   前端拆分不改变任何服务端边界

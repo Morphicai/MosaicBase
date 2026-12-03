@@ -1,12 +1,12 @@
-## 1. 落地前修复（在 optimus-api 里先做，验证后再随迁移带走）
+## 1. 落地前修复（在 mosaic-core 里先做，验证后再随迁移带走）
 
 - [x] 1.1 全库搜索确认 order 业务代码零调用 `UserService`；真实启动验证发现
       `AdminOrderController` 仍使用 `JwtAuthGuard/RolesGuard`，其 `UserService`
       依赖要求单体阶段保留 `UserModule`。迁入独立服务后以 introspect guard 替代，
-      已确认 `order-service` 不携带该模块，并在删除 optimus-api 原 order 模块时一并
+      已确认 `order-service` 不携带该模块，并在删除 mosaic-core 原 order 模块时一并
       移除原导入。
 - [x] 1.2 已确认仓库内没有第三方支付网关 URL 配置；当前公开路径固定为
-      `/api/biz/order/payment-callback`。迁移后保持路径不变，由 `optimus-next`
+      `/api/biz/order/payment-callback`。迁移后保持路径不变，由 `mosaic-portal`
       按 `/biz/order` 动态分流到 `order-service`；正式切流前仍需核对支付平台侧
       的回调地址指向 C 端入口，而不是管理后台 Caddy 的固定 `/api` 上游。
 - [x] 1.3 API 全量单测 361/361 通过；使用合成请求完成不写库的 smoke：公开商品
@@ -24,7 +24,7 @@
 - [x] 2.3 IntrospectAuthGuard 本地实现，管理端接口无 token 返回 401，C 端接口无
       client token 返回 401。
 - [x] 2.4 暴露 `/health` 与 `/metrics-lite`，真实启动 smoke 通过；manifest 固定
-      路径 `/.well-known/optimus-manifest` 同时返回 200。
+      路径 `/.well-known/mosaic-manifest` 同时返回 200。
 
 ## 3. 业务模块搬迁
 
@@ -42,7 +42,7 @@
       为 `/biz/order`；seed 与开发库迁移脚本均已补齐，开发库真实拉取 manifest 后
       `manifest_version=1`、指纹与一条 applied history 已落库。
 - [x] 4.2 `optimus-ui` 静态订单路由节点已下线，订单入口改由服务目录动态 embed
-      提供；C 端 `/api/biz/order` 已通过 `optimus-next` 动态分流 smoke 验证。
+      提供；C 端 `/api/biz/order` 已通过 `mosaic-portal` 动态分流 smoke 验证。
 - [~] 4.3 已新增 `scripts/verify-closed-loop.mjs`，真实多进程 smoke 已覆盖 health、
       manifest、embed 静态页、C 端 API 分流、旧 API 404、未认证边界与支付回调拒绝。
       带合成账号的下单→签名支付成功→管理查询状态闭环仍待最终验收环境执行。
@@ -71,12 +71,12 @@
       的 `src` 正确指向 Gateway 路由 `http://localhost:8084/admin/order/`，
       控制台无任何 error 级别日志。浏览器点击验证补齐，本项完成）
 
-## 5. 收尾：确认分流生效后删除 optimus-api 侧代码
+## 5. 收尾：确认分流生效后删除 mosaic-core 侧代码
 
-- [x] 5.1 optimus-api 里 order 目录整体删除，`app.module.ts` 移除注册；原模块路由
+- [x] 5.1 mosaic-core 里 order 目录整体删除，`app.module.ts` 移除注册；原模块路由
       不再出现在 API build 的路由表中。
 - [x] 5.2 `jest.unit.config.js` 未发现 order 模块屏蔽条目，无需修改。
-- [~] 5.3 删除后已重跑多进程 smoke：order-service 接管 C 端路径、optimus-api 原路由
+- [~] 5.3 删除后已重跑多进程 smoke：order-service 接管 C 端路径、mosaic-core 原路由
       404、管理与 C 端未认证边界正确；支付回调成功更新订单的有状态场景仍待 7.2。
 
 ## 6. 存量单测迁移
@@ -94,7 +94,7 @@
 - [ ] 7.2 支付回调专项验证：真实（或沙箱）支付网关回调能正确送达并处理
       （2026-09-20：需要真实/沙箱支付网关，本次未接入，留待后续）
 - [x] 7.3 SDK 强约束检查通过；order-service 当前无平台 HTTP 调用，未引入裸写 introspect。
-- [x] 7.4 api + order-service 全量单测跑绿（2026-09-20 合并会话：optimus-api
+- [x] 7.4 api + order-service 全量单测跑绿（2026-09-20 合并会话：mosaic-core
       49/49 套件 492/492 测试，order-service 8/8 套件 31/31 测试，另
       partner-service 14/14、marketing-service 2/2、optimus-ui 17/17 均绿，
       合计 835 个测试）；提交已完成（`merge-main-20260920` 分支 15 个 commit），
@@ -104,5 +104,5 @@
       order-service 增至 9/9 套件 38/38 测试，全量合计 842 个测试，见
       `v0-closed-loop-milestone/tasks.md` 3.2；同日第二轮修复
       scope/gatewayTargets 自动填充 + upsert() partial update 后新增 6 个
-      单测，optimus-api 增至 498 测试，全量合计 848 个测试，见
+      单测，mosaic-core 增至 498 测试，全量合计 848 个测试，见
       `v0-closed-loop-milestone/tasks.md` 5.6）

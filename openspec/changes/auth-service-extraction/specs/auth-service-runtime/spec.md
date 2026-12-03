@@ -16,8 +16,8 @@
 
 ### Requirement: 未上线环境统一切换
 
-系统 SHALL 同步更新 Gateway、SDK 和仓库内调用方，使 C 端认证由单一 auth-service 实现提供。项目尚未上线，切换 SHALL 不增加旧端点别名、迁移开关或旧会话兼容窗口；原 optimus-api 实现 SHALL 不再签发新的 C 端 Session。身份、凭据隔离与回滚仍需验证。
+系统 SHALL 同步更新 Gateway、SDK 和仓库内调用方，使 C 端认证由单一 auth-service 实现提供。项目尚未上线，切换 SHALL 不增加旧端点别名、迁移开关或旧会话兼容窗口；原 mosaic-core 实现 SHALL 不再签发新的 C 端 Session。身份、凭据隔离与回滚仍需验证。
 
 #### Scenario: 已迁移调用方
 - **WHEN** L2 已配置 auth-service internal endpoint
-- **THEN** token introspection 不再依赖 optimus-api 的旧 Auth 实现
+- **THEN** token introspection 不再依赖 mosaic-core 的旧 Auth 实现

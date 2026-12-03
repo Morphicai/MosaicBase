@@ -3,7 +3,7 @@
 ### Requirement: Gateway 按 scope 通配转发
 
 Gateway SHALL 按入口、scope 和剩余路径进行通配转发，不要求平台逐条维护子应用的业务
-路由。平台自身 API 的一级路径 SHALL 在 scope 解析前被识别并旁路到 `optimus-api`；已登记
+路由。平台自身 API 的一级路径 SHALL 在 scope 解析前被识别并旁路到 `mosaic-core`；已登记
 业务 scope 的目标服务 SHALL 负责判断本地路由是否存在。
 
 #### Scenario: 本地路由映射到外部路由
@@ -12,7 +12,7 @@ Gateway SHALL 按入口、scope 和剩余路径进行通配转发，不要求平
 
 #### Scenario: 平台路由不被当作业务 scope
 - **WHEN** 客户端请求平台自身的 `POST /api/login/challenge`
-- **THEN** Gateway SHALL 旁路该请求，交给 `optimus-api` 的平台 Controller
+- **THEN** Gateway SHALL 旁路该请求，交给 `mosaic-core` 的平台 Controller
 
 #### Scenario: 未知本地路由
 - **WHEN** 请求匹配到 `order` scope 但目标服务没有对应本地路由

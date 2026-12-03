@@ -3,7 +3,7 @@
 ## 1. Service packaging
 
 - [ ] 1.1 Create independent Nest auth-service application using completed core/runtime contracts and exclusive Auth DB/Redis/Secret configuration; verify isolated startup and health endpoint.
-- [ ] 1.2 Move C-end auth session signing and internal introspection ownership out of optimus-api without changing admin Auth; verify old API no longer issues new C-end sessions.
+- [ ] 1.2 Move C-end auth session signing and internal introspection ownership out of mosaic-core without changing admin Auth; verify old API no longer issues new C-end sessions.
 
 ## 2. Routing and consumers
 

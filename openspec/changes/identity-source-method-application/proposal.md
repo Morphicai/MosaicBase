@@ -34,7 +34,7 @@
 
 ## Impact
 
-- **代码**：`packages/optimus-api/src/system/client-auth/`（控制面、onboarding、运行时链、admin-sso 并入）、`packages/mosaic-admin` 认证管理界面（来源/方式/应用三段式重排）、`packages/auth-sdk`/`auth-ui`（消费面不变，仅内部字段名演进）；P3 新增 `packages/auth-providers`。
+- **代码**：`packages/core/src/system/client-auth/`（控制面、onboarding、运行时链、admin-sso 并入）、`packages/mosaic-admin` 认证管理界面（来源/方式/应用三段式重排）、`packages/auth-sdk`/`auth-ui`（消费面不变，仅内部字段名演进）；P3 新增 `packages/auth-providers`。
 - **数据**：一次性迁移——`entryDomain` 存量行改写为内置应用引用后删列；integration 上的 loginDomains/ssoEnforced 由幂等迁移脚本搬到派生方式后从来源层移除（无合并读取过渡）。
 - **API**：站点/Admin 前端与 SDK 可见的端点形状不变；内部控制面端点随对象改名调整并同步仓库内调用方。
 - **文档**：`AUTH_ARCHITECTURE.md`（架构图重写）、`AUTH_ADMIN_CONFIGURATION_DESIGN.md`（三段式重写）、`AUTH_ADMIN_SSO.md`、`AUTH_REALM_DOMAIN_EXAMPLES.md` 按文档治理结论加指针或重写。

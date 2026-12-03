@@ -7,7 +7,7 @@ Gateway SHALL 识别平台自身 API 的一级路径并将其交给平台服务�
 
 #### Scenario: 平台登录挑战接口旁路 Gateway
 - **WHEN** 客户端请求 `/api/login/challenge`
-- **THEN** 请求 SHALL 到达 `optimus-api` 的登录挑战 Controller，并不得返回“Gateway 路由不可用”
+- **THEN** 请求 SHALL 到达 `mosaic-core` 的登录挑战 Controller，并不得返回“Gateway 路由不可用”
 
 #### Scenario: 未知业务 scope 拒绝
 - **WHEN** 客户端请求 `/api/not-exists/test`

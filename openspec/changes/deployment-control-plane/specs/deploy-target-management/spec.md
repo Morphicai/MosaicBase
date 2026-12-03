@@ -36,9 +36,14 @@ Target token 轮换 SHALL 以 write-only 更新并版本化引用。停用 SHALL
 
 ### Requirement: 健康巡检与失联降级
 
-控制面 SHALL 定期探活 Target;不可达时 SHALL 将其投影标为 stale(展示最后已知状态与时间戳)并触发告警,对该 Target 的部署操作 SHALL 明确报错;探测持续超时 SHALL 将相关部署投影转为 unknown,SHALL NOT 允许投影无限停留在进行中状态。
+控制面 SHALL 定期探活 Target；不可达时 SHALL 将其投影标为 stale（展示最后已知状态与时间戳），对该 Target 的部署操作 SHALL 明确报错；应用状态读取超时 SHALL 将相关部署投影转为 unknown，SHALL NOT 允许投影无限停留在进行中状态。巡检与状态查询 SHALL 独立于通知通道。
 
 #### Scenario: 失联降级不误报
 
 - **WHEN** Target 连续探活失败
-- **THEN** 其应用投影展示「最后已知状态 + 时间戳」,标记 stale 并发出告警,不展示为 healthy
+- **THEN** 其应用投影展示「最后已知状态 + 时间戳」，标记 stale，不展示为当前 healthy
+
+#### Scenario: 恢复后重新核实状态
+
+- **WHEN** Target 探活恢复
+- **THEN** 只有重新读取了应用状态，才展示当前状态并更新时间戳

@@ -32,7 +32,7 @@ Internal Plane 入口时存在运行时边界问题：平台验证码/登录路�
 
 ## Impact
 
-- `packages/optimus-api` Gateway、ServiceOps、ServiceToken 集成和路由单元测试。
+- `packages/core` Gateway、ServiceOps、ServiceToken 集成和路由单元测试。
 - `packages/order-service`、`packages/partner-service`、`packages/marketing-service` 的静态资源挂载
   和服务启动配置。
 - 当前接入示例为 `examples/mosaic-service`；旧演示活动已退役。

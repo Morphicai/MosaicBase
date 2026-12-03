@@ -34,12 +34,12 @@
 | --- | --- | --- | --- |
 | `@mosaic-base/auth-provider-contract` | 供应商契约类型与校验：manifest、inspection、method descriptor、表单 schema | 独立 package（纯类型，无运行时依赖） | 不动；P3 作为 auth-providers 的公共契约 |
 | `@mosaic-base/auth-providers`（P3 新建） | 供应商实现：ProviderOnboardingRegistry、内置 adapters（oidc/feishu/supabase/auth0/better-auth/username-password）、Driver 协议栈（generic-oidc/local-password/feishu） | 独立 package，Core 启动时加载注册 | P3 从 Core 迁出；P1/P2 期间仍在 Core 内演进 |
-| Core `client-auth` 编排层 | IdentitySource/LoginMethod/Application 三实体的存储与生命周期；统一认证链（事务/begin/callback/complete）；按应用的完成策略；会话签发（client/admin 两种）；域名路由与强制 SSO；控制面 API；审计 | Core 内 Nest 模块 `packages/optimus-api/src/system/client-auth/` | **P1+P2 主战场**：策略归位、应用实体化、统一链应用归属、admin 完成策略迁入 |
+| Core `client-auth` 编排层 | IdentitySource/LoginMethod/Application 三实体的存储与生命周期；统一认证链（事务/begin/callback/complete）；按应用的完成策略；会话签发（client/admin 两种）；域名路由与强制 SSO；控制面 API；审计 | Core 内 Nest 模块 `packages/core/src/system/client-auth/` | **P1+P2 主战场**：策略归位、应用实体化、统一链应用归属、admin 完成策略迁入 |
 | `@mosaic-base/auth-sdk` | 应用前端客户端：public-config/discover/begin/session/refresh | 独立 package | 不变（消费面形状稳定） |
 | `@mosaic-base/auth-ui` | 登录面板组件（identifier-first、form/redirect/custom-ui 三模式） | 独立 package（React） | 不变 |
 | `@mosaic-base/server-sdk` | 业务服务端：服务身份签发、登录态自省、shell bootstrap | 独立 package | 不变 |
 | mosaic-admin 认证管理 | 管理界面三段式：供应商来源 / 登录方式 / 应用 | Admin 应用内页面组件（`auth-workspace.tsx` 重排） | P1（去来源策略字段、放白名单）+ P2（三段式） |
-| 应用方（mosaic-site / portal / 业务应用） | 消费侧：auth-sdk + auth-ui 拿面板与会话；server-sdk 自省 | 各应用自身仓库代码 | 不变——目标就是「新应用只需注册 + 接 SDK」 |
+| 应用方（mosaic-default-site / portal / 业务应用） | 消费侧：auth-sdk + auth-ui 拿面板与会话；server-sdk 自省 | 各应用自身仓库代码 | 不变——目标就是「新应用只需注册 + 接 SDK」 |
 
 开发者按期要动的模块：
 

@@ -57,7 +57,7 @@ Gateway 对 Internal 请求按以下顺序处理：
 
 1. 解析 scope 并解析 target。
 2. 生产环境验证合法 Service Token，且 token audience 必须等于目标 service key；或验证
-   `OPTIMUS_INTERNAL_CALL_SECRET`。
+   `MOSAIC_INTERNAL_CALL_SECRET`。
 3. 验证通过后才生成带 `plane=internal`、`scope`、`audience` 的签名上下文并转发。
 4. 目标服务继续校验 Gateway Context，并在业务接口上校验 grant。
 
@@ -87,7 +87,7 @@ Gateway 对 Internal 请求按以下顺序处理：
 ## Migration Plan
 
 1. 保留现有服务目录 scope 和 `gatewayTargets`，先执行平台路由和 Admin target 配置校验。
-2. 部署 Gateway 和三个业务服务；生产环境显式注入 `OPTIMUS_INTERNAL_CALL_SECRET` 或
+2. 部署 Gateway 和三个业务服务；生产环境显式注入 `MOSAIC_INTERNAL_CALL_SECRET` 或
    使用合法 Service Token。
 3. 依次运行平台 GET、子应用页面/静态资源、Admin API、Internal 正负向 smoke。
 4. 失败时先回滚 Gateway runtime hardening 代码和配置版本；业务服务数据库不需要回滚。
@@ -95,7 +95,7 @@ Gateway 对 Internal 请求按以下顺序处理：
 
 ## Open Questions
 
-- 是否在下一阶段把平台 ServiceProbe 从共享密钥迁移为 `optimus-api` 自身 Service Token；
+- 是否在下一阶段把平台 ServiceProbe 从共享密钥迁移为 `mosaic-core` 自身 Service Token；
   当前共享密钥已满足生产部署，暂不阻塞本变更。
 - 是否把平台一级路由名单进一步从 Gateway 源码抽到平台声明包；当前先保持单点清晰，
   避免为了少量平台路由引入新的发布依赖。
