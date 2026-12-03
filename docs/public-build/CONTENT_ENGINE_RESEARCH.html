@@ -1,0 +1,299 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Mosaic 内容引擎调研</title>
+  <style>
+    :root { color-scheme: light; --ink: #202822; --muted: #505a53; --line: #d7ded7; --paper: #fcfdfa; --tint: #eaf2ec; --accent: #165135; --note: #764917; }
+    * { box-sizing: border-box; }
+    body { margin: 0; background: var(--paper); color: var(--ink); font: 16px/1.7 system-ui, -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif; }
+    .wrap { max-width: 1120px; margin: 0 auto; padding-inline: 32px; }
+    header { border-top: 5px solid var(--accent); border-bottom: 1px solid var(--line); background: var(--tint); padding-block: 29px 25px; }
+    .label { color: var(--accent); font-size: .82rem; font-weight: 700; margin: 0; }
+    h1 { font-size: 2.5rem; line-height: 1.18; margin: 8px 0 13px; }
+    .lead { font-size: 1.09rem; max-width: 77ch; margin: 0; }
+    nav ul { display: flex; flex-wrap: wrap; gap: 4px 22px; list-style: none; padding: 0; margin: 14px 0 0; font-size: .9rem; }
+    a { color: var(--accent); text-underline-offset: .16em; }
+    a:focus-visible, summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+    main { padding-block: 9px 34px; }
+    section { padding-block: 24px; border-bottom: 1px solid var(--line); scroll-margin-top: 14px; }
+    h2 { font-size: 1.47rem; margin: 0 0 8px; line-height: 1.35; }
+    h3 { font-size: 1.04rem; margin: 0 0 6px; }
+    p { margin: 0 0 12px; }
+    section > :last-child { margin-bottom: 0; }
+    .muted, .sources { color: var(--muted); font-size: .9rem; }
+    .table-scroll { overflow-x: auto; }
+    table { width: 100%; border-collapse: collapse; text-align: left; font-size: .94rem; }
+    th, td { padding: 10px 12px; vertical-align: top; border-bottom: 1px solid var(--line); }
+    thead th { background: var(--tint); }
+    .candidates th[scope="row"] { min-width: 120px; }
+    .candidates td { width: 30%; }
+    .models th[scope="row"] { min-width: 105px; }
+    code { font: .88em ui-monospace, SFMono-Regular, Menlo, monospace; overflow-wrap: anywhere; background: #edf0eb; padding: .08em .22em; border-radius: 3px; }
+    pre { padding: 13px 16px; margin: 12px 0; background: #edf0eb; border: 1px solid var(--line); border-radius: 5px; white-space: pre-wrap; overflow-wrap: anywhere; }
+    pre code { padding: 0; background: none; }
+    .callout { margin: 14px 0; padding: 10px 14px; border-left: 3px solid var(--note); background: #faf3e7; }
+    .callout p, .split p { margin: 0; }
+    .split { display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); gap: 22px; margin: 14px 0; }
+    .split > div { border-top: 2px solid var(--line); padding-top: 9px; }
+    .checks { margin: 10px 0 0; padding-inline-start: 1.4em; }
+    .checks li { padding: 3px 0 6px 4px; }
+    .example { padding-top: 16px; margin-top: 20px; border-top: 1px solid var(--line); }
+    .example h3 { font-size: 1.13rem; }
+    .example .sources { margin-bottom: 0; }
+    footer { color: var(--muted); padding-block: 0 28px; font-size: .88rem; }
+    @media (max-width: 720px) {
+      .wrap { padding-inline: 18px; }
+      h1 { font-size: 1.95rem; }
+      .split { grid-template-columns: 1fr; gap: 14px; }
+      .candidates { min-width: 700px; }
+      .models { min-width: 610px; }
+    }
+    @media print { header { padding-block: 12px; } nav, footer { display: none; } section { break-inside: avoid; } }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="wrap">
+      <p class="label">Mosaic Base · 架构调研 · 2026-11-23</p>
+      <h1>内容引擎与内容模型</h1>
+      <p class="lead"><strong>最值得实测的进程内方案是 Payload；Keystone 最值得研究正文引用。</strong> 两者都可以不启动 HTTP，但仍管理自己的模型和持久化。Mosaic 当前最明确的缺口是共享内容引用，先验证这条链路，再判断是否值得换引擎。</p>
+      <nav aria-label="报告导航"><ul>
+        <li><a href="#engines">引擎候选</a></li><li><a href="#models">可借鉴的模型</a></li><li><a href="#mosaic">Mosaic 的边界</a></li><li><a href="#examples">伪代码对比</a></li><li><a href="#verify">验证方案</a></li>
+      </ul></nav>
+    </div>
+  </header>
+  <main class="wrap">
+    <section id="engines">
+      <h2>01 · 哪些项目能作为引擎</h2>
+      <p>判断标准是<strong>能否在 Mosaic 的 Node 进程里直接调用，无需运行远端服务</strong>。这和「能否接管现有表」是两个问题：下列进程内方案都按自己的模型工作，没有文档承诺能直接接管 Mosaic 的 TypeORM 表和事务。</p>
+      <div class="table-scroll" role="region" aria-label="引擎候选对比，可横向滚动" tabindex="0">
+        <table class="candidates">
+          <thead><tr><th scope="col">候选</th><th scope="col">同进程入口</th><th scope="col">自带哪些内容能力</th><th scope="col">接入 Mosaic 的代价</th></tr></thead>
+          <tbody>
+            <tr><th scope="row">Payload</th><td><code>getPayload({ config })</code>，Local API 可直接在 Node 调用。</td><td>集合、单例、关系、字段级多语言、版本与草稿，另有后台。</td><td>需要 Payload 配置、数据库适配器和独立 schema。Local API 默认跳过访问控制；接入时要验证身份和读取权限。按语言隔离发布状态的选项在文档中标为 Beta。</td></tr>
+            <tr><th scope="row">Keystone 6</th><td><code>getContext(config, PrismaModule)</code>，可在不启动 HTTP 的情况下调用，需先生成 Prisma Client。</td><td>类型定义、关系、钩子和访问控制；文档字段原生支持引用其他记录，也能插入自定义块。</td><td>依赖 Prisma 生成物和自己的数据模型。针对 Mosaic 的草稿、固定快照和逐语言发布，未确认有等价的统一机制，适合对照建模和编辑器。</td></tr>
+            <tr><th scope="row">Strapi 5</th><td><code>createStrapi().load()</code> 后使用 <code>strapi.documents()</code>；可以不监听端口。</td><td>模型、独立内容身份、多语言、关系、发布；完整应用另提供后台和 REST。</td><td><code>load()</code> 仍初始化插件、内置服务和数据库。更自然的接法是独立运行；Document Service 本身不是脱离 Strapi 的引擎包。</td></tr>
+            <tr><th scope="row">TinaCMS 数据层</th><td><code>@tinacms/graphql</code> 导出 <code>createDatabase()</code>、<code>resolve()</code> 等入口。</td><td>驱动 schema 定义、Git 内容读写和索引，适合 Markdown 等文件为事实源的站点。</td><td>自托管入口要求 Git provider 和数据库适配器。适合官网文档走 Git 时比较，和现有 DB 管理文章的模型不同。</td></tr>
+            <tr><th scope="row">Directus</th><td>按官方资料评估为运行独立服务，经 API/SDK 消费。</td><td>由 SQL 表结构驱动集合、关系和编辑后台，有独立内容版本。</td><td>能从数据库结构出发，不表示能接管 Mosaic 的发布事务。若要产品化集成，须确认目标发行版授权和具体部署边界。</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <p class="sources">依据：<a href="https://payloadcms.com/docs/local-api/overview">Payload Local API</a> · <a href="https://payloadcms.com/docs/database/overview">数据库适配器</a> · <a href="https://payloadcms.com/docs/versions/drafts">草稿及本地化状态</a> · <a href="https://keystonejs.com/docs/context/get-context">Keystone getContext</a> · <a href="https://keystonejs.com/docs/guides/document-fields">文档字段</a> · <a href="https://github.com/strapi/strapi/blob/v5.63.0/packages/core/core/src/Strapi.ts#L449">Strapi 启动源码</a> · <a href="https://github.com/tinacms/tinacms/blob/main/packages/%40tinacms/graphql/src/index.ts">Tina 公开导出</a>、<a href="https://github.com/tinacms/tinacms/blob/main/packages/%40tinacms/graphql/src/database/index.ts">配置要求</a> · <a href="https://directus.io/docs/guides/data-model/relationships">Directus 关系</a>、<a href="https://directus.io/docs/api/versions">版本 API</a>。</p>
+    </section>
+    <section id="models">
+      <h2>02 · 借鉴哪些模型</h2>
+      <div class="table-scroll" role="region" aria-label="模型参考对比，可横向滚动" tabindex="0">
+        <table class="models">
+          <thead><tr><th scope="col">模型</th><th scope="col">参考实现</th><th scope="col">Mosaic 的设计判断</th></tr></thead>
+          <tbody>
+            <tr><th scope="row">单例与集合</th><td><a href="https://docs.strapi.io/cms/features/content-type-builder">Strapi</a> 的 Single / Collection Type，<a href="https://payloadcms.com/docs/configuration/globals">Payload</a> 的 Globals / Collections。</td><td>站名、Logo 属于一个站点单例；FAQ、案例、运营 CTA 等可各有记录。组件可复用字段结构；需要一起更新时，引用同一条记录。</td></tr>
+            <tr><th scope="row">身份、语言、版本</th><td><a href="https://docs.strapi.io/cms/api/document-service">Strapi Document Service</a> 把内容身份与语言、发布状态分开；<a href="https://www.sanity.io/docs/studio/localization">Sanity</a> 比较字段级和文档级本地化。</td><td>站名、简短文案可以在同一条记录内按字段翻译；文章继续以译文组关联，每种语言独立发布。访客偏好用于选语言，它本身不属于内容模型。</td></tr>
+            <tr><th scope="row">关系与删除</th><td><a href="https://www.sanity.io/docs/studio/reference-type">Sanity</a> 有强引用与弱引用；<a href="https://payloadcms.com/docs/fields/relationship">Payload</a> 提供目标类型和展开深度约束。</td><td>必填引用找不到目标就不能发布，删除前显示受影响内容；可选引用有明确的空值或省略行为。只展开这次渲染需要的引用，公开读取不能绕开可见性检查。</td></tr>
+            <tr><th scope="row">正文中的引用</th><td><a href="https://keystonejs.com/docs/guides/document-fields">Keystone 文档字段</a> 支持正文嵌入记录关系，渲染方可选择读取关联内容。</td><td>编辑器插入的是有类型的引用节点。比如「当前站名」是文本引用，「当前 Logo」是媒体引用；正文位置和目标标识随文章保存。</td></tr>
+            <tr><th scope="row">字段结构与业务规则</th><td><a href="https://json-schema.org/overview/what-is-jsonschema">JSON Schema</a> 可以描述并校验数据结构。</td><td>结构校验可共用；引用是否公开、字段权限、历史保留和发布事务仍由服务处理。复用字段定义不等于把访客填报与编辑内容存在一起。</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+    <section id="mosaic">
+      <h2>03 · Mosaic 先统一什么</h2>
+      <p>先统一<strong>引用的语义</strong>：目标是谁、从哪种语言取值、读取当前公开值还是固定快照。站点与文章可以继续由各自模块维护。当前 Core 已有译文组、独立发布版本和固定快照预览，字典也已有字段校验；这些都不需要为了第一次引用而重写。</p>
+      <pre><code>站点设置 /site          site.name[zh-CN, en-US] + site.logo
+   页头                读取当前公开值，语言由访客偏好决定
+   文章正文             保存对 site.name 或 site.logo 的引用，按文章语言读取
+   历史公告             保存发布当时的文字或固定图片，随文章快照保留</code></pre>
+      <div class="split">
+        <div><h3>跟随当前公开值</h3><p>站名改后，使用实时引用的页面下次读取即变。缓存若存在，应按内容与语言失效。文章草稿和发布版本不发生切换。</p></div>
+        <div><h3>固定历史内容</h3><p>初期沿用文章字面值与固定媒体。若后来需要固定引用版本，再定义保留和删除规则。历史预览必须说清：固定的是文章快照还是连引用值也固定。</p></div>
+      </div>
+      <div class="callout"><p><strong>可能推翻换引擎的条件：</strong>如果要保留 Mosaic 后台、现有权限和写入契约，接新引擎仍须实现编辑、适配、并发校验、提交回执和固定预览。若新增一个内容类型仍需维护两套模型或两个写入口，就没有达到降低复杂度的目标。让引擎自己的编辑后台管理明确的一类新内容，才有机会省掉整段实现。</p></div>
+      <p class="sources">Mosaic 基线：<a href="../CONTENT.md">文章的版本、并发与回执</a> · <a href="../SITE_CONFIGURATION.md">站点单例</a> · <a href="../SDK.md#mf-capability-catalog">现有 SDK</a> · <a href="../../openspec/specs/optional-content-blog/spec.md">可选博客</a>。</p>
+    </section>
+    <section id="examples">
+      <h2>04 · 同一道题，七种写法</h2>
+      <p>首页和案例页都显示 CTA「预约演示」。中文版和英文版已经上线。运营只编辑英文文案和链接，预览检查后发布。预期是：<strong>草稿期间两个页面仍显示旧英文；发布后两个页面一起变，中文保持原样。</strong> 示例假定每次重新读取，没有额外页面缓存。</p>
+      <pre><code>唯一维护源：book-demo
+  zh-CN  label = "预约演示"          href = "/zh/demo"
+  en-US  label = "Book a demo"      href = "/en/demo"
+
+引用方：首页 → book-demo；案例页 → book-demo
+编辑后：en-US  label = "Schedule a demo"  href = "/en/schedule"
+
+公开读取：按引用和当前语言取已发布值
+授权预览：按同一引用和语言取草稿
+目标缺失、撤下或无该语言公开版：本例隐藏 CTA，不回退到草稿
+静态页面：发布后要重建或刷新受影响页面</code></pre>
+      <p class="muted">下列代码省略初始化、权限与错误处理。形似真实 API 的部分用于标明实际入口；其余函数是伪代码，尤其是 Mosaic 的拟议接口。显示的先后步骤代表操作边界，不是可直接运行的脚本。</p>
+
+      <article class="example" id="example-strapi">
+        <h3>Strapi 5：同一个 documentId，按语言和状态读写</h3>
+        <pre><code>// 模型：CTA 集合启用 i18n、Draft &amp; Publish
+// label、href 都本地化；Page.cta 是指向 CTA 的关系
+const ctAs = strapi.documents('api::cta.cta')
+
+// 下面的 documentId 从首页或案例页各自的 cta 关系取得
+await ctAs.update({
+  documentId, locale: 'en', status: 'draft',
+  data: { label: 'Schedule a demo', href: '/en/schedule' },
+})
+// 公共 Content API 由项目配置权限，显式读取 published
+GET /api/ctas/{documentId}?locale=en&amp;status=published
+// 编辑器预览：同一 documentId，授权查询 status: 'draft'
+await ctAs.publish({ documentId, locale: 'en' })
+
+// 两个页面下次读取同一 documentId 的 en 已发布版
+// 中文对同一 documentId 查询 locale: 'zh'</code></pre>
+        <p>身份、译文、关系和按语言发布由 Strapi 处理。项目负责页面渲染、权限与缓存。若希望展开页面关系，可在查询中使用 <code>populate</code>；这里单独读取 CTA，以便明确指定目标语言和状态。</p>
+        <p class="sources"><a href="https://docs.strapi.io/cms/api/document-service/locale#publish">按语言发布</a> · <a href="https://docs.strapi.io/cms/api/rest/relations">关系字段</a> · <a href="https://docs.strapi.io/cms/api/rest/populate-select">关联读取</a></p>
+      </article>
+
+      <article class="example" id="example-payload">
+        <h3>Payload：一条记录里的字段翻译，服务端直接调用</h3>
+        <pre><code>// 配置：SQLite 或 PostgreSQL 适配器；启用 en、zh
+// ctas: label/href localized，pages.cta relationship('ctas')
+// ctas.versions.drafts 开启，并配置 localizeStatus（Beta）
+const cms = await getPayload({ config })
+const en = { collection: 'ctas', id, locale: 'en' }
+const changed = { label: 'Schedule a demo', href: '/en/schedule' }
+
+await cms.update({ ...en, data: changed, draft: true,
+  user: editor, overrideAccess: false })
+
+// 公共读取使用配置为仅允许公开记录的 read 权限
+await cms.findByID({ ...en, draft: false,
+  fallbackLocale: false, overrideAccess: false })
+
+// 发布：取已确认的英文草稿，只更新英文公开字段和状态
+await cms.update({ ...en, draft: false, publishAllLocales: false,
+  data: { ...changed, _status: 'published' },
+  user: editor, overrideAccess: false })</code></pre>
+        <p>可以在 Node 进程内调用，后台也能复用模型。<code>draft: true</code> 与 <code>draft: false</code> 决定读写哪一层，<code>localizeStatus</code> 决定状态是否分语言，不能只开启字段翻译就假定发布隔离。示例使用上游源码的 <code>publishAllLocales</code> 选项；选定发行版后要实测。</p>
+        <p class="sources"><a href="https://payloadcms.com/docs/local-api/overview">Local API 与访问控制</a> · <a href="https://payloadcms.com/docs/versions/drafts">草稿及本地化状态</a> · <a href="https://github.com/payloadcms/payload/blob/main/packages/payload/src/collections/operations/updateByID.ts">更新操作源码</a></p>
+      </article>
+
+      <article class="example" id="example-directus">
+        <h3>Directus：关系落在 SQL，发布的是一条译文行的版本</h3>
+        <pre><code>// SQL 模型：pages.cta_id → ctas.id
+// ctas_translations(cta_id, language, label, href)
+// 为 ctas_translations 启用 Content Versions
+enRow = findTranslation(ctaId, 'en')
+
+version = POST /versions
+  { collection: 'ctas_translations', item: enRow.id, key: 'next-en' }
+POST /versions/{version.id}/save
+  { label: 'Schedule a demo', href: '/en/schedule' }
+
+// 公开角色只能查当前允许公开的主数据，预览走授权版本读取
+public = readCurrentTranslation(ctaId, 'en')
+// 确认比较结果后，使用基线摘要提升该版本
+POST /versions/{version.id}/promote
+  { mainHash: confirmedMainHash }
+
+// 只改英文译文行，中文译文在另一行</code></pre>
+        <p>语言隔离在这个方案里来自表结构：给译文行建版本，提升版本会更新该行的主数据。首次上线、撤下、公共读取和翻译表权限仍要明确配置。版本管理和页面渲染分别在 Directus 与应用负责。</p>
+        <p class="sources"><a href="https://directus.io/docs/guides/data-model/relationships#translations">翻译关系</a> · <a href="https://directus.io/docs/api/versions">创建、保存、比较与提升版本</a></p>
+      </article>
+
+      <article class="example" id="example-keystone">
+        <h3>Keystone 6：正文引用原生支持，发布规则自己定义</h3>
+        <pre><code>// Keystone lists：Cta、CtaLocale、CtaVersion
+// Page.cta → Cta；正文 document 字段也可内嵌 Cta 关系
+// CtaLocale: language、currentVersion、publishedVersion
+const ctx = getContext(config, PrismaModule)
+const en = findLocaleRecord(ctx, ctaId, 'en')
+
+// 以下两个操作由项目实现，Keystone 提供模型和读写
+draft = saveDraft(ctx, en.id, { label, href }, expectedRevision)
+preview = readVersionForEditor(ctx, draft.id)
+publishSnapshot(ctx, en.id, draft.id, expectedRevision)
+
+// 公开查询只投影 publishedVersion；草稿字段限制访问
+public = readPublishedCta(ctx, ctaId, 'en')
+// 查询正文时可用 hydrateRelationships 展开 Cta 引用</code></pre>
+        <p>Keystone 提供关系、后台和正文编辑扩展。要得到和 Mosaic 一样的逐语言发布与固定快照，需要自己定义版本、权限和事务。<code>hydrateRelationships</code> 可以取到目标记录，依然要决定返回哪些公开字段。</p>
+        <p class="sources"><a href="https://keystonejs.com/docs/context/get-context">进程内入口</a> · <a href="https://keystonejs.com/docs/guides/document-fields">正文关系与组件块</a></p>
+      </article>
+
+      <article class="example" id="example-sanity">
+        <h3>Sanity：语言是独立文档，查询决定看到草稿还是公开版</h3>
+        <pre><code>// 设计：CtaHub(book-demo) 关联中、英文 CtaText 文档
+// 首页.ctaRef、案例页.ctaRef 都引用 hub
+// 英文公开文档 ID：cta-book-demo-en
+// 同一英文文档的草稿 ID：drafts.cta-book-demo-en
+saveDraft('drafts.cta-book-demo-en', { language: 'en', label, href })
+
+// GROQ：取 hub，展开引用，筛选目标语言
+query = '*[_id == $hub][0].translations[]-&gt;[language == $lang][0]'
+public = publishedClient.fetch(query, { hub, lang: 'en' })
+preview = authorizedDraftsClient.fetch(query, { hub, lang: 'en' })
+
+// 通过 Studio 或 Actions API 发布这个英文文档
+publishAction({ publishedId: 'cta-book-demo-en',
+                versionId: 'drafts.cta-book-demo-en' })</code></pre>
+        <p>Sanity 的发布单位是文档。本例每种语言一个文档，才能只发布英文；若把中英放在同一文档的本地化字段里，两者共享文档的发布边界。<code>CtaHub</code> 是此例的模型选择；强引用与弱引用可按目标是否允许缺失分别定义。</p>
+        <p class="sources"><a href="https://www.sanity.io/docs/studio/localization">字段级和文档级翻译</a> · <a href="https://www.sanity.io/docs/content-lake/perspectives">查询视角</a> · <a href="https://www.sanity.io/docs/http-reference/actions">发布动作</a> · <a href="https://www.sanity.io/docs/studio/reference-type">强弱引用</a></p>
+      </article>
+
+      <article class="example" id="example-tina">
+        <h3>TinaCMS：引用的是 Git 中的文档，发布靠分支合并</h3>
+        <pre><code>// Tina schema：Page.cta 是 reference，目标集合是 Cta
+// 两个页面都引用同一个内容文件
+content/cta/book-demo.json
+  { "en": { "label": "Book a demo", "href": "/en/demo" },
+    "zh": { "label": "预约演示", "href": "/zh/demo" } }
+
+// 设计选择：主分支是线上，内容分支用于预览
+editBranch('content/cta-en').update('book-demo.json', { en: edited })
+preview = queryPage('home', { branch: 'content/cta-en', locale: 'en' })
+public = queryPage('home', { branch: 'main', locale: 'en' })
+
+reviewAndMergePullRequest('content/cta-en', 'main')
+rebuildOrRefreshProduction()
+// 两个页面仍引用原路径，从新 commit 读到英文值</code></pre>
+        <p>擅长文件是维护源的场景，例如官网文档。这个工作流的发布单位是 Git 变更；项目必须保证 PR 只改英文、预览与线上使用正确分支，并在移动文件时维护路径引用。语言字段的组织方式由项目定义。</p>
+        <p class="sources"><a href="https://tina.io/docs/reference/types/reference">文档引用</a> · <a href="https://github.com/tinacms/tinacms#readme">Git 内容与数据访问</a></p>
+      </article>
+
+      <article class="example" id="example-mosaic">
+        <h3>Mosaic：保留现有权威来源，先把引用补出来</h3>
+        <pre><code>// 已有：/site 唯一维护品牌，应用可按语言读到公开值
+site = await (await shell.getSdk('site.config')).getConfig('en-US')
+
+// 以下是拟议语义；正文引用和独立 CTA 尚未实现
+page.cta = { type: 'cta', id: 'book-demo', mode: 'live' }
+article.inline = { type: 'site-field', field: 'name', mode: 'live' }
+resolvePublic(page.cta, { locale: visitor.language })
+resolvePublic(article.inline, { locale: article.language })
+
+// 若 CTA 也需要按语言发版，可选用文章已有的命令语义
+draft = saveDraft(ctaId, 'en-US', changes, { expectedRevision, commandId })
+publish(ctaId, 'en-US', { versionId: draft.versionId,
+                         expectedRevision: draft.editRevision, commandId: publishId })
+// 文章只在发布时保存引用节点；共享值更新不重发引用它的文章</code></pre>
+        <p>仅做站名和 Logo 时，直接复用已有站点配置，不需要新建通用 CMS。新增可发布的 CTA 时，再比较两种实际成本：Mosaic 要补几层模型、界面和接口；Payload 或 Strapi 能省几层，又各增加哪些权限和部署适配。</p>
+        <p class="sources"><a href="../SITE_CONFIGURATION.md">当前站点配置</a> · <a href="../CONTENT.md">当前文章发布契约</a></p>
+      </article>
+
+      <div class="callout"><p><strong>真正的分界线是发布对象：</strong>Strapi 发布一个文档的某种语言；Payload 更新一条记录的某种语言，需启用并验证本地化状态；Directus 提升译文行版本；Sanity 发布一个语言文档；Tina 合并一组 Git 变更；Keystone 和 Mosaic 可以自行定义并校验要发布的快照。</p></div>
+    </section>
+    <section id="verify">
+      <h2>05 · 用同一个案例比较两条路线</h2>
+      <p>选择<strong>预约演示 CTA</strong>，只有标题、目标链接、中英版本。首页和案例页同时消费一条记录。Mosaic 的现有后台和体验数据不需要参与验证。</p>
+      <div class="split">
+        <div><h3>路线 A：先验证本地规则</h3><p>用现有站点单例先证明站名或 Logo 引用。再用同样的读取契约验证可发布的 CTA，评估为新类型增加后台和接口的成本。</p></div>
+        <div><h3>路线 B：用 Payload 做对照</h3><p>在隔离项目里配置一个可发布集合。先跑 Local API 证明无需 HTTP 也能读写，再用 Payload 后台编辑，比较能否省掉模型到后台的重复实现。SQLite 先验证起步；如果将来要替换支持外部数据库的 Core，再按目标环境补验证。</p></div>
+      </div>
+      <ul class="checks">
+        <li><strong>唯一来源：</strong>两个消费位置只保存同一个稳定 ID。改名、改链接、移动页面都不需要复制内容。</li>
+        <li><strong>语言与发布：</strong>先发布中英版本；保存英文草稿，两个公开位置仍显示旧英文；发布英文后两处更新，中文不变。</li>
+        <li><strong>引用边界：</strong>匿名不能借关系读到草稿或私有资源；目标撤下、删除或缺译文时，两处按同一规则处理。</li>
+        <li><strong>运维边界：</strong>确认重启与恢复后引用仍有效；记录实际需要多少配置、后台代码、部署步骤及数据归属。已有 API 要求若不能保留，明确列出差异。</li>
+      </ul>
+      <p class="muted">证据范围：本报告已核对官方文档和源码；尚未安装候选引擎，也未在当前体验服务上执行替换或迁移。通过以上验证后，再决定是否在一个新增内容类型上采用外部引擎。</p>
+    </section>
+  </main>
+  <footer class="wrap">Mosaic Base · 内容管理专项调研</footer>
+</body>
+</html>
