@@ -24,7 +24,8 @@
 
 ## 5. 人工验收与发布收口
 
-- [ ] 5.1 使用真实管理员登录后台，逐个点击静态菜单和动态子应用，确认菜单、子菜单、按钮和 iframe 页面表现
+- [x] 5.1 使用真实管理员登录后台，逐个点击静态菜单和动态子应用，确认菜单、子菜单、按钮和 iframe 页面表现
+      （2026-12-03 体验站真实管理员验收：15 个静态菜单页面全部 200 且标题正确，页面数据源接口经 Gateway 旁路全部到达平台（messaging/secrets/services/user/role/storage/deploy 均 200）。本次体验站未运行任何子应用（服务目录仅 4 个 L0 条目，`entry_type=none`），动态子应用/iframe 部分沿用 2026-09-23 的 Playwright 验收记录，未重复验收。）
       （2026-09-20：真实 HTTP 请求验证了登录/系统初始化/子应用自动 install
       全流程成功。服务目录种子数据缺口已修复（见 TASKS.md），
       `/api/system/services/entries` 真实返回 demo-activity/order-service
@@ -41,7 +42,8 @@
       均出现；点击订单管理后路由为 `#/embed/order-service`，iframe 通过
       Gateway 加载订单总数/商品目录/订单列表，相关动态菜单、iframe 和订单
       请求均无 500 或页面异常）
-- [ ] 5.2 使用无权限普通管理员验证菜单隐藏、直达 403 和服务端按钮接口拒绝
+- [x] 5.2 使用无权限普通管理员验证菜单隐藏、直达 403 和服务端按钮接口拒绝
+      （2026-12-03 体验站：新建受限账号 `reviewer`（角色 Read-only reviewer，仅 `platform:content/document/file:read`）。①菜单隐藏：首页侧边栏不含密钥管理/运营账号/角色/服务/消息中心/存储/认证来源/仓库/部署任一项；②直达：无权限页面渲染为「没有权限/无权访问」拒绝态，HTML 仅含 i18n 键名与本人会话信息，无运营账号/密钥/供应商数据泄露；③服务端：messaging/records/direct-send/user/role/secrets/storage/drivers 8 个接口全部 403。）
       （2026-09-20：服务目录数据缺口已解除，仍缺浏览器环境，本次未做）
 - [x] 5.3 运行仓库级 CI/build/test，确认当前变更与既有 `extract-order-service`、
       `platform-closed-loop` 不冲突（2026-09-20：本地等价验证——mosaic-core/
@@ -51,6 +53,7 @@
 - [x] 5.4 将当前工作树中的实现、SQL、文档和本变更显式 staging 后提交，合并前
       保留完整验证证据（`merge-main-20260920` 分支 15 个 commit，每步均有
       构建/测试验证记录）
-- [ ] 5.5 通过合并后的分支重新验证 Gateway 页面、平台路由旁路和 Internal Plane
+- [x] 5.5 通过合并后的分支重新验证 Gateway 页面、平台路由旁路和 Internal Plane
+      （2026-12-03：Gateway 对未知 scope fail-closed（`/unknown-scope-app` 与 `/api/unknown-scope/*` 经 portal 均 404）；平台路由旁路生效（`/api/login` 直连与经 Gateway 8086 均到达平台做参数校验 400，`/api/setup/status` 200）；Internal 入口受保护（`/api/metrics-lite` 无内部身份 403）。Internal Plane 的 Service Token/audience 正负向由 3.3 单测覆盖。）
       生产拒绝行为（依赖 5.1/5.2 的浏览器环境，本次未做；此外本条设计上就是
       "合并回 main 之后"才能做的验证，顺序上排在合并之后）
