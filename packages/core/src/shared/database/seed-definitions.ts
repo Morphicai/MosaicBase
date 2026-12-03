@@ -16,7 +16,7 @@ import { PUBLIC_SITE_NAMESPACE, publicSiteCopy, type CategoryTranslations } from
  * 记录"这个环境最初使用了哪个模板"，不是已有环境的自动升级开关；已有数据的修复
  * 或迁移仍必须使用 TypeORM migration。
  */
-export const BOOTSTRAP_DATA_REVISION = "2026-11-28.1";
+export const BOOTSTRAP_DATA_REVISION = "2026-11-30.1";
 
 /**
  * 单张表的种子数据描述。
@@ -85,16 +85,21 @@ const roleTemplates: Array<RoleSeedRow & { permissions: string[] }> = [
                 "dictionary", "contact", "form", "short-link", "service", "storage", "deploy"),
             "platform:permission:write", "platform:deploy:approve", "platform:operation-log:read",
             "platform:mf:read", "platform:mf:grant", "platform:mf:activate",
+            "platform:messaging:read", "platform:messaging:connection", "platform:messaging:credential",
+            "platform:messaging:scene", "platform:messaging:template", "platform:messaging:publish",
+            "platform:messaging:test", "platform:messaging:grant", "platform:messaging:records", "platform:messaging:hook",
         ],
     },
-    { id: 2, name: "Content editor", icon: "file-pen-line", remark: "Create and publish articles, organize categories and manage media.", permissions: editorialPermissions },
+    { id: 2, name: "Content editor", icon: "file-pen-line", remark: "Create and publish articles, organize categories and manage media.", permissions: [...editorialPermissions, "platform:messaging:read", "platform:messaging:template"] },
     { id: 3, name: "Read-only reviewer", icon: "eye", remark: "Review articles, site copy and media without making changes.", permissions: reviewerPermissions },
     {
         id: 4,
         name: "Operations",
         icon: "server-cog",
         remark: "Maintain deployment configuration and inspect service, storage and operation status.",
-        permissions: [...operationsVisibility, "platform:deploy:write", "platform:storage:read", "platform:operation-log:read"],
+        permissions: [...operationsVisibility, "platform:deploy:write", "platform:storage:read", "platform:operation-log:read",
+            "platform:messaging:read", "platform:messaging:connection", "platform:messaging:credential",
+            "platform:messaging:scene", "platform:messaging:test", "platform:messaging:records", "platform:messaging:hook"],
     },
     {
         id: 5,

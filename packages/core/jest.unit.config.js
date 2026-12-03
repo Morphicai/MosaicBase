@@ -79,6 +79,7 @@ module.exports = {
     // 新增模块的测试必须往这里加一行,否则写了也不会被执行——
     // 这也是为什么 test/ 目录里过期的表名长期没被发现
     testMatch: [
+        "**/shared/utils/sensitive-string.spec.ts",
         "**/article/content-command.sqlite.spec.ts",
         "**/oss/storage-runtime.spec.ts",
         "**/oss/storage-configuration.spec.ts",
@@ -117,6 +118,7 @@ module.exports = {
         "**/user-profile-query/**/*.spec.ts",
         "**/deploy-webhook/**/*.spec.ts",
         "**/secrets/**/*.spec.ts",
+        "**/messaging/**/*.spec.ts",
         "**/deploy/**/*.spec.ts",
         "**/role/__tests__/*.spec.ts",
         "**/database-backup/**/*.spec.ts",

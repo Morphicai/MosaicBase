@@ -9,7 +9,7 @@ describe("clean-install seed inventory", () => {
         op_sys_role: 7,
         op_sys_document: 0,
         op_sys_document_perm: 0,
-        op_sys_role_menu: 61,
+    op_sys_role_menu: 80,
         op_sys_category: 6,
         op_sys_i18n_entry: publicSiteMessageSeed.rows.length,
         op_sys_article: 2,
@@ -20,7 +20,7 @@ describe("clean-install seed inventory", () => {
     };
 
     it("documents the current clean installation template", () => {
-        expect(BOOTSTRAP_DATA_REVISION).toBe("2026-11-28.1");
+        expect(BOOTSTRAP_DATA_REVISION).toBe("2026-11-30.1");
         expect(SEED_DEFINITIONS).toHaveLength(11);
         expect(Object.fromEntries(SEED_DEFINITIONS.map((definition) => [definition.table, definition.rows.length])))
             .toEqual(expectedRowsByTable);
@@ -48,6 +48,8 @@ describe("clean-install seed inventory", () => {
         expect(roleSeed.rows.filter(role => grants(role.name).includes("platform:permission:write")).map(role => role.name)).toEqual(["Administrator"]);
         expect(grants("Operations")).toContain("platform:deploy:write");
         expect(grants("Operations")).not.toContain("platform:deploy:approve");
+        expect(roleSeed.rows.filter(role => grants(role.name).includes("platform:messaging:read")).map(role => role.name))
+            .toEqual(["Administrator", "Content editor", "Operations"]);
         expect(grants("Developer").every(code => code.endsWith(":read"))).toBe(true);
         expect(grants("Product manager").every(code => code.endsWith(":read"))).toBe(true);
         expect(grants("Read-only reviewer").every(code => code.endsWith(":read"))).toBe(true);
