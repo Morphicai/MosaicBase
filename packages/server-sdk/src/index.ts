@@ -11,6 +11,9 @@
  */
 import { createHmac, hkdfSync, randomUUID, timingSafeEqual } from "node:crypto";
 import { matches } from "@mosaic-base/permission";
+import { createDirectMessagingClient, type MessageResult, type SendEmailInput, type SendSmsInput } from "./messaging";
+
+export type { MessageResult, SendEmailInput, SendSmsInput } from "./messaging";
 
 /**
  * HKDF 参数。与 mosaic-core 的 `ServiceTokenService` 里同名常量必须逐字节一致。
@@ -103,7 +106,7 @@ export interface MosaicServerSdkOptions {
     baseUrl: string;
     /** 缓存 TTL(ms)。introspect 结果按 token 缓存,默认 60s;0 关缓存 */
     cacheTtlMs?: number;
-    /** 请求超时(ms),默认 5s */
+    /** 请求超时（ms），消息接口默认 12s，其他接口默认 5s。 */
     timeoutMs?: number;
     /** 当前部署实例的平台服务身份，只能代表自身，不能由 getServiceToken 调用方传入。 */
     serviceKey?: string;
@@ -145,6 +148,14 @@ export interface ServiceCallResult<T = unknown> {
     response: Response;
 }
 
+export type SendMessageInput = Readonly<{
+    sceneKey: string;
+    recipient: string;
+    variables: Readonly<Record<string, string>>;
+    locale?: string;
+    idempotencyKey: string;
+}>;
+
 export class ServiceClientError extends Error {
     constructor(
         message: string,
@@ -166,20 +177,56 @@ export class MosaicServerSdk {
     private readonly baseUrl: string;
     private readonly cacheTtlMs: number;
     private readonly timeoutMs: number;
+    private readonly messageTimeoutMs: number;
     private readonly serviceKey?: string;
     private readonly serviceTokenSecret?: string;
     private readonly serviceIdentitySecret?: string;
     private readonly serviceTokenExpiresIn: string | number;
     private readonly cache = new Map<string, CacheEntry>();
+    private readonly messaging = createDirectMessagingClient((channel, input) => this.messageRequest(`/direct/${channel}`, input));
 
     constructor(options: MosaicServerSdkOptions) {
         this.baseUrl = options.baseUrl.replace(/\/$/, "");
         this.cacheTtlMs = options.cacheTtlMs ?? 60_000;
         this.timeoutMs = options.timeoutMs ?? 5_000;
+        this.messageTimeoutMs = options.timeoutMs ?? 12_000;
         this.serviceKey = options.serviceKey || process.env.MOSAIC_SERVICE_KEY || process.env.SERVICE_KEY;
         this.serviceTokenSecret = options.serviceTokenSecret || process.env.SERVICE_TOKEN_SECRET;
         this.serviceIdentitySecret = options.serviceIdentitySecret || process.env.SERVICE_IDENTITY_SECRET;
         this.serviceTokenExpiresIn = options.serviceTokenExpiresIn || process.env.SERVICE_TOKEN_EXPIRES_IN || "5m";
+    }
+
+    sendMessage(input: SendMessageInput): Promise<MessageResult> {
+        return this.messageRequest("/messages", input);
+    }
+
+    sendEmail(input: SendEmailInput): Promise<MessageResult> {
+        return this.messaging.sendEmail(input);
+    }
+
+    sendSms(input: SendSmsInput): Promise<MessageResult> {
+        return this.messaging.sendSms(input);
+    }
+
+    getMessage(messageId: string): Promise<MessageResult> {
+        if (!/^[a-f0-9-]{36}$/.test(messageId)) throw new Error("Invalid Mosaic message ID");
+        return this.messageRequest(`/messages/${messageId}`);
+    }
+
+    private async messageRequest(path: string, body?: SendMessageInput | SendEmailInput | SendSmsInput): Promise<MessageResult> {
+        const audience = "mosaic-internal";
+        const response = await fetch(`${this.baseUrl}/manage/messaging/self${path}`, {
+            method: body ? "POST" : "GET", redirect: "error",
+            headers: { Authorization: `Bearer ${this.getServiceToken(audience)}`, "x-mosaic-audience": audience,
+                ...(body ? { "Content-Type": "application/json" } : {}) },
+            signal: AbortSignal.timeout(this.messageTimeoutMs), ...(body ? { body: JSON.stringify(body) } : {}),
+        });
+        const result = await response.json().catch(() => null) as { code?: number | string; msg?: string; data?: MessageResult } | null;
+        if (!response.ok || result?.code !== 200 || !result.data) {
+            const code = typeof result?.msg === "string" && /^[A-Z][A-Z0-9_]{2,100}$/.test(result.msg) ? result.msg : undefined;
+            throw new ServiceClientError("Messaging request failed", response.status, response.headers.get("x-request-id") ?? "", code);
+        }
+        return result.data;
     }
 
     /** The service authorizes a read; all hosts select from the same global revision. */
