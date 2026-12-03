@@ -1,0 +1,5 @@
+# Design
+
+- The React adapter subscribes to the document's existing Shell locale host, using the server locale as its hydration snapshot. Existing explicit route language semantics remain separate from the visitor preference. Writes still go through the selected SDK.
+- The default site uses an App Router refresh when the subscribed locale differs from the rendered preference. The response updates server-rendered content without navigating the document or restarting an unchanged Shell mapping.
+- The neutral blog reuses its SSR renderer for a same-origin JSON representation requested by Accept on the current URL. The signed page Gateway, negotiated cookie, article resolution and session checks apply to both representations. The response is private, not cacheable, and returns the locale it used. On success the browser updates the header and main content together; content includes the correct article, comment thread and form. It keeps comment drafts in memory by displayed article ID. A failed read preserves the old document and supports retrying the persisted preference.
