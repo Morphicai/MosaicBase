@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// 可选业务 zone 注册清单的幂等 provision:把 README 表格里的 13 行(9 zone-content
+// 仅供旧镜像使用的幂等 provision:把 README 表格里的 13 行(9 zone-content
 // + 4 zone-marketing)收敛进服务目录。可重复执行:已存在且一致的行不动,漂移的行
 // 走 PUT 乐观锁更新,缺失的行 POST 创建。只收敛注册行本身,federation/服务身份/授权
 // 属一次性登记(见同目录 README),不在本脚本范围。
@@ -33,6 +33,14 @@ if (!account || !password) {
 
 const contentBase = (process.env.ZONE_CONTENT_BASE_URL || 'http://localhost:8108').replace(/\/$/, '');
 const marketingBase = (process.env.ZONE_MARKETING_BASE_URL || 'http://localhost:8112').replace(/\/$/, '');
+
+if (!dryRun) {
+  const response = await fetch(contentBase + '/api/health', { signal: AbortSignal.timeout(5000) });
+  const health = await response.json().catch(() => null);
+  if (!response.ok || health?.status !== 'ok' || health.role !== 'zone-content' || health.profile === 'blog') {
+    throw new Error('旧注册配方要求已经运行的旧 Content 镜像；新版博客请使用 content-blog.mjs。');
+  }
+}
 
 // 与 examples/zone-businesses/README.md 的 13 行清单一一对应;menuTitle 空 = 仅分发不进导航。
 // 行内容来自单一来源 zoneRows()(deploy/runtime/composition.mjs),此处不再复制配方。

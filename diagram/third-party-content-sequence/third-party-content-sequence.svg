@@ -1,0 +1,152 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1480 1374" role="img" aria-labelledby="diagram-title diagram-description">
+<title id="diagram-title">第三方应用使用 Mosaic 内容引擎</title>
+<desc id="diagram-description">目标时序。平台管理员为活动应用启用私有模型。用户通过业务后端提交活动意向，运营通过自定义后台读取并更新同一条记录。Core 验证应用归属并将数据写入 PostgreSQL。</desc>
+<style>
+    :root {
+        --bg: #0f172a;
+        --bg-grid: #1e293b;
+        --mask: #0f172a;
+        --text: white;
+        --text-muted: #94a3b8;
+        --arrow: #64748b;
+        --color-primary-fill: rgba(8,51,68,0.4);
+        --color-primary-stroke: #22d3ee;
+        --color-secondary-fill: rgba(6,78,59,0.4);
+        --color-secondary-stroke: #34d399;
+        --color-tertiary-fill: rgba(76,29,149,0.4);
+        --color-tertiary-stroke: #a78bfa;
+        --color-accent-fill: rgba(120,53,15,0.3);
+        --color-accent-stroke: #fbbf24;
+        --color-alert-fill: rgba(136,19,55,0.4);
+        --color-alert-stroke: #fb7185;
+        --color-connector-fill: rgba(251,146,60,0.3);
+        --color-connector-stroke: #fb923c;
+        --color-neutral-fill: rgba(30,41,59,0.5);
+        --color-neutral-stroke: #94a3b8;
+        --color-highlight-fill: rgba(59,130,246,0.3);
+        --color-highlight-stroke: #60a5fa;
+    }
+    text { font-family: 'JetBrains Mono', 'Noto Sans SC', 'PingFang SC', 'Hiragino Sans GB', sans-serif; fill: var(--text); }
+    .title { font-size: 25px; font-weight: 700; }
+    .subtitle { font-size: 13px; fill: var(--text-muted); }
+    .actor { font-size: 14px; font-weight: 650; }
+    .phase { font-size: 14px; font-weight: 650; }
+    .muted { font-size: 11px; fill: var(--text-muted); }
+    .life { stroke: var(--arrow); stroke-width: 1; stroke-dasharray: 5 5; opacity: .7; }
+    .request { fill: none; stroke: var(--text-muted); stroke-width: 1.25; }
+    .reply { stroke: var(--arrow); stroke-width: 1.15; stroke-dasharray: 6 4; }
+    .message { font-size: 12px; }
+    .reply-label { font-size: 11px; fill: var(--text-muted); }
+    .number-back { fill: var(--mask); stroke: var(--color-highlight-stroke); stroke-width: 1; }
+    .number { font-size: 9px; font-weight: 650; fill: var(--color-highlight-stroke); }
+</style>
+<defs>
+  <pattern id="grid" width="40" height="40" patternUnits="userSpaceOnUse">
+    <path d="M 40 0 L 0 0 0 40" fill="none" stroke="var(--bg-grid)" stroke-width=".5"/>
+  </pattern>
+  <marker id="arrow" markerWidth="8" markerHeight="7" refX="7" refY="3.5" orient="auto">
+    <path d="M0 0 L8 3.5 L0 7 Z" fill="var(--text-muted)"/>
+  </marker>
+  <marker id="return" markerWidth="8" markerHeight="7" refX="7" refY="3.5" orient="auto">
+    <path d="M0 0 L7 3.5 L0 7" fill="none" stroke="var(--arrow)" stroke-width="1.2"/>
+  </marker>
+</defs>
+<rect width="100%" height="100%" fill="var(--bg)"/>
+<rect width="100%" height="100%" fill="url(#grid)"/>
+<line x1="128" x2="128" y1="160" y2="1292" class="life"/>
+<line x1="332" x2="332" y1="160" y2="1292" class="life"/>
+<line x1="536" x2="536" y1="160" y2="1292" class="life"/>
+<line x1="740" x2="740" y1="160" y2="1292" class="life"/>
+<line x1="944" x2="944" y1="160" y2="1292" class="life"/>
+<line x1="1148" x2="1148" y1="160" y2="1292" class="life"/>
+<line x1="1352" x2="1352" y1="160" y2="1292" class="life"/>
+<rect x="939" y="535" width="10" height="228" rx="2" fill="var(--mask)"/><rect x="939" y="535" width="10" height="228" rx="2" fill="var(--color-highlight-fill)" stroke="var(--color-highlight-stroke)"/>
+<rect x="1143" y="615" width="10" height="111" rx="2" fill="var(--mask)"/><rect x="1143" y="615" width="10" height="111" rx="2" fill="var(--color-secondary-fill)" stroke="var(--color-secondary-stroke)"/>
+<rect x="1347" y="652" width="10" height="37" rx="2" fill="var(--mask)"/><rect x="1347" y="652" width="10" height="37" rx="2" fill="var(--color-tertiary-fill)" stroke="var(--color-tertiary-stroke)"/>
+<rect x="939" y="859" width="10" height="185" rx="2" fill="var(--mask)"/><rect x="939" y="859" width="10" height="185" rx="2" fill="var(--color-highlight-fill)" stroke="var(--color-highlight-stroke)"/>
+<rect x="1143" y="896" width="10" height="111" rx="2" fill="var(--mask)"/><rect x="1143" y="896" width="10" height="111" rx="2" fill="var(--color-secondary-fill)" stroke="var(--color-secondary-stroke)"/>
+<rect x="1347" y="933" width="10" height="37" rx="2" fill="var(--mask)"/><rect x="1347" y="933" width="10" height="37" rx="2" fill="var(--color-tertiary-fill)" stroke="var(--color-tertiary-stroke)"/>
+<rect x="939" y="1081" width="10" height="185" rx="2" fill="var(--mask)"/><rect x="939" y="1081" width="10" height="185" rx="2" fill="var(--color-highlight-fill)" stroke="var(--color-highlight-stroke)"/>
+<rect x="1143" y="1118" width="10" height="111" rx="2" fill="var(--mask)"/><rect x="1143" y="1118" width="10" height="111" rx="2" fill="var(--color-secondary-fill)" stroke="var(--color-secondary-stroke)"/>
+<rect x="1347" y="1155" width="10" height="37" rx="2" fill="var(--mask)"/><rect x="1347" y="1155" width="10" height="37" rx="2" fill="var(--color-tertiary-fill)" stroke="var(--color-tertiary-stroke)"/>
+<g><line x1="134" x2="938" y1="235" y2="235" class="request" marker-end="url(#arrow)"/><text x="536" y="227" text-anchor="middle" class="message">部署活动应用，提供模型声明</text><circle cx="147" cy="235" r="9" class="number-back"/><text x="147" y="238.5" class="number" text-anchor="middle">1</text></g>
+<g><line x1="338" x2="1142" y1="272" y2="272" class="request" marker-end="url(#arrow)"/><text x="740" y="264" text-anchor="middle" class="message">登记应用，授予声明和记录读写权限</text><circle cx="351" cy="272" r="9" class="number-back"/><text x="351" y="275.5" class="number" text-anchor="middle">2</text></g>
+<g><line x1="950" x2="1142" y1="309" y2="309" class="request" marker-end="url(#arrow)"/><text x="1046" y="301" text-anchor="middle" class="message">提交模型声明</text><circle cx="963" cy="309" r="9" class="number-back"/><text x="963" y="312.5" class="number" text-anchor="middle">3</text></g>
+<g><line x1="1154" x2="1346" y1="346" y2="346" class="request" marker-end="url(#arrow)"/><text x="1250" y="338" text-anchor="middle" class="message">保存候选定义</text><circle cx="1167" cy="346" r="9" class="number-back"/><text x="1167" y="349.5" class="number" text-anchor="middle">4</text></g>
+<g><line x1="338" x2="1142" y1="383" y2="383" class="request" marker-end="url(#arrow)"/><text x="740" y="375" text-anchor="middle" class="message">启用私有模型</text><circle cx="351" cy="383" r="9" class="number-back"/><text x="351" y="386.5" class="number" text-anchor="middle">5</text></g>
+<g><line x1="1154" x2="1346" y1="420" y2="420" class="request" marker-end="url(#arrow)"/><text x="1250" y="412" text-anchor="middle" class="message">保存生效定义</text><circle cx="1167" cy="420" r="9" class="number-back"/><text x="1167" y="423.5" class="number" text-anchor="middle">6</text></g>
+<g><line x1="542" x2="938" y1="535" y2="535" class="request" marker-end="url(#arrow)"/><text x="740" y="527" text-anchor="middle" class="message">提交活动意向</text><circle cx="555" cy="535" r="9" class="number-back"/><text x="555" y="538.5" class="number" text-anchor="middle">7</text></g>
+<g><path d="M 949,572 h 22 v 22 h -22" class="request" marker-end="url(#arrow)"/><text x="926" y="585" text-anchor="end" class="message">校验用户、字段与业务规则</text><circle cx="971" cy="583" r="9" class="number-back"/><text x="971" y="586.5" class="number" text-anchor="middle">8</text></g>
+<g><line x1="950" x2="1142" y1="615" y2="615" class="request" marker-end="url(#arrow)"/><text x="1046" y="607" text-anchor="middle" class="message">POST /self/…/records</text><circle cx="963" cy="615" r="9" class="number-back"/><text x="963" y="618.5" class="number" text-anchor="middle">9</text></g>
+<g><line x1="1154" x2="1346" y1="652" y2="652" class="request" marker-end="url(#arrow)"/><text x="1250" y="644" text-anchor="middle" class="message">校验归属、模型与修订后写入</text><circle cx="1167" cy="652" r="9" class="number-back"/><text x="1167" y="655.5" class="number" text-anchor="middle">10</text></g>
+<g><line x1="1346" x2="1154" y1="689" y2="689" class="reply" marker-end="url(#return)"/><text x="1250" y="681" text-anchor="middle" class="reply-label">返回记录键和修订号</text><circle cx="1333" cy="689" r="9" class="number-back"/><text x="1333" y="692.5" class="number" text-anchor="middle">11</text></g>
+<g><line x1="1142" x2="950" y1="726" y2="726" class="reply" marker-end="url(#return)"/><text x="1046" y="718" text-anchor="middle" class="reply-label">返回已创建记录</text><circle cx="1129" cy="726" r="9" class="number-back"/><text x="1129" y="729.5" class="number" text-anchor="middle">12</text></g>
+<g><line x1="938" x2="542" y1="763" y2="763" class="reply" marker-end="url(#return)"/><text x="740" y="755" text-anchor="middle" class="reply-label">显示提交成功</text><circle cx="925" cy="763" r="9" class="number-back"/><text x="925" y="766.5" class="number" text-anchor="middle">13</text></g>
+<g><line x1="746" x2="938" y1="859" y2="859" class="request" marker-end="url(#arrow)"/><text x="842" y="851" text-anchor="middle" class="message">查看待处理记录</text><circle cx="759" cy="859" r="9" class="number-back"/><text x="759" y="862.5" class="number" text-anchor="middle">14</text></g>
+<g><line x1="950" x2="1142" y1="896" y2="896" class="request" marker-end="url(#arrow)"/><text x="1046" y="888" text-anchor="middle" class="message">GET /self/…/records</text><circle cx="963" cy="896" r="9" class="number-back"/><text x="963" y="899.5" class="number" text-anchor="middle">15</text></g>
+<g><line x1="1154" x2="1346" y1="933" y2="933" class="request" marker-end="url(#arrow)"/><text x="1250" y="925" text-anchor="middle" class="message">按应用和模型查询</text><circle cx="1167" cy="933" r="9" class="number-back"/><text x="1167" y="936.5" class="number" text-anchor="middle">16</text></g>
+<g><line x1="1346" x2="1154" y1="970" y2="970" class="reply" marker-end="url(#return)"/><text x="1250" y="962" text-anchor="middle" class="reply-label">返回记录与修订号</text><circle cx="1333" cy="970" r="9" class="number-back"/><text x="1333" y="973.5" class="number" text-anchor="middle">17</text></g>
+<g><line x1="1142" x2="950" y1="1007" y2="1007" class="reply" marker-end="url(#return)"/><text x="1046" y="999" text-anchor="middle" class="reply-label">返回记录列表</text><circle cx="1129" cy="1007" r="9" class="number-back"/><text x="1129" y="1010.5" class="number" text-anchor="middle">18</text></g>
+<g><line x1="938" x2="746" y1="1044" y2="1044" class="reply" marker-end="url(#return)"/><text x="842" y="1036" text-anchor="middle" class="reply-label">展示待处理记录</text><circle cx="925" cy="1044" r="9" class="number-back"/><text x="925" y="1047.5" class="number" text-anchor="middle">19</text></g>
+<g><line x1="746" x2="938" y1="1081" y2="1081" class="request" marker-end="url(#arrow)"/><text x="842" y="1073" text-anchor="middle" class="message">标记为已联系</text><circle cx="759" cy="1081" r="9" class="number-back"/><text x="759" y="1084.5" class="number" text-anchor="middle">20</text></g>
+<g><line x1="950" x2="1142" y1="1118" y2="1118" class="request" marker-end="url(#arrow)"/><text x="1046" y="1110" text-anchor="middle" class="message">PUT /self/…/records/{key}</text><circle cx="963" cy="1118" r="9" class="number-back"/><text x="963" y="1121.5" class="number" text-anchor="middle">21</text></g>
+<g><line x1="1154" x2="1346" y1="1155" y2="1155" class="request" marker-end="url(#arrow)"/><text x="1250" y="1147" text-anchor="middle" class="message">核对修订，更新状态</text><circle cx="1167" cy="1155" r="9" class="number-back"/><text x="1167" y="1158.5" class="number" text-anchor="middle">22</text></g>
+<g><line x1="1346" x2="1154" y1="1192" y2="1192" class="reply" marker-end="url(#return)"/><text x="1250" y="1184" text-anchor="middle" class="reply-label">返回新修订号</text><circle cx="1333" cy="1192" r="9" class="number-back"/><text x="1333" y="1195.5" class="number" text-anchor="middle">23</text></g>
+<g><line x1="1142" x2="950" y1="1229" y2="1229" class="reply" marker-end="url(#return)"/><text x="1046" y="1221" text-anchor="middle" class="reply-label">返回更新后的记录</text><circle cx="1129" cy="1229" r="9" class="number-back"/><text x="1129" y="1232.5" class="number" text-anchor="middle">24</text></g>
+<g><line x1="938" x2="746" y1="1266" y2="1266" class="reply" marker-end="url(#return)"/><text x="842" y="1258" text-anchor="middle" class="reply-label">显示已联系</text><circle cx="925" cy="1266" r="9" class="number-back"/><text x="925" y="1269.5" class="number" text-anchor="middle">25</text></g>
+<g>
+  <rect x="34" y="181" width="1412" height="34" rx="6" fill="var(--mask)"/><rect x="34" y="181" width="1412" height="34" rx="6" fill="var(--color-accent-fill)" stroke="var(--color-accent-stroke)"/>
+  <text x="48" y="203" class="phase">1  注册应用并启用模型</text>
+  <text x="1430" y="203" text-anchor="end" class="muted">一次性配置 · app/events/interest-submissions</text>
+</g>
+<g>
+  <rect x="34" y="481" width="1412" height="34" rx="6" fill="var(--mask)"/><rect x="34" y="481" width="1412" height="34" rx="6" fill="var(--color-primary-fill)" stroke="var(--color-primary-stroke)"/>
+  <text x="48" y="503" class="phase">2  C 端提交活动意向</text>
+  <text x="1430" y="503" text-anchor="end" class="muted">业务校验完成后，以应用身份创建私有记录</text>
+</g>
+<g>
+  <rect x="34" y="805" width="1412" height="34" rx="6" fill="var(--mask)"/><rect x="34" y="805" width="1412" height="34" rx="6" fill="var(--color-secondary-fill)" stroke="var(--color-secondary-stroke)"/>
+  <text x="48" y="827" class="phase">3  运营查询并更新同一条记录</text>
+  <text x="1430" y="827" text-anchor="end" class="muted">自定义管理页面 · 用户与角色权限由业务后端校验</text>
+</g>
+<g>
+  <rect x="50" y="102" width="156" height="58" rx="9" fill="var(--mask)"/><rect x="50" y="102" width="156" height="58" rx="9" fill="var(--color-neutral-fill)" stroke="var(--color-neutral-stroke)"/>
+  <text x="128" y="127" text-anchor="middle" class="actor">业务开发者</text>
+  <text x="128" y="147" text-anchor="middle" class="muted">部署应用</text>
+</g>
+<g>
+  <rect x="254" y="102" width="156" height="58" rx="9" fill="var(--mask)"/><rect x="254" y="102" width="156" height="58" rx="9" fill="var(--color-accent-fill)" stroke="var(--color-accent-stroke)"/>
+  <text x="332" y="127" text-anchor="middle" class="actor">平台管理员</text>
+  <text x="332" y="147" text-anchor="middle" class="muted">Mosaic 后台</text>
+</g>
+<g>
+  <rect x="458" y="102" width="156" height="58" rx="9" fill="var(--mask)"/><rect x="458" y="102" width="156" height="58" rx="9" fill="var(--color-primary-fill)" stroke="var(--color-primary-stroke)"/>
+  <text x="536" y="127" text-anchor="middle" class="actor">C 端用户</text>
+  <text x="536" y="147" text-anchor="middle" class="muted">活动意向表单</text>
+</g>
+<g>
+  <rect x="662" y="102" width="156" height="58" rx="9" fill="var(--mask)"/><rect x="662" y="102" width="156" height="58" rx="9" fill="var(--color-connector-fill)" stroke="var(--color-connector-stroke)"/>
+  <text x="740" y="127" text-anchor="middle" class="actor">运营人员</text>
+  <text x="740" y="147" text-anchor="middle" class="muted">自定义管理页面</text>
+</g>
+<g>
+  <rect x="866" y="102" width="156" height="58" rx="9" fill="var(--mask)"/><rect x="866" y="102" width="156" height="58" rx="9" fill="var(--color-highlight-fill)" stroke="var(--color-highlight-stroke)"/>
+  <text x="944" y="127" text-anchor="middle" class="actor">应用后端</text>
+  <text x="944" y="147" text-anchor="middle" class="muted">events</text>
+</g>
+<g>
+  <rect x="1070" y="102" width="156" height="58" rx="9" fill="var(--mask)"/><rect x="1070" y="102" width="156" height="58" rx="9" fill="var(--color-secondary-fill)" stroke="var(--color-secondary-stroke)"/>
+  <text x="1148" y="127" text-anchor="middle" class="actor">Mosaic Core</text>
+  <text x="1148" y="147" text-anchor="middle" class="muted">内容 API</text>
+</g>
+<g>
+  <rect x="1274" y="102" width="156" height="58" rx="9" fill="var(--mask)"/><rect x="1274" y="102" width="156" height="58" rx="9" fill="var(--color-tertiary-fill)" stroke="var(--color-tertiary-stroke)"/>
+  <text x="1352" y="127" text-anchor="middle" class="actor">PostgreSQL</text>
+  <text x="1352" y="147" text-anchor="middle" class="muted">Mosaic 内容库</text>
+</g>
+<line x1="34" x2="1446" y1="1311" y2="1311" stroke="var(--bg-grid)"/>
+<text x="34" y="1338" class="subtitle">隔离与并发验收 · 另一应用无法访问该模型 · 旧修订不能覆盖较新的记录</text>
+<text x="1446" y="1338" text-anchor="end" class="muted">实线表示请求　虚线表示返回</text>
+<text x="34" y="52" class="title">第三方应用使用 Mosaic 内容引擎</text>
+<text x="34" y="77" class="subtitle">目标时序 · 一次性启用私有模型，C 端提交数据，运营在自定义后台处理</text>
+</svg>

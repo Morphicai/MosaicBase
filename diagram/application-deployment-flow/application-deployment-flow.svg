@@ -1,0 +1,123 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1320 850" role="img" aria-labelledby="title desc">
+  <title id="title">Mosaic 应用部署流程</title>
+  <desc id="desc">四类来源通过两个入口注册应用：托管仓库直接选分支，公开 Git、私有 Git 和镜像先登记发布来源。所有方式均在应用详情选择环境和目标后发布。</desc>
+  <style>
+    :root {
+      --bg: #0f172a;
+      --bg-grid: #1e293b;
+      --mask: #0f172a;
+      --text: white;
+      --text-muted: #94a3b8;
+      --arrow: #64748b;
+      --color-primary-fill: rgba(8,51,68,0.4);
+      --color-primary-stroke: #22d3ee;
+      --color-secondary-fill: rgba(6,78,59,0.4);
+      --color-secondary-stroke: #34d399;
+      --color-tertiary-fill: rgba(76,29,149,0.4);
+      --color-tertiary-stroke: #a78bfa;
+      --color-highlight-fill: rgba(59,130,246,0.3);
+      --color-highlight-stroke: #60a5fa;
+      --color-accent-fill: rgba(120,53,15,0.3);
+      --color-accent-stroke: #fbbf24;
+    }
+    text { font-family:'JetBrains Mono','Noto Sans SC','PingFang SC','Heiti SC',sans-serif; fill:var(--text); }
+    .title { font-size:34px; font-weight:700; }
+    .sub { font-size:16px; fill:var(--text-muted); }
+    .section { font-size:20px; font-weight:700; }
+    .label { font-size:19px; font-weight:600; }
+    .small { font-size:15px; fill:var(--text-muted); }
+    .panel { fill:var(--mask); stroke:var(--bg-grid); stroke-width:1.5; }
+    .managed { fill:var(--color-primary-fill); stroke:var(--color-primary-stroke); }
+    .manual { fill:var(--color-tertiary-fill); stroke:var(--color-tertiary-stroke); }
+    .registration { fill:var(--color-highlight-fill); stroke:var(--color-highlight-stroke); }
+    .release { fill:var(--color-secondary-fill); stroke:var(--color-secondary-stroke); }
+    .note { fill:var(--color-accent-fill); stroke:var(--color-accent-stroke); }
+    .line { fill:none; stroke:var(--arrow); stroke-width:1.7; }
+  </style>
+  <defs>
+    <pattern id="grid" width="32" height="32" patternUnits="userSpaceOnUse"><path d="M32 0H0V32" fill="none" stroke="var(--bg-grid)" stroke-width=".45"/></pattern>
+    <marker id="arrow" markerWidth="10" markerHeight="8" refX="9" refY="4" orient="auto"><path d="M0 0L10 4L0 8Z" fill="var(--arrow)"/></marker>
+  </defs>
+  <rect width="1320" height="850" fill="var(--bg)"/>
+  <rect width="1320" height="850" fill="url(#grid)"/>
+  <text x="34" y="55" class="title">Mosaic 应用部署流程</text>
+  <text x="35" y="84" class="sub">四类发布来源 · 两个注册入口 · 同一套发布流程</text>
+
+  <rect x="32" y="112" width="1256" height="447" rx="14" class="panel"/>
+  <rect x="32" y="580" width="1256" height="239" rx="14" class="panel"/>
+  <text x="55" y="145" class="section">01  选择来源并注册应用</text>
+  <text x="55" y="613" class="section">02  选择环境和目标，发布后查看状态</text>
+
+  <path d="M192 258V318" class="line" marker-end="url(#arrow)"/>
+  <path d="M502 258V284H812M812 258V318M1122 258V284H812" class="line"/>
+  <path d="M812 284V318" class="line" marker-end="url(#arrow)"/>
+  <path d="M192 416V451H660M812 416V451H660V473" class="line"/>
+  <path d="M660 451V474" class="line" marker-end="url(#arrow)"/>
+  <path d="M660 537V575" class="line" marker-end="url(#arrow)"/>
+  <path d="M436 685H465" class="line" marker-end="url(#arrow)"/>
+  <path d="M846 685H875" class="line" marker-end="url(#arrow)"/>
+
+  <g transform="translate(55 172)">
+    <rect width="274" height="86" rx="8" class="managed"/>
+    <text x="137" y="30" text-anchor="middle" class="label">托管 Git 仓库</text>
+    <text x="137" y="55" text-anchor="middle" class="small">Gitea / GitLab</text>
+    <text x="137" y="74" text-anchor="middle" class="small">仓库页连接平台、绑定仓库</text>
+  </g>
+  <g transform="translate(365 172)">
+    <rect width="274" height="86" rx="8" class="manual"/>
+    <text x="137" y="30" text-anchor="middle" class="label">公开 Git 地址</text>
+    <text x="137" y="55" text-anchor="middle" class="small">填写 HTTP / HTTPS 克隆地址</text>
+    <text x="137" y="74" text-anchor="middle" class="small">目标可直接拉取</text>
+  </g>
+  <g transform="translate(675 172)">
+    <rect width="274" height="86" rx="8" class="manual"/>
+    <text x="137" y="30" text-anchor="middle" class="label">私有 Git 地址</text>
+    <text x="137" y="55" text-anchor="middle" class="small">填写 SSH 克隆地址</text>
+    <text x="137" y="74" text-anchor="middle" class="small">手动登记只读 Deploy Key</text>
+  </g>
+  <g transform="translate(985 172)">
+    <rect width="274" height="86" rx="8" class="manual"/>
+    <text x="137" y="30" text-anchor="middle" class="label">预构建容器镜像</text>
+    <text x="137" y="55" text-anchor="middle" class="small">填镜像地址，在声明里选标签</text>
+    <text x="137" y="74" text-anchor="middle" class="small">目标拉镜像，不从 Git 构建</text>
+  </g>
+
+  <g transform="translate(55 320)">
+    <rect width="274" height="96" rx="8" class="managed"/>
+    <text x="137" y="29" text-anchor="middle" class="label">从仓库注册</text>
+    <text x="137" y="55" text-anchor="middle" class="small">选仓库和分支，读取部署声明</text>
+    <text x="137" y="77" text-anchor="middle" class="small">核对应用、环境与域名</text>
+  </g>
+  <g transform="translate(365 320)">
+    <rect width="894" height="96" rx="8" class="manual"/>
+    <text x="447" y="29" text-anchor="middle" class="label">使用 Git 地址或镜像</text>
+    <text x="447" y="55" text-anchor="middle" class="small">选择已登记的来源，或先添加发布来源</text>
+    <text x="447" y="77" text-anchor="middle" class="small">上传或粘贴 mosaic.app.yaml，核对后注册</text>
+  </g>
+  <g transform="translate(410 475)">
+    <rect width="500" height="62" rx="8" class="registration"/>
+    <text x="250" y="25" text-anchor="middle" class="label">确认注册，进入应用详情</text>
+    <text x="250" y="48" text-anchor="middle" class="small">发布时再主动选择环境和部署目标</text>
+  </g>
+
+  <g transform="translate(55 640)">
+    <rect width="381" height="89" rx="8" class="release"/>
+    <text x="190" y="29" text-anchor="middle" class="label">选应用环境与部署目标</text>
+    <text x="190" y="54" text-anchor="middle" class="small">核对来源、域名和必填配置</text>
+    <text x="190" y="75" text-anchor="middle" class="small">托管 Git 按「仓库 × 目标」授权</text>
+  </g>
+  <g transform="translate(467 640)">
+    <rect width="379" height="89" rx="8" class="release"/>
+    <text x="190" y="29" text-anchor="middle" class="label">触发部署</text>
+    <text x="190" y="54" text-anchor="middle" class="small">Coolify 拉代码构建，或直接拉镜像</text>
+    <text x="190" y="75" text-anchor="middle" class="small">Mosaic 记录进度与结果</text>
+  </g>
+  <g transform="translate(878 640)">
+    <rect width="381" height="89" rx="8" class="release"/>
+    <text x="190" y="29" text-anchor="middle" class="label">检查发布结果</text>
+    <text x="190" y="54" text-anchor="middle" class="small">健康：打开运行地址，核对提交</text>
+    <text x="190" y="75" text-anchor="middle" class="small">失败：查看摘要与上次健康版本</text>
+  </g>
+  <rect x="55" y="752" width="1204" height="45" rx="7" class="note"/>
+  <text x="657" y="780" text-anchor="middle" class="small">如需 Gateway 或管理后台入口，在服务管理完成接入；Portal 页面和导航按需配置。</text>
+</svg>

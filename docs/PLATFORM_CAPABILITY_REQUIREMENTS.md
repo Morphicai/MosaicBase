@@ -11,7 +11,7 @@
 
 本文描述长期平台目标。首个可自部署开源版本与官方演示站的范围见 [Public Build 需求](PUBLIC_BUILD_REQUIREMENTS.md)；首版优先级由该需求基线确定，不直接继承本文的终局排序。
 
-外部竞品和架构参考见 [`COMPETITOR_REFERENCE_RESEARCH.md`](history/research/COMPETITOR_REFERENCE_RESEARCH.md)。
+外部竞品和架构参考见 [竞品与架构参考调研](history/research/COMPETITOR_REFERENCE_RESEARCH.md)；AI 应用创建与交付体验见 [Hercules 初步调研与差距记录](history/research/HERCULES_REFERENCE_RESEARCH_2026-11-23.md)。
 本文只保留经过筛选后的平台需求，不把任何单一竞品当作实现事实源。
 
 当前运行组合与实现入口见[基础设施指南](INFRASTRUCTURE.md)，早期选型与实施流水保留在[历史研究](history/research/INFRASTRUCTURE_ABSTRACTION.md)。本页维护长期需求，不追踪实现进度或承诺全部能力已交付；进度只看Public Build总表和具体OpenSpec。
@@ -33,7 +33,7 @@ Mosaic Base 的核心产品不是内置多少业务模块，而是提供一套�
 
     L0 接入层
     ├── mosaic-admin            管理后台
-    ├── optimus-next            C 端主站
+    ├── mosaic-portal            C 端主站
     ├── zone / embed             页面承载
     └── client-sdk               页面侧平台 SDK
                  │
@@ -221,7 +221,7 @@ storageProfile 解析目标 Provider。
     → complete/HEAD 校验
     → FileCatalog 落库
 
-不能让所有大文件都经过 optimus-api。
+不能让所有大文件都经过 mosaic-core。
 
 ### STORAGE-005：Provider 分级
 
@@ -286,7 +286,7 @@ TypeORM 支持多种数据库并允许多个 DataSource，但 ORM 不会自动�
 
 L2 服务 SHALL 只能访问自己的 Database Profile：
 
-    optimus-api       control database
+    mosaic-core       control database
     order-service     order database
     marketing-service marketing database
     partner-service   partner database
@@ -436,7 +436,7 @@ Auth、Storage、Notification 等 Provider 的配置、密钥引用、启停、�
 
     CASL 的无实际消费路径
     旧 MenuService / routes.bak
-    重复的 optimus-api-client
+    重复的 core-api-client
     永久文件 URL 方法
 
 清理前必须完成 zero-use 扫描和对应测试迁移，不能只根据文件名删除。

@@ -1,0 +1,217 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1310 1315" role="img" aria-labelledby="title summary">
+<title id="title">Mosaic MF：从登记、发布到消费</title>
+<desc id="summary">Notes 发布双端 MF。管理员登记服务、授予权限、审核并启用整包。消费应用从 Core 取得同一修订的双端配置，在 Node 加载私有制品；浏览器从 Portal 加载公开制品。业务 API 仍走独立授权。</desc>
+<style>
+:root {
+  --bg: #0f172a;
+  --bg-grid: #1e293b;
+  --mask: #0f172a;
+  --text: white;
+  --text-muted: #94a3b8;
+  --arrow: #64748b;
+  --color-primary-fill: rgba(8,51,68,0.4);
+  --color-primary-stroke: #22d3ee;
+  --color-secondary-fill: rgba(6,78,59,0.4);
+  --color-secondary-stroke: #34d399;
+  --color-tertiary-fill: rgba(76,29,149,0.4);
+  --color-tertiary-stroke: #a78bfa;
+  --color-accent-fill: rgba(120,53,15,0.3);
+  --color-accent-stroke: #fbbf24;
+  --color-alert-fill: rgba(136,19,55,0.4);
+  --color-alert-stroke: #fb7185;
+  --color-connector-fill: rgba(251,146,60,0.3);
+  --color-connector-stroke: #fb923c;
+  --color-neutral-fill: rgba(30,41,59,0.5);
+  --color-neutral-stroke: #94a3b8;
+  --color-highlight-fill: rgba(59,130,246,0.3);
+  --color-highlight-stroke: #60a5fa;
+}
+
+           text { font-family: 'JetBrains Mono', 'Noto Sans SC', 'PingFang SC', 'Hiragino Sans GB', 'Arial Unicode MS', monospace; fill: var(--text); }
+           .title { font-size: 27px; font-weight: 700 }
+           .subtitle { font-size: 14px; fill: var(--text-muted); }
+           .section { font-size: 15px; font-weight: 650; }
+           .section-note { font-size: 13px; fill: var(--text-muted); }
+           .actor { font-size: 15px; font-weight: 650; }
+           .actor-hint { font-size: 12px; fill: var(--text-muted); }
+           .label, .response { font-size: 13px; paint-order: stroke fill; stroke: var(--bg); stroke-width: 5; stroke-linejoin: round; }
+           .response { fill: var(--text-muted); }
+           .index { font-size: 10px; font-weight: 650; fill: var(--color-highlight-stroke); }
+           .legend { font-size: 12px; fill: var(--text-muted); }
+           
+</style>
+<defs>
+<pattern id="grid" width="40" height="40" patternUnits="userSpaceOnUse"><path d="M40 0H0V40" fill="none" stroke="var(--bg-grid)" stroke-width=".55"/></pattern>
+<marker id="request" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0 0 L8 4 L0 8Z" fill="var(--color-highlight-stroke)"/></marker>
+<marker id="return" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0 1 L7 4 L0 7" fill="none" stroke="var(--arrow)" stroke-width="1.2"/></marker>
+</defs>
+<rect width="100%" height="100%" fill="var(--bg)"/>
+<rect width="100%" height="100%" fill="url(#grid)"/>
+<rect x="34" y="186" width="1242" height="366" rx="13" fill="none" stroke="var(--bg-grid)" stroke-width="1.8"/>
+<rect x="34" y="564" width="1242" height="376" rx="13" fill="none" stroke="var(--bg-grid)" stroke-width="1.8"/>
+<rect x="34" y="952" width="1242" height="240" rx="13" fill="none" stroke="var(--bg-grid)" stroke-width="1.8"/>
+<line x1="147" x2="147" y1="158" y2="1180" stroke="var(--arrow)" stroke-width="1" stroke-dasharray="5 6" opacity=".72"/>
+<line x1="345" x2="345" y1="158" y2="1180" stroke="var(--arrow)" stroke-width="1" stroke-dasharray="5 6" opacity=".72"/>
+<line x1="543" x2="543" y1="158" y2="1180" stroke="var(--arrow)" stroke-width="1" stroke-dasharray="5 6" opacity=".72"/>
+<line x1="741" x2="741" y1="158" y2="1180" stroke="var(--arrow)" stroke-width="1" stroke-dasharray="5 6" opacity=".72"/>
+<line x1="939" x2="939" y1="158" y2="1180" stroke="var(--arrow)" stroke-width="1" stroke-dasharray="5 6" opacity=".72"/>
+<line x1="1137" x2="1137" y1="158" y2="1180" stroke="var(--arrow)" stroke-width="1" stroke-dasharray="5 6" opacity=".72"/>
+<rect x="538" y="247" width="10" height="142" rx="3" fill="var(--mask)"/>
+<rect x="538" y="247" width="10" height="142" rx="3" fill="var(--color-secondary-fill)" stroke="var(--color-secondary-stroke)"/>
+<rect x="538" y="435" width="10" height="100" rx="3" fill="var(--mask)"/>
+<rect x="538" y="435" width="10" height="100" rx="3" fill="var(--color-secondary-fill)" stroke="var(--color-secondary-stroke)"/>
+<rect x="736" y="704" width="10" height="221" rx="3" fill="var(--mask)"/>
+<rect x="736" y="704" width="10" height="221" rx="3" fill="var(--color-highlight-fill)" stroke="var(--color-highlight-stroke)"/>
+<rect x="934" y="1011" width="10" height="123" rx="3" fill="var(--mask)"/>
+<rect x="934" y="1011" width="10" height="123" rx="3" fill="var(--color-connector-fill)" stroke="var(--color-connector-stroke)"/>
+<rect x="538" y="1052" width="10" height="42" rx="3" fill="var(--mask)"/>
+<rect x="538" y="1052" width="10" height="42" rx="3" fill="var(--color-secondary-fill)" stroke="var(--color-secondary-stroke)"/>
+<line x1="153" y1="247" x2="537" y2="247" stroke="var(--color-highlight-stroke)" stroke-width="1.6" marker-end="url(#request)"/>
+<circle cx="60" cy="247" r="10" fill="var(--mask)"/>
+<circle cx="60" cy="247" r="10" fill="var(--color-highlight-fill)" stroke="var(--color-highlight-stroke)" stroke-width="0.7"/>
+<line x1="153" y1="294" x2="537" y2="294" stroke="var(--color-highlight-stroke)" stroke-width="1.6" marker-end="url(#request)"/>
+<circle cx="60" cy="294" r="10" fill="var(--mask)"/>
+<circle cx="60" cy="294" r="10" fill="var(--color-highlight-fill)" stroke="var(--color-highlight-stroke)" stroke-width="0.7"/>
+<line x1="351" y1="341" x2="537" y2="341" stroke="var(--color-highlight-stroke)" stroke-width="1.6" marker-end="url(#request)"/>
+<circle cx="60" cy="341" r="10" fill="var(--mask)"/>
+<circle cx="60" cy="341" r="10" fill="var(--color-highlight-fill)" stroke="var(--color-highlight-stroke)" stroke-width="0.7"/>
+<line x1="537" y1="388" x2="351" y2="388" stroke="var(--arrow)" stroke-width="1.3" marker-end="url(#return)" stroke-dasharray="6 4"/>
+<circle cx="60" cy="388" r="10" fill="var(--mask)"/>
+<circle cx="60" cy="388" r="10" fill="var(--color-highlight-fill)" stroke="var(--color-highlight-stroke)" stroke-width="0.7"/>
+<line x1="153" y1="435" x2="537" y2="435" stroke="var(--color-highlight-stroke)" stroke-width="1.6" marker-end="url(#request)"/>
+<circle cx="60" cy="435" r="10" fill="var(--mask)"/>
+<circle cx="60" cy="435" r="10" fill="var(--color-highlight-fill)" stroke="var(--color-highlight-stroke)" stroke-width="0.7"/>
+<line x1="153" y1="482" x2="537" y2="482" stroke="var(--color-highlight-stroke)" stroke-width="1.6" marker-end="url(#request)"/>
+<circle cx="60" cy="482" r="10" fill="var(--mask)"/>
+<circle cx="60" cy="482" r="10" fill="var(--color-highlight-fill)" stroke="var(--color-highlight-stroke)" stroke-width="0.7"/>
+<path d="M 543 519 h 26 v 16 h -26" fill="none" stroke="var(--color-highlight-stroke)" stroke-width="1.5" marker-end="url(#request)"/>
+<circle cx="60" cy="519" r="10" fill="var(--mask)"/>
+<circle cx="60" cy="519" r="10" fill="var(--color-highlight-fill)" stroke="var(--color-highlight-stroke)" stroke-width="0.7"/>
+<line x1="1131" y1="624" x2="945" y2="624" stroke="var(--color-highlight-stroke)" stroke-width="1.6" marker-end="url(#request)"/>
+<circle cx="60" cy="624" r="10" fill="var(--mask)"/>
+<circle cx="60" cy="624" r="10" fill="var(--color-highlight-fill)" stroke="var(--color-highlight-stroke)" stroke-width="0.7"/>
+<line x1="933" y1="664" x2="549" y2="664" stroke="var(--color-highlight-stroke)" stroke-width="1.6" marker-end="url(#request)"/>
+<circle cx="60" cy="664" r="10" fill="var(--mask)"/>
+<circle cx="60" cy="664" r="10" fill="var(--color-highlight-fill)" stroke="var(--color-highlight-stroke)" stroke-width="0.7"/>
+<line x1="549" y1="704" x2="735" y2="704" stroke="var(--color-highlight-stroke)" stroke-width="1.6" marker-end="url(#request)"/>
+<circle cx="60" cy="704" r="10" fill="var(--mask)"/>
+<circle cx="60" cy="704" r="10" fill="var(--color-highlight-fill)" stroke="var(--color-highlight-stroke)" stroke-width="0.7"/>
+<line x1="735" y1="753" x2="549" y2="753" stroke="var(--color-highlight-stroke)" stroke-width="1.6" marker-end="url(#request)"/>
+<circle cx="60" cy="753" r="10" fill="var(--mask)"/>
+<circle cx="60" cy="753" r="10" fill="var(--color-highlight-fill)" stroke="var(--color-highlight-stroke)" stroke-width="0.7"/>
+<line x1="549" y1="797" x2="735" y2="797" stroke="var(--arrow)" stroke-width="1.3" marker-end="url(#return)" stroke-dasharray="6 4"/>
+<circle cx="60" cy="797" r="10" fill="var(--mask)"/>
+<circle cx="60" cy="797" r="10" fill="var(--color-highlight-fill)" stroke="var(--color-highlight-stroke)" stroke-width="0.7"/>
+<line x1="735" y1="844" x2="549" y2="844" stroke="var(--color-highlight-stroke)" stroke-width="1.6" marker-end="url(#request)"/>
+<circle cx="60" cy="844" r="10" fill="var(--mask)"/>
+<circle cx="60" cy="844" r="10" fill="var(--color-highlight-fill)" stroke="var(--color-highlight-stroke)" stroke-width="0.7"/>
+<line x1="549" y1="884" x2="735" y2="884" stroke="var(--arrow)" stroke-width="1.3" marker-end="url(#return)" stroke-dasharray="6 4"/>
+<circle cx="60" cy="884" r="10" fill="var(--mask)"/>
+<circle cx="60" cy="884" r="10" fill="var(--color-highlight-fill)" stroke="var(--color-highlight-stroke)" stroke-width="0.7"/>
+<line x1="747" y1="925" x2="1131" y2="925" stroke="var(--arrow)" stroke-width="1.3" marker-end="url(#return)" stroke-dasharray="6 4"/>
+<circle cx="60" cy="925" r="10" fill="var(--mask)"/>
+<circle cx="60" cy="925" r="10" fill="var(--color-highlight-fill)" stroke="var(--color-highlight-stroke)" stroke-width="0.7"/>
+<line x1="1131" y1="1011" x2="945" y2="1011" stroke="var(--color-highlight-stroke)" stroke-width="1.6" marker-end="url(#request)"/>
+<circle cx="60" cy="1011" r="10" fill="var(--mask)"/>
+<circle cx="60" cy="1011" r="10" fill="var(--color-highlight-fill)" stroke="var(--color-highlight-stroke)" stroke-width="0.7"/>
+<line x1="933" y1="1052" x2="549" y2="1052" stroke="var(--color-highlight-stroke)" stroke-width="1.6" marker-end="url(#request)"/>
+<circle cx="60" cy="1052" r="10" fill="var(--mask)"/>
+<circle cx="60" cy="1052" r="10" fill="var(--color-highlight-fill)" stroke="var(--color-highlight-stroke)" stroke-width="0.7"/>
+<line x1="549" y1="1093" x2="933" y2="1093" stroke="var(--arrow)" stroke-width="1.3" marker-end="url(#return)" stroke-dasharray="6 4"/>
+<circle cx="60" cy="1093" r="10" fill="var(--mask)"/>
+<circle cx="60" cy="1093" r="10" fill="var(--color-highlight-fill)" stroke="var(--color-highlight-stroke)" stroke-width="0.7"/>
+<line x1="945" y1="1134" x2="1131" y2="1134" stroke="var(--arrow)" stroke-width="1.3" marker-end="url(#return)" stroke-dasharray="6 4"/>
+<circle cx="60" cy="1134" r="10" fill="var(--mask)"/>
+<circle cx="60" cy="1134" r="10" fill="var(--color-highlight-fill)" stroke="var(--color-highlight-stroke)" stroke-width="0.7"/>
+<path d="M 1137 1160 h -26 v 16 h 26" fill="none" stroke="var(--color-highlight-stroke)" stroke-width="1.5" marker-end="url(#request)"/>
+<circle cx="60" cy="1160" r="10" fill="var(--mask)"/>
+<circle cx="60" cy="1160" r="10" fill="var(--color-highlight-fill)" stroke="var(--color-highlight-stroke)" stroke-width="0.7"/>
+<rect x="45" y="194" width="1219" height="34" rx="8" fill="var(--mask)"/>
+<rect x="49" y="198" width="26" height="26" rx="6" fill="var(--color-highlight-fill)"/>
+<text x="62" y="215" class="index" text-anchor="middle">01</text>
+<text x="85" y="216" class="section">服务登记与 MF 发布</text>
+<text x="455" y="216" class="section-note">前提：安装已完成，且显式开启 Browser 扩展与私有 Node 扩展</text>
+<rect x="45" y="572" width="1219" height="34" rx="8" fill="var(--mask)"/>
+<rect x="49" y="576" width="26" height="26" rx="6" fill="var(--color-highlight-fill)"/>
+<text x="62" y="593" class="index" text-anchor="middle">02</text>
+<text x="85" y="594" class="section">Node 读取同批配置并完成 SSR</text>
+<text x="455" y="594" class="section-note">示例：消费应用首次收到页面请求</text>
+<rect x="45" y="960" width="1219" height="34" rx="8" fill="var(--mask)"/>
+<rect x="49" y="964" width="26" height="26" rx="6" fill="var(--color-highlight-fill)"/>
+<text x="62" y="981" class="index" text-anchor="middle">03</text>
+<text x="85" y="982" class="section">浏览器加载同一修订的能力</text>
+<text x="455" y="982" class="section-note">只接收 Browser 配置，经同源 /mf/ 获取制品</text>
+<rect x="69" y="108" width="156" height="56" rx="9" fill="var(--mask)"/>
+<rect x="69" y="108" width="156" height="56" rx="9" fill="var(--color-accent-fill)" stroke="var(--color-accent-stroke)"/>
+<text x="147" y="132" class="actor" text-anchor="middle">Admin / 运维</text>
+<text x="147" y="151" class="actor-hint" text-anchor="middle">服务登记与发布审核</text>
+<rect x="267" y="108" width="156" height="56" rx="9" fill="var(--mask)"/>
+<rect x="267" y="108" width="156" height="56" rx="9" fill="var(--color-tertiary-fill)" stroke="var(--color-tertiary-stroke)"/>
+<text x="345" y="132" class="actor" text-anchor="middle">Notes 服务</text>
+<text x="345" y="151" class="actor-hint" text-anchor="middle">MF 发布者 / 业务 API</text>
+<rect x="465" y="108" width="156" height="56" rx="9" fill="var(--mask)"/>
+<rect x="465" y="108" width="156" height="56" rx="9" fill="var(--color-secondary-fill)" stroke="var(--color-secondary-stroke)"/>
+<text x="543" y="132" class="actor" text-anchor="middle">Core</text>
+<text x="543" y="151" class="actor-hint" text-anchor="middle">服务目录 / MF 注册表</text>
+<rect x="663" y="108" width="156" height="56" rx="9" fill="var(--mask)"/>
+<rect x="663" y="108" width="156" height="56" rx="9" fill="var(--color-highlight-fill)" stroke="var(--color-highlight-stroke)"/>
+<text x="741" y="132" class="actor" text-anchor="middle">消费应用（Node）</text>
+<text x="741" y="151" class="actor-hint" text-anchor="middle">Shell / 服务端渲染</text>
+<rect x="861" y="108" width="156" height="56" rx="9" fill="var(--mask)"/>
+<rect x="861" y="108" width="156" height="56" rx="9" fill="var(--color-connector-fill)" stroke="var(--color-connector-stroke)"/>
+<text x="939" y="132" class="actor" text-anchor="middle">Portal</text>
+<text x="939" y="151" class="actor-hint" text-anchor="middle">公开入口 / Browser 制品</text>
+<rect x="1059" y="108" width="156" height="56" rx="9" fill="var(--mask)"/>
+<rect x="1059" y="108" width="156" height="56" rx="9" fill="var(--color-primary-fill)" stroke="var(--color-primary-stroke)"/>
+<text x="1137" y="132" class="actor" text-anchor="middle">浏览器</text>
+<text x="1137" y="151" class="actor-hint" text-anchor="middle">Shell / 页面交互</text>
+<text x="345" y="239" class="label" text-anchor="middle">登记 Notes 与消费应用的服务身份；按需配置 Gateway 入口</text>
+<text x="60" y="250" class="index" text-anchor="middle">01</text>
+<text x="345" y="286" class="label" text-anchor="middle">为 Notes 签发发布凭据；向消费应用授予私有 Node 能力</text>
+<text x="60" y="297" class="index" text-anchor="middle">02</text>
+<text x="444" y="318" class="label" text-anchor="middle">提交发行：版本、能力 ID</text>
+<text x="444" y="333" class="label" text-anchor="middle">和 Browser / Node 制品</text>
+<text x="60" y="344" class="index" text-anchor="middle">03</text>
+<text x="444" y="380" class="response" text-anchor="middle">校验并暂存，返回候选发行</text>
+<text x="60" y="391" class="index" text-anchor="middle">04</text>
+<text x="345" y="427" class="label" text-anchor="middle">核对消费验收记录，按制品摘要分别审核 Browser / Node</text>
+<text x="60" y="438" class="index" text-anchor="middle">05</text>
+<text x="345" y="474" class="label" text-anchor="middle">基于当前注册表修订，提交整包启用</text>
+<text x="60" y="485" class="index" text-anchor="middle">06</text>
+<text x="581" y="528" class="label">原子发布全局修订 R，两端一起生效</text>
+<text x="60" y="522" class="index" text-anchor="middle">07</text>
+<text x="1038" y="616" class="label" text-anchor="middle">访问消费应用的页面</text>
+<text x="60" y="627" class="index" text-anchor="middle">08</text>
+<text x="741" y="656" class="label" text-anchor="middle">按已登记路由进入 Gateway</text>
+<text x="60" y="667" class="index" text-anchor="middle">09</text>
+<text x="642" y="696" class="label" text-anchor="middle">转发页面请求</text>
+<text x="60" y="707" class="index" text-anchor="middle">10</text>
+<text x="642" y="730" class="label" text-anchor="middle">首次读取内部注册表</text>
+<text x="642" y="745" class="label" text-anchor="middle">服务身份 + MF 凭据</text>
+<text x="60" y="756" class="index" text-anchor="middle">11</text>
+<text x="642" y="789" class="response" text-anchor="middle">同一修订 R 的双端配置</text>
+<text x="60" y="800" class="index" text-anchor="middle">12</text>
+<text x="642" y="821" class="label" text-anchor="middle">请求 Node 制品</text>
+<text x="642" y="836" class="label" text-anchor="middle">私有文件逐个鉴权</text>
+<text x="60" y="847" class="index" text-anchor="middle">13</text>
+<text x="642" y="876" class="response" text-anchor="middle">返回清单、入口与分块</text>
+<text x="60" y="887" class="index" text-anchor="middle">14</text>
+<text x="939" y="917" class="response" text-anchor="middle">经 Gateway / Portal 回传 SSR HTML + R 的 Browser 配置</text>
+<text x="60" y="928" class="index" text-anchor="middle">15</text>
+<text x="1038" y="1003" class="label" text-anchor="middle">同源加载 /mf/&lt;digest&gt;/…</text>
+<text x="60" y="1014" class="index" text-anchor="middle">16</text>
+<text x="741" y="1044" class="label" text-anchor="middle">向 Core 请求公开 Browser 制品</text>
+<text x="60" y="1055" class="index" text-anchor="middle">17</text>
+<text x="741" y="1085" class="response" text-anchor="middle">返回不可变 Browser 制品</text>
+<text x="60" y="1096" class="index" text-anchor="middle">18</text>
+<text x="1038" y="1126" class="response" text-anchor="middle">返回清单、入口与分块</text>
+<text x="60" y="1137" class="index" text-anchor="middle">19</text>
+<text x="1098" y="1168" class="label" text-anchor="end">按同一能力 ID 加载 SDK</text>
+<text x="60" y="1163" class="index" text-anchor="middle">20</text>
+<text x="38" y="49" class="title">Mosaic MF：从登记、发布到消费</text>
+<text x="39" y="76" class="subtitle">以 Notes 为例：发布 app.mosaic-notes.personal，另一应用在 SSR 和浏览器按同一个 ID 加载。</text>
+<line x1="37" x2="1275" y1="1215" y2="1215" stroke="var(--bg-grid)" stroke-width="1.4"/>
+<text x="38" y="1240" class="legend">实线：请求或操作   ·   虚线：返回   ·   R：本次生效的全局修订</text>
+<text x="38" y="1264" class="legend">只用官方能力：跳过业务发布，使用 Core 已预置的发行。纯 Browser 应用：直接获取公开目录，再经 Portal 加载。</text>
+<text x="38" y="1285" class="legend">SDK 加载成功只代表拿到了代码。调用 Notes 的业务 API 时，仍要校验用户身份与数据权限。</text>
+</svg>

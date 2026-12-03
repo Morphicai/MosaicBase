@@ -1,0 +1,159 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1120 1050" role="img" aria-labelledby="title desc" xml:lang="zh-CN">
+  <title id="title">用 Deploy Key 部署一个私有仓应用</title>
+  <desc id="desc">以本地博客为例。Mosaic 签发密钥，公钥登记到 Gitea 仓库，私钥保存在 Mosaic 并在首次配置时下发给 Coolify。部署员手动触发后，Coolify 通过 SSH 拉取代码、构建并启动。Mosaic 回读状态，首次集成审批通过并配置 Portal 路径后，用户可通过 Gateway 访问。</desc>
+  <style>
+    :root {
+    --bg: #f8fafc;
+    --bg-grid: #e2e8f0;
+    --mask: #f8fafc;
+    --text: #0f172a;
+    --text-muted: #475569;
+    --arrow: #64748b;
+    --color-primary-fill: rgba(6,182,212,0.12);
+    --color-primary-stroke: #0891b2;
+    --color-secondary-fill: rgba(5,150,105,0.12);
+    --color-secondary-stroke: #059669;
+    --color-tertiary-fill: rgba(124,58,237,0.12);
+    --color-tertiary-stroke: #7c3aed;
+    --color-accent-fill: rgba(217,119,6,0.12);
+    --color-accent-stroke: #d97706;
+    --color-alert-fill: rgba(225,29,72,0.12);
+    --color-alert-stroke: #e11d48;
+    --color-connector-fill: rgba(234,88,12,0.12);
+    --color-connector-stroke: #ea580c;
+    --color-neutral-fill: rgba(100,116,139,0.12);
+    --color-neutral-stroke: #64748b;
+    --color-highlight-fill: rgba(59,130,246,0.12);
+    --color-highlight-stroke: #3b82f6;
+}
+    text { font-family: 'JetBrains Mono', 'Noto Sans SC', 'PingFang SC', 'Hiragino Sans GB', sans-serif; fill: var(--text); }
+    .title { font-size: 36px; font-weight: 700; }
+    .subtitle { font-size: 18px; fill: var(--text-muted); }
+    .phase { font-size: 22px; font-weight: 700; }
+    .number, .label, .note, .tag { font-size: 15px; font-weight: 500; }
+    .name { font-size: 21px; font-weight: 650; }
+    .detail { font-size: 16px; fill: var(--text-muted); }
+    .note, .label { fill: var(--text-muted); }
+    .panel { fill: var(--color-neutral-fill); stroke: var(--bg-grid); }
+    .mask { fill: var(--mask); }
+    .mosaic { fill: var(--color-primary-fill); stroke: var(--color-primary-stroke); }
+    .repo { fill: var(--color-tertiary-fill); stroke: var(--color-tertiary-stroke); }
+    .coolify { fill: var(--color-accent-fill); stroke: var(--color-accent-stroke); }
+    .portal { fill: var(--color-secondary-fill); stroke: var(--color-secondary-stroke); }
+    .badge { fill: var(--color-highlight-fill); stroke: var(--color-highlight-stroke); }
+    .arrow { fill: none; stroke: var(--arrow); stroke-width: 2; marker-end: url(#arrow); }
+    .return { stroke-dasharray: 4 4; }
+  </style>
+  <defs>
+    <pattern id="grid" width="28" height="28" patternUnits="userSpaceOnUse">
+      <path d="M 28 0 H 0 V 28" fill="none" stroke="var(--bg-grid)" stroke-width="0.65"/>
+    </pattern>
+    <marker id="arrow" markerWidth="8" markerHeight="7" refX="7" refY="3.5" orient="auto">
+      <path d="M 0 0 L 8 3.5 L 0 7 Z" fill="var(--arrow)"/>
+    </marker>
+    <rect id="card" width="284" height="108" rx="12"/>
+    <rect id="panel" width="1024" height="238" rx="18"/>
+    <rect id="number" width="42" height="28" rx="7"/>
+  </defs>
+
+  <rect width="1120" height="1050" fill="var(--bg)"/>
+  <rect width="1120" height="1050" fill="url(#grid)"/>
+  <use href="#panel" x="48" y="146" class="panel"/>
+  <use href="#panel" x="48" y="414" class="panel"/>
+  <use href="#panel" x="48" y="682" class="panel"/>
+
+  <g aria-hidden="true">
+    <path class="arrow" d="M 414 271 H 361"/>
+    <path class="arrow" d="M 707 271 H 759"/>
+    <path class="arrow" d="M 560 388 V 409"/>
+    <path class="arrow" d="M 361 539 H 413"/>
+    <path class="arrow" d="M 707 525 H 759"/>
+    <path class="arrow return" d="M 759 562 H 707"/>
+    <path class="arrow" d="M 560 656 V 677"/>
+    <path class="arrow" d="M 361 807 H 413"/>
+    <path class="arrow" d="M 707 807 H 759"/>
+  </g>
+
+  <g>
+    <use href="#card" x="72" y="216" class="mask"/>
+    <use href="#card" x="418" y="216" class="mask"/>
+    <use href="#card" x="764" y="216" class="mask"/>
+    <use href="#card" x="72" y="484" class="mask"/>
+    <use href="#card" x="418" y="484" class="mask"/>
+    <use href="#card" x="764" y="484" class="mask"/>
+    <use href="#card" x="72" y="752" class="mask"/>
+    <use href="#card" x="418" y="752" class="mask"/>
+    <use href="#card" x="764" y="752" class="mask"/>
+  </g>
+  <g stroke-width="1.2">
+    <use href="#card" x="72" y="216" class="repo"/>
+    <use href="#card" x="418" y="216" class="mosaic"/>
+    <use href="#card" x="764" y="216" class="mosaic"/>
+    <use href="#card" x="72" y="484" class="mosaic"/>
+    <use href="#card" x="418" y="484" class="coolify"/>
+    <use href="#card" x="764" y="484" class="repo"/>
+    <use href="#card" x="72" y="752" class="coolify"/>
+    <use href="#card" x="418" y="752" class="mosaic"/>
+    <use href="#card" x="764" y="752" class="portal"/>
+    <use href="#number" x="72" y="166" class="badge"/>
+    <use href="#number" x="72" y="434" class="badge"/>
+    <use href="#number" x="72" y="702" class="badge"/>
+  </g>
+
+  <g text-anchor="middle">
+    <text class="number" x="93" y="185">01</text>
+    <text class="name" x="214" y="248">Gitea · 私有仓</text>
+    <text class="detail" x="214" y="275">登记公钥，授予仓库只读权限</text>
+    <text class="detail" x="214" y="299">允许 clone / fetch</text>
+    <text class="label" x="387" y="257">公钥</text>
+    <text class="name" x="560" y="248">Mosaic · 签发 Deploy Key</text>
+    <text class="detail" x="560" y="275">生成 SSH 公钥和私钥</text>
+    <text class="detail" x="560" y="299">私钥存入 Mosaic 密钥库</text>
+    <text class="label" x="733" y="257">引用</text>
+    <text class="name" x="906" y="248">Mosaic · 注册应用</text>
+    <text class="detail" x="906" y="275">填写仓库 SSH 地址和分支</text>
+    <text class="detail" x="906" y="299">提交 mosaic.app.yaml 和密钥引用</text>
+
+    <text class="number" x="93" y="453">02</text>
+    <text class="name" x="214" y="516">Mosaic · 手动触发部署</text>
+    <text class="detail" x="214" y="543">部署员点击「部署」，校验权限</text>
+    <text class="detail" x="214" y="567">首次下发私钥并绑定应用</text>
+    <text class="label" x="387" y="525">API</text>
+    <text class="name" x="560" y="516">Coolify · 拉取并构建</text>
+    <text class="detail" x="560" y="543">用绑定的私钥签名，发起 SSH</text>
+    <text class="detail" x="560" y="567">取得代码后构建、启动应用</text>
+    <text class="label" x="733" y="511">SSH</text>
+    <text class="label" x="733" y="582">代码</text>
+    <text class="name" x="906" y="516">Gitea · 验证访问</text>
+    <text class="detail" x="906" y="543">用公钥验签，核对仓库授权</text>
+    <text class="detail" x="906" y="567">通过后提供代码</text>
+
+    <text class="number" x="93" y="721">03</text>
+    <text class="name" x="214" y="784">Coolify · 健康检查</text>
+    <text class="detail" x="214" y="811">检查应用是否正常运行</text>
+    <text class="detail" x="214" y="835">Mosaic 回读并显示结果</text>
+    <text class="label" x="387" y="793">健康后</text>
+    <text class="name" x="560" y="784">Mosaic · 集成审批</text>
+    <text class="detail" x="560" y="811">审批人批准首次接入</text>
+    <text class="detail" x="560" y="835">启用 Mosaic 服务目录条目</text>
+    <text class="name" x="906" y="784">Portal · 用户访问</text>
+    <text class="detail" x="906" y="811">配置博客页面路径</text>
+    <text class="detail" x="906" y="835">通过 Gateway 访问应用</text>
+  </g>
+  <text class="phase" x="128" y="188">首次接入：给构建机授权</text>
+  <text class="phase" x="128" y="456">触发部署：取代码、构建并启动</text>
+  <text class="phase" x="128" y="724">接入平台：确认健康，开放访问</text>
+  <text class="note" x="72" y="358">Gitea 的公钥可以手动添加；已接入的 Gitea 也可由 Mosaic 通过 API 登记。</text>
+  <text class="note" x="72" y="626">SSH 用签名证明持有私钥，私钥不会发给 Gitea。当前 git push 不会自动触发部署。</text>
+  <text class="note" x="72" y="894">拉取、构建或启动失败时，先在 Mosaic 后台查看失败状态和可用的日志摘要。</text>
+
+  <rect x="48" y="948" width="1024" height="68" rx="12" class="badge"/>
+  <text class="tag" x="72" y="976">日常发版</text>
+  <text class="detail" x="170" y="976">推送新提交 → 从 02 再点部署 → 验证新版本</text>
+  <text class="note" x="170" y="1000">沿用已绑定的密钥；已有审批且审批范围未变化时，无需重复审批。</text>
+
+  <text class="title" x="48" y="70">用 Deploy Key 部署一个私有仓应用</text>
+  <text class="subtitle" x="48" y="110">从 Gitea 私有仓，经 Coolify 构建，到 Mosaic Portal 访问</text>
+  <rect x="896" y="47" width="176" height="34" rx="17" class="badge"/>
+  <text class="tag" x="984" y="69" text-anchor="middle">以本地博客为例</text>
+</svg>

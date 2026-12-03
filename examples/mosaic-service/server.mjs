@@ -7,9 +7,9 @@ const root = resolve(import.meta.dirname, "../..");
 const requireSdk = createRequire(
     resolve(root, "packages/server-sdk/package.json"),
 );
-const { OptimusServerSdk } = requireSdk("./dist/index.js");
+const { MosaicServerSdk } = requireSdk("./dist/index.js");
 const serviceKey = process.env.MOSAIC_EXAMPLE_SERVICE_KEY || "audit-demo";
-const sdk = new OptimusServerSdk({
+const sdk = new MosaicServerSdk({
     baseUrl: process.env.MOSAIC_EXAMPLE_API_URL || "http://localhost:8084/api",
     serviceKey,
     serviceIdentitySecret: process.env.MOSAIC_EXAMPLE_IDENTITY_SECRET,
@@ -25,10 +25,10 @@ loop.enable();
 let recent = [];
 const html = `<!doctype html><html><head><meta charset="utf-8"><title>Mosaic service</title><meta name="viewport" content="width=device-width,initial-scale=1"><style>body{font:14px system-ui;margin:24px;background:#fff;color:#161616}body.dark{background:#171717;color:#eee}button,input{font:inherit;padding:8px;border:1px solid #aaa;border-radius:6px}li{padding:8px}#status{margin:16px 0}</style></head><body><h1>Mosaic service</h1><p id="context"></p><p id="status">Connecting to the host…</p><form id="form"><input id="title" aria-label="Record title" required placeholder="Record title"><button>Add record</button></form><ul id="records"></ul><button id="refresh-token">Refresh identity</button><script src="./admin-embed.js"></script><script>
 (async()=>{let ctx;const status=document.getElementById('status');const renderContext=()=>{document.body.classList.toggle('dark',ctx.theme==='dark');document.getElementById('context').textContent=ctx.user.account+' · '+ctx.locale+' · '+ctx.theme;};
-try{ctx=await OptimusAdminEmbed.init({baseOrigin:new URL(document.baseURI).origin,timeoutMs:10000});renderContext();}catch(e){console.error('Embed init: '+e.message);status.textContent='Open this page from Mosaic Base';document.getElementById('form').hidden=true;return;}
-OptimusAdminEmbed.onTokenRefresh(token=>{ctx.token=token;});if(OptimusAdminEmbed.onContextChange)OptimusAdminEmbed.onContextChange(value=>{ctx={...ctx,...value};renderContext();});
+try{ctx=await MosaicAdminEmbed.init({baseOrigin:new URL(document.baseURI).origin,timeoutMs:10000});renderContext();}catch(e){console.error('Embed init: '+e.message);status.textContent='Open this page from Mosaic Base';document.getElementById('form').hidden=true;return;}
+MosaicAdminEmbed.onTokenRefresh(token=>{ctx.token=token;});if(MosaicAdminEmbed.onContextChange)MosaicAdminEmbed.onContextChange(value=>{ctx={...ctx,...value};renderContext();});
 async function load(){const r=await fetch('./api/records',{headers:{Authorization:'Bearer '+ctx.token}});if(!r.ok)throw Error('Access denied ('+r.status+')');const rows=await r.json();document.getElementById('records').replaceChildren(...rows.map(row=>{const li=document.createElement('li');li.textContent=row.title;return li;}));status.textContent='Connected';}
-document.getElementById('form').onsubmit=async e=>{e.preventDefault();const r=await fetch('./api/records',{method:'POST',headers:{Authorization:'Bearer '+ctx.token,'Content-Type':'application/json'},body:JSON.stringify({title:document.getElementById('title').value})});status.textContent=r.ok?'Saved':'Access denied ('+r.status+')';if(r.ok)await load();};document.getElementById('refresh-token').onclick=async()=>{try{ctx.token=await OptimusAdminEmbed.requestToken();await load();}catch{status.textContent='Identity unavailable. Retry.';}};try{await load();}catch(e){status.textContent=e.message;}})();
+document.getElementById('form').onsubmit=async e=>{e.preventDefault();const r=await fetch('./api/records',{method:'POST',headers:{Authorization:'Bearer '+ctx.token,'Content-Type':'application/json'},body:JSON.stringify({title:document.getElementById('title').value})});status.textContent=r.ok?'Saved':'Access denied ('+r.status+')';if(r.ok)await load();};document.getElementById('refresh-token').onclick=async()=>{try{ctx.token=await MosaicAdminEmbed.requestToken();await load();}catch{status.textContent='Identity unavailable. Retry.';}};try{await load();}catch(e){status.textContent=e.message;}})();
 </script></body></html>`;
 const server = createServer(async (req, res) => {
     recent.push(Date.now());
@@ -48,7 +48,7 @@ const server = createServer(async (req, res) => {
             eventLoop: { p99: loop.percentile(99) / 1e6 },
             requests: { lastMinute: { count: recent.length } },
         });
-    if (path === "/.well-known/optimus-manifest")
+    if (path === "/.well-known/mosaic-manifest")
         return json(200, {
             manifestVersion: 1,
             entryType: "embed",
@@ -68,7 +68,7 @@ const server = createServer(async (req, res) => {
             install: { version: 1, required: true },
             trustLevel: "first-party",
         });
-    if (path === "/.well-known/optimus-install" && req.method === "POST") {
+    if (path === "/.well-known/mosaic-install" && req.method === "POST") {
         if (req.headers.origin)
             return json(403, { error: "server installation only" });
         if (failInstall)

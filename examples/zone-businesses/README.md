@@ -1,10 +1,14 @@
 # 可选业务 zone:注册清单
 
-`packages/zone-content`(内置内容与演示:blog/docs/演示/activity)与 `packages/zone-marketing`(营销页)是从 C 端默认站迁出的可选业务镜像。它们**不进默认种子**(`packages/optimus-api/db/service_ops_tables.sql` 不预置这些行):部署者按需取舍,启用 = 在管理台登记注册行并启用,停用 = 停用注册行——启停都是数据变更,零重编译。
+这是旧镜像的注册参考。[新版 Content](../../packages/zone-content/README.md)只构建内置博客；下表仅用于已有旧实例。Mosaic 官网使用独立应用身份登记 `/docs/*`，未迁移的文档入口保留原镜像和注册。
+
+`packages/zone-content`(内置内容与演示:blog/docs/演示/activity)与 `packages/zone-marketing`(营销页)是从 C 端默认站迁出的可选业务镜像。它们**不进默认种子**(`packages/core/db/service_ops_tables.sql` 不预置这些行):部署者按需取舍,启用 = 在管理台登记注册行并启用,停用 = 停用注册行——启停都是数据变更,零重编译。
 
 页面命名空间契约(具体度优先级、通配语义、壳保留路由清单)见主规格 `c-end-page-namespace`。下表是两个镜像的全部注册行(演示与 activity 行 menuTitle 空 = 仅分发不进导航,随注册行启停下线);每行一次 `POST /system/services`(管理台"服务治理 → 服务目录"),`baseUrl` 都指向对应镜像实例(本地开发端口见各包 README)。**注册行单一来源是 [deploy/runtime/composition.mjs](../../deploy/runtime/composition.mjs) 的 `zoneRows()`**:幂等脚本 [provision.mjs](provision.mjs)(缺失创建/漂移更新/一致不动,可重复执行;凭据只从环境变量读)与 compose 组合声明都从这个函数取行,本表是同一内容的人读版。
 
-部署形态二选一(同一组注册行,互不冲突):开发态 Node 直启时跑 provision.mjs 登记;compose 部署时用 [docker-compose.zones.yml](../../docker-compose.zones.yml) overlay(设置 `MOSAIC_ZONE_*_BASE_URL` 后 Core 默认组合自动登记 13 行 + 每 zone 一套 federation 应用映射 + 派生服务身份,见 [SELF_HOSTING](../../docs/SELF_HOSTING.md)「Optional: the zone businesses」)。
+旧 Compose 组合见 [docker-compose.zones.yml](../../docker-compose.zones.yml)。须将
+`MOSAIC_LEGACY_CONTENT_IMAGE` 设为已保留的旧 Content 镜像；当前源码不能重建该镜像。
+`provision.mjs` 只用于显式维护旧实例注册；写入前会检查目标确实是旧 Content。
 
 | key | pathPattern | scope | menuTitle | 镜像 | 说明 |
 | --- | --- | --- | --- | --- | --- |
@@ -52,6 +56,6 @@
 - `entryType:"zone"` 时 `pathPattern` 必填;`healthPath:"/api/health"` 是各包自带的进程存活探针。
 - 同一镜像的多行注册共用 `baseUrl`,按行独立启停:停用 `zone-marketing-pricing` 只影响 `/pricing/**`;停用 `zone-content-docs` 只影响 `/docs/**`。
 - 全局导航由注册数据驱动(命名空间根 + menuTitle/产品文案),随注册行启停联动。
-- 各镜像的 `public/optimus-manifest.json` 自声明 `entryType` 与主 pattern(协议 v1,`/.well-known/optimus-manifest`);实际生效的仍是管理台登记值,manifest 拉取不回写。
+- 各镜像的 `public/mosaic-manifest.json` 自声明 `entryType` 与主 pattern(协议 v1,`/.well-known/mosaic-manifest`);实际生效的仍是管理台登记值,manifest 拉取不回写。
 
 本地端口(见 `config/port-allocation.json`):zone-content 8108、zone-marketing 8112。

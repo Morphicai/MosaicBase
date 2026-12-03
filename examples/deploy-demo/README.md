@@ -1,28 +1,38 @@
-# deploy-demo:部署闭环演示应用
+# deploy-demo: app deployment example
 
-部署控制面（openspec `deployment-control-plane`）验证「开发 → 注册 → 触发部署 →
-healthy」全链所用的最小靶应用：Node 22 单文件、零依赖、带健康检查。
+This single-file Node 22 app has no dependencies. It is the fixture for verifying manual
+deployment, healthy state and access through the provider's domain.
 
-| 文件 | 作用 |
+| File | Purpose |
 | --- | --- |
-| `server.mjs` | 零依赖 HTTP 服务：`/healthz` 供探针判定，`/` 回 JSON 计数 |
-| `Dockerfile` | `node:22-alpine` 单阶段构建（manifest `build.pack: dockerfile`） |
-| `mosaic.app.yaml` | 部署声明：域名/端口/健康检查/代码源定位（部署参数唯一事实源） |
+| `server.mjs` | HTTP server with `/healthz` and a JSON request counter at `/` |
+| `Dockerfile` | Single-stage `node:22-alpine` build |
+| `mosaic.app.yaml` | Deployment manifest: repository, domain, port and health check |
 
-## 本地运行
+## Run locally
 
 ```sh
-node server.mjs            # 监听 3100(PORT 可覆盖)
+node examples/deploy-demo/server.mjs
 curl localhost:3100/healthz
 ```
 
-## 在闭环验证中的位置
+The default port is 3100; set `PORT` to override it.
 
-1. 代码推送到内置 forge（Gitea sidecar）的仓库；`mosaic.app.yaml` 的
-   `source.url` 指向该仓库的 SSH 克隆地址（Deploy Key 通道）。
-2. `scripts/deploy-loop-walkthrough.mjs --manifest examples/deploy-demo/mosaic.app.yaml`
-   完成注册与授权，`--trigger` 触发真实部署。
-3. `deploy/probe.mjs --level deploy` 验证部署健康与域名暴露。
+## Replay manual deployment
 
-`source.url` 的默认值匹配内置 forge 的 compose 默认（`host.docker.internal:2224`）；
-换实例时按 Gitea 仓库页显示的 SSH 地址改一行即可。
+1. Prepare the [optional deployment sidecars](../../deploy/README.md#app-deployment-optional).
+   Set `domains.prod` and `source.url` in the example manifest for your environment. The SSH URL
+   must be reachable from the Coolify build target.
+2. Create the Gitea repository and push the demo files at its root, to the branch declared in the
+   manifest. The walkthrough can prepare the repository without deploying when run with
+   `--app demo --repo <owner>/demo` and without `--manifest`; it does not push Git commits.
+3. Use the same repository when registering and triggering. From the Mosaic repository root:
+
+   ```sh
+   node scripts/deploy-loop-walkthrough.mjs --app demo --repo YOUR_OWNER/demo \
+     --manifest examples/deploy-demo/mosaic.app.yaml --trigger
+   node deploy/probe.mjs --level deploy --app-name demo --json
+   ```
+
+   If the app is already registered, the walkthrough reuses it; sync changes to its registered
+   manifest separately. A passing deployment probe requires D1–D4 to pass.

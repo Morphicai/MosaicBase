@@ -2,8 +2,7 @@
   "typescript.preferences.includePackageJsonAutoImports": "on",
   "typescript.workspaceSymbols.scope": "allOpenProjects",
   "eslint.workingDirectories": [
-    "packages/optimus-ui",
-    "packages/optimus-api"
+    "packages/core"
   ],
   "search.exclude": {
     "**/node_modules": true,

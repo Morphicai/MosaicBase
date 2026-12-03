@@ -1,0 +1,636 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Mosaic 元数据需求。描述 SDK 直读、字段绑定、文本和 URL 组合、类型转换、发布和固定预览。">
+  <title>元数据 · Mosaic Base</title>
+  <style>
+    :root {
+      color-scheme: light;
+      --paper: #f6f7f2; --surface: #fff; --ink: #172b25; --muted: #4e635b;
+      --line: #d9e3db; --green: #125e45; --pale: #e8f4ec;
+      --amber: #754915; --warm: #fbf0de; --dark: #16372d;
+    }
+    * { box-sizing: border-box; }
+    body { margin: 0; background: var(--paper); color: var(--ink); font: 16px/1.65 system-ui, sans-serif; }
+    a { color: var(--green); text-underline-offset: .22em; }
+    a:focus-visible, button:focus-visible, [tabindex]:focus-visible { outline: 3px solid #127955; outline-offset: 3px; }
+    h1, h2, h3, p, figure { margin: 0; }
+    h1, h2, h3 { line-height: 1.22; }
+    h1 { font-size: clamp(2rem, 5vw, 3.5rem); letter-spacing: -.04em; }
+    h2 { font-size: clamp(1.48rem, 3vw, 2rem); letter-spacing: -.025em; }
+    h3 { font-size: 1.07rem; }
+    p + p { margin-top: .65rem; }
+    code, pre { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+    code { font-size: .87em; overflow-wrap: anywhere; }
+    .frame { width: min(1080px, calc(100% - 2.5rem)); margin-inline: auto; }
+    .masthead { border-bottom: 1px solid var(--line); }
+    .masthead .frame { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: .65rem 1.5rem; padding-block: 1rem; }
+    .wordmark { font-weight: 800; letter-spacing: .025em; }
+    .badge { display: inline-block; padding: .13rem .65rem; border-radius: 1rem; background: var(--warm); color: var(--amber); font-size: .8rem; font-weight: 700; }
+    .hero { padding-block: clamp(2.2rem, 7vw, 5rem) 1.7rem; }
+    .hero p { max-width: 52rem; margin-top: 1rem; color: var(--muted); font-size: clamp(1rem, 2.3vw, 1.25rem); }
+    .kicker { margin-bottom: .52rem; color: var(--green); font-size: .8rem; font-weight: 800; letter-spacing: .075em; }
+    nav { display: flex; flex-wrap: wrap; gap: .45rem 1.2rem; padding: .75rem 0 1rem; border-bottom: 1px solid var(--line); font-size: .9rem; }
+    section { margin-top: clamp(2.4rem, 6vw, 4rem); scroll-margin-top: 1rem; }
+    .intro { color: var(--muted); margin: .6rem 0 1.15rem; }
+    .box { border: 1px solid var(--line); border-radius: .9rem; background: var(--surface); padding: 1rem; min-width: 0; }
+    .box h3 { margin-bottom: .5rem; }
+    .panel-note { margin-top: 1rem; padding: .75rem 1rem; border-left: 3px solid var(--green); background: var(--pale); }
+    .pending { border-color: #e5c895; background: var(--warm); }
+    .grid { display: grid; gap: .8rem; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .rail { display: grid; gap: .8rem; grid-template-columns: repeat(3, minmax(0, 1fr)); }
+    .rail .box { position: relative; }
+    .rail .box + .box::before { position: absolute; content: "→"; color: var(--green); font-weight: 800; left: -.71rem; top: 1rem; }
+    .anchor-box { color: #f5fff9; background: var(--dark); border-color: var(--dark); }
+    .step { display: block; margin-bottom: .35rem; color: var(--green); font-weight: 800; font-size: .8rem; }
+    .anchor-box .step { color: #bde6cb; }
+    figcaption { margin-top: .65rem; font-size: .875rem; color: var(--muted); }
+    .table-wrap { overflow-x: auto; border: 1px solid var(--line); border-radius: .9rem; background: var(--surface); }
+    table { width: 100%; border-collapse: collapse; }
+    th, td { text-align: left; vertical-align: top; padding: .65rem .8rem; border-bottom: 1px solid var(--line); }
+    thead th { background: var(--pale); font-size: .88rem; }
+    tbody th { font-weight: 700; }
+    tbody tr:last-child > * { border-bottom: 0; }
+    .case-switch { display: flex; flex-wrap: wrap; gap: .45rem; margin: 0 0 .8rem; }
+    .case-switch[hidden], .case[hidden] { display: none; }
+    button { cursor: pointer; border: 1px solid #9db3a6; border-radius: 1.4rem; background: var(--surface); color: var(--green); padding: .42rem .8rem; font: inherit; font-weight: 650; }
+    button[aria-pressed="true"] { background: var(--green); color: #fff; border-color: var(--green); }
+    .case { margin-bottom: .8rem; }
+    .case h3 { margin-bottom: .65rem; }
+    .case .grid { margin-top: .75rem; }
+    .snippet { min-width: 0; }
+    .snippet p { font-size: .86rem; font-weight: 700; margin-bottom: .35rem; }
+    pre { min-width: 0; margin: 0; padding: .85rem; border-radius: .65rem; overflow: auto; background: var(--dark); color: #f1fff7; font-size: .83rem; line-height: 1.55; tab-size: 2; }
+    pre code { font-size: inherit; overflow-wrap: normal; }
+    .checks { margin: 0; padding-left: 1.3rem; }
+    .checks li + li { margin-top: .6rem; }
+    .foot { margin-top: 3rem; padding-block: 1.1rem 2rem; border-top: 1px solid var(--line); color: var(--muted); font-size: .86rem; }
+    @media (max-width: 700px) {
+      .grid, .rail { grid-template-columns: minmax(0, 1fr); }
+      .rail .box + .box::before { content: "↓"; top: -.86rem; left: 1rem; }
+      .frame { width: calc(100% - 2rem); }
+      th, td { padding: .5rem; }
+      .table-wrap table { min-width: 35rem; }
+    }
+    .promotion-section { margin-top: clamp(1.8rem, 4vw, 3rem); }
+    .promotion-heading { max-width: 48rem; }
+    .simulator { margin-top: 1rem; background: var(--surface); border: 1px solid var(--line); border-radius: 1rem; overflow: hidden; }
+    .sim-controls { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: end; column-gap: 1rem; row-gap: .7rem; padding: 1rem; border-bottom: 1px solid var(--line); }
+    .sim-controls[hidden] { display: none; }
+    .sim-controls .case-switch { margin: 0; }
+    .sim-language { display: flex; gap: .6rem; align-items: center; color: var(--muted); font-size: .9rem; }
+    .sim-language select { font: inherit; background: var(--surface); color: var(--ink); border: 1px solid #9db3a6; padding: .4rem .55rem; border-radius: .45rem; }
+    .sim-language select:focus-visible, summary:focus-visible { outline: 3px solid #127955; outline-offset: 3px; }
+    .sim-grid { display: grid; grid-template-columns: 1fr 2fr; }
+    .sim-pointers { padding: 1.05rem; background: var(--dark); color: #f5fff9; }
+    .sim-pointers h3 { color: #bde6cb; margin-bottom: .4rem; }
+    .sim-pointers dl { margin: 0; }
+    .sim-pointers dl > div { display: flex; flex-wrap: wrap; gap: .25rem .6rem; justify-content: space-between; padding: .45rem 0; border-bottom: 1px solid #537267; }
+    .sim-pointers dl > div:last-child { border-bottom: 0; }
+    .sim-pointers dd { margin: 0; font-weight: 700; }
+    .sim-pointers dt { color: #d4e6dc; }
+    .sim-output { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .65rem; padding: 1rem; }
+    .sim-output .box { padding: .8rem; }
+    .sim-output [data-result] { font-weight: 750; line-height: 1.45; margin: .65rem 0 .25rem; }
+    .sim-output [data-meta] { color: var(--muted); font: .78rem/1.45 ui-monospace, monospace; overflow-wrap: anywhere; }
+    .sim-output .frozen { background: var(--warm); border-color: #e5c895; }
+    .sim-status { padding: .75rem 1rem; margin: 0; border-top: 1px solid var(--line); color: var(--muted); min-height: 3.1rem; }
+    .ref-figure { margin: 1rem 0; }
+    .reference-layout { display: grid; grid-template-columns: 1fr auto 1fr auto 1fr; gap: .65rem; align-items: center; }
+    .reference-stack { display: grid; gap: .6rem; }
+    .reference-arrow { color: var(--green); font-size: 1.25rem; font-weight: 800; text-align: center; }
+    .reference-arrow small { display: block; font-size: .73rem; line-height: 1.1; }
+    .reference-layout .box h3 { margin-bottom: .28rem; }
+    .source-list { margin: .8rem 0 0; font-size: .875rem; color: var(--muted); }
+    .preview-contract { margin-top: 1rem; }
+    .preview-contract .snippet > p { margin-top: .25rem; }
+    .live-links { display: flex; flex-wrap: wrap; gap: .5rem 1.1rem; margin-top: .7rem; font-weight: 650; }
+    .history { margin-top: 2.75rem; border: 1px solid var(--line); border-radius: .85rem; padding: .9rem 1rem; }
+    .history > summary { font-weight: 700; cursor: pointer; }
+    .history > .intro { margin-bottom: .4rem; }
+    .history section:first-of-type { margin-top: 1.4rem; }
+    .reference-flow { margin-top: .85rem; }
+    .reference-flow > .box { min-height: 0; }
+    #metadata-simulator .sim-output { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+    @media (max-width: 850px) {
+      #metadata-simulator .sim-output { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    }
+    @media (max-width: 540px) {
+      #metadata-simulator .sim-output { grid-template-columns: minmax(0, 1fr); }
+    }
+    .reference-details { margin-top: .85rem; }
+    .reference-details summary { cursor: pointer; font-weight: 700; }
+    .reference-details .grid { margin-top: .75rem; }
+    @media (max-width: 850px) {
+      .sim-grid { grid-template-columns: minmax(0, 1fr); }
+    }
+    @media (max-width: 540px) {
+      .sim-output { grid-template-columns: minmax(0, 1fr); }
+      .reference-layout { grid-template-columns: minmax(0, 1fr); }
+      .reference-arrow { display: flex; justify-content: center; align-items: center; gap: .4rem; }
+      .reference-arrow span { transform: rotate(90deg); }
+    }
+    @media print {
+      body { background: #fff; }
+      nav, .case-switch, .sim-controls { display: none; }
+      .case[hidden] { display: block; }
+      pre { white-space: pre-wrap; color: #111; background: #eee; }
+    }
+
+    .flow { grid-template-columns: repeat(4, minmax(0, 1fr)); padding: 0; list-style: none; }
+    .preview { margin: 0; padding: .25rem .85rem; background: var(--paper); border-radius: .65rem; }
+    .preview > div { display: flex; flex-wrap: wrap; justify-content: space-between; gap: .15rem .6rem; padding: .45rem 0; }
+    .preview > div + div { border-top: 1px solid var(--line); }
+    .preview dt { color: var(--muted); }
+    .preview dd { margin: 0; font-weight: 650; }
+    .caption { color: var(--muted); font-size: .875rem; }
+    .example-note { margin: .8rem 0 0; }
+    .evidence { margin-top: .8rem; }
+    @media (max-width: 700px) {
+      .flow { grid-template-columns: minmax(0, 1fr); }
+    }
+  </style>
+</head>
+<body>
+  <header class="masthead">
+    <div class="frame"><span class="wordmark">Mosaic Base / 内容管理</span><span class="badge">方案与验收</span></div>
+  </header>
+  <main class="frame">
+    <header class="hero">
+      <h1 class="promotion-heading">元数据</h1>
+      <p>在「内容管理 → 元数据」维护一份活动配置。名额可以作为数字直接读取，也可以插入按钮文案或作为报名 URL 的参数。文章引用同一份配置中的活动名和海报。发布源值后，各入口下次读取即可使用新版。</p>
+    </header>
+    <nav aria-label="报告导航">
+      <a href="#metadata-workspace">在哪里维护</a>
+      <a href="#metadata-consumers">如何消费</a>
+      <a href="#metadata-types">类型怎么转换</a>
+      <a href="#metadata-publication">发布与多语言</a>
+      <a href="#metadata-engine">Payload 与 Mosaic</a>
+      <a href="#metadata-acceptance">验收</a>
+      <a href="#promotion-history">推广区块试点</a>
+      <a href="#pilot-history">早期建模试点</a>
+    </nav>
+
+    <section id="metadata-workspace" class="promotion-section">
+      <h2>一份活动配置集中维护</h2>
+      <p class="intro">「元数据」沿用旧配置中心按键直读、按类型填写的用法。一组配置以稳定键标识，保存字段定义、实际值和发布状态。从元数据列表点进详情，用可视化控件填写共享值和译文。开发者在字段设置里选择类型与公开范围。</p>
+      <div class="table-wrap" tabindex="0" aria-label="活动配置组的示例字段">
+        <table>
+          <thead><tr><th scope="col">字段</th><th scope="col">类型</th><th scope="col">示例值</th><th scope="col">语言</th></tr></thead>
+          <tbody>
+            <tr><th scope="row">活动名 <code>name</code></th><td>文本</td><td>AI 工作坊 / AI Workshop</td><td>按语言填写</td></tr>
+            <tr><th scope="row">宣传语 <code>slogan</code></th><td>文本</td><td>一起做出第一个 AI 应用</td><td>按语言填写</td></tr>
+            <tr><th scope="row">展示名额 <code>capacity</code></th><td>数字</td><td>50</td><td>共享</td></tr>
+            <tr><th scope="row">开放报名 <code>registrationOpen</code></th><td>布尔</td><td>是</td><td>共享</td></tr>
+            <tr><th scope="row">报名链接 <code>signupUrl</code></th><td>链接</td><td><code>/events/ai-workshop/signup</code></td><td>共享</td></tr>
+            <tr><th scope="row">海报 <code>poster</code></th><td>图片</td><td>在媒体库选择 A</td><td>共享</td></tr>
+            <tr><th scope="row">日程 <code>agenda</code></th><td>结构化列表</td><td>由时段、主题组成的多条安排</td><td>按语言填写</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <p class="panel-note">配置组键为 <code>events.ai-workshop</code>。显示名可以变，应用仍按原键读取。站名、品牌 Logo、公共提示、活动开关这类有稳定语义的值适合集中维护。报名人名单、订单和库存等业务记录继续由各自模型维护。海报在配置组中选用，文件字节由媒体库保存。 <a href="../openspec/specs/content-engine/spec.md#requirement-元数据由独立入口集中维护">内容引擎规格</a></p>
+    </section>
+
+    <section id="metadata-consumers" class="promotion-section">
+      <h2>应用直接读取同一组数据</h2>
+      <p class="intro">通过 Browser 或 Node SDK 读取整组数据或一个字段。应用决定怎么组合文案、构造 URL 和渲染日程。文章在正文中直接插入名称、数值或媒体。</p>
+      <div class="table-wrap" tabindex="0" aria-label="元数据在哪些位置使用">
+        <table>
+          <thead><tr><th scope="col">消费位置</th><th scope="col">处理方式</th><th scope="col">读到的结果</th></tr></thead>
+          <tbody>
+            <tr><th scope="row">活动页标题</th><td>读取名称和名额，在应用中格式化。</td><td>报名 AI 工作坊 · 限 50 席</td></tr>
+            <tr><th scope="row">报名链接</th><td>将名额写入报名链接的查询参数 <code>seats</code>。</td><td><code>/events/ai-workshop/signup?seats=50</code></td></tr>
+            <tr><th scope="row">日程</th><td>将列表交给日程组件。</td><td>按时段和主题渲染日程。</td></tr>
+            <tr><th scope="row">文章正文</th><td>在正文插入名额和海报字段。</td><td>自动显示格式化数字和图片。</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <div class="snippet"><pre><code>const sdk = await shell.getSdk('content.entries')
+const entry = await sdk.getMetadata('events.ai-workshop')
+const { capacity, name, signupUrl } = entry.data
+const title = `报名 ${name} · 限 ${capacity} 席`
+const url = new URL(signupUrl, location.origin)
+url.searchParams.set('seats', String(capacity))</code></pre></div>
+    </section>
+
+    <section id="metadata-types" class="promotion-section">
+      <h2>同类型直接使用，需要时自动转换</h2>
+      <div class="grid reference-flow">
+        <article class="box"><h3>直接取值</h3><p>数字、布尔、链接、媒体和结构化数据保留源类型。<code>0</code> 和 <code>false</code> 都是有效值。</p></article>
+        <article class="box"><h3>按目标转换</h3><p>读取单个字段时可指定 <code>as: 'number'</code>、<code>'boolean'</code>、<code>'text'</code> 或 <code>'link'</code>。合法转换返回对应类型，无法转换时使用应用自己的默认值。</p></article>
+      </div>
+      <p class="panel-note">用 <code>URLSearchParams</code> 传递查询参数，参数值 <code>A&amp;B</code> 会编码为 <code>A%26B</code>。</p>
+    </section>
+
+    <section id="metadata-publication" class="promotion-section">
+      <h2>源值发布后更新，旧预览保留当时的值</h2>
+      <p class="intro">运营把名额从 50 改为 75，海报从 A 改为 B。用下方的方案演示查看各入口在保存草稿与发布后的表现。</p>
+      <figure class="simulator" id="metadata-simulator">
+        <div class="sim-controls" hidden>
+          <div class="case-switch" role="group" aria-label="元数据发布阶段">
+            <button type="button" aria-pressed="true" data-metadata-stage="current">当前已发布</button>
+            <button type="button" aria-pressed="false" data-metadata-stage="draft">保存草稿</button>
+            <button type="button" aria-pressed="false" data-metadata-stage="published">发布新版</button>
+          </div>
+        </div>
+        <div class="sim-output">
+          <article class="box"><h3>活动页 SDK</h3><p><code>capacity: <span data-live-capacity>50</span></code></p><p>海报 <strong data-live-poster>A</strong></p></article>
+          <article class="box"><h3>公开文章</h3><p>AI 工作坊开放 <strong data-live-capacity>50</strong> 个名额。</p><p>海报 <strong data-live-poster>A</strong></p></article>
+          <article class="box"><h3>活动页报名按钮</h3><p>报名 · 限 <strong data-live-capacity>50</strong> 席</p><p><code>/events/ai-workshop/signup?seats=<span data-live-capacity>50</span></code></p></article>
+          <article class="box frozen"><h3>已签发的文章预览</h3><p>仍显示 50 个名额，使用海报 A。</p></article>
+        </div>
+        <figcaption class="sim-status" role="status">当前公开版包含 50 个名额与海报 A。</figcaption>
+      </figure>
+      <ul class="checks preview-contract">
+        <li><strong>语言随消费位置决定。</strong> 文章可跟随正文语言并按来源策略回退，读取结果标明实际语言。英文报名表可指定英语，缺少该译文时显示缺失。名额等共享值各语言读同一份。</li>
+        <li><strong>Core 校验可见性。</strong> 公开读取只返回发布且允许公开的字段。显式共享的组可以被多个应用使用，应用私有组按归属授权。图片、链接等按消费位置校验类型和安全性。</li>
+        <li><strong>保护已生效的必需位置。</strong> 如果更新源值会让已发布文章的引用失效，拒绝该次发布并指出受影响的文章。应用直读时自行处理缺失。</li>
+        <li><strong>历史按签发时固定。</strong> 文章预览保存当时解析出的文字、实际语言和媒体版本，打开时仍检查当前权限。</li>
+      </ul>
+    </section>
+
+    <section id="metadata-engine" class="promotion-section">
+      <h2>Payload 存储，Core 发布，应用消费</h2>
+      <div class="grid reference-flow">
+        <article class="box"><h3>Payload</h3><p>提供有类型的字段、媒体关系、草稿和版本，也可用虚拟字段从已声明的关系读取字段。<a href="https://payloadcms.com/docs/fields/overview#virtual-field-configuration">字段和关系投影</a></p></article>
+        <article class="box"><h3>Mosaic</h3><p>Admin 提供列表和可视化详情。Core 管理权限、发布和文章引用。应用直接读取源值并决定展示方式。<a href="../openspec/changes/archive/2026-11-28-unify-content-management-with-payload/design.md#独立的元数据工作区">技术设计</a></p></article>
+      </div>
+    </section>
+
+    <section id="metadata-acceptance" class="promotion-section">
+      <h2>用同一组活动配置验收</h2>
+      <ol class="checks preview-contract">
+        <li>开发者定义活动组，管理员设置公开范围和运营授权。运营用媒体库与语言选择器填写并发布。</li>
+        <li>从 Browser、Node 和 SSR 读取活动配置。检查整字段、文案片段、完整 URL、路径或查询参数、日程列表和海报。复验零、false、错误转换、URL 编码、语言回退及越权访问。</li>
+        <li>签发预览后更新名额和海报。核对公开数字、文案、报名链接和海报的更新，以及旧预览的结果。复验无效源值的发布拦截、可选回退和媒体保护。</li>
+      </ol>
+      <p class="source-list">列表、可视化编辑、直接读取、类型转换和旧接口退役已验收，内容字段统一引用和解析见收尾记录。<a href="../openspec/changes/archive/2026-11-28-unify-content-management-with-payload/design.md#独立的元数据工作区">技术设计</a> · <a href="../openspec/changes/archive/2026-11-28-unify-content-management-with-payload/implementation-handoff.md#最终交付复验">收尾记录</a></p>
+    </section>
+
+    <details class="history" id="promotion-history">
+      <summary>已验证的推广区块 · 14 天改 30 天</summary>
+      <p class="intro">此案例在首页和文章末尾展示整块推广说明，验证了版本、权限和固定预览。推广区块通过自己的领域入口管理。</p>
+    <section id="promotion-demo" class="promotion-section">
+      <h2>从 14 天改成 30 天</h2>
+      <p class="intro">点击各个阶段，观察两个公开页面和一份在第一版签发的文章预览。演示假定站点默认语言为英语，首次请求使用中文。</p>
+      <figure class="simulator" id="promotion-simulator">
+        <div class="sim-controls" hidden>
+          <div class="case-switch" role="group" aria-label="演示阶段">
+            <button type="button" aria-pressed="true" data-stage="0">已发布 14 天</button>
+            <button type="button" aria-pressed="false" data-stage="1">保存 30 天草稿</button>
+            <button type="button" aria-pressed="false" data-stage="2">发布 30 天</button>
+            <button type="button" aria-pressed="false" data-stage="3">撤下说明</button>
+          </div>
+          <label class="sim-language">公开请求语言
+            <select id="promotion-language">
+              <option value="zh-CN">中文 · zh-CN</option>
+              <option value="en-US">English · en-US</option>
+              <option value="sr-Latn">Srpski · sr-Latn</option>
+            </select>
+          </label>
+        </div>
+        <div class="sim-grid">
+          <div class="sim-pointers">
+            <h3>Core 中的一条记录</h3>
+            <dl>
+              <div><dt>稳定键</dt><dd><code>trial-offer</code></dd></div>
+              <div><dt><code>draftVersion</code></dt><dd id="promotion-draft">v1 · 14 天</dd></div>
+              <div><dt><code>publishedVersion</code></dt><dd id="promotion-published">v1 · 14 天</dd></div>
+            </dl>
+          </div>
+          <div class="sim-output">
+            <div class="box"><h3>默认首页</h3><p data-result="home">试用期为 14 天</p><p data-meta="home">v1 · zh-CN</p></div>
+            <div class="box"><h3>公开文章</h3><p data-result="article">试用期为 14 天</p><p data-meta="article">v1 · zh-CN</p></div>
+            <div class="box frozen"><h3>已签发的文章预览</h3><p data-result="preview">试用期为 14 天</p><p data-meta="preview">v1 · zh-CN · 固定</p></div>
+          </div>
+        </div>
+        <figcaption id="promotion-stage-summary" class="sim-status" role="status">首页和文章都以稳定键找到 v1。预览同时固定住 v1 和中文。</figcaption>
+      </figure>
+      <p id="promotion-static-summary" class="panel-note">保存 v2 草稿时三处仍展示 v1。发布 v2 后首页和公开文章改为 30 天，旧预览继续显示 14 天。撤下后两个公开区块隐藏。</p>
+    </section>
+
+    <section id="promotion-data" class="promotion-section">
+      <h2>两个引用，一份正文</h2>
+      <p class="intro">Payload 在 Core 内运行。它保存推广说明和各版本的值。首页配置和文章版本各自保存一个可选的稳定键。</p>
+      <figure class="ref-figure">
+        <div class="reference-layout">
+          <div class="reference-stack">
+            <article class="box"><h3>首页配置</h3><p><code>mosaic_home_promotion</code></p><p>绑定 <code>trial-offer</code></p></article>
+            <article class="box"><h3>文章版本</h3><p><code>promotionKey</code></p><p>绑定 <code>trial-offer</code></p></article>
+          </div>
+          <div class="reference-arrow"><span aria-hidden="true">→</span><small>按键查找</small></div>
+          <article class="box anchor-box"><h3>推广说明</h3><p><code>mosaic_promotions</code></p><p>稳定键、记录修订号、草稿指针、公开指针</p></article>
+          <div class="reference-arrow"><span aria-hidden="true">→</span><small>按版本读值</small></div>
+          <article class="box"><h3>内容版本</h3><p><code>mosaic_promotion_versions</code></p><p>各语言标题、富文本、按钮文字，以及共享链接和内部备注</p></article>
+        </div>
+        <figcaption>首页请求 <code>GET /api/public/content/promotions/home</code>。博客通过 <code>content.articles</code> SDK 请求文章，Core 把推广说明放在公开详情的 <code>promotion</code> 字段。两条路径都从同一个公开指针取值。 <a href="../packages/core/src/system/content-engine/promotion-model.ts">存储结构</a> · <a href="../packages/core/src/system/article/article-content.reads.ts">文章读路径</a></figcaption>
+      </figure>
+      <p class="panel-note">当前语言的标题和正文都齐全时整组使用该语言，否则回退到站点默认语言。默认语言也缺少内容时隐藏区块。公开结果只包含标题、清理后的正文、按钮及实际语言，内部备注只供后台读取。 <a href="../packages/core/src/system/promotion/promotion.service.ts#L152">语言解析与公开投影</a></p>
+    </section>
+
+    <section id="promotion-publish" class="promotion-section">
+      <h2>保存草稿写新版本，发布切换指针</h2>
+      <div class="table-wrap preview-contract" tabindex="0" aria-label="保存、发布和撤下行为对照">
+        <table>
+          <thead><tr><th scope="col">操作</th><th scope="col">Core 更新什么</th><th scope="col">首页和公开文章</th></tr></thead>
+          <tbody>
+            <tr><th scope="row">保存 30 天草稿</th><td>校验字段与语言，清理富文本，创建 v2，仅将 <code>draftVersion</code> 指向 v2。</td><td>公开指针仍是 v1，显示 14 天。</td></tr>
+            <tr><th scope="row">发布 v2</th><td>检查记录修订及要发布的草稿版本，将 <code>publishedVersion</code> 指向 v2。一次发布整条推广说明。</td><td>下次读取取到 v2，显示 30 天。两处引用无需重新保存。</td></tr>
+            <tr><th scope="row">撤下</th><td>将 <code>publishedVersion</code> 置空，保留草稿、历史及引用键。</td><td>可选区块隐藏。首页读取服务故障时可单独显示提示。</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <p class="source-list">草稿编辑需要 <code>platform:content:write</code>，发布和撤下需要 <code>platform:content:publish</code>。Core 在 PostgreSQL 事务中提交写入和命令回执，旧修订或错误草稿版本返回 409，同一命令可按回执重试。 <a href="../packages/core/src/system/promotion/promotion.service.ts#L86">写入事务</a> · <a href="../packages/core/src/system/promotion/promotion.controller.ts">接口授权</a> · <a href="../packages/default-site/src/app/page.tsx#L41">首页降级行为</a></p>
+    </section>
+
+    <section id="promotion-preview" class="promotion-section">
+      <h2>为什么旧预览还显示 14 天</h2>
+      <div class="grid preview-contract">
+        <article class="box">
+          <h3>普通访问追随公开指针</h3>
+          <p>首页或文章携带 <code>trial-offer</code>。Core 每次读取当前公开版本。签发预览后再发布 v2，普通请求会读到 v2。</p>
+        </article>
+        <article class="box">
+          <h3>授权预览使用签发时绑定的版本</h3>
+          <p>Admin 向 Core 确认所选文章版本及其推广引用，把文章版本、推广版本和实际语言写入签名。已签发的链接仍读 v1。</p>
+        </article>
+      </div>
+      <p class="intro preview-contract">推广说明编辑页的「预览草稿」显示刚保存的推广版本。文章编辑器的授权预览同时固定文章版本和签发当时可公开引用的推广版本。</p>
+      <div class="snippet preview-contract">
+        <p>签名记录示意</p>
+        <pre tabindex="0"><code>{
+  articleId: '5',
+  versionId: /* 签发时所选的文章版本 */,
+  language: 'zh-CN',
+  promotion: { key: 'trial-offer', version: /* v1 ID */, language: 'zh-CN' }
+}</code></pre>
+      </div>
+      <p class="source-list">打开链接时 Core 重新检查签名、有效期和签发账号的当前读权限。推广版本仍要存在，实际使用的语言仍须启用。缺少历史快照返回对应的已清理状态。 <a href="../packages/mosaic-admin/src/lib/server-api.ts#L390">签发路径</a> · <a href="../packages/core/src/system/article/public-article.controller.ts#L94">访问校验</a></p>
+    </section>
+
+    <section id="promotion-verify" class="promotion-section">
+      <h2>从本地体验复验</h2>
+      <p class="intro">原位迁移保留现有文章与历史版本。隔离生产镜像已实测草稿隔离、两处 SSR 更新、旧预览复读、编辑者发布返回 403、缺译回退和撤下隐藏。</p>
+      <div class="box">
+        <p>打开推广说明，改掉当前语言的 14 天。保存草稿后刷新首页和文章，两处仍显示 14 天。发布后刷新，两处显示新值。</p>
+        <div class="live-links">
+          <a href="http://localhost:8090/content-models/promotions?key=trial-offer">推广说明编辑页</a>
+          <a href="http://localhost:8086/">默认首页</a>
+          <a href="http://localhost:8086/blog/5">示例文章</a>
+        </div>
+      </div>
+      <p class="source-list">此处是推广说明首版的验收案例。现行复用方式见通用元数据字段引用。 <a href="../openspec/changes/archive/2026-11-28-unify-content-management-with-payload/implementation-handoff.md#推广说明首版">完整验收记录</a> · <a href="../openspec/changes/archive/2026-11-28-unify-content-management-with-payload/tasks.md">任务清单</a></p>
+    </section>
+
+    </details>
+
+    <details class="history" id="pilot-history">
+      <summary>早期试点 · 活动设置、讲师记录与 SQLite</summary>
+      <p class="intro">以下保留早期 SQLite 试点时的产品与技术讨论。现有完整内容部署使用 PostgreSQL。</p>
+    <section id="loop">
+      <div class="kicker">01 / 产品闭环</div>
+      <h2>一次配置，交给运营持续维护</h2>
+      <figure>
+        <ol class="rail flow">
+          <li class="box"><span class="step">1 · 开发者</span><h3>定义</h3><p>在内容工作区选单条或多条，配置字段、语言、可公开候选、菜单和列表列。应用后端也可提交候选定义。</p></li>
+          <li class="box"><span class="step">2 · 管理者</span><h3>启用与授权</h3><p>确认应用归属、定义版本和公开范围。按模型给运营编辑权限，运营菜单随权限生成。</p></li>
+          <li class="box"><span class="step">3 · 运营</span><h3>填写与维护</h3><p>填活动的中英文名称和共享报名链接，新增或隐藏讲师。首轮保存即生效。</p></li>
+          <li class="box anchor-box"><span class="step">4 · 前台开发者</span><h3>读取与展示</h3><p>经同一个 SDK 读取设置、筛选并展示讲师。SSR 与浏览器返回同一套公开字段。</p></li>
+        </ol>
+        <figcaption>定义生成编辑界面；公开规则决定 SDK 能读什么。新增可选字段后老值仍在，收回访问权限或停用后，新请求按最新状态处理。</figcaption>
+      </figure>
+      <p class="panel-note"><strong>两类开发者，同一套后台。</strong> 站内模型可继承内容权限或单独授权。独立应用按已登记归属隔离，可用受限后端身份查自己的定义和管理记录；公开的内容也可被其他应用读取。</p>
+    </section>
+
+    <section id="examples">
+      <div class="kicker">02 / 案例演示</div>
+      <h2>用单条和多条内容走完同一条链路</h2>
+      <p class="intro">活动设置放在站内作用域，讲师由 <code>events</code> 应用托管。这样一个活动页可以验证站内权限，也能验证不同应用的数据隔离。</p>
+      <div class="case-switch" role="group" aria-label="选择建模案例" hidden>
+        <button type="button" aria-pressed="true" aria-controls="case-settings">活动设置 · 单条</button>
+        <button type="button" aria-pressed="false" aria-controls="case-speakers">讲师记录 · 多条</button>
+      </div>
+      <article class="box case" id="case-settings">
+        <h3>活动设置：站内只有一份</h3>
+        <div class="grid">
+          <div class="snippet">
+            <p>运营后台 / 活动 → 活动设置</p>
+            <dl class="preview">
+              <div><dt>活动名称 · 中文</dt><dd>设计工作坊</dd></div>
+              <div><dt>活动名称 · English</dt><dd>Design Workshop</dd></div>
+              <div><dt>报名链接 · 共享</dt><dd>/events/register</dd></div>
+              <div><dt>开放报名 · 共享</dt><dd>是</dd></div>
+            </dl>
+          </div>
+          <div class="snippet">
+            <p>前台 / 用当前语言读取</p>
+            <pre tabindex="0" aria-label="活动设置的 SDK 伪代码"><code>const settings = await sdk.getSingleton({
+  scope: 'site',
+  model: 'activity-settings', locale,
+})
+// { data, fieldLocales } 或 null
+// null 时由页面决定缺省展示</code></pre>
+          </div>
+        </div>
+        <p class="intro example-note">只改英文标题时，中文标题和共享链接不变。缺英文时按模型规则回退，并标明实际取值语言。</p>
+      </article>
+      <article class="box case" id="case-speakers">
+        <h3>讲师记录：每条独立编辑，按方向筛选</h3>
+        <div class="grid">
+          <div class="snippet">
+            <p>运营后台 / 活动 → 讲师</p>
+            <dl class="preview">
+              <div><dt>林晓 / Xiao Lin</dt><dd>后端 · 显示</dd></div>
+              <div><dt>张宁 / Ning Zhang</dt><dd>前端 · 显示</dd></div>
+              <div><dt>王云 / Yun Wang</dt><dd>后端 · 隐藏</dd></div>
+            </dl>
+            <p class="caption">后台另有简介和内部备注。隐藏和归档的讲师不会出现在公开页。</p>
+          </div>
+          <div class="snippet">
+            <p>前台 / 仅查询显示中的后端讲师</p>
+            <pre tabindex="0" aria-label="讲师列表的 SDK 伪代码"><code>const speakers = await sdk.list({
+  scope: 'app:events',
+  model: 'speakers', locale,
+  filter: { track: 'b' }, limit: 5, cursor,
+})
+// items: 只含林晓，无内部备注
+// nextCursor: 存在时可继续翻页</code></pre>
+          </div>
+        </div>
+        <p class="intro example-note">报名前的说明和讲师展示由内容模块维护；提交的报名记录仍由业务模块负责。</p>
+      </article>
+    </section>
+
+    <section id="architecture">
+      <div class="kicker">03 / 技术方案</div>
+      <h2>Mosaic 管定义、权限和投影；Payload 管内容存储</h2>
+      <p class="intro">Core 用 Payload 和官方 SQLite adapter 初始化三个固定集合：定义、记录、授权。试点通过适配器的 Drizzle 句柄执行带修订条件的 SQL，字段校验由 Core 负责。Admin 和 SDK 只依赖 Mosaic 契约。</p>
+      <div class="table-wrap" tabindex="0" aria-label="产品步骤和技术实现对照">
+        <table>
+          <thead><tr><th scope="col">产品步骤</th><th scope="col">落在哪一层</th><th scope="col">首轮技术约束</th></tr></thead>
+          <tbody>
+            <tr><th scope="row">开发者定义</th><td><code>managed-models</code> 保存候选和当前生效定义</td><td>按归属和模型键唯一；更新候选不会自动激活，不为新模型建表。</td></tr>
+            <tr><th scope="row">管理员启用</th><td><code>managed-grants</code> 保存用户和角色授权</td><td>Core 校验实际身份、应用绑定及操作权限；菜单也按有效授权生成。</td></tr>
+            <tr><th scope="row">运营维护</th><td>通用表单、列表；<code>managed-records</code> 保存实际值</td><td>以模型 ID 和记录键去重；单条用保留键。字段按共享/语言分储，校验与修订检查在 Core。</td></tr>
+            <tr><th scope="row">前台消费</th><td><code>ContentEntriesSDK</code>，经 Core 读公开投影</td><td>SSR 和浏览器用同一 SDK；试点直接实例化，正式 Shell/MF 接线另行验收。</td></tr>
+            <tr><th scope="row">升级或停用</th><td>定义与记录修订分开，数据库仲裁写入</td><td>新增可选字段不重写记录；旧基线不能保存；收回公开权限后不再返回对应字段。</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <p class="panel-note"><strong>并发验收点：</strong> 同一个库中的模型启用状态、定义修订和记录修订，需要在一条原子写语句中核对。平台库的授权按每次请求检查；首轮允许已授权的在途请求结束，不承诺跨库撤销事务。</p>
+    </section>
+
+    <section id="builtins">
+      <div class="kicker">04 / 内置与扩展</div>
+      <h2>内置内容用 Payload 原生模型，动态内容复用固定集合</h2>
+      <div class="table-wrap" tabindex="0" aria-label="内容归属速查">
+        <table>
+          <thead><tr><th scope="col">内容</th><th scope="col">Payload 建模</th><th scope="col">Mosaic 保留的规则</th></tr></thead>
+          <tbody>
+            <tr><th scope="row">站点展示</th><td>Global，本地化站名；Logo 引用共享媒体</td><td>站点运行策略、Setup、启用的语言</td></tr>
+            <tr><th scope="row">文章、分类</th><td>Collection、关系、适用的版本机制</td><td>逐语言发布、固定预览、媒体引用；后续单独迁移和验收</td></tr>
+            <tr><th scope="row">翻译词条、可复用内容</th><td>Collection，词条按命名空间与键定位</td><td>词典导入和回退；公共内容只维护一份，按同一身份消费</td></tr>
+            <tr><th scope="row">表单定义</th><td>Collection、Blocks、已发布结构版本</td><td>填报提交与校验仍归表单服务，历史提交按受理版本解释</td></tr>
+            <tr><th scope="row">站内自定义、应用托管</th><td>固定模型和记录集合，值存入 JSON</td><td>归属、运行时字段校验、菜单、本地化及公开查询</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <p class="intro example-note">原生字段可用 <code>localized: true</code>，运行时 JSON 的动态字段由 Mosaic 解析语言和回退。媒体字节及其授权、账号、交易和其他业务事务不归运营内容工作区。</p>
+    </section>
+
+    <section id="evidence">
+      <div class="kicker">05 / 已有证据与反例</div>
+      <h2>隔离 SQLite 试点与完整运行模式的验证边界</h2>
+      <div class="grid evidence">
+        <article class="box">
+          <span class="step">已通过 · 真链路</span>
+          <h3>首页纯文本</h3>
+          <p>Admin 保存 → Core / Payload → 现有 DynamicContentSDK → Default Site SSR，重启后可读。只覆盖固定字段和现成页面。</p>
+        </article>
+        <article class="box">
+          <span class="step">已通过 · 引擎实验</span>
+          <h3>固定集合足以存两种模型</h3>
+          <p>锁定 Node 22.23.5、Payload/SQLite adapter 3.94.1。16 项引擎验证覆盖跨进程竞争、模型停用与写入顺序、故障及重启恢复、等值过滤后分页。</p>
+        </article>
+        <article class="box">
+          <span class="step">已通过 · 通用内容</span>
+          <h3>后台建模到前台浏览器</h3>
+          <p>28 项通过，包括真实 Edge 中建模、启用授权、编辑双语内容，和 <code>/events</code> 用 Browser SDK 不刷新切换语言。Node SDK、SSR、应用隔离、重启与故障态也通过验证。</p>
+        </article>
+        <article class="box pending">
+          <span class="step">反例 · 影响设计</span>
+          <h3>JSON 投影比想象的更宽</h3>
+          <p>JSON 子字段 select 仍可返回整份数据，包含内部备注；JSON 数值范围实验失败。首轮只开放可验证的共享枚举等值筛选，所有公共值由 Core 白名单投影。</p>
+        </article>
+        <article class="box pending">
+          <span class="step">完整模式 · 尚待验证</span>
+          <h3>单行竞争不能证明完整事务</h3>
+          <p>模型状态和记录修订可由同一 SQLite 语句仲裁；跨记录、跨库或带回执的发布事务仍需独立验证。</p>
+        </article>
+      </div>
+      <p class="caption example-note">技术依据：<a href="https://payloadcms.com/docs/configuration/collections">Payload Collections</a> · <a href="https://payloadcms.com/docs/configuration/globals">Globals</a> · <a href="https://payloadcms.com/docs/fields/json">JSON</a> · <a href="https://payloadcms.com/docs/database/sqlite#transactions">SQLite adapter</a>。</p>
+    </section>
+
+    <section id="acceptance">
+      <div class="kicker">06 / 验收顺序</div>
+      <h2>三个关口通过，才算闭环</h2>
+      <ol class="checks">
+        <li><strong>存储约束：</strong> 用独立连接复验同基线写入、模型停用与写入的两个顺序、数据库过滤后分页和异常恢复。</li>
+        <li><strong>真实后台和管理 API：</strong> 开发者定义、管理员授权、运营填写；验证没权限的菜单和请求、两个应用的同名键、撤权以及定义升级。</li>
+        <li><strong>真实页面：</strong> SSR、Browser、Node 一致；修改生效、切语言和回退、筛选翻页、内部备注隔离、缺省/故障区分，以及重启读回。</li>
+      </ol>
+      <p class="panel-note">本轮限定隔离 SQLite。验证完再讨论完整模式和文章等内置内容的迁移；新增 PostgreSQL、调整默认 Compose 和改动 Setup 都不属于这轮。</p>
+    </section>
+    </details>
+    <footer class="foot">Mosaic Base · 元数据</footer>
+  </main>
+  <script>
+    const metadataSimulation = document.getElementById('metadata-simulator')
+    const metadataControls = metadataSimulation.querySelector('.sim-controls')
+    const metadataStages = [...metadataControls.querySelectorAll('button')]
+    const metadataMessages = {
+      current: '当前公开版包含 50 个名额与海报 A。',
+      draft: '后台保存了 75 个名额与海报 B。公开入口继续读已发布版。',
+      published: '新版已经发布。数字、按钮文案和报名链接更新为 75，公开海报改为 B。旧预览保留原值。',
+    }
+    for (const button of metadataStages) {
+      button.addEventListener('click', () => {
+        const stage = button.dataset.metadataStage
+        const published = stage === 'published'
+        for (const choice of metadataStages) choice.setAttribute('aria-pressed', String(choice === button))
+        for (const value of metadataSimulation.querySelectorAll('[data-live-capacity]')) value.textContent = published ? '75' : '50'
+        for (const value of metadataSimulation.querySelectorAll('[data-live-poster]')) value.textContent = published ? 'B' : 'A'
+        metadataSimulation.querySelector('figcaption').textContent = metadataMessages[stage]
+      })
+    }
+    metadataControls.hidden = false
+
+    const chooser = document.querySelector('#pilot-history .case-switch')
+    const buttons = Array.from(chooser.querySelectorAll('button'))
+    function showCase(selection) {
+      for (const button of buttons) {
+        const active = button === selection
+        button.setAttribute('aria-pressed', String(active))
+        document.getElementById(button.getAttribute('aria-controls')).hidden = !active
+      }
+    }
+    for (const button of buttons) button.addEventListener('click', () => showCase(button))
+    showCase(buttons[0])
+    chooser.hidden = false
+
+    const simulation = document.getElementById('promotion-simulator')
+    const simulationControls = simulation.querySelector('.sim-controls')
+    const stageButtons = [...simulationControls.querySelectorAll('[data-stage]')]
+    const language = document.getElementById('promotion-language')
+    let stage = 0
+    const stages = [
+      { draft: 1, published: 1, explanation: '首页和文章都以稳定键找到 v1。预览同时固定住 v1 和中文。' },
+      { draft: 2, published: 1, explanation: 'v2 草稿已保存，公开指针仍指向 v1。后台可以预览 v2 草稿，两处公开页面仍读 v1。' },
+      { draft: 2, published: 2, explanation: '公开指针切到 v2。首页和文章下次读取都显示新版。旧预览继续读取 v1。' },
+      { draft: 2, published: null, explanation: '公开指针被清空。新公开请求隐藏区块。已签发的预览按自己的版本和当前授权读取。' },
+    ]
+    const duration = { 1: 14, 2: 30 }
+    const pointerName = version => version ? 'v' + version + ' · ' + duration[version] + ' 天' : '空'
+    function showPromotion() {
+      const current = stages[stage]
+      document.getElementById('promotion-draft').textContent = pointerName(current.draft)
+      document.getElementById('promotion-published').textContent = pointerName(current.published)
+      const requested = language.value
+      const resolved = requested === 'sr-Latn' ? 'en-US' : requested
+      for (const place of ['home', 'article']) {
+        const text = simulation.querySelector('[data-result="' + place + '"]')
+        const meta = simulation.querySelector('[data-meta="' + place + '"]')
+        text.textContent = !current.published ? '区块隐藏' : resolved === 'zh-CN'
+          ? '试用期为 ' + duration[current.published] + ' 天'
+          : 'Try it for ' + duration[current.published] + ' days'
+        text.lang = current.published ? resolved : 'zh-CN'
+        meta.textContent = current.published
+          ? 'v' + current.published + ' · ' + (resolved === requested ? resolved : requested + ' → ' + resolved)
+          : '无公开版本'
+      }
+      for (const button of stageButtons) button.setAttribute('aria-pressed', String(Number(button.dataset.stage) === stage))
+      document.getElementById('promotion-stage-summary').textContent = current.explanation
+    }
+    for (const button of stageButtons) button.addEventListener('click', () => {
+      stage = Number(button.dataset.stage)
+      showPromotion()
+    })
+    language.addEventListener('change', showPromotion)
+    function revealLinkedSection() {
+      const target = document.getElementById(decodeURIComponent(location.hash.slice(1)))
+      const section = target?.closest('details.history')
+      if (section) section.open = true
+    }
+    for (const history of document.querySelectorAll('details.history')) {
+      for (const link of document.querySelectorAll('nav a[href="#' + history.id + '"]')) link.addEventListener('click', () => { history.open = true })
+    }
+    window.addEventListener('hashchange', revealLinkedSection)
+    revealLinkedSection()
+    showPromotion()
+    simulationControls.hidden = false
+    document.getElementById('promotion-static-summary').hidden = true
+  </script>
+</body>
+</html>
