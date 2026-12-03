@@ -47,7 +47,9 @@ MySQL 兼容性修复：部署控制面迁移的 TEXT JSON 字段改为可移植
 ## 5. 业务消息直发
 
 - [x] 5.1 添加按环境与渠道配置的直发连接、独立服务授权、邮件与短信 SDK，以及按统一发送记录查看直发结果。验证配置限制、内容去重、场景发送回归和数据库迁移。
-- [ ] 5.2 接入 Twilio Programmable Messaging，并在发送页提供直发试发，在发送记录页提供状态查询。用隔离凭据及可控响应验证，分别记录真实 Resend 和 Twilio 试发的验收结果。
+- [x] 5.2 接入 Twilio Programmable Messaging，并在发送页提供直发试发，在发送记录页提供状态查询。用隔离凭据及可控响应验证，分别记录真实 Resend 和 Twilio 试发的验收结果。
+  - **真实验收（2026-12-03 体验站）**：Twilio 连接经新 `check()` 真实探测 `GET /Messages.json` 通过（`checkState=verified`，不再只是格式校验）；经发送页 `direct/test` 路径直发至 Verified 号 `+13525359446`，Twilio 受理（`SM70581419687387ad383bb84486338a9a`，`accepted`）。Trial 账号限制：只能发给 Verified Caller ID、正文须为预定义模板名（如 `sms_appointment_reminders`，自定义正文被 572006 拒）、`GET /Accounts/{Sid}` 不可用（70004）——故 `check()` 探 Messages 端点而非 Accounts。
+  - 排障记录：先前 401 实为旧 Key；`SK…` Standard Key 认证一直通过。修复后 `rotate()` 清校验状态的既有逻辑 + 新 `check()` 共同保证：错凭据无法再「校验通过」直到发送才暴露。Resend/阿里云驱动的真实 `check()` 仍为待办（当前仅格式校验）。
 - [x] 5.3 将供应商连接管理和发送拆为独立页面，通过浏览器验证按渠道的表单试发、单条 SDK 调用试发、幂等重放和记录详情。
 - [x] 5.4 发送页支持阿里云审核模板短信直发：按所选短信连接的 `templateMode` 渲染模板表单（templateId/signature/variables）或文本表单，直发构造对应的判别联合载荷并按 `templateMode` 校验连接；SDK `sendSms` 支持文本/模板两种入参。Core/Admin/SDK 构建与阿里云驱动测试（20 项）通过。
   - 集成测试 `setup.sqlite-integration.spec.ts`「sends finalized email and SMS」已同步更新：阿里云（approved）现在是合法的直发短信连接（原断言 `expect(400)` 拒收 → 现 `expect(200)` 接受），并补了阿里云模板短信直发（`templateId/signature/variables`）的端到端断言。该套件 15/15 通过，全量 core 208 套件/1455 测试绿。

@@ -34,6 +34,18 @@ export class TwilioSmsDriver implements NotificationDriver {
         return String(account);
     }
 
+    /**
+     * Verify the credential pair against the Messages endpoint. Trial accounts may not read the Accounts
+     * endpoint (70004), but listing Messages is permitted and proves the API key and account belong together.
+     */
+    async check(connection: NotificationConnection, signal: AbortSignal): Promise<void> {
+        const response = await this.request(`${this.messagesUrl(connection)}.json?PageSize=1`, {
+            method: "GET", headers: this.headers(connection), signal, redirect: "error",
+        });
+        void response.body?.cancel().catch(() => undefined);
+        if (!response.ok) throw new Error(`twilio_check_http_${response.status}`);
+    }
+
     async send(connection: NotificationConnection, payload: NotificationPayload, attempt: NotificationAttempt): Promise<NotificationSendResult> {
         if (payload.channel !== "sms" || !("text" in payload) || !e164.test(payload.to) || !payload.text.trim() || payload.text.length > 1600) {
             return { state: "rejected", code: "twilio_invalid_payload" };

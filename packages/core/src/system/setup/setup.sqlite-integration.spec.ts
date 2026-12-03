@@ -591,6 +591,8 @@ describe("Setup 安装向导 SQLite 集成测试（真实文件路径，非 :mem
         const resend = jest.spyOn(drivers.get("resend"), "send").mockResolvedValue({ state: "accepted", providerMessageId: "fixture-direct-mail" });
         const smsSid = "SM" + "4".repeat(32);
         const twilio = jest.spyOn(drivers.get("twilio-sms"), "send").mockResolvedValue({ state: "accepted", providerMessageId: smsSid });
+        // Twilio now verifies credentials against the live Messages endpoint; the fixture has no network.
+        jest.spyOn(drivers.get("twilio-sms"), "check").mockResolvedValue(undefined);
         const query = jest.spyOn(drivers.get("twilio-sms"), "queryReceipt").mockResolvedValue({
             state: "delivered", providerMessageId: smsSid, occurredAt: new Date(), eventId: "fixture-direct-sms-delivered",
         });

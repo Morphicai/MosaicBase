@@ -45,3 +45,18 @@ it("only reconciles a matching message SID and destination with a final provider
     await expect(driver.queryReceipt(connection, query, attempt.signal)).resolves.toBeNull();
     await expect(driver.queryReceipt(connection, query, attempt.signal)).resolves.toBeNull();
 });
+
+it("verifies the credential pair against the Messages endpoint, not the trial-restricted Accounts endpoint", async () => {
+    // Trial accounts cannot read /Accounts/{Sid}.json (70004), so check lists Messages instead.
+    const ok = new TwilioSmsDriver(jest.fn().mockResolvedValueOnce(jsonResponse({ messages: [] }, 200)));
+    await expect(ok.check(connection, attempt.signal)).resolves.toBeUndefined();
+    const [url, options] = (ok as unknown as { request: jest.Mock }).request.mock.calls[0];
+    expect(url).toBe(`https://api.twilio.com/2010-04-01/Accounts/${connection.settings.accountSid}/Messages.json?PageSize=1`);
+    expect(options).toMatchObject({ method: "GET", redirect: "error", signal: attempt.signal });
+    expect(options.headers.Authorization).toBe("Basic " + Buffer.from(`${connection.credentials.apiKeySid}:${connection.credentials.apiKeySecret}`).toString("base64"));
+
+    // A rejected credential pair fails the check instead of passing as configuration-only valid.
+    // The supplier body never surfaces: only the HTTP status is reported.
+    const rejected = new TwilioSmsDriver(jest.fn().mockResolvedValueOnce(jsonResponse({ code: 20003, message: "private supplier detail" }, 401)));
+    await expect(rejected.check(connection, attempt.signal)).rejects.toThrow(/^twilio_check_http_401$/);
+});
