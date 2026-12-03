@@ -21,7 +21,6 @@ app on a developer host does not satisfy the public demo or release candidate cr
 | [Account identifier ownership follow-up](openspec/changes/archive/2026-11-02-auth-account-identifier-ownership/tasks.md) | Real multi-provider Google subject/proof comparison (3.3) once tenant credentials are ready |
 | [Native identity methods](openspec/changes/auth-local-identity-providers/tasks.md) | Native SMS provider, phone OTP/rebind/recovery and delivery acceptance; Supabase OTP shipped separately; the WeChat driver is implemented and its spec moved into the main specifications with the identity refactor (3.3) |
 | [Auth Core standalone deployment](openspec/changes/auth-service-extraction/tasks.md) | Not implemented; scheduling yields to the identity refactor proposal. Core currently lives in mosaic-core and the Better Auth microservice is the provider |
-| [Gateway hardening](openspec/changes/gateway-runtime-hardening/tasks.md) | Real admin/non-superadmin interaction and the merged-route boundary acceptance |
 | [Order service extraction](openspec/changes/extract-order-service/tasks.md) | Real/sandbox payment callbacks and functional-equivalence closure. A mock payment is never reported as a real channel |
 | [Platform closed loop](openspec/changes/platform-closed-loop/tasks.md) | Remaining real AI/translation acceptance follows its own list; no stale completion numbers are reused |
 | [Micro-frontend](openspec/changes/micro-frontend/tasks.md) | Module loader/sharedPeers/mount lifecycle and the first real module. iframe and Zone are not a module |
@@ -29,7 +28,7 @@ app on a developer host does not satisfy the public demo or release candidate cr
 
 **处置分类（2026-12-03 静态核对代码后）** — 按「还差什么」分三类，作为后续排期依据：
 
-- **验收待做（代码已完成，缺真实环境/凭据）**：可在环境/凭据到位后快速收口 —— Gateway hardening（管理员凭据已就绪，可先做）、Order service extraction（缺支付网关）、Platform closed loop（缺 AI key）、Cloud object storage（缺云账号）、Register-deployment-app（缺 Gitea/GitLab+Coolify）。
+- **验收待做（代码已完成，缺真实环境/凭据）**：可在环境/凭据到位后快速收口 —— Order service extraction（缺支付网关）、Platform closed loop（缺 AI key）、Cloud object storage（缺云账号）、Register-deployment-app（缺 Gitea/GitLab+Coolify）。
 - **短信供应商后置（2026-12-03 决策）**：Twilio 接入已验证（Trial 仅能发预定义模板给 Verified 号，不做业务通道）；国内短信以阿里云为准；Message center 2.6/3.3 等真实验收按需推进。
 - **代码未完成（真开发缺口，需排期开发）**：Deployment control plane（GitHub/GitLab provider 未写，现仅 Gitea/Forgejo）、Micro-frontend（module loader/sharedPeers 未写）、Identity refactor（`@mosaic-base/auth` 包抽取 3.1/3.2）、Auth Core standalone（未开工）、Invitation-claim-email-proof（未开工）。
 - **deferred / coming-soon（业务未上线，待业务决策）**：order/partner/marketing businesses（见下方 deferred 节）；order/product 权限范围待业务决策。
