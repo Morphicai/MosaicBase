@@ -46,6 +46,8 @@ Port policy: 8084 is the local/intranet API and probe entry; browsers use 8086 (
 | Command | What it does |
 | --- | --- |
 | `deploy/stack.sh` (or `... up`) | Build (incremental) + start + wait for health + print summary |
+| `MOSAIC_STACK_IMAGES=1 deploy/stack.sh` | Pull published images + start (**no build**, for image-based deployments) |
+| `MOSAIC_STACK_IMAGES=1 MOSAIC_IMAGE_TAG=v0.1.0 deploy/stack.sh` | Pin a specific published release |
 | `deploy/stack.sh status` | Container status and health of the four services |
 | `deploy/stack.sh logs core` | Follow logs of one service (`core` / `portal` / `default-site` / `admin`) |
 | `deploy/stack.sh restart admin` | Restart a single service |

@@ -61,30 +61,39 @@ license unchanged).
 
 ## Install
 
-For a first evaluation, use the default images built by Docker Compose with
-[`deploy/stack.sh`](../deploy/stack.sh). In a fresh checkout, the launcher needs Git, Docker
-Engine with Compose v2 and Node (for local secret generation). It creates the configuration,
-builds the application images and starts the stack. On the same machine it can be started again
-without rebuilding with `docker compose -f docker-compose.cms.yml up -d --no-build --wait`.
-A public registry and regularly published stable tags are planned; no such release has been
-published from this repository yet.
+### Image-based (recommended)
+
+Images are published to GHCR (`ghcr.io/morphicai/morphix-cms-*`) on every push to `main` and on
+version tags. Running from a published image requires no source checkout or build step — only
+Docker with Compose v2, Node 22, and the Compose files:
+
+```sh
+curl -fsSL -o docker-compose.cms.yml https://raw.githubusercontent.com/Morphicai/MosaicBase/main/docker-compose.cms.yml
+curl -fsSL -o docker-compose.image.yml https://raw.githubusercontent.com/Morphicai/MosaicBase/main/docker-compose.image.yml
+curl -fsSL -o stack.sh https://raw.githubusercontent.com/Morphicai/MosaicBase/main/deploy/stack.sh
+chmod +x stack.sh && mkdir -p deploy && mv stack.sh deploy/
+MOSAIC_STACK_IMAGES=1 MOSAIC_IMAGE_TAG=v0.1.0 deploy/stack.sh
+```
+
+Pin `MOSAIC_IMAGE_TAG` to a version for production; use `sha-<commit>` for reproducible
+environments; `latest` is convenience for evaluation. The launcher generates `.env` with
+independent random secrets and starts the stack.
+
+### From source (developer iteration)
 
 For source iteration, use [the development entry](ENVIRONMENT.md#local-startup).
 `pnpm dev:cms` runs the four source processes against the local development SQLite platform database.
 Use `pnpm dev:cms --postgres` with a configured PostgreSQL instance to develop against the same content engine
 as the image-based stack. Run one mode at a time when sharing host ports.
 
-If setting up Compose by hand, work in a fresh directory and record the commit you deployed.
-For production, generate independent values for every required secret and set real domains/origins.
-
 ```sh
-git clone https://github.com/Morphicai/morphixai-cms.git mosaic-base
+git clone https://github.com/Morphicai/MosaicBase.git mosaic-base
 cd mosaic-base
-cp .env.cms.example .env
-# Fill in the required values and real access URLs in a protected local editor
-docker compose -f docker-compose.cms.yml up -d --build
-docker compose -f docker-compose.cms.yml ps
+deploy/stack.sh          # build + start + wait until healthy + summary
 ```
+
+Builds the four application images locally. On the same machine, restart without rebuilding:
+`docker compose -f docker-compose.cms.yml up -d --no-build --wait`.
 
 Required configuration comes from the production template
 [.env.cms.example](../.env.cms.example):

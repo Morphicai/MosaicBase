@@ -85,18 +85,35 @@ states the product promise directly: **business capability grows as tiles on a c
 
 ## Quick start — run it
 
-Requirements: Git, Docker Engine with Compose v2 and Node 22 for the local launcher and probe.
-The container path is the quickest way to evaluate the default installation:
+Requirements: Docker Engine with Compose v2 and Node 22 (for the launcher and probe).
+
+### From a published image (recommended)
+
+Images are published to GHCR (`ghcr.io/morphicai/morphix-cms-*`) on every push to `main`
+and on version tags. No source checkout or build step is required — only the Compose files
+and the launcher:
 
 ```sh
-git clone https://github.com/Morphicai/morphixai-cms.git mosaic-base
+curl -fsSL -o docker-compose.cms.yml https://raw.githubusercontent.com/Morphicai/MosaicBase/main/docker-compose.cms.yml
+curl -fsSL -o docker-compose.image.yml https://raw.githubusercontent.com/Morphicai/MosaicBase/main/docker-compose.image.yml
+curl -fsSL -o stack.sh https://raw.githubusercontent.com/Morphicai/MosaicBase/main/deploy/stack.sh
+chmod +x stack.sh && mkdir -p deploy && mv stack.sh deploy/
+MOSAIC_STACK_IMAGES=1 MOSAIC_IMAGE_TAG=latest deploy/stack.sh   # pull + start + wait until healthy
+```
+
+Pin a specific release with `MOSAIC_IMAGE_TAG=v0.1.0` for production; use `sha-<commit>`
+for reproducible environments. The launcher generates `.env` with independent random secrets
+(values are never echoed), starts the stack and waits for health.
+
+### From source (developer iteration)
+
+```sh
+git clone https://github.com/Morphicai/MosaicBase.git mosaic-base
 cd mosaic-base
 deploy/stack.sh          # build + start + wait until healthy + summary
 ```
 
-The first run generates `.env` with independent random secrets (values are never echoed) and
-builds the Core, Portal, Default Site and Admin images locally. Stable registry images are planned and have not
-been published yet. Then:
+Builds the Core, Portal, Default Site and Admin images locally. Then:
 
 1. Open `http://localhost:8090/setup` and create your admin — there is no pre-seeded account.
 2. Explore: admin console on `http://localhost:8090`, public site on `http://localhost:8086`,
