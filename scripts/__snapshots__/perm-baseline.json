@@ -1,8 +1,8 @@
 {
   "counts": {
-    "total": 438,
-    "admin": 228,
-    "codes": 53
+    "total": 584,
+    "admin": 317,
+    "codes": 67
   },
   "endpoints": [
     {
@@ -58,8 +58,16 @@
       "code": "platform:form:write"
     },
     {
+      "endpoint": "mosaic-core DELETE /manage/content/site/grants/:id",
+      "code": "platform:content-model:grant"
+    },
+    {
       "endpoint": "mosaic-core DELETE /role/:id",
       "code": "platform:role:write"
+    },
+    {
+      "endpoint": "mosaic-core DELETE /system/content/home-copy/:key",
+      "code": "platform:dictionary:write"
     },
     {
       "endpoint": "mosaic-core DELETE /system/deploy/apps/:id",
@@ -67,6 +75,14 @@
     },
     {
       "endpoint": "mosaic-core DELETE /system/deploy/code-sources/:id",
+      "code": "platform:deploy:write"
+    },
+    {
+      "endpoint": "mosaic-core DELETE /system/deploy/repositories/:id/grants/:grantId",
+      "code": "platform:deploy:write"
+    },
+    {
+      "endpoint": "mosaic-core DELETE /system/deploy/repositories/:id",
       "code": "platform:deploy:write"
     },
     {
@@ -84,6 +100,14 @@
     {
       "endpoint": "mosaic-core DELETE /system/i18n/entries/:id",
       "code": "platform:i18n:write"
+    },
+    {
+      "endpoint": "mosaic-core DELETE /system/secrets/bindings/:ownerType/:ownerId/:field/:env",
+      "code": "platform:secrets:bind"
+    },
+    {
+      "endpoint": "mosaic-core DELETE /system/secrets/environments/:name",
+      "code": "platform:secrets:write"
     },
     {
       "endpoint": "mosaic-core DELETE /system/secrets/groups/:name/secrets/:key",
@@ -139,6 +163,10 @@
     },
     {
       "endpoint": "mosaic-core GET /article/:id/operation-logs",
+      "code": "platform:content:read"
+    },
+    {
+      "endpoint": "mosaic-core GET /article/:id/preview-promotion/:versionId",
       "code": "platform:content:read"
     },
     {
@@ -254,6 +282,18 @@
       "code": "platform:contact:read"
     },
     {
+      "endpoint": "mosaic-core GET /manage/content/metadata/groups/:scope/:key",
+      "code": "platform:content:read"
+    },
+    {
+      "endpoint": "mosaic-core GET /manage/content/metadata/groups",
+      "code": "platform:content:read"
+    },
+    {
+      "endpoint": "mosaic-core GET /manage/content/site/grants",
+      "code": "platform:content-model:grant"
+    },
+    {
       "endpoint": "mosaic-core GET /operation-log/detail/:id",
       "code": "platform:operation-log:read"
     },
@@ -302,7 +342,27 @@
       "code": "platform:service:read"
     },
     {
+      "endpoint": "mosaic-core GET /system/content/home-copy",
+      "code": "platform:dictionary:read"
+    },
+    {
+      "endpoint": "mosaic-core GET /system/content/promotions/:key",
+      "code": "platform:content:read"
+    },
+    {
+      "endpoint": "mosaic-core GET /system/content/promotions/home",
+      "code": "platform:content:read"
+    },
+    {
+      "endpoint": "mosaic-core GET /system/content/promotions",
+      "code": "platform:content:read"
+    },
+    {
       "endpoint": "mosaic-core GET /system/deploy/apps/:id/integration",
+      "code": "platform:deploy:read"
+    },
+    {
+      "endpoint": "mosaic-core GET /system/deploy/apps/:id/pull-access",
       "code": "platform:deploy:read"
     },
     {
@@ -319,6 +379,38 @@
     },
     {
       "endpoint": "mosaic-core GET /system/deploy/health/overview",
+      "code": "platform:deploy:read"
+    },
+    {
+      "endpoint": "mosaic-core GET /system/deploy/repositories/:id/branches",
+      "code": "platform:deploy:read"
+    },
+    {
+      "endpoint": "mosaic-core GET /system/deploy/repositories/:id/commits",
+      "code": "platform:deploy:read"
+    },
+    {
+      "endpoint": "mosaic-core GET /system/deploy/repositories/:id/manifest",
+      "code": "platform:deploy:read"
+    },
+    {
+      "endpoint": "mosaic-core GET /system/deploy/repositories/:id",
+      "code": "platform:deploy:read"
+    },
+    {
+      "endpoint": "mosaic-core GET /system/deploy/repositories/connections/:id/discover",
+      "code": "platform:deploy:read"
+    },
+    {
+      "endpoint": "mosaic-core GET /system/deploy/repositories/connections/:id/receipts/:receiptId",
+      "code": "platform:deploy:read"
+    },
+    {
+      "endpoint": "mosaic-core GET /system/deploy/repositories/connections",
+      "code": "platform:deploy:read"
+    },
+    {
+      "endpoint": "mosaic-core GET /system/deploy/repositories",
       "code": "platform:deploy:read"
     },
     {
@@ -370,8 +462,64 @@
       "code": "platform:i18n:read"
     },
     {
+      "endpoint": "mosaic-core GET /system/messaging/connections",
+      "code": "platform:messaging:read"
+    },
+    {
+      "endpoint": "mosaic-core GET /system/messaging/direct/routes",
+      "code": "platform:messaging:read"
+    },
+    {
+      "endpoint": "mosaic-core GET /system/messaging/drivers",
+      "code": "platform:messaging:read"
+    },
+    {
+      "endpoint": "mosaic-core GET /system/messaging/hooks",
+      "code": "platform:messaging:hook"
+    },
+    {
+      "endpoint": "mosaic-core GET /system/messaging/languages",
+      "code": "platform:messaging:read"
+    },
+    {
+      "endpoint": "mosaic-core GET /system/messaging/layouts",
+      "code": "platform:messaging:read"
+    },
+    {
+      "endpoint": "mosaic-core GET /system/messaging/records/:id",
+      "code": "platform:messaging:records"
+    },
+    {
+      "endpoint": "mosaic-core GET /system/messaging/records",
+      "code": "platform:messaging:records"
+    },
+    {
+      "endpoint": "mosaic-core GET /system/messaging/scenes/:key/grants",
+      "code": "platform:messaging:grant"
+    },
+    {
+      "endpoint": "mosaic-core GET /system/messaging/scenes",
+      "code": "platform:messaging:read"
+    },
+    {
+      "endpoint": "mosaic-core GET /system/messaging/templates",
+      "code": "platform:messaging:read"
+    },
+    {
       "endpoint": "mosaic-core GET /system/mf/registry",
       "code": "platform:mf:read"
+    },
+    {
+      "endpoint": "mosaic-core GET /system/secrets/bindings/options",
+      "code": "platform:secrets:bind"
+    },
+    {
+      "endpoint": "mosaic-core GET /system/secrets/bindings",
+      "code": "platform:secrets:bind"
+    },
+    {
+      "endpoint": "mosaic-core GET /system/secrets/environments",
+      "code": "platform:secrets:read"
     },
     {
       "endpoint": "mosaic-core GET /system/secrets/groups/:name/secrets/:key",
@@ -438,6 +586,38 @@
       "code": "platform:user:read"
     },
     {
+      "endpoint": "mosaic-core PATCH /system/deploy/repositories/:id",
+      "code": "platform:deploy:write"
+    },
+    {
+      "endpoint": "mosaic-core PATCH /system/messaging/connections/:id",
+      "code": "platform:messaging:connection"
+    },
+    {
+      "endpoint": "mosaic-core PATCH /system/messaging/direct/routes/:channel",
+      "code": "platform:messaging:connection"
+    },
+    {
+      "endpoint": "mosaic-core PATCH /system/messaging/hooks/:id",
+      "code": "platform:messaging:hook"
+    },
+    {
+      "endpoint": "mosaic-core PATCH /system/messaging/scenes/:key/grants",
+      "code": "platform:messaging:grant"
+    },
+    {
+      "endpoint": "mosaic-core PATCH /system/messaging/scenes/:key",
+      "code": "platform:messaging:scene"
+    },
+    {
+      "endpoint": "mosaic-core PATCH /system/secrets/environments/:name",
+      "code": "platform:secrets:write"
+    },
+    {
+      "endpoint": "mosaic-core PATCH /system/secrets/groups/:name/secrets/:key",
+      "code": "platform:secrets:write"
+    },
+    {
       "endpoint": "mosaic-core POST /ai/assist",
       "code": "platform:content:write"
     },
@@ -448,6 +628,10 @@
     {
       "endpoint": "mosaic-core POST /article/:id/archive",
       "code": "platform:content:write"
+    },
+    {
+      "endpoint": "mosaic-core POST /article/:id/preview-snapshot/:versionId",
+      "code": "platform:content:read"
     },
     {
       "endpoint": "mosaic-core POST /article/:id/publish",
@@ -494,6 +678,14 @@
       "code": "platform:file:write"
     },
     {
+      "endpoint": "mosaic-core POST /form/:id/publish",
+      "code": "platform:form:write"
+    },
+    {
+      "endpoint": "mosaic-core POST /form/:id/unpublish",
+      "code": "platform:form:write"
+    },
+    {
       "endpoint": "mosaic-core POST /form/generate",
       "code": "platform:form:write"
     },
@@ -508,6 +700,30 @@
     {
       "endpoint": "mosaic-core POST /m/contact",
       "code": "platform:contact:write"
+    },
+    {
+      "endpoint": "mosaic-core POST /manage/content/metadata/groups/:scope/:key/publish",
+      "code": "platform:content:publish"
+    },
+    {
+      "endpoint": "mosaic-core POST /manage/content/metadata/groups/:scope/:key/withdraw",
+      "code": "platform:content:publish"
+    },
+    {
+      "endpoint": "mosaic-core POST /manage/content/site/models/:modelKey/activate",
+      "code": "platform:content-model:activate"
+    },
+    {
+      "endpoint": "mosaic-core POST /manage/content/site/models/:modelKey/deactivate",
+      "code": "platform:content-model:activate"
+    },
+    {
+      "endpoint": "mosaic-core POST /manage/content/site/models",
+      "code": "platform:content-model:define"
+    },
+    {
+      "endpoint": "mosaic-core POST /manage/content/system/models/:key/activate",
+      "code": "platform:content-model:activate"
     },
     {
       "endpoint": "mosaic-core POST /register",
@@ -550,6 +766,14 @@
       "code": "platform:service:write"
     },
     {
+      "endpoint": "mosaic-core POST /system/content/promotions/:key/publish",
+      "code": "platform:content:publish"
+    },
+    {
+      "endpoint": "mosaic-core POST /system/content/promotions/:key/withdraw",
+      "code": "platform:content:publish"
+    },
+    {
       "endpoint": "mosaic-core POST /system/deploy/apps/:id/env-overrides",
       "code": "platform:deploy:write"
     },
@@ -563,6 +787,14 @@
     },
     {
       "endpoint": "mosaic-core POST /system/deploy/apps/:id/secret-env",
+      "code": "platform:deploy:write"
+    },
+    {
+      "endpoint": "mosaic-core POST /system/deploy/apps/from-repository/preview",
+      "code": "platform:deploy:write"
+    },
+    {
+      "endpoint": "mosaic-core POST /system/deploy/apps/from-repository",
       "code": "platform:deploy:write"
     },
     {
@@ -591,6 +823,26 @@
     },
     {
       "endpoint": "mosaic-core POST /system/deploy/health/probe",
+      "code": "platform:deploy:write"
+    },
+    {
+      "endpoint": "mosaic-core POST /system/deploy/repositories/:id/grants",
+      "code": "platform:deploy:write"
+    },
+    {
+      "endpoint": "mosaic-core POST /system/deploy/repositories/:id/refresh",
+      "code": "platform:deploy:write"
+    },
+    {
+      "endpoint": "mosaic-core POST /system/deploy/repositories/connections/:id/bind",
+      "code": "platform:deploy:write"
+    },
+    {
+      "endpoint": "mosaic-core POST /system/deploy/repositories/connections/:id/create",
+      "code": "platform:deploy:write"
+    },
+    {
+      "endpoint": "mosaic-core POST /system/deploy/repositories/connections/:id/probe",
       "code": "platform:deploy:write"
     },
     {
@@ -634,6 +886,70 @@
       "code": "platform:i18n:write"
     },
     {
+      "endpoint": "mosaic-core POST /system/messaging/connections/:id/check",
+      "code": "platform:messaging:connection"
+    },
+    {
+      "endpoint": "mosaic-core POST /system/messaging/connections/:id/credentials",
+      "code": "platform:messaging:credential"
+    },
+    {
+      "endpoint": "mosaic-core POST /system/messaging/connections/:id/receipt",
+      "code": "platform:messaging:credential"
+    },
+    {
+      "endpoint": "mosaic-core POST /system/messaging/connections",
+      "code": "platform:messaging:connection"
+    },
+    {
+      "endpoint": "mosaic-core POST /system/messaging/direct/test/:channel",
+      "code": "platform:messaging:test"
+    },
+    {
+      "endpoint": "mosaic-core POST /system/messaging/hooks/:id/signing-secret",
+      "code": "platform:messaging:credential"
+    },
+    {
+      "endpoint": "mosaic-core POST /system/messaging/hooks",
+      "code": "platform:messaging:hook"
+    },
+    {
+      "endpoint": "mosaic-core POST /system/messaging/layouts/:id/publish",
+      "code": "platform:messaging:publish"
+    },
+    {
+      "endpoint": "mosaic-core POST /system/messaging/layouts",
+      "code": "platform:messaging:template"
+    },
+    {
+      "endpoint": "mosaic-core POST /system/messaging/records/:id/refresh",
+      "code": "platform:messaging:records"
+    },
+    {
+      "endpoint": "mosaic-core POST /system/messaging/scenes/:key/activate",
+      "code": "platform:messaging:scene"
+    },
+    {
+      "endpoint": "mosaic-core POST /system/messaging/scenes/:key/preview",
+      "code": "platform:messaging:read"
+    },
+    {
+      "endpoint": "mosaic-core POST /system/messaging/scenes/:key/test",
+      "code": "platform:messaging:test"
+    },
+    {
+      "endpoint": "mosaic-core POST /system/messaging/scenes",
+      "code": "platform:messaging:scene"
+    },
+    {
+      "endpoint": "mosaic-core POST /system/messaging/templates/:id/publish",
+      "code": "platform:messaging:publish"
+    },
+    {
+      "endpoint": "mosaic-core POST /system/messaging/templates",
+      "code": "platform:messaging:template"
+    },
+    {
       "endpoint": "mosaic-core POST /system/mf/identities/revoke",
       "code": "platform:mf:grant"
     },
@@ -644,6 +960,14 @@
     {
       "endpoint": "mosaic-core POST /system/mf/selection",
       "code": "platform:mf:activate"
+    },
+    {
+      "endpoint": "mosaic-core POST /system/secrets/environments",
+      "code": "platform:secrets:write"
+    },
+    {
+      "endpoint": "mosaic-core POST /system/secrets/groups/:name/secrets/:key/promote",
+      "code": "platform:secrets:write"
     },
     {
       "endpoint": "mosaic-core POST /system/secrets/groups/:name/secrets/:key/rotate",
@@ -742,6 +1066,30 @@
       "code": "platform:form:write"
     },
     {
+      "endpoint": "mosaic-core PUT /manage/content/metadata/groups/:scope/:key/definition",
+      "code": "platform:content-model:define"
+    },
+    {
+      "endpoint": "mosaic-core PUT /manage/content/metadata/groups/:scope/:key/values",
+      "code": "platform:content:write"
+    },
+    {
+      "endpoint": "mosaic-core PUT /manage/content/site/grants",
+      "code": "platform:content-model:grant"
+    },
+    {
+      "endpoint": "mosaic-core PUT /manage/content/site/models/:modelKey/access",
+      "code": "platform:content-model:activate"
+    },
+    {
+      "endpoint": "mosaic-core PUT /manage/content/site/models/:modelKey/candidate",
+      "code": "platform:content-model:define"
+    },
+    {
+      "endpoint": "mosaic-core PUT /manage/content/system/models/:key/candidate",
+      "code": "platform:content-model:define"
+    },
+    {
       "endpoint": "mosaic-core PUT /role/:id/perms",
       "code": "platform:permission:write"
     },
@@ -752,6 +1100,18 @@
     {
       "endpoint": "mosaic-core PUT /site",
       "code": "platform:document:write"
+    },
+    {
+      "endpoint": "mosaic-core PUT /system/content/home-copy/:key",
+      "code": "platform:dictionary:write"
+    },
+    {
+      "endpoint": "mosaic-core PUT /system/content/promotions/:key/draft",
+      "code": "platform:content:write"
+    },
+    {
+      "endpoint": "mosaic-core PUT /system/content/promotions/home",
+      "code": "platform:dictionary:write"
     },
     {
       "endpoint": "mosaic-core PUT /system/deploy/apps/:id/manifest",
@@ -772,6 +1132,14 @@
     {
       "endpoint": "mosaic-core PUT /system/i18n/translation",
       "code": "platform:i18n:write"
+    },
+    {
+      "endpoint": "mosaic-core PUT /system/secrets/bindings",
+      "code": "platform:secrets:bind"
+    },
+    {
+      "endpoint": "mosaic-core PUT /system/services/:key/menu-title",
+      "code": "platform:service:write"
     },
     {
       "endpoint": "mosaic-core PUT /system/services/:key",
@@ -917,8 +1285,11 @@
       "mosaic-core DELETE /files/:id",
       "mosaic-core DELETE /form/:id",
       "mosaic-core DELETE /role/:id",
+      "mosaic-core DELETE /system/content/home-copy/:key",
       "mosaic-core DELETE /system/deploy/apps/:id",
       "mosaic-core DELETE /system/deploy/code-sources/:id",
+      "mosaic-core DELETE /system/deploy/repositories/:id",
+      "mosaic-core DELETE /system/deploy/repositories/:id/grants/:grantId",
       "mosaic-core DELETE /system/deploy/targets/:id",
       "mosaic-core DELETE /system/dictionary-collection/:id",
       "mosaic-core DELETE /system/dictionary/:id",
@@ -937,6 +1308,7 @@
       "mosaic-core GET /article/:id/can-permanent-delete",
       "mosaic-core GET /article/:id/operation-logs",
       "mosaic-core GET /article/:id/operation-logs/:type",
+      "mosaic-core GET /article/:id/preview-promotion/:versionId",
       "mosaic-core GET /article/deleted/list",
       "mosaic-core GET /article/preview-route",
       "mosaic-core GET /article/scheduled/pending",
@@ -959,6 +1331,8 @@
       "mosaic-core GET /form/:id/entries",
       "mosaic-core GET /form/list",
       "mosaic-core GET /m/contact/feedback/list",
+      "mosaic-core GET /manage/content/metadata/groups",
+      "mosaic-core GET /manage/content/metadata/groups/:scope/:key",
       "mosaic-core GET /operation-log/detail/:id",
       "mosaic-core GET /operation-log/list",
       "mosaic-core GET /operation-log/module/:module",
@@ -971,11 +1345,24 @@
       "mosaic-core GET /site",
       "mosaic-core GET /system/application-declarations",
       "mosaic-core GET /system/application-declarations/:key",
+      "mosaic-core GET /system/content/home-copy",
+      "mosaic-core GET /system/content/promotions",
+      "mosaic-core GET /system/content/promotions/:key",
+      "mosaic-core GET /system/content/promotions/home",
       "mosaic-core GET /system/deploy/apps",
       "mosaic-core GET /system/deploy/apps/:id/integration",
+      "mosaic-core GET /system/deploy/apps/:id/pull-access",
       "mosaic-core GET /system/deploy/code-sources",
       "mosaic-core GET /system/deploy/deployments",
       "mosaic-core GET /system/deploy/health/overview",
+      "mosaic-core GET /system/deploy/repositories",
+      "mosaic-core GET /system/deploy/repositories/:id",
+      "mosaic-core GET /system/deploy/repositories/:id/branches",
+      "mosaic-core GET /system/deploy/repositories/:id/commits",
+      "mosaic-core GET /system/deploy/repositories/:id/manifest",
+      "mosaic-core GET /system/deploy/repositories/connections",
+      "mosaic-core GET /system/deploy/repositories/connections/:id/discover",
+      "mosaic-core GET /system/deploy/repositories/connections/:id/receipts/:receiptId",
       "mosaic-core GET /system/deploy/targets",
       "mosaic-core GET /system/dictionary",
       "mosaic-core GET /system/dictionary-collection",
@@ -988,6 +1375,17 @@
       "mosaic-core GET /system/i18n/export",
       "mosaic-core GET /system/i18n/missing",
       "mosaic-core GET /system/i18n/namespaces",
+      "mosaic-core GET /system/messaging/connections",
+      "mosaic-core GET /system/messaging/direct/routes",
+      "mosaic-core GET /system/messaging/drivers",
+      "mosaic-core GET /system/messaging/hooks",
+      "mosaic-core GET /system/messaging/languages",
+      "mosaic-core GET /system/messaging/layouts",
+      "mosaic-core GET /system/messaging/records",
+      "mosaic-core GET /system/messaging/records/:id",
+      "mosaic-core GET /system/messaging/scenes",
+      "mosaic-core GET /system/messaging/scenes/:key/grants",
+      "mosaic-core GET /system/messaging/templates",
       "mosaic-core GET /system/mf/registry",
       "mosaic-core GET /system/service-applications/:appId/operations",
       "mosaic-core GET /system/services",
@@ -1002,10 +1400,17 @@
       "mosaic-core GET /user/:id/role",
       "mosaic-core GET /user/list",
       "mosaic-core GET /user/one/info",
+      "mosaic-core PATCH /system/deploy/repositories/:id",
+      "mosaic-core PATCH /system/messaging/connections/:id",
+      "mosaic-core PATCH /system/messaging/direct/routes/:channel",
+      "mosaic-core PATCH /system/messaging/hooks/:id",
+      "mosaic-core PATCH /system/messaging/scenes/:key",
+      "mosaic-core PATCH /system/messaging/scenes/:key/grants",
       "mosaic-core POST /ai/assist",
       "mosaic-core POST /article",
       "mosaic-core POST /article/:articleId/version/:versionId/revert",
       "mosaic-core POST /article/:id/archive",
+      "mosaic-core POST /article/:id/preview-snapshot/:versionId",
       "mosaic-core POST /article/:id/publish",
       "mosaic-core POST /article/:id/restore",
       "mosaic-core POST /article/:id/translations",
@@ -1016,6 +1421,8 @@
       "mosaic-core POST /document/updateById/:id",
       "mosaic-core POST /files/upload",
       "mosaic-core POST /form",
+      "mosaic-core POST /form/:id/publish",
+      "mosaic-core POST /form/:id/unpublish",
       "mosaic-core POST /form/generate",
       "mosaic-core POST /m/contact",
       "mosaic-core POST /m/contact/update/:id",
@@ -1034,12 +1441,19 @@
       "mosaic-core POST /system/deploy/apps/:id/integration/approve",
       "mosaic-core POST /system/deploy/apps/:id/integration/reject",
       "mosaic-core POST /system/deploy/apps/:id/secret-env",
+      "mosaic-core POST /system/deploy/apps/from-repository",
+      "mosaic-core POST /system/deploy/apps/from-repository/preview",
       "mosaic-core POST /system/deploy/apps/preview",
       "mosaic-core POST /system/deploy/code-sources",
       "mosaic-core POST /system/deploy/code-sources/:id/prepare-repo",
       "mosaic-core POST /system/deploy/code-sources/deploy-keys",
       "mosaic-core POST /system/deploy/deployments/:id/refresh",
       "mosaic-core POST /system/deploy/health/probe",
+      "mosaic-core POST /system/deploy/repositories/:id/grants",
+      "mosaic-core POST /system/deploy/repositories/:id/refresh",
+      "mosaic-core POST /system/deploy/repositories/connections/:id/bind",
+      "mosaic-core POST /system/deploy/repositories/connections/:id/create",
+      "mosaic-core POST /system/deploy/repositories/connections/:id/probe",
       "mosaic-core POST /system/deploy/targets",
       "mosaic-core POST /system/deploy/targets/:id/disable",
       "mosaic-core POST /system/deploy/targets/:id/enable",
@@ -1050,6 +1464,22 @@
       "mosaic-core POST /system/i18n/entries",
       "mosaic-core POST /system/i18n/import",
       "mosaic-core POST /system/i18n/import/preview",
+      "mosaic-core POST /system/messaging/connections",
+      "mosaic-core POST /system/messaging/connections/:id/check",
+      "mosaic-core POST /system/messaging/connections/:id/credentials",
+      "mosaic-core POST /system/messaging/connections/:id/receipt",
+      "mosaic-core POST /system/messaging/direct/test/:channel",
+      "mosaic-core POST /system/messaging/hooks",
+      "mosaic-core POST /system/messaging/hooks/:id/signing-secret",
+      "mosaic-core POST /system/messaging/layouts",
+      "mosaic-core POST /system/messaging/layouts/:id/publish",
+      "mosaic-core POST /system/messaging/records/:id/refresh",
+      "mosaic-core POST /system/messaging/scenes",
+      "mosaic-core POST /system/messaging/scenes/:key/activate",
+      "mosaic-core POST /system/messaging/scenes/:key/preview",
+      "mosaic-core POST /system/messaging/scenes/:key/test",
+      "mosaic-core POST /system/messaging/templates",
+      "mosaic-core POST /system/messaging/templates/:id/publish",
       "mosaic-core POST /system/mf/identities",
       "mosaic-core POST /system/mf/identities/revoke",
       "mosaic-core POST /system/mf/selection",
@@ -1073,15 +1503,20 @@
       "mosaic-core PUT /category/:id",
       "mosaic-core PUT /client-user/admin/:id/status",
       "mosaic-core PUT /form/:id",
+      "mosaic-core PUT /manage/content/metadata/groups/:scope/:key/values",
       "mosaic-core PUT /role",
       "mosaic-core PUT /role/:id/perms",
       "mosaic-core PUT /site",
+      "mosaic-core PUT /system/content/home-copy/:key",
+      "mosaic-core PUT /system/content/promotions/:key/draft",
+      "mosaic-core PUT /system/content/promotions/home",
       "mosaic-core PUT /system/deploy/apps/:id/manifest",
       "mosaic-core PUT /system/dictionary-collection/:id",
       "mosaic-core PUT /system/dictionary/:id",
       "mosaic-core PUT /system/i18n/entries/:id",
       "mosaic-core PUT /system/i18n/translation",
       "mosaic-core PUT /system/services/:key",
+      "mosaic-core PUT /system/services/:key/menu-title",
       "mosaic-core PUT /system/short-link/:id",
       "mosaic-core PUT /user",
       "mosaic-core PUT /user/password/reset/:userId",
@@ -1104,6 +1539,7 @@
       "mosaic-core GET /article/:id/can-permanent-delete",
       "mosaic-core GET /article/:id/operation-logs",
       "mosaic-core GET /article/:id/operation-logs/:type",
+      "mosaic-core GET /article/:id/preview-promotion/:versionId",
       "mosaic-core GET /article/deleted/list",
       "mosaic-core GET /article/preview-route",
       "mosaic-core GET /article/scheduled/pending",
@@ -1118,19 +1554,37 @@
       "mosaic-core GET /files/:id/content",
       "mosaic-core GET /files/checkFileExisting",
       "mosaic-core GET /files/list",
+      "mosaic-core GET /manage/content/metadata/groups",
+      "mosaic-core GET /manage/content/metadata/groups/:scope/:key",
+      "mosaic-core GET /system/content/promotions",
+      "mosaic-core GET /system/content/promotions/:key",
+      "mosaic-core GET /system/content/promotions/home",
+      "mosaic-core GET /system/messaging/connections",
+      "mosaic-core GET /system/messaging/direct/routes",
+      "mosaic-core GET /system/messaging/drivers",
+      "mosaic-core GET /system/messaging/languages",
+      "mosaic-core GET /system/messaging/layouts",
+      "mosaic-core GET /system/messaging/scenes",
+      "mosaic-core GET /system/messaging/templates",
       "mosaic-core POST /ai/assist",
       "mosaic-core POST /article",
       "mosaic-core POST /article/:articleId/version/:versionId/revert",
       "mosaic-core POST /article/:id/archive",
+      "mosaic-core POST /article/:id/preview-snapshot/:versionId",
       "mosaic-core POST /article/:id/publish",
       "mosaic-core POST /article/:id/restore",
       "mosaic-core POST /article/:id/translations",
       "mosaic-core POST /category",
       "mosaic-core POST /category/:id/validate-article",
       "mosaic-core POST /files/upload",
+      "mosaic-core POST /system/messaging/layouts",
+      "mosaic-core POST /system/messaging/scenes/:key/preview",
+      "mosaic-core POST /system/messaging/templates",
       "mosaic-core PUT /article/:id",
       "mosaic-core PUT /article/:id/schedule",
-      "mosaic-core PUT /category/:id"
+      "mosaic-core PUT /category/:id",
+      "mosaic-core PUT /manage/content/metadata/groups/:scope/:key/values",
+      "mosaic-core PUT /system/content/promotions/:key/draft"
     ],
     "3:Read-only reviewer": [
       "mosaic-core GET /article",
@@ -1143,6 +1597,7 @@
       "mosaic-core GET /article/:id/can-permanent-delete",
       "mosaic-core GET /article/:id/operation-logs",
       "mosaic-core GET /article/:id/operation-logs/:type",
+      "mosaic-core GET /article/:id/preview-promotion/:versionId",
       "mosaic-core GET /article/deleted/list",
       "mosaic-core GET /article/preview-route",
       "mosaic-core GET /article/scheduled/pending",
@@ -1159,11 +1614,19 @@
       "mosaic-core GET /document/list",
       "mosaic-core GET /files/:id/content",
       "mosaic-core GET /files/list",
-      "mosaic-core GET /site"
+      "mosaic-core GET /manage/content/metadata/groups",
+      "mosaic-core GET /manage/content/metadata/groups/:scope/:key",
+      "mosaic-core GET /site",
+      "mosaic-core GET /system/content/promotions",
+      "mosaic-core GET /system/content/promotions/:key",
+      "mosaic-core GET /system/content/promotions/home",
+      "mosaic-core POST /article/:id/preview-snapshot/:versionId"
     ],
     "4:Operations": [
       "mosaic-core DELETE /system/deploy/apps/:id",
       "mosaic-core DELETE /system/deploy/code-sources/:id",
+      "mosaic-core DELETE /system/deploy/repositories/:id",
+      "mosaic-core DELETE /system/deploy/repositories/:id/grants/:grantId",
       "mosaic-core DELETE /system/deploy/targets/:id",
       "mosaic-core GET /operation-log/detail/:id",
       "mosaic-core GET /operation-log/list",
@@ -1174,11 +1637,30 @@
       "mosaic-core GET /system/application-declarations/:key",
       "mosaic-core GET /system/deploy/apps",
       "mosaic-core GET /system/deploy/apps/:id/integration",
+      "mosaic-core GET /system/deploy/apps/:id/pull-access",
       "mosaic-core GET /system/deploy/code-sources",
       "mosaic-core GET /system/deploy/deployments",
       "mosaic-core GET /system/deploy/health/overview",
+      "mosaic-core GET /system/deploy/repositories",
+      "mosaic-core GET /system/deploy/repositories/:id",
+      "mosaic-core GET /system/deploy/repositories/:id/branches",
+      "mosaic-core GET /system/deploy/repositories/:id/commits",
+      "mosaic-core GET /system/deploy/repositories/:id/manifest",
+      "mosaic-core GET /system/deploy/repositories/connections",
+      "mosaic-core GET /system/deploy/repositories/connections/:id/discover",
+      "mosaic-core GET /system/deploy/repositories/connections/:id/receipts/:receiptId",
       "mosaic-core GET /system/deploy/targets",
       "mosaic-core GET /system/events",
+      "mosaic-core GET /system/messaging/connections",
+      "mosaic-core GET /system/messaging/direct/routes",
+      "mosaic-core GET /system/messaging/drivers",
+      "mosaic-core GET /system/messaging/hooks",
+      "mosaic-core GET /system/messaging/languages",
+      "mosaic-core GET /system/messaging/layouts",
+      "mosaic-core GET /system/messaging/records",
+      "mosaic-core GET /system/messaging/records/:id",
+      "mosaic-core GET /system/messaging/scenes",
+      "mosaic-core GET /system/messaging/templates",
       "mosaic-core GET /system/mf/registry",
       "mosaic-core GET /system/service-applications/:appId/operations",
       "mosaic-core GET /system/services",
@@ -1187,20 +1669,44 @@
       "mosaic-core GET /system/services/status",
       "mosaic-core GET /system/storage/configuration",
       "mosaic-core GET /system/storage/operations",
+      "mosaic-core PATCH /system/deploy/repositories/:id",
+      "mosaic-core PATCH /system/messaging/connections/:id",
+      "mosaic-core PATCH /system/messaging/direct/routes/:channel",
+      "mosaic-core PATCH /system/messaging/hooks/:id",
+      "mosaic-core PATCH /system/messaging/scenes/:key",
       "mosaic-core POST /system/deploy/apps",
       "mosaic-core POST /system/deploy/apps/:id/env-overrides",
       "mosaic-core POST /system/deploy/apps/:id/secret-env",
+      "mosaic-core POST /system/deploy/apps/from-repository",
+      "mosaic-core POST /system/deploy/apps/from-repository/preview",
       "mosaic-core POST /system/deploy/apps/preview",
       "mosaic-core POST /system/deploy/code-sources",
       "mosaic-core POST /system/deploy/code-sources/:id/prepare-repo",
       "mosaic-core POST /system/deploy/code-sources/deploy-keys",
       "mosaic-core POST /system/deploy/deployments/:id/refresh",
       "mosaic-core POST /system/deploy/health/probe",
+      "mosaic-core POST /system/deploy/repositories/:id/grants",
+      "mosaic-core POST /system/deploy/repositories/:id/refresh",
+      "mosaic-core POST /system/deploy/repositories/connections/:id/bind",
+      "mosaic-core POST /system/deploy/repositories/connections/:id/create",
+      "mosaic-core POST /system/deploy/repositories/connections/:id/probe",
       "mosaic-core POST /system/deploy/targets",
       "mosaic-core POST /system/deploy/targets/:id/disable",
       "mosaic-core POST /system/deploy/targets/:id/enable",
       "mosaic-core POST /system/deploy/targets/:id/probe",
       "mosaic-core POST /system/deploy/targets/:id/rotate-token",
+      "mosaic-core POST /system/messaging/connections",
+      "mosaic-core POST /system/messaging/connections/:id/check",
+      "mosaic-core POST /system/messaging/connections/:id/credentials",
+      "mosaic-core POST /system/messaging/connections/:id/receipt",
+      "mosaic-core POST /system/messaging/direct/test/:channel",
+      "mosaic-core POST /system/messaging/hooks",
+      "mosaic-core POST /system/messaging/hooks/:id/signing-secret",
+      "mosaic-core POST /system/messaging/records/:id/refresh",
+      "mosaic-core POST /system/messaging/scenes",
+      "mosaic-core POST /system/messaging/scenes/:key/activate",
+      "mosaic-core POST /system/messaging/scenes/:key/preview",
+      "mosaic-core POST /system/messaging/scenes/:key/test",
       "mosaic-core POST /system/service-applications/:appId/diagnose",
       "mosaic-core PUT /system/deploy/apps/:id/manifest"
     ],
@@ -1209,9 +1715,18 @@
       "mosaic-core GET /system/application-declarations/:key",
       "mosaic-core GET /system/deploy/apps",
       "mosaic-core GET /system/deploy/apps/:id/integration",
+      "mosaic-core GET /system/deploy/apps/:id/pull-access",
       "mosaic-core GET /system/deploy/code-sources",
       "mosaic-core GET /system/deploy/deployments",
       "mosaic-core GET /system/deploy/health/overview",
+      "mosaic-core GET /system/deploy/repositories",
+      "mosaic-core GET /system/deploy/repositories/:id",
+      "mosaic-core GET /system/deploy/repositories/:id/branches",
+      "mosaic-core GET /system/deploy/repositories/:id/commits",
+      "mosaic-core GET /system/deploy/repositories/:id/manifest",
+      "mosaic-core GET /system/deploy/repositories/connections",
+      "mosaic-core GET /system/deploy/repositories/connections/:id/discover",
+      "mosaic-core GET /system/deploy/repositories/connections/:id/receipts/:receiptId",
       "mosaic-core GET /system/deploy/targets",
       "mosaic-core GET /system/events",
       "mosaic-core GET /system/mf/registry",
@@ -1233,6 +1748,7 @@
       "mosaic-core GET /article/:id/can-permanent-delete",
       "mosaic-core GET /article/:id/operation-logs",
       "mosaic-core GET /article/:id/operation-logs/:type",
+      "mosaic-core GET /article/:id/preview-promotion/:versionId",
       "mosaic-core GET /article/deleted/list",
       "mosaic-core GET /article/preview-route",
       "mosaic-core GET /article/scheduled/pending",
@@ -1249,18 +1765,33 @@
       "mosaic-core GET /document/list",
       "mosaic-core GET /files/:id/content",
       "mosaic-core GET /files/list",
+      "mosaic-core GET /manage/content/metadata/groups",
+      "mosaic-core GET /manage/content/metadata/groups/:scope/:key",
       "mosaic-core GET /site",
+      "mosaic-core GET /system/content/promotions",
+      "mosaic-core GET /system/content/promotions/:key",
+      "mosaic-core GET /system/content/promotions/home",
       "mosaic-core GET /system/deploy/apps",
       "mosaic-core GET /system/deploy/apps/:id/integration",
+      "mosaic-core GET /system/deploy/apps/:id/pull-access",
       "mosaic-core GET /system/deploy/code-sources",
       "mosaic-core GET /system/deploy/deployments",
       "mosaic-core GET /system/deploy/health/overview",
+      "mosaic-core GET /system/deploy/repositories",
+      "mosaic-core GET /system/deploy/repositories/:id",
+      "mosaic-core GET /system/deploy/repositories/:id/branches",
+      "mosaic-core GET /system/deploy/repositories/:id/commits",
+      "mosaic-core GET /system/deploy/repositories/:id/manifest",
+      "mosaic-core GET /system/deploy/repositories/connections",
+      "mosaic-core GET /system/deploy/repositories/connections/:id/discover",
+      "mosaic-core GET /system/deploy/repositories/connections/:id/receipts/:receiptId",
       "mosaic-core GET /system/deploy/targets",
       "mosaic-core GET /system/i18n/entries",
       "mosaic-core GET /system/i18n/entries/:id",
       "mosaic-core GET /system/i18n/export",
       "mosaic-core GET /system/i18n/missing",
-      "mosaic-core GET /system/i18n/namespaces"
+      "mosaic-core GET /system/i18n/namespaces",
+      "mosaic-core POST /article/:id/preview-snapshot/:versionId"
     ],
     "7:Growth marketer": [
       "mosaic-core DELETE /article/:articleId/version/:versionId",
@@ -1280,6 +1811,7 @@
       "mosaic-core GET /article/:id/can-permanent-delete",
       "mosaic-core GET /article/:id/operation-logs",
       "mosaic-core GET /article/:id/operation-logs/:type",
+      "mosaic-core GET /article/:id/preview-promotion/:versionId",
       "mosaic-core GET /article/deleted/list",
       "mosaic-core GET /article/preview-route",
       "mosaic-core GET /article/scheduled/pending",
@@ -1294,6 +1826,11 @@
       "mosaic-core GET /files/:id/content",
       "mosaic-core GET /files/checkFileExisting",
       "mosaic-core GET /files/list",
+      "mosaic-core GET /manage/content/metadata/groups",
+      "mosaic-core GET /manage/content/metadata/groups/:scope/:key",
+      "mosaic-core GET /system/content/promotions",
+      "mosaic-core GET /system/content/promotions/:key",
+      "mosaic-core GET /system/content/promotions/home",
       "mosaic-core GET /system/short-link",
       "mosaic-core GET /system/short-link/:id",
       "mosaic-core GET /system/short-link/raw",
@@ -1301,6 +1838,7 @@
       "mosaic-core POST /article",
       "mosaic-core POST /article/:articleId/version/:versionId/revert",
       "mosaic-core POST /article/:id/archive",
+      "mosaic-core POST /article/:id/preview-snapshot/:versionId",
       "mosaic-core POST /article/:id/publish",
       "mosaic-core POST /article/:id/restore",
       "mosaic-core POST /article/:id/translations",
@@ -1311,6 +1849,8 @@
       "mosaic-core PUT /article/:id",
       "mosaic-core PUT /article/:id/schedule",
       "mosaic-core PUT /category/:id",
+      "mosaic-core PUT /manage/content/metadata/groups/:scope/:key/values",
+      "mosaic-core PUT /system/content/promotions/:key/draft",
       "mosaic-core PUT /system/short-link/:id"
     ],
     "匿名:无凭据": [
@@ -1322,8 +1862,14 @@
       "marketing-service GET /health",
       "marketing-service GET /metrics-lite",
       "marketing-service POST /.well-known/mosaic-install",
+      "mosaic-core DELETE /manage/content/app/:appKey/grants/:id",
+      "mosaic-core DELETE /manage/content/app/:appKey/models/:modelKey/records/:recordKey",
+      "mosaic-core DELETE /manage/content/site/models/:modelKey/records/:recordKey",
       "mosaic-core DELETE /user-data/:collection/:key",
       "mosaic-core GET /",
+      "mosaic-core GET /[/:modelKey",
+      "mosaic-core GET /[/:modelKey/records",
+      "mosaic-core GET /[/:modelKey/records/:recordKey",
       "mosaic-core GET /api/debug-sentry",
       "mosaic-core GET /auth/admin/public-config",
       "mosaic-core GET /auth/callback",
@@ -1340,6 +1886,21 @@
       "mosaic-core GET /hooks/deploy",
       "mosaic-core GET /i18n/:namespace",
       "mosaic-core GET /m/contact",
+      "mosaic-core GET /manage/content/app/:appKey/grants",
+      "mosaic-core GET /manage/content/app/:appKey/models",
+      "mosaic-core GET /manage/content/app/:appKey/models/:modelKey",
+      "mosaic-core GET /manage/content/app/:appKey/models/:modelKey/records",
+      "mosaic-core GET /manage/content/app/:appKey/models/:modelKey/records/:recordKey",
+      "mosaic-core GET /manage/content/menus",
+      "mosaic-core GET /manage/content/metadata/references/candidates",
+      "mosaic-core GET /manage/content/scopes",
+      "mosaic-core GET /manage/content/site/models",
+      "mosaic-core GET /manage/content/site/models/:modelKey",
+      "mosaic-core GET /manage/content/site/models/:modelKey/records",
+      "mosaic-core GET /manage/content/site/models/:modelKey/records/:recordKey",
+      "mosaic-core GET /manage/content/system/models",
+      "mosaic-core GET /manage/content/system/models/:key/fields",
+      "mosaic-core GET /manage/content/system/models/navigation",
       "mosaic-core GET /metrics-lite",
       "mosaic-core GET /perm/user/check/:permission",
       "mosaic-core GET /perm/user/codes",
@@ -1350,12 +1911,17 @@
       "mosaic-core GET /public/articles/preview/:id",
       "mosaic-core GET /public/articles/search",
       "mosaic-core GET /public/articles/slug/:slug",
+      "mosaic-core GET /public/content/metadata/groups/:key",
+      "mosaic-core GET /public/content/promotions/home",
       "mosaic-core GET /public/document/:docKey",
+      "mosaic-core GET /public/dynamic-content",
+      "mosaic-core GET /public/dynamic-content/:key",
       "mosaic-core GET /public/form/:slug",
       "mosaic-core GET /public/locale",
       "mosaic-core GET /public/mf/registry",
       "mosaic-core GET /public/short-link/resolve/:token",
       "mosaic-core GET /public/site",
+      "mosaic-core GET /public/site/extensions",
       "mosaic-core GET /public/zone-routes",
       "mosaic-core GET /setup/status",
       "mosaic-core GET /system/services/entries",
@@ -1363,6 +1929,8 @@
       "mosaic-core GET /user-data/:collection",
       "mosaic-core GET /user-data/:collection/:key",
       "mosaic-core GET /user/me",
+      "mosaic-core PATCH /manage/content/app/:appKey/models/:modelKey/records/:recordKey/visibility",
+      "mosaic-core PATCH /manage/content/site/models/:modelKey/records/:recordKey/visibility",
       "mosaic-core POST /auth/admin/logout-all",
       "mosaic-core POST /auth/admin/sso/exchange",
       "mosaic-core POST /auth/discover",
@@ -1383,15 +1951,29 @@
       "mosaic-core POST /document/getAppLatestResource",
       "mosaic-core POST /document/getAppResource",
       "mosaic-core POST /document/getResById/:id",
+      "mosaic-core POST /i18n/text/resolve",
       "mosaic-core POST /login",
       "mosaic-core POST /login/challenge",
       "mosaic-core POST /m/contact/feedback",
+      "mosaic-core POST /manage/content/app/:appKey/models",
+      "mosaic-core POST /manage/content/app/:appKey/models/:modelKey/activate",
+      "mosaic-core POST /manage/content/app/:appKey/models/:modelKey/deactivate",
+      "mosaic-core POST /manage/content/app/:appKey/models/:modelKey/records",
+      "mosaic-core POST /manage/content/metadata/references/preview",
+      "mosaic-core POST /manage/content/site/models/:modelKey/records",
+      "mosaic-core POST /messaging/hooks/:hookId",
+      "mosaic-core POST /messaging/receipts/:connectionId",
       "mosaic-core POST /perm/user/verify",
       "mosaic-core POST /public/form/:slug/entries",
       "mosaic-core POST /setup/initialize",
       "mosaic-core POST /system/deploy/apps/:id/deploy",
       "mosaic-core POST /update/token",
       "mosaic-core PUT /dictionary/:collection/:key",
+      "mosaic-core PUT /manage/content/app/:appKey/grants",
+      "mosaic-core PUT /manage/content/app/:appKey/models/:modelKey/access",
+      "mosaic-core PUT /manage/content/app/:appKey/models/:modelKey/candidate",
+      "mosaic-core PUT /manage/content/app/:appKey/models/:modelKey/records/:recordKey",
+      "mosaic-core PUT /manage/content/site/models/:modelKey/records/:recordKey",
       "mosaic-core PUT /public/locale",
       "mosaic-core PUT /user-data/:collection/:key",
       "mosaic-core PUT /user/me",
@@ -1460,15 +2042,26 @@
     "服务身份:service token": [
       "marketing-service GET /chain-check",
       "mosaic-core GET /internal/mf/registry",
+      "mosaic-core GET /manage/content/self/metadata/groups/:key",
+      "mosaic-core GET /manage/content/self/models",
+      "mosaic-core GET /manage/content/self/models/:modelKey",
+      "mosaic-core GET /manage/content/self/models/:modelKey/records",
+      "mosaic-core GET /manage/content/self/models/:modelKey/records/:recordKey",
+      "mosaic-core GET /manage/messaging/self/messages/:id",
       "mosaic-core GET /service/user-profile/basic/:userId",
       "mosaic-core GET /service/user-profile/full/:userId",
       "mosaic-core POST /auth/internal-introspect",
+      "mosaic-core POST /manage/content/self/models/:modelKey/declarations",
+      "mosaic-core POST /manage/content/self/models/:modelKey/records",
+      "mosaic-core POST /manage/messaging/self/direct/:channel",
+      "mosaic-core POST /manage/messaging/self/messages",
       "mosaic-core POST /service/cache/delete",
       "mosaic-core POST /service/cache/get",
       "mosaic-core POST /service/cache/has",
       "mosaic-core POST /service/cache/set",
       "mosaic-core POST /service/cache/set-many",
       "mosaic-core POST /service/cache/ttl",
+      "mosaic-core PUT /manage/content/self/models/:modelKey/records/:recordKey",
       "order-service POST /create-order",
       "partner-service GET /service-check"
     ],
@@ -1480,6 +2073,7 @@
       "mosaic-core GET /auth/control/connections/archived",
       "mosaic-core GET /auth/control/connections/test",
       "mosaic-core GET /auth/control/identifier-disputes",
+      "mosaic-core GET /auth/control/invitation-delivery",
       "mosaic-core GET /auth/control/readiness",
       "mosaic-core GET /auth/control/summary",
       "mosaic-core GET /auth/credentials",
@@ -1490,6 +2084,7 @@
       "mosaic-core GET /auth/onboarding/integrations",
       "mosaic-core GET /auth/onboarding/integrations/:integrationKey/methods",
       "mosaic-core GET /auth/onboarding/sources/:sourceType/:sourceKey/checks",
+      "mosaic-core PATCH /system/deploy/repositories/connections/:id",
       "mosaic-core POST /auth/control/admin-identities",
       "mosaic-core POST /auth/control/admin-identities/:adminIdentityId/revoke",
       "mosaic-core POST /auth/control/admin-invitations",
@@ -1504,6 +2099,7 @@
       "mosaic-core POST /auth/control/identifier-disputes/:disputeId/review",
       "mosaic-core POST /auth/control/identity-domains",
       "mosaic-core POST /auth/control/identity-domains/:domainKey/link-policy",
+      "mosaic-core POST /auth/control/invitation-delivery",
       "mosaic-core POST /auth/control/realms",
       "mosaic-core POST /auth/control/realms/:realmKey",
       "mosaic-core POST /auth/control/realms/:realmKey/connections",
@@ -1521,6 +2117,7 @@
       "mosaic-core POST /auth/onboarding/sources",
       "mosaic-core POST /auth/onboarding/sources/:sourceType/:sourceKey/configuration",
       "mosaic-core POST /auth/trials/realms/:realmKey/begin",
+      "mosaic-core POST /system/deploy/repositories/connections",
       "mosaic-core PUT /user/:id/super-admin",
       "partner-service DELETE /partners/:partnerId/clear-data",
       "partner-service DELETE /partners/clear-all-data",
