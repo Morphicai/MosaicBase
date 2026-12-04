@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /** Validate current guides; frozen evidence retains its original Git context. */
 import { execFileSync } from 'node:child_process';
-import { readFileSync, existsSync, statSync } from 'node:fs';
+import { readFileSync, existsSync, statSync, readdirSync } from 'node:fs';
 import { dirname, resolve, relative, extname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -49,7 +49,9 @@ export function checkDocumentation(root) {
     // --recurse-submodules, public CI runners) the history is optional context, so missing
     // targets there are not broken links.
     const rel = relative(root, path);
-    if ((rel === 'docs/history' || rel.startsWith('docs/history/')) && !existsSync(resolve(root, 'docs/history'))) return;
+    const historyDir = resolve(root, 'docs/history');
+    const historyHasContent = existsSync(historyDir) && readdirSync(historyDir).some(f => f !== '.git');
+    if ((rel === 'docs/history' || rel.startsWith('docs/history/')) && !historyHasContent) return;
     if (!existsSync(path)) { issues.push(`${file}: missing ${relative(root, path)}`); return; }
     if (fragment && statSync(path).isFile() && ['.md', '.html'].includes(extname(path)) && !anchorIds(path).has(fragment)) issues.push(`${file}: missing anchor ${relative(root, path)}#${fragment}`);
   }
