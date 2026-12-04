@@ -43,6 +43,13 @@ export function checkDocumentation(root) {
     const path = name ? resolve(rooted ? root : dirname(resolve(root, file)), name) : resolve(root, file);
     if (path !== root && !path.startsWith(root + '/')) { issues.push(`${file}: link escapes repository (${target})`); return; }
     links++;
+    // The frozen history lives in a git submodule (docs/history → mosaic-doc). When the
+    // submodule is initialized (or the files are otherwise present) links into it are
+    // validated normally. When the directory is absent entirely (fresh clone without
+    // --recurse-submodules, public CI runners) the history is optional context, so missing
+    // targets there are not broken links.
+    const rel = relative(root, path);
+    if ((rel === 'docs/history' || rel.startsWith('docs/history/')) && !existsSync(resolve(root, 'docs/history'))) return;
     if (!existsSync(path)) { issues.push(`${file}: missing ${relative(root, path)}`); return; }
     if (fragment && statSync(path).isFile() && ['.md', '.html'].includes(extname(path)) && !anchorIds(path).has(fragment)) issues.push(`${file}: missing anchor ${relative(root, path)}#${fragment}`);
   }
