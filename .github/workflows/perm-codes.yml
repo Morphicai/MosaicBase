@@ -40,7 +40,8 @@ jobs:
       - name: 安装并构建权限包
         run: |
           pnpm install --filter @mosaic-base/platform-permissions... --filter @mosaic-base/core... --frozen-lockfile
-          # seed-definitions imports the compiled brand package.
+          # seed-definitions imports the compiled brand and site-contract packages.
+          pnpm --filter @mosaic-base/site-contract build
           pnpm --filter @mosaic-base/brand build
           pnpm --filter @mosaic-base/permission build
           pnpm --filter @mosaic-base/platform-permissions build
