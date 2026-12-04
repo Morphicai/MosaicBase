@@ -65,6 +65,18 @@ PRODUCTION.env
 **/.env.*.local
 .env.auth-provisioning.local
 .env.auth-e2e.local
+
+# Key material and local deployment artifacts (never commit)
+*.pem
+*.key
+*.p12
+*.pfx
+*.jks
+id_rsa*
+id_ed25519*
+.mosaic-cms-dev/
+*.deployed-commit
+
 !*.env.example
 !env.example
 
