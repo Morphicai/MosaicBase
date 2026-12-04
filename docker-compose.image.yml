@@ -1,0 +1,21 @@
+# Image-mode override: run published images instead of building from source.
+#
+#   MOSAIC_STACK_IMAGES=1 MOSAIC_IMAGE_TAG=<tag> deploy/stack.sh
+#   docker compose --env-file .env -f docker-compose.cms.yml -f docker-compose.image.yml up -d --no-build
+#
+# Images: ghcr.io/morphicai/morphix-cms-{core,portal,admin,default-site}
+# Tags:   a release such as v0.1.0 (pin this for production), sha-<commit> (immutable), or
+#         latest (main; evaluation only). PostgreSQL stays the bundled image from the base file.
+services:
+  core:
+    build: !reset null
+    image: ghcr.io/morphicai/morphix-cms-core:${MOSAIC_IMAGE_TAG:-latest}
+  portal:
+    build: !reset null
+    image: ghcr.io/morphicai/morphix-cms-portal:${MOSAIC_IMAGE_TAG:-latest}
+  admin:
+    build: !reset null
+    image: ghcr.io/morphicai/morphix-cms-admin:${MOSAIC_IMAGE_TAG:-latest}
+  default-site:
+    build: !reset null
+    image: ghcr.io/morphicai/morphix-cms-default-site:${MOSAIC_IMAGE_TAG:-latest}

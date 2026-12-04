@@ -26,6 +26,14 @@ case "${MOSAIC_STACK_DATABASE:-bundled}" in
     external) COMPOSE+=(-f docker-compose.external-postgres.yml) ;;
     *) printf >&2 '%s\n' 'MOSAIC_STACK_DATABASE must be bundled or external'; exit 1 ;;
 esac
+# Image mode: run published images instead of building from source. The override file maps
+# each service to ghcr.io/morphicai/morphix-cms-<role>:<tag>; set MOSAIC_IMAGE_TAG to pin a
+# release (a version tag or sha-<commit>). Nothing is built, so no checkout of the source is
+# required on the host beyond the compose files and this launcher.
+if [ "${MOSAIC_STACK_IMAGES:-0}" = 1 ]; then
+    COMPOSE+=(-f docker-compose.image.yml)
+    export MOSAIC_IMAGE_TAG="${MOSAIC_IMAGE_TAG:-latest}"
+fi
 WAIT_SECS="${MOSAIC_STACK_WAIT_SECS:-180}"
 
 log() { printf '[stack] %s\n' "$*"; }
@@ -120,8 +128,14 @@ case "$cmd" in
     up|"")
         need_tools
         [ -f "$ENV_FILE" ] || gen_env
-        log "增量构建 + 启动(依赖层未变时构建很快)…"
-        DOCKER_BUILDKIT=1 "${COMPOSE[@]}" up -d --build --wait --wait-timeout "$WAIT_SECS"
+        if [ "${MOSAIC_STACK_IMAGES:-0}" = 1 ]; then
+            log "拉取镜像 ${MOSAIC_IMAGE_TAG:-latest} 并启动(不构建)…"
+            "${COMPOSE[@]}" pull --quiet
+            "${COMPOSE[@]}" up -d --no-build --wait --wait-timeout "$WAIT_SECS"
+        else
+            log "增量构建 + 启动(依赖层未变时构建很快)…"
+            DOCKER_BUILDKIT=1 "${COMPOSE[@]}" up -d --build --wait --wait-timeout "$WAIT_SECS"
+        fi
         summary
         ;;
     status)
