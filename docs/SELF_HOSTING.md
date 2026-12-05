@@ -34,9 +34,9 @@ Key points:
 - **Only Portal (8086) and Admin (8090) are ever public.** Core, Default Site and PostgreSQL
   always bind to loopback (single image) or the private container network (multi-container).
 - **Do not mix models on one data set.** Moving from single image to multi-container requires
-  updating service-catalog addresses (loopback → service names). A dedicated migration guide is
-  tracked in `add-single-image-deployment` task 8.5; until it lands, update the service-catalog
-  rows manually via the Admin console after restoring data.
+  updating service-catalog addresses (loopback → service names). Use
+  `deploy/migrate-single-to-multi.sh` to rewrite them through the management API, or update
+  the service-catalog rows manually via the Admin console after restoring data.
 
 ## Default stack and support boundary
 
