@@ -37,7 +37,8 @@ export const mediaDatabaseProviders: Provider[] = [
         async useFactory(platform: Connection) {
             const url = process.env.MOSAIC_CONTENT_POSTGRES_URL;
             if (!url) return platform;
-            if (platform.options.type !== "postgres") throw new Error("Media content storage requires PostgreSQL");
+            // 媒体元数据存储到内容库（PG），平台库可以是 SQLite/MySQL/PostgreSQL
+            // 不再强制平台连接必须 PostgreSQL
 
             let database = "configured database";
             try {

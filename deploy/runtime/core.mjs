@@ -8,10 +8,11 @@ import { loadBundledDatabases } from './database.mjs';
 process.umask(0o077);
 const root = resolve(import.meta.dirname, '../..');
 loadBundledDatabases(process.env);
+// 生产模式要求内容引擎启用（PostgreSQL），但平台库可以是 SQLite/MySQL/PostgreSQL
 if (process.env.NODE_ENV === 'production' && (
-    process.env.DATABASE_PROVIDER !== 'postgresql' || !process.env.MOSAIC_CONTENT_POSTGRES_URL || !process.env.MOSAIC_CONTENT_SECRET || process.env.MOSAIC_PAYLOAD_SQLITE_PILOT_DIR
+    !process.env.MOSAIC_CONTENT_POSTGRES_URL || !process.env.MOSAIC_CONTENT_SECRET || process.env.MOSAIC_PAYLOAD_SQLITE_PILOT_DIR
 )) {
-    throw new Error('Production Core requires the PostgreSQL platform and content profile');
+    throw new Error('Production Core requires the PostgreSQL content profile');
 }
 if (process.env.MOSAIC_DEFAULT_COMPOSITION !== 'false') {
     const composition = defaultComposition(process.env);

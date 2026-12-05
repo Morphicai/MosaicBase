@@ -183,8 +183,9 @@ export class ContentEngine implements OnModuleInit, OnModuleDestroy {
 
     private postgresAdapter(load: NodeRequire, connectionString: string) {
         const secret = process.env.MOSAIC_CONTENT_SECRET;
-        if (process.env.DATABASE_PROVIDER !== "postgresql" || !secret || secret.length < 32) {
-            throw new Error("PostgreSQL content requires the PostgreSQL platform provider and MOSAIC_CONTENT_SECRET");
+        // 内容引擎必须 PostgreSQL，但平台库可以是 SQLite/MySQL/PostgreSQL
+        if (!secret || secret.length < 32) {
+            throw new Error("PostgreSQL content requires MOSAIC_CONTENT_SECRET (≥32 chars)");
         }
         const { postgresAdapter } = load("@payloadcms/db-postgres");
         return { secret, db: postgresAdapter({
