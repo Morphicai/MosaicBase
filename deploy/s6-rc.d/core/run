@@ -1,0 +1,4 @@
+#!/command/execlineb -P
+s6-setuidgid mosaic-core
+cd /app/packages/core
+exec env LOG_DIR=/data/logs node /app/deploy/runtime/core.mjs

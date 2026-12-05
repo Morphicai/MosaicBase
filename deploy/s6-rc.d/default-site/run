@@ -1,0 +1,4 @@
+#!/command/execlineb -P
+s6-setuidgid mosaic-site
+cd /app/packages/default-site/packages/default-site
+exec env PORT=8184 HOSTNAME=127.0.0.1 MOSAIC_API_URL=http://127.0.0.1:8084/api MOSAIC_PORTAL_BASE_URL=http://127.0.0.1:8086 node node_modules/next/dist/bin/next start --hostname 127.0.0.1

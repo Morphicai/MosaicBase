@@ -64,6 +64,9 @@ deploy/*
 !deploy/entrypoint
 !deploy/runtime
 !deploy/storage
+!deploy/s6-rc.d
+!deploy/s6-scripts
+!deploy/postgres
 deploy/storage/*
 !deploy/storage/rustfs-entrypoint.sh
 docs

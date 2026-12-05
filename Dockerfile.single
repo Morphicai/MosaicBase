@@ -1,0 +1,178 @@
+# syntax=docker/dockerfile:1
+# ─────────────────────────────────────────────────────────────────────────────
+# Mosaic Base 单镜像：Core + Portal + Admin + Default Site + PostgreSQL
+# 使用 s6-overlay 管理进程，内置 PG 仅供内容引擎，平台库默认 SQLite
+# ─────────────────────────────────────────────────────────────────────────────
+
+FROM node:22.23.3-alpine AS base
+ENV PNPM_HOME="/pnpm" PATH="/pnpm:$PATH"
+RUN npm install -g pnpm@9.15.4
+WORKDIR /app
+
+# ── 依赖层：安装选定应用及其构建依赖 ──
+FROM base AS dependencies
+RUN apk add --no-cache python3 make g++
+COPY package.json pnpm-lock.yaml pnpm-workspace.yaml .pnpmfile.cjs .npmrc ./
+COPY patches/ patches/
+COPY packages/auth-provider-contract/package.json packages/auth-provider-contract/
+COPY packages/auth-sdk/package.json packages/auth-sdk/
+COPY packages/auth-ui/package.json packages/auth-ui/
+COPY packages/brand/package.json packages/brand/
+COPY packages/cache-contract/package.json packages/cache-contract/
+COPY packages/cache-redis/package.json packages/cache-redis/
+COPY packages/client-sdk/package.json packages/client-sdk/
+COPY packages/common/package.json packages/common/
+COPY packages/core/package.json packages/core/
+COPY packages/database-config/package.json packages/database-config/
+COPY packages/default-site/package.json packages/default-site/
+COPY packages/mosaic-admin/package.json packages/mosaic-admin/
+COPY packages/permission/package.json packages/permission/
+COPY packages/platform-permissions/package.json packages/platform-permissions/
+COPY packages/portal/package.json packages/portal/
+COPY packages/repository-provider/package.json packages/repository-provider/
+COPY packages/server-sdk/package.json packages/server-sdk/
+COPY packages/shell/package.json packages/shell/
+COPY packages/site-contract/package.json packages/site-contract/
+COPY packages/site-kit/package.json packages/site-kit/
+RUN pnpm install --frozen-lockfile
+
+# ── 构建层：编译全部应用（复用主 Dockerfile 的依赖顺序）──
+FROM dependencies AS builder
+ENV NODE_ENV=production NEXT_TELEMETRY_DISABLED=1 GENERATE_SOURCEMAP=false
+COPY . .
+RUN pnpm --filter @mosaic-base/common run build \
+    && pnpm --filter @mosaic-base/brand run build \
+    && pnpm --filter @mosaic-base/cache-contract run build \
+    && pnpm --filter @mosaic-base/cache-redis run build \
+    && pnpm --filter @mosaic-base/database-config run build \
+    && pnpm --filter @mosaic-base/permission run build \
+    && pnpm --filter @mosaic-base/platform-permissions run build \
+    && pnpm --filter @mosaic-base/repository-provider run build \
+    && pnpm --filter @mosaic-base/site-contract run build \
+    && pnpm --filter @mosaic-base/auth-provider-contract run build \
+    && pnpm --filter @mosaic-base/shell run build:mf \
+    && pnpm --filter @mosaic-base/server-sdk run build \
+    && pnpm --filter @mosaic-base/auth-sdk run build:mf \
+    && pnpm --filter @mosaic-base/auth-ui run build \
+    && pnpm --filter @mosaic-base/client-sdk run build:mf \
+    && pnpm --filter @mosaic-base/site-kit run build \
+    && pnpm --filter @mosaic-base/core run build \
+    && pnpm --filter @mosaic-base/default-site run build \
+    && pnpm --filter @mosaic-base/portal run build \
+    && pnpm --filter @mosaic-base/admin run build
+
+# 打包各应用的运行时闭包
+RUN --mount=type=cache,id=pnpm-store,target=/pnpm/store \
+    CI=true pnpm install --prod --frozen-lockfile --offline --ignore-scripts --store-dir=/pnpm/store \
+    --filter @mosaic-base/core... --filter @mosaic-base/portal... --filter @mosaic-base/admin... --filter @mosaic-base/default-site... \
+    && node scripts/package-cms-runtime.mjs
+
+# ── s6-overlay 下载层 ──
+FROM alpine:3.21 AS s6-downloader
+ARG S6_OVERLAY_VERSION=3.2.0.2
+ARG TARGETARCH
+RUN apk add --no-cache curl xz && \
+    case "${TARGETARCH}" in \
+      amd64) S6_ARCH=x86_64 ;; \
+      arm64) S6_ARCH=aarch64 ;; \
+      *) echo "Unsupported arch: ${TARGETARCH}" && exit 1 ;; \
+    esac && \
+    curl -fsSL "https://github.com/just-containers/s6-overlay/releases/download/v${S6_OVERLAY_VERSION}/s6-overlay-noarch.tar.xz" -o /tmp/s6-noarch.tar.xz && \
+    curl -fsSL "https://github.com/just-containers/s6-overlay/releases/download/v${S6_OVERLAY_VERSION}/s6-overlay-${S6_ARCH}.tar.xz" -o /tmp/s6-arch.tar.xz
+
+# ── PostgreSQL 运行时层 ──
+FROM postgres:15-alpine AS postgres-runtime
+
+# ── 单镜像运行时 ──
+FROM node:22.23.3-alpine AS single-runtime
+ENV NODE_ENV=production \
+    PNPM_HOME="/pnpm" \
+    PATH="/pnpm:$PATH" \
+    S6_BEHAVIOUR_IF_STAGE2_FAILS=2 \
+    S6_CMD_WAIT_FOR_SERVICES_MAXTIME=600000
+
+# 安装 PostgreSQL 运行时（Alpine 3.24 使用 postgresql16）
+RUN apk add --no-cache \
+    postgresql16 \
+    postgresql16-contrib \
+    su-exec \
+    bash \
+    curl \
+    openssl
+
+# 安装 s6-overlay
+COPY --from=s6-downloader /tmp/s6-noarch.tar.xz /tmp/
+COPY --from=s6-downloader /tmp/s6-arch.tar.xz /tmp/
+RUN tar -C / -Jxpf /tmp/s6-noarch.tar.xz && \
+    tar -C / -Jxpf /tmp/s6-arch.tar.xz && \
+    rm /tmp/s6-*.tar.xz
+
+# 创建各服务的运行用户（postgres 组已由 postgresql16 包创建）
+RUN adduser -u 999 -G postgres -D -H postgres 2>/dev/null || true && \
+    addgroup -g 1001 mosaic-core && adduser -u 1001 -G mosaic-core -D -H mosaic-core && \
+    addgroup -g 1002 mosaic-portal && adduser -u 1002 -G mosaic-portal -D -H mosaic-portal && \
+    addgroup -g 1003 mosaic-admin && adduser -u 1003 -G mosaic-admin -D -H mosaic-admin && \
+    addgroup -g 1004 mosaic-site && adduser -u 1004 -G mosaic-site -D -H mosaic-site
+
+# 复制应用产物
+WORKDIR /app
+COPY --from=builder --chown=mosaic-core:mosaic-core /out/core ./packages/core/
+COPY --from=builder --chown=mosaic-portal:mosaic-portal /out/portal ./packages/portal/
+COPY --from=builder --chown=mosaic-admin:mosaic-admin /out/admin ./packages/mosaic-admin/
+COPY --from=builder --chown=mosaic-site:mosaic-site /out/default-site ./packages/default-site/
+
+# 调整目录结构：core.mjs 期望 packages/core/dist 但实际是 packages/core/packages/core/dist
+RUN ln -sf /app/packages/core/packages/core/dist /app/packages/core/dist && \
+    ln -sf /app/packages/core/packages /app/packages/core/node_modules/.pnpm && \
+    ln -sf /app/packages/core/mf /app/mf && \
+    chown -R mosaic-core:mosaic-core /app/packages/core/dist /app/mf
+
+# 复制部署运行时脚本
+COPY --chown=mosaic-core:mosaic-core deploy/runtime/ ./deploy/runtime/
+COPY --chown=root:root deploy/postgres/initialize.sh ./deploy/postgres/initialize.sh
+
+# 复制 s6 服务定义和脚本
+COPY deploy/s6-rc.d/ /etc/s6-overlay/s6-rc.d/
+COPY deploy/s6-scripts/ /etc/s6-scripts/
+RUN chmod +x /etc/s6-scripts/*.sh
+
+# 创建数据目录
+RUN mkdir -p /data/postgres /data/postgres-credentials /data/media /data/logs /data/identities /data/sqlite && \
+    chown -R postgres:postgres /data/postgres && \
+    chown -R mosaic-core:mosaic-core /data/postgres-credentials /data/identities /data/logs && \
+    chown -R mosaic-core:mosaic-core /data/media && \
+    chown -R mosaic-core:mosaic-core /data/sqlite && \
+    chmod 700 /data/postgres && \
+    chmod 700 /data/postgres-credentials
+
+# 环境变量默认值
+ENV APP_PORT=8084 \
+    APP_LISTEN_HOST=127.0.0.1 \
+    DATABASE_PROVIDER=sqlite \
+    SQLITE_DATABASE_PATH=/data/sqlite/platform.sqlite \
+    STORAGE_PROVIDER=local \
+    STORAGE_DATA_DIR=/data/media \
+    CACHE_PROVIDER=memory \
+    AUTH_STATE_PROVIDER=database \
+    LOG_DIR=/data/logs \
+    LOG4JS_LOG_DIR=/data/logs \
+    DB_SYNCHRONIZE=false \
+    TEST_MODE=false \
+    BACKUP_ENABLED=false \
+    MOSAIC_MF_OFFICIAL_ROOT=/app/mf/official \
+    MOSAIC_MF_STORE=/data/mf-artifacts \
+    POSTGRES_HOST=127.0.0.1 \
+    POSTGRES_PORT=5432 \
+    MOSAIC_CONTENT_POSTGRES_URL=postgresql://mosaic_content@127.0.0.1:5432/mosaic_content \
+    MOSAIC_BUNDLED_DATABASE_SECRETS_DIR=/data/postgres-credentials \
+    MOSAIC_BOOTSTRAP_IDENTITY_DIR=/data/identities \
+    MOSAIC_API_URL=http://127.0.0.1:8084/api \
+    MOSAIC_ADMIN_BASE_URL=http://127.0.0.1:8090 \
+    MOSAIC_PORTAL_BASE_URL=http://127.0.0.1:8086 \
+    MOSAIC_SITE_URL=http://127.0.0.1:8184 \
+    GATEWAY_PUBLIC_ORIGIN=http://127.0.0.1:8084
+
+VOLUME /data
+EXPOSE 8086 8090
+
+ENTRYPOINT ["/init"]
