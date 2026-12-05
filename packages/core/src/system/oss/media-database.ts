@@ -36,6 +36,7 @@ export const mediaDatabaseProviders: Provider[] = [
         inject: [Connection],
         async useFactory(platform: Connection) {
             const url = process.env.MOSAIC_CONTENT_POSTGRES_URL;
+            console.log('[media-database] useFactory called, URL:', url ? url.replace(/:[^:@]+@/, ':***@') : 'NOT SET');
             if (!url) return platform;
             // 媒体元数据存储到内容库（PG），平台库可以是 SQLite/MySQL/PostgreSQL
             // 不再强制平台连接必须 PostgreSQL
@@ -57,6 +58,9 @@ export const mediaDatabaseProviders: Provider[] = [
                 });
                 return await connection.connect();
             } catch (error) {
+                console.error('[media-database] Connection error:', error);
+                console.error('[media-database] Error code:', (error as NodeJS.ErrnoException)?.code);
+                console.error('[media-database] Error message:', (error as Error)?.message);
                 const reason = postgresConnectionFailures.get((error as NodeJS.ErrnoException)?.code) ?? "connection failed";
                 throw new Error(`Media catalog cannot connect to Postgres content database (${database}): ${reason}`);
             }

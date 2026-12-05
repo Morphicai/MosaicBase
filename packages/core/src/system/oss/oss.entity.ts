@@ -110,6 +110,6 @@ export class OssEntity {
     public cdnUrl?: string;
 
     @ApiProperty({ description: "上传时间" })
-    @CreateDateColumn({ type: "datetime", name: "create_date", comment: "创建时间" })
+    @CreateDateColumn({ name: "create_date", comment: "创建时间" })
     createDate: Date;
 }

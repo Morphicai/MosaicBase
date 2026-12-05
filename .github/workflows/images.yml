@@ -1,7 +1,7 @@
 name: Images
 
 # Builds the four application images from the canonical root Dockerfile and publishes them to
-# GHCR (ghcr.io/morphicai/morphix-cms-{core,portal,admin,default-site}).
+# GHCR (ghcr.io/morphicai/mosaic-{core,portal,admin,default-site}).
 #
 # Tags written per image:
 #   sha-<12-char commit>   every build (push to main, PR, tag) — immutable, what deployments pin
@@ -38,7 +38,7 @@ permissions:
 
 env:
   REGISTRY: ghcr.io
-  IMAGE_PREFIX: morphicai/morphix-cms
+  IMAGE_PREFIX: morphicai/mosaic
 
 jobs:
   build:

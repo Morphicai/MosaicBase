@@ -18,13 +18,27 @@ chown postgres:postgres "$PG_DATA"
 chown mosaic-core:mosaic-core "$PG_CREDS" "$IDENTITIES" "$SQLITE_DIR"
 chmod 700 "$PG_DATA" "$PG_CREDS"
 
-# 生成密钥的辅助函数
+# 生成密钥的辅助函数（hex 格式）
 generate_secret() {
     local file=$1
     local length=${2:-64}
     if [ ! -f "$file" ]; then
         echo "[init-secrets] Generating $(basename "$file")..."
         openssl rand -hex $((length / 2)) > "$file.tmp"
+        mv "$file.tmp" "$file"
+        chmod 600 "$file"
+    else
+        echo "[init-secrets] $(basename "$file") already exists"
+    fi
+}
+
+# 生成 base64 格式密钥（与 stack.sh 的 randomBytes(32).toString('base64') 一致）
+generate_base64_secret() {
+    local file=$1
+    local bytes=${2:-32}
+    if [ ! -f "$file" ]; then
+        echo "[init-secrets] Generating $(basename "$file") (base64 ${bytes}B)..."
+        openssl rand -base64 "$bytes" > "$file.tmp"
         mv "$file.tmp" "$file"
         chmod 600 "$file"
     else
@@ -44,36 +58,33 @@ generate_secret "$IDENTITIES/CLIENT_USER_JWT_SECRET" 64
 generate_secret "$IDENTITIES/CRYPTO_SECRET" 64
 generate_secret "$IDENTITIES/SERVICE_TOKEN_SECRET" 64
 generate_secret "$IDENTITIES/MOSAIC_INTERNAL_CALL_SECRET" 64
-generate_secret "$IDENTITIES/AUTH_SECRET_ENCRYPTION_KEY" 44  # Base64 32 bytes
-generate_secret "$IDENTITIES/AUTH_IDENTIFIER_LOOKUP_KEY" 44
+generate_base64_secret "$IDENTITIES/AUTH_SECRET_ENCRYPTION_KEY" 32
+generate_base64_secret "$IDENTITIES/AUTH_IDENTIFIER_LOOKUP_KEY" 32
 generate_secret "$IDENTITIES/MOSAIC_PREVIEW_SECRET" 64
 chown mosaic-core:mosaic-core "$IDENTITIES"/*
 
-# 导出环境变量供后续服务使用
-export SERVICE_TOKEN_SECRET=$(cat "$IDENTITIES/SERVICE_TOKEN_SECRET")
-export JWT_SECRET=$(cat "$IDENTITIES/JWT_SECRET")
-export CLIENT_USER_JWT_SECRET=$(cat "$IDENTITIES/CLIENT_USER_JWT_SECRET")
-export CRYPTO_SECRET=$(cat "$IDENTITIES/CRYPTO_SECRET")
-export MOSAIC_INTERNAL_CALL_SECRET=$(cat "$IDENTITIES/MOSAIC_INTERNAL_CALL_SECRET")
-export AUTH_SECRET_ENCRYPTION_KEY=$(cat "$IDENTITIES/AUTH_SECRET_ENCRYPTION_KEY")
-export AUTH_IDENTIFIER_LOOKUP_KEY=$(cat "$IDENTITIES/AUTH_IDENTIFIER_LOOKUP_KEY")
-export MOSAIC_PREVIEW_SECRET=$(cat "$IDENTITIES/MOSAIC_PREVIEW_SECRET")
-export MOSAIC_CONTENT_SECRET=$(cat "$PG_CREDS/content-secret")
+# 按消费者分发共享密钥（与 compose 的环境变量注入等价，
+# 但用文件 + 分 UID 属主实现隔离）：
+# - portal / default-site 需要 MOSAIC_INTERNAL_CALL_SECRET（目录请求内部头）
+# - admin 需要 MOSAIC_PREVIEW_SECRET（预览）
+distribute_secret() {
+    local key=$1
+    local consumer=$2
+    local uid=$3
+    local dir="$IDENTITIES/consumer-$consumer"
+    mkdir -p "$dir"
+    cp "$IDENTITIES/$key" "$dir/$key"
+    chown -R "$uid:$uid" "$dir"
+    chmod 700 "$dir"
+    chmod 600 "$dir/$key"
+}
+distribute_secret MOSAIC_INTERNAL_CALL_SECRET portal 1002
+distribute_secret MOSAIC_INTERNAL_CALL_SECRET default-site 1004
+distribute_secret MOSAIC_PREVIEW_SECRET admin 1003
 
-# 写入环境文件供 s6 服务使用
-cat > /run/mosaic-env <<EOF
-SERVICE_TOKEN_SECRET=$SERVICE_TOKEN_SECRET
-JWT_SECRET=$JWT_SECRET
-CLIENT_USER_JWT_SECRET=$CLIENT_USER_JWT_SECRET
-CRYPTO_SECRET=$CRYPTO_SECRET
-MOSAIC_INTERNAL_CALL_SECRET=$MOSAIC_INTERNAL_CALL_SECRET
-AUTH_SECRET_ENCRYPTION_KEY=$AUTH_SECRET_ENCRYPTION_KEY
-AUTH_IDENTIFIER_LOOKUP_KEY=$AUTH_IDENTIFIER_LOOKUP_KEY
-MOSAIC_PREVIEW_SECRET=$MOSAIC_PREVIEW_SECRET
-MOSAIC_CONTENT_SECRET=$MOSAIC_CONTENT_SECRET
-EOF
-chmod 600 /run/mosaic-env
-chown mosaic-core:mosaic-core /run/mosaic-env
+# 注意：不在此导出环境变量——s6 各服务以独立 UID 运行，
+# 由各自的 run 脚本从身份文件读取（按 UID 隔离），
+# 避免把主密钥放进所有服务共享的环境。
 
 # 创建 PostgreSQL socket 目录
 mkdir -p /run/postgresql
@@ -120,12 +131,19 @@ EOF
     PLATFORM_PASS=$(cat "$PG_CREDS/platform-password")
     CONTENT_PASS=$(cat "$PG_CREDS/content-password")
 
+    # 临时实例用 socket trust 连接（仅 initdb 阶段，仅限 postgres 超级用户）。
+    # 建库完成后立即将 local 也改为 scram，避免任意本地进程免密以应用角色连库。
     su-exec postgres psql -h /run/postgresql -U postgres <<SQL
 CREATE ROLE mosaic_platform LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE PASSWORD '$PLATFORM_PASS';
 CREATE ROLE mosaic_content LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE PASSWORD '$CONTENT_PASS';
 CREATE DATABASE mosaic_content OWNER mosaic_content;
 REVOKE CONNECT ON DATABASE mosaic_content FROM PUBLIC;
 SQL
+
+    # 收紧 local 认证：仅允许 postgres 超级用户 trust，其余全部 scram-sha-256。
+    # 应用角色（mosaic_content/mosaic_platform）此后必须凭密码连接，
+    # 与「只有 Core 能读 PG 密码」的 UID 隔离设计一致。
+    sed -i -E 's/^local[[:space:]]+all[[:space:]]+all[[:space:]]+trust/local   all             postgres                                trust\nlocal   all             all                                     scram-sha-256/' "$PG_DATA/pg_hba.conf"
 
     # 停止临时实例（s6 会启动正式实例）
     echo "[init-secrets] Stopping temporary PostgreSQL instance..."

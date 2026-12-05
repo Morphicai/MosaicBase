@@ -29,7 +29,7 @@
 - PID 1：正确转发 SIGTERM、回收僵尸进程
 - 进程守护：崩溃自动重启（带退避策略）
 - 启动顺序：s6-rc 依赖关系（PostgreSQL → Core → Portal/Admin/Site）
-- 日志聚合：s6-log 给每个服务加前缀
+- 日志聚合：各服务启动 banner 带 `[core]`/`[portal]` 等前缀；应用日志统一输出到容器 stdout（`docker logs` 查看），用服务名 grep 过滤。不为每个服务引入独立 s6-log pipeline（避免额外进程和信号复杂度）
 
 **替代方案**：
 - supervisord：Python 进程、信号处理差

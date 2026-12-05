@@ -7,7 +7,14 @@ import { loadBundledDatabases } from './database.mjs';
 // Deployment-time provisioning; there is no HTTP endpoint for obtaining service secrets.
 process.umask(0o077);
 const root = resolve(import.meta.dirname, '../..');
-loadBundledDatabases(process.env);
+console.log('[core.mjs] Calling loadBundledDatabases...');
+try {
+    loadBundledDatabases(process.env);
+    console.log('[core.mjs] loadBundledDatabases OK, URL has password:', new URL(process.env.MOSAIC_CONTENT_POSTGRES_URL).password.length > 0);
+} catch(e) {
+    console.error('[core.mjs] loadBundledDatabases FAILED:', e.message);
+    throw e;
+}
 // 生产模式要求内容引擎启用（PostgreSQL），但平台库可以是 SQLite/MySQL/PostgreSQL
 if (process.env.NODE_ENV === 'production' && (
     !process.env.MOSAIC_CONTENT_POSTGRES_URL || !process.env.MOSAIC_CONTENT_SECRET || process.env.MOSAIC_PAYLOAD_SQLITE_PILOT_DIR

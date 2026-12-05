@@ -23,7 +23,11 @@ export class ContentInstallationService {
         private readonly categories: CategoryService,
     ) {}
 
-    get enabled() { return this.content.supportsTransactions; }
+    get enabled() {
+        // 只有平台库和内容库都是 PostgreSQL 时才启用安装配对。
+        // 单镜像模式（SQLite 平台 + PG 内容）下跳过此机制。
+        return this.content.supportsTransactions && this.platform.options.type === "postgres";
+    }
 
     async lock(runner: QueryRunner): Promise<void> {
         await runner.query("SELECT pg_advisory_xact_lock($1::bigint)", [SETUP_LOCK]);

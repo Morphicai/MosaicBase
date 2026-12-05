@@ -27,7 +27,7 @@ case "${MOSAIC_STACK_DATABASE:-bundled}" in
     *) printf >&2 '%s\n' 'MOSAIC_STACK_DATABASE must be bundled or external'; exit 1 ;;
 esac
 # Image mode: run published images instead of building from source. The override file maps
-# each service to ghcr.io/morphicai/morphix-cms-<role>:<tag>; set MOSAIC_IMAGE_TAG to pin a
+# each service to ghcr.io/morphicai/mosaic-<role>:<tag>; set MOSAIC_IMAGE_TAG to pin a
 # release (a version tag or sha-<commit>). Nothing is built, so no checkout of the source is
 # required on the host beyond the compose files and this launcher.
 if [ "${MOSAIC_STACK_IMAGES:-0}" = 1 ]; then

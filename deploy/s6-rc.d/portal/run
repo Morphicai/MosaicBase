@@ -1,4 +1,4 @@
 #!/command/execlineb -P
 s6-setuidgid mosaic-portal
 cd /app/packages/portal/packages/portal
-exec env PORT=8086 HOSTNAME=0.0.0.0 MOSAIC_API_URL=http://127.0.0.1:8084/api MOSAIC_SITE_URL=http://127.0.0.1:8184 MOSAIC_ADMIN_BASE_URL=http://127.0.0.1:8090 MOSAIC_PORTAL_BASE_URL=http://127.0.0.1:8086 node dist/main.js
+exec env PORT=8086 HOSTNAME=0.0.0.0 /etc/s6-scripts/run-portal.sh

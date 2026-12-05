@@ -10,6 +10,28 @@ state. Redis 7.4.11 is an optional add-on. Scope and evidence live in the
 public demo exists yet, so public HTTPS and a final same-version candidate still need their own
 verification.
 
+## Deployment modes at a glance
+
+Mosaic Base supports three consumption paths. Choose based on your goal:
+
+| Scenario | Platform DB (TypeORM) | Content DB (Payload) | Secret source | Entry |
+| --- | --- | --- | --- | --- |
+| **Single image** (evaluation / small prod) | SQLite file (default) or external PG/MySQL | Built-in PostgreSQL | Auto-generated at first run, stored in `/data` | `docker run` or Coolify |
+| **Multi-container** (production / cluster) | PostgreSQL (built-in or external) | PostgreSQL (same or external) | `.env` (explicit, `:?` required) | `deploy/stack.sh` or Compose |
+| **Local dev** (source iteration) | SQLite file | SQLite pilot (loopback only) | Local `.env` | `pnpm dev:cms` |
+
+Key points:
+
+- **Content engine always needs PostgreSQL** in production. The single image ships one built-in
+  PostgreSQL instance used *only* for content; the platform database is independent and defaults
+  to SQLite so a first run needs zero external services.
+- **Secrets are never printed or committed.** Single image generates them on first run and keeps
+  them in the `/data` volume; multi-container reads them from `.env`; local dev uses `.env`.
+- **Only Portal (8086) and Admin (8090) are ever public.** Core, Default Site and PostgreSQL
+  always bind to loopback (single image) or the private container network (multi-container).
+- **Do not mix models on one data set.** Moving from single image to multi-container requires
+  updating service-catalog addresses (loopback → service names); see the migration section.
+
 ## Default stack and support boundary
 
 [CMS Compose](../docker-compose.cms.yml) defines four application services and a private PostgreSQL instance:
