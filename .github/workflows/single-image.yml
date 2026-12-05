@@ -76,6 +76,11 @@ jobs:
           echo "tags=$tags" >> "$GITHUB_OUTPUT"
           echo "publishing: $tags"
 
+      - name: Set up QEMU
+        uses: docker/setup-qemu-action@v3
+        with:
+          platforms: linux/arm64
+
       - name: Build and push
         uses: docker/build-push-action@v6
         with:
@@ -83,7 +88,7 @@ jobs:
           file: Dockerfile.single
           push: ${{ github.event_name != 'pull_request' }}
           tags: ${{ steps.tags.outputs.tags }}
-          platforms: linux/amd64
+          platforms: linux/amd64,linux/arm64
           cache-from: type=gha
           cache-to: type=gha,mode=max
 
