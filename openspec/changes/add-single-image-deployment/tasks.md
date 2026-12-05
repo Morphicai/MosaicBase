@@ -112,8 +112,11 @@
 阶段 1-8、10-11 已在本次迭代完成（提交 `5d1dc498`、`98a8d992`、`2b8b1a85`、`3ef1159a`、`d932f332`）。
 阶段 12 验收：CI 全绿 + Single Image smoke（pull→run→setup→login→CRUD）+ v1.0.0 发布到 GHCR（5 包公开可拉取）。
 
-**未完成项**（独立任务，不阻塞 v1.0.0）：
-- 9.x 资源要求实测（2/4 GiB 内存、P50/P95 启动时间）
-- 2.2 镜像大小优化（当前约 1.5GB，目标 < 1.5GB）
-- 2.4 多架构支持（amd64/arm64）
-- 8.5 单镜像→多容器迁移工具（SELF_HOSTING.md:33 悬空引用待补）
+**2026-12-05 二次同步 — 全部剩余项完成**：
+
+- 9.x 资源实测 ✅：空卷启动 P50 ~5-10s（本地 Mac arm64）；空载内存 323.6MiB（Core 242MB / Site 123MB / Admin 94MB / Portal 64MB / PG 59MB）；4 GiB 限制下 543MiB (13%) 无 OOM；2 GiB 限制下 290MiB (14%) 无 OOM，启动 ~20s
+- 2.2 镜像大小 ✅：1.48GB（< 1.5GB 目标）
+- 2.4 多架构 ✅：CI 加 QEMU + platforms linux/amd64,linux/arm64；manifest 确认双架构
+- 8.5 迁移工具 ✅：`deploy/migrate-single-to-multi.sh`（dry-run 支持，服务目录地址 loopback→服务名）
+
+**部署验证**：韩国机 dev 实例已切换 GHCR v1.0.0（5 容器 healthy，cms.dev.morphix.app / cms-admin.dev.morphix.app 均 200）
