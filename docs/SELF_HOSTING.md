@@ -1,5 +1,9 @@
 # Self-hosting Mosaic Base
 
+Names at a glance: images are `ghcr.io/morphicai/mosaic-*` (single image:
+`ghcr.io/morphicai/mosaic`); the repository is **MosaicBase**. Full table:
+[NAMING](NAMING.md).
+
 Build and run the default Mosaic Base installation from source — no published images required.
 This guide covers the default CMS stack, installation, first-run setup, optional add-ons, and the
 configuration contract for domains and ports.
@@ -83,9 +87,49 @@ license unchanged).
 
 ## Install
 
-### Image-based (recommended)
+### Deploy Mosaic Base to Coolify
 
-Images are published to GHCR (`ghcr.io/morphicai/morphix-cms-*`) on every push to `main` and on
+Two Coolify scenarios exist — do not confuse them:
+
+- **Deploy Mosaic Base itself to Coolify** (this section): run the CMS platform on Coolify.
+- **Deploy business apps via Coolify** (the deployment control plane): see
+  [DEPLOY_APPLICATION_GUIDE](DEPLOY_APPLICATION_GUIDE.md) — Mosaic manages Coolify-deployed
+  applications through its service catalog.
+
+#### Single image on Coolify (recommended for evaluation / small production)
+
+1. Coolify → **New Application** → **Docker Image**.
+2. Configure:
+   - **Image**: `ghcr.io/morphicai/mosaic:latest` (or build from source:
+     `docker build -f Dockerfile.single -t mosaic:latest .` and push to your registry).
+   - **Ports**: `8086` (Portal), `8090` (Admin).
+   - **Volumes**: `mosaic-data` → `/data` (persistent storage for database, media, secrets).
+   - **Domains**: `cms.example.com` → `8086`, `cms-admin.example.com` → `8090`
+     (Traefik handles HTTPS via Let's Encrypt automatically).
+3. Environment variables (optional — defaults need zero configuration):
+   - `DATABASE_PROVIDER=postgresql` + `POSTGRES_HOST=...` to use an external platform database.
+   - `MOSAIC_CONTENT_POSTGRES_URL=...` to use an external content database.
+4. **Deploy**. First boot: open `https://cms-admin.example.com/setup` to create the
+   administrator.
+
+#### Multi-container on Coolify (production / cluster)
+
+Use Coolify's **Docker Compose** deployment with `docker-compose.cms.yml` +
+`docker-compose.image.yml`. Set `MOSAIC_STACK_IMAGES=1` and `MOSAIC_IMAGE_TAG=<tag>`.
+See the image-based install below for the full Compose contract.
+
+#### Choosing single image vs multi-container
+
+| Scenario | Recommended mode |
+| --- | --- |
+| Evaluation, demo, personal project | Single image |
+| Small production (one server) | Single image |
+| High availability, independent scaling | Multi-container |
+| Rolling updates per service | Multi-container |
+
+### Image-based (recommended for source-based multi-container)
+
+Images are published to GHCR (`ghcr.io/morphicai/mosaic-*`) on every push to `main` and on
 version tags. Running from a published image requires no source checkout or build step — only
 Docker with Compose v2, Node 22, and the Compose files:
 

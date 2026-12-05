@@ -36,12 +36,43 @@ Mosaic Base 不是「又一个 CMS」，而是一个**可治理的应用平台**
 
 ## 快速开始——跑起来
 
-前置：Git、Docker Engine、Compose v2 和 Node 22（用于启动脚本和探针）。首次体验推荐镜像方式：
+前置：Docker Engine、Compose v2。
+
+### 单镜像（评估推荐）
+
+一个容器跑全部：Core、Portal、Admin、Default Site 和内置 PostgreSQL（内容引擎专用）。平台库默认 SQLite，零外部依赖。
 
 ```sh
-git clone https://github.com/Morphicai/morphixai-cms.git mosaic-base
+# 从源码构建
+
+git clone https://github.com/Morphicai/MosaicBase.git mosaic-base
 cd mosaic-base
-deploy/stack.sh          # 构建 + 启动 + 等到健康 + 打摘要
+docker build -f Dockerfile.single -t mosaic:latest .
+
+# 启动（空卷首启 30-120 秒就绪）
+
+docker run -d --name mosaic \
+  -p 127.0.0.1:8086:8086 -p 127.0.0.1:8090:8090 \
+  -v mosaic-data:/data \
+  --restart unless-stopped --stop-timeout 120 \
+  mosaic:latest
+```
+
+- **默认站点**：`http://localhost:8086`
+- **管理后台**：`http://localhost:8090` — 打开 `/setup` 创建管理员
+
+GHCR 镜像（CI 发布后可用）：`ghcr.io/morphicai/mosaic:latest`。
+
+**下一步**：[SDK 指南](../docs/SDK.md) 调用平台 API、[应用集成](../docs/APPLICATIONS.md) 开发独立应用、[开发者旅程](../docs/DEVELOPER_JOURNEY.md) 查看完整路径。
+
+### 多容器（生产/集群）
+
+分角色镜像，支持独立扩缩、独立更新、进程隔离。
+
+```sh
+git clone https://github.com/Morphicai/MosaicBase.git mosaic-base
+cd mosaic-base
+dploy/stack.sh          # 构建 + 启动 + 等到健康 + 打摘要
 ```
 
 首次运行生成 `.env` 并在本机从源码构建 Core、Portal、Default Site、Admin 四个镜像。已经构建过可按

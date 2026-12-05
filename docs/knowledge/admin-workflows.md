@@ -5,9 +5,9 @@ description: 在后台完成登记、发布、审批和访问验证。
 tags: [admin, deployment, content]
 sources:
   - id: deployment
-    resource: https://github.com/Morphicai/morphixai-cms/blob/main/docs/DEPLOY_DELIVERY.md
+    resource: https://github.com/Morphicai/MosaicBase/blob/main/docs/DEPLOY_DELIVERY.md
   - id: admin
-    resource: https://github.com/Morphicai/morphixai-cms/blob/main/packages/mosaic-admin/README.md
+    resource: https://github.com/Morphicai/MosaicBase/blob/main/packages/mosaic-admin/README.md
 ---
 
 # 管理后台操作
@@ -26,5 +26,5 @@ sources:
 
 继续：[开发独立应用](application-development.md) · [博客闭环示例](blog-workflow.md)。
 
-[^deployment]: https://github.com/Morphicai/morphixai-cms/blob/main/docs/DEPLOY_DELIVERY.md
-[^admin]: https://github.com/Morphicai/morphixai-cms/blob/main/packages/mosaic-admin/README.md
+[^deployment]: https://github.com/Morphicai/MosaicBase/blob/main/docs/DEPLOY_DELIVERY.md
+[^admin]: https://github.com/Morphicai/MosaicBase/blob/main/packages/mosaic-admin/README.md

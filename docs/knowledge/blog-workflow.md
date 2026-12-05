@@ -5,7 +5,7 @@ description: 已验收的私有仓构建、SDK 登录和受控后台闭环。
 tags: [blog, comments, acceptance]
 sources:
   - id: blog
-    resource: https://github.com/Morphicai/morphixai-cms/blob/main/examples/deploy-platform-blog/README.md
+    resource: https://github.com/Morphicai/MosaicBase/blob/main/examples/deploy-platform-blog/README.md
 ---
 
 # 博客闭环示例
@@ -18,4 +18,4 @@ sources:
 
 验收至少记录部署编号、公开页面能否打开、草稿与已发布内容差异，以及待审、批准、拒绝是否按权限工作。开发或运营角色需要什么权限，按[管理后台操作](admin-workflows.md)确认。
 
-[^blog]: https://github.com/Morphicai/morphixai-cms/blob/main/examples/deploy-platform-blog/README.md
+[^blog]: https://github.com/Morphicai/MosaicBase/blob/main/examples/deploy-platform-blog/README.md

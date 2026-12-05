@@ -15,7 +15,7 @@ reusable check process.
 | License and assets | Morphix MIT, own package metadata, and third-party component/font/image/container distribution notices are consistent; original third-party licenses are preserved |
 | Security material | The candidate source, Git history, artifacts and images are scrubbed; dependency advisories and default runtime reachability are re-checked, with risk handling and limitations recorded |
 | Security reporting | The root SECURITY.md provides a working private reporting channel — maintainers configure and verify it before filling it in; never invent a contact address |
-| Repository name and clone URLs | The public repository name is decided, and every clone URL in the README, the Chinese README and the guides consistently uses that one name; today's guides still use the legacy `Morphicai/morphixai-cms.git`, which only works through a rename redirect and must be replaced at publish time |
+| Repository name and clone URLs | The public repository name is `MosaicBase`; every clone URL in the README, the Chinese README and the guides consistently uses `Morphicai/MosaicBase.git` |
 | Documentation consistency | Current guides, SDK examples and normative specs agree, and the check commands pass; history/research/legacy-console material has a clear boundary of use |
 | Feedback and contribution | Issue templates, contribution rules and debugging information are usable, and nothing asks reporters to send real passwords, tokens or personal data |
 

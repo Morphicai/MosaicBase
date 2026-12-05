@@ -157,7 +157,7 @@ docker exec mosaic tar czf /data/backup/secrets.tar.gz /data/postgres-credential
 **理由**：
 - 单镜像首次启动把 Default Site 注册为 `127.0.0.1:8184`
 - 迁移到多容器后，Core 容器里的 `127.0.0.1` 不再指向 Default Site
-- 当前部署默认值不会覆盖已有管理选择（`docs/SELF_HOSTING.md:389`）
+- 当前部署默认值不会覆盖已有管理选择（`docs/SELF_HOSTING.md` → “Runtime addresses and configuration”一节）
 
 **实现**：
 1. 备份单镜像数据（PG dump + SQLite 文件 + 媒体 + 密钥）

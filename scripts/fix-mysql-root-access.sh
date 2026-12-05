@@ -3,7 +3,7 @@
 # 修复 MySQL root 用户远程访问权限
 # 使用方法: ./scripts/fix-mysql-root-access.sh
 
-CONTAINER_NAME="${DB_CONTAINER:-morphixai-cms-db-1}"
+CONTAINER_NAME="${DB_CONTAINER:-mosaic-cms-db-1}"
 
 # 密码从环境变量来，**不写死在脚本里**。仓库有过公开期，写在这里的值
 # 必须视为已泄露；而一个"默认能用"的 root 密码迟早会跟着脚本上生产。

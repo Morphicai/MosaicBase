@@ -1,8 +1,23 @@
 # Mosaic Base names and identifiers
 
-The product is **Mosaic Base**. Morphix is the copyright holder. The workspace is
+The product is **Mosaic Base** (short: Mosaic). The CMS is the first built-in content application
+and is not appended to the product name. Morphix is the copyright holder. The workspace is
 `mosaic-base`; its packages use the `@mosaic-base/` scope. These are source and artifact names;
 public package and stable image publication are separate release steps.
+
+## Naming hierarchy
+
+| Layer | Name | Purpose | Example |
+| --- | --- | --- | --- |
+| Product / brand | **Mosaic Base** (Mosaic) | Public-facing product name | "Mosaic Base CMS" is wrong; use "Mosaic Base" |
+| Repository / workspace | **MosaicBase** | GitHub repository | `git clone git@github.com:Morphicai/MosaicBase.git` |
+| Packages and exports | **@mosaic-base/*** | npm workspace scope | `import { ... } from "@mosaic-base/server-sdk"` |
+| Catalog key | **mosaic-core**, **mosaic-portal**, … | Runtime service identity | Service catalog rows |
+| Compose service | **core**, **portal**, **admin**, **default-site** | Docker Compose service name / private DNS | `http://core:8084` |
+| Container images | **ghcr.io/morphicai/mosaic-*** | Per-role Docker images | `ghcr.io/morphicai/mosaic-core:latest` |
+| Single image | **ghcr.io/morphicai/mosaic** | All-in-one deployment image | `ghcr.io/morphicai/mosaic:latest` |
+| Deployment instance | **operator-defined** | Coolify project / server naming | No enforced prefix; examples use `cms-dev`, `cms-prod` |
+| Legacy names *(deprecated)* | `morphixai-cms`, `morphix-cms-*` | Pre-migration repository and image names | Never use in new references |
 
 | Product role | Catalog key | Compose service | Package and source |
 | --- | --- | --- | --- |

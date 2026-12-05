@@ -5,9 +5,9 @@ description: 说明默认服务、业务应用和访问路径分别由谁负责�
 tags: [architecture, gateway, deployment]
 sources:
   - id: architecture
-    resource: https://github.com/Morphicai/morphixai-cms/blob/main/ARCHITECTURE.md
+    resource: https://github.com/Morphicai/MosaicBase/blob/main/ARCHITECTURE.md
   - id: routing
-    resource: https://github.com/Morphicai/morphixai-cms/blob/main/docs/GATEWAY_SCOPE_ROUTING.md
+    resource: https://github.com/Morphicai/MosaicBase/blob/main/docs/GATEWAY_SCOPE_ROUTING.md
 ---
 
 # 平台设计与边界
@@ -20,5 +20,5 @@ sources:
 
 了解如何配置和核实这些入口：[管理后台操作](admin-workflows.md) · [开发独立应用](application-development.md)。
 
-[^architecture]: https://github.com/Morphicai/morphixai-cms/blob/main/ARCHITECTURE.md
-[^routing]: https://github.com/Morphicai/morphixai-cms/blob/main/docs/GATEWAY_SCOPE_ROUTING.md
+[^architecture]: https://github.com/Morphicai/MosaicBase/blob/main/ARCHITECTURE.md
+[^routing]: https://github.com/Morphicai/MosaicBase/blob/main/docs/GATEWAY_SCOPE_ROUTING.md

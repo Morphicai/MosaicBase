@@ -1,0 +1,163 @@
+name: Single Image
+
+# Builds the all-in-one single image from Dockerfile.single and publishes it to
+# GHCR (ghcr.io/morphicai/mosaic).
+#
+# Tags written:
+#   sha-<12-char commit>   every build (push to main, PR, tag) — immutable, what deployments pin
+#   <git tag>              on `v*` tags (e.g. v0.1.0) — the release identifier
+#   latest                 only on main — convenience for evaluation, never for production pinning
+#
+# PR builds push nothing (packages: write is scoped to non-PR events) so the workflow still
+# validates that the single image builds. The image is public: the repository is public and a
+# developer must be able to `docker pull` without a registry token.
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+    paths:
+      - "Dockerfile.single"
+      - ".dockerignore"
+      - "deploy/s6-rc.d/**"
+      - "deploy/s6-scripts/**"
+      - "deploy/runtime/**"
+      - "deploy/postgres/**"
+      - "packages/**"
+      - "pnpm-lock.yaml"
+      - "pnpm-workspace.yaml"
+      - ".github/workflows/single-image.yml"
+  workflow_dispatch:
+
+concurrency:
+  group: single-image-${{ github.ref }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+  packages: write
+
+env:
+  REGISTRY: ghcr.io
+  IMAGE_NAME: morphicai/mosaic
+
+jobs:
+  build:
+    name: single-image
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: docker/setup-buildx-action@v3
+
+      - name: Log in to GHCR
+        if: github.event_name != 'pull_request'
+        uses: docker/login-action@v3
+        with:
+          registry: ${{ env.REGISTRY }}
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Compute tags
+        id: tags
+        run: |
+          set -euo pipefail
+          image="${REGISTRY}/${IMAGE_NAME}"
+          sha="sha-${GITHUB_SHA::12}"
+          tags="$image:$sha"
+          if [[ "${GITHUB_REF}" == refs/tags/v* ]]; then
+            version="${GITHUB_REF_NAME#v}"
+            tags="$tags,$image:${version}"
+            if [[ "$version" == *.*.* ]]; then tags="$tags,$image:${version%.*}"; fi
+          fi
+          if [[ "${GITHUB_REF}" == refs/heads/main ]]; then tags="$tags,$image:latest"; fi
+          echo "image=$image" >> "$GITHUB_OUTPUT"
+          echo "tags=$tags" >> "$GITHUB_OUTPUT"
+          echo "publishing: $tags"
+
+      - name: Build and push
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: Dockerfile.single
+          push: ${{ github.event_name != 'pull_request' }}
+          tags: ${{ steps.tags.outputs.tags }}
+          platforms: linux/amd64
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+  smoke:
+    name: smoke
+    needs: build
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Log in to GHCR
+        uses: docker/login-action@v3
+        with:
+          registry: ${{ env.REGISTRY }}
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Pull and run single image
+        run: |
+          set -euo pipefail
+          sha="sha-${GITHUB_SHA::12}"
+          docker pull "${REGISTRY}/${IMAGE_NAME}:${sha}"
+          docker run -d --name mosaic-smoke \
+            -p 127.0.0.1:18086:8086 -p 127.0.0.1:18090:8090 \
+            -v mosaic-smoke-data:/data \
+            --stop-timeout 120 \
+            "${REGISTRY}/${IMAGE_NAME}:${sha}"
+
+      - name: Wait for Core ready
+        run: |
+          set -euo pipefail
+          for i in $(seq 1 60); do
+            STATUS=$(curl -sf http://127.0.0.1:18086/api/setup/status 2>/dev/null || true)
+            if echo "$STATUS" | grep -q '"connected":true' && echo "$STATUS" | grep -q '"status":"ok"'; then
+              echo "Core ready after ${i} checks"
+              exit 0
+            fi
+            sleep 5
+          done
+          echo "Core not ready after 5 minutes"
+          docker logs mosaic-smoke --tail 50
+          exit 1
+
+      - name: Setup and smoke test
+        run: |
+          set -euo pipefail
+          # Create admin
+          curl -sf -X POST http://127.0.0.1:18086/api/setup/initialize \
+            -H 'Content-Type: application/json' \
+            -d '{"account":"admin","password":"Smoke@Test123456","name":"Smoke Admin"}' > /dev/null
+          # Login
+          TOKEN=$(curl -sf -X POST http://127.0.0.1:18086/api/login \
+            -H 'Content-Type: application/json' \
+            -d '{"account":"admin","password":"Smoke@Test123456"}' \
+            | jq -r '.data.accessToken' | sed 's/Bearer //')
+          # Session renewal (validates service identity wiring)
+          curl -sf http://127.0.0.1:18086/api/auth/admin/session \
+            -H "Authorization: Bearer $TOKEN" > /dev/null
+          # Content CRUD
+          curl -sf -X POST http://127.0.0.1:18086/api/manage/content/site/models \
+            -H "Authorization: Bearer $TOKEN" \
+            -H 'Content-Type: application/json' \
+            -d '{"kind":"multiple","modelKey":"smoke","label":{"zh-CN":"冒烟","en-US":"Smoke"},"fields":[{"key":"title","type":"text","label":{"zh-CN":"标题","en-US":"Title"},"localized":true,"required":true}]}' > /dev/null
+          curl -sf -X POST http://127.0.0.1:18086/api/manage/content/site/models/smoke/activate \
+            -H "Authorization: Bearer $TOKEN" \
+            -H 'Content-Type: application/json' \
+            -d '{"expectedCandidateRevision":1}' > /dev/null
+          curl -sf -X POST http://127.0.0.1:18086/api/manage/content/site/models/smoke/records \
+            -H "Authorization: Bearer $TOKEN" \
+            -H 'Content-Type: application/json' \
+            -d '{"recordKey":"hello","values":{"shared":{},"localized":{"zh-CN":{"title":"你好"},"en-US":{"title":"Hello"}}},"expectedDefinitionRevision":1}' > /dev/null
+          echo "Smoke test passed: setup + login + session + content CRUD"
+
+      - name: Cleanup
+        if: always()
+        run: docker rm -f mosaic-smoke 2>/dev/null || true

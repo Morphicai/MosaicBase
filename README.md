@@ -24,6 +24,11 @@ on one shared base.</p>
 
 ## What is Mosaic Base
 
+**Names at a glance** — the product is **Mosaic Base** (short **Mosaic**); the repository is
+**MosaicBase**; packages use `@mosaic-base/*`; images are `ghcr.io/morphicai/mosaic-*`
+(single image: `ghcr.io/morphicai/mosaic`). Full layer-by-layer table:
+[NAMING](docs/NAMING.md).
+
 Mosaic Base is not "just a CMS". It is a governable application platform: one **Gateway** as the
 security boundary, a **Manifest** as the application contract, **permissions** as the authorization
 control, shared capabilities (identity, content, media, i18n, storage), and independent apps
@@ -85,11 +90,44 @@ states the product promise directly: **business capability grows as tiles on a c
 
 ## Quick start — run it
 
-Requirements: Docker Engine with Compose v2 and Node 22 (for the launcher and probe).
+Requirements: Docker Engine with Compose v2.
 
-### From a published image (recommended)
+### Single image (recommended for evaluation)
 
-Images are published to GHCR (`ghcr.io/morphicai/morphix-cms-*`) on every push to `main`
+One container runs everything: Core, Portal, Admin, Default Site and a built-in
+PostgreSQL for the content engine. The platform database defaults to SQLite — zero
+external services needed.
+
+```sh
+# Build from source
+
+git clone https://github.com/Morphicai/MosaicBase.git mosaic-base
+cd mosaic-base
+docker build -f Dockerfile.single -t mosaic:latest .
+
+# Run (30–120 s to first-ready on an empty volume)
+
+docker run -d --name mosaic \
+  -p 127.0.0.1:8086:8086 -p 127.0.0.1:8090:8090 \
+  -v mosaic-data:/data \
+  --restart unless-stopped --stop-timeout 120 \
+  mosaic:latest
+```
+
+- **Default site**: <http://localhost:8086>
+- **Admin console**: <http://localhost:8090> — open `/setup` to create the administrator
+
+GHCR image (published by CI): `ghcr.io/morphicai/mosaic:latest` —
+use `docker run … ghcr.io/morphicai/mosaic:latest` once available.
+
+**Next steps after evaluation**: [SDK guide](docs/SDK.md) to call platform APIs,
+[application integration](docs/APPLICATIONS.md) to build a standalone app,
+[developer journey](docs/DEVELOPER_JOURNEY.md) for the full path.
+
+### Multi-container (production / cluster)
+
+Per-role images with independent scaling, updates and process isolation.
+Images are published to GHCR (`ghcr.io/morphicai/mosaic-*`) on every push to `main`
 and on version tags. No source checkout or build step is required — only the Compose files
 and the launcher:
 

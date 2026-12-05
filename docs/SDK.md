@@ -2,6 +2,75 @@
 
 The product is Mosaic Base (short: Mosaic) and owned packages are published under `@mosaic-base/*`. Package names and SDK export names are separate concerns: existing Mosaic class/factory names are still the real exports, and the remaining rename work is tracked in [naming](NAMING.md). Consume packages from this repository's workspace and its actual build artifacts — do not assume any target version exists on public npm. Out-of-repo applications and packages install, build and deploy on their own through the [developer kit](DEVELOPER_KIT.md); they never borrow platform source or `node_modules`.
 
+## From zero to first call
+
+Prerequisites: a running Mosaic Base instance (see [Quick start](../README.md#quick-start--run-it))
+and a completed `/setup` (create an administrator). Replace `<YOUR_PASSWORD>` and
+`<YOUR_ACCOUNT>` with your own credentials — the docs never ship default passwords.
+
+### Tier 1 — public read (no authentication)
+
+```sh
+curl -s http://localhost:8086/api/public/site | jq '.data.siteName'
+```
+
+```js
+// Node.js — public read
+const res = await fetch('http://localhost:8086/api/public/site');
+const { data } = await res.json();
+console.log(data.siteName);
+```
+
+### Tier 2 — admin session read/write (Setup account)
+
+```sh
+# Login
+TOKEN=$(curl -s -X POST http://localhost:8086/api/login \
+  -H 'Content-Type: application/json' \
+  -d '{"account":"<YOUR_ACCOUNT>","password":"<YOUR_PASSWORD>"}' \
+  | jq -r '.data.accessToken' | sed 's/Bearer //')
+
+# Create a content model
+curl -s -X POST http://localhost:8086/api/manage/content/site/models \
+  -H "Authorization: Bearer $TOKEN" \
+  -H 'Content-Type: application/json' \
+  -d '{"kind":"multiple","modelKey":"posts","label":{"zh-CN":"文章","en-US":"Posts"},"fields":[{"key":"title","type":"text","label":{"zh-CN":"标题","en-US":"Title"},"localized":true,"required":true}]}'
+```
+
+```js
+// Node.js — admin session
+const login = await fetch('http://localhost:8086/api/login', {
+  method: 'POST',
+  headers: { 'Content-Type': 'application/json' },
+  body: JSON.stringify({ account: '<YOUR_ACCOUNT>', password: '<YOUR_PASSWORD>' }),
+});
+const { data: { accessToken } } = await login.json();
+
+const models = await fetch('http://localhost:8086/api/manage/content/site/models', {
+  headers: { Authorization: accessToken },
+});
+console.log(await models.json());
+```
+
+### Tier 3 — service identity (advanced, for standalone apps)
+
+Server SDK requires a service identity secret delivered out-of-band (see
+[DEVELOPER_KIT](DEVELOPER_KIT.md)). Not available on a fresh instance without key delivery.
+
+```js
+// Node.js — Server SDK (requires service identity)
+import { MosaicServerSdk } from '@mosaic-base/server-sdk';
+
+const sdk = new MosaicServerSdk({
+  baseUrl: 'http://localhost:8086/api',
+  serviceKey: '<YOUR_SERVICE_KEY>',
+  serviceIdentitySecret: '<YOUR_SERVICE_IDENTITY_SECRET>',
+});
+
+const models = await sdk.getContentModels();
+console.log(models);
+```
+
 Out-of-repo installs use the [developer kit](DEVELOPER_KIT.md). Its first internal closure contains Shell, AuthSDK/AuthUI, ClientSDK, ServerSDK, admin-embed, plus brand/site-contract/permission — `platform-client` is not in that closure. The generated business SDK and the second Next consumer have their own independent builds and real container/MF acceptance; the scope is listed in the developer kit's delivery matrix.
 
 ## Which SDK for which job

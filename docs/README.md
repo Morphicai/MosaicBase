@@ -13,6 +13,9 @@ record the difference. Historical records are never current implementation instr
 
 ## Start here (by task)
 
+New to Mosaic Base? Follow the [developer journey](DEVELOPER_JOURNEY.md) —
+from evaluation to production in four scenes.
+
 ### Run and deploy
 
 | What you want to do | Start here |

@@ -5,11 +5,11 @@ description: 使用 Developer Kit、应用部署声明及注册契约完成交�
 tags: [developer-kit, sdk, manifests]
 sources:
   - id: kit
-    resource: https://github.com/Morphicai/morphixai-cms/blob/main/docs/DEVELOPER_KIT.md
+    resource: https://github.com/Morphicai/MosaicBase/blob/main/docs/DEVELOPER_KIT.md
   - id: manifest
-    resource: https://github.com/Morphicai/morphixai-cms/blob/main/docs/DEPLOY_MANIFEST.md
+    resource: https://github.com/Morphicai/MosaicBase/blob/main/docs/DEPLOY_MANIFEST.md
   - id: sdk
-    resource: https://github.com/Morphicai/morphixai-cms/blob/main/docs/SDK.md
+    resource: https://github.com/Morphicai/MosaicBase/blob/main/docs/SDK.md
 ---
 
 # 开发和接入独立业务应用
@@ -23,6 +23,6 @@ sources:
 
 公开应用可在自己的 Shell 映射中接入 `platform.locale`，获取当前 Portal 访客语言。业务代码决定是否把它传给 `i18n.messages.load(namespace, locale)`、日期格式或内容查询；显式注册的语言路由依旧由应用解释。[^sdk]
 
-[^kit]: https://github.com/Morphicai/morphixai-cms/blob/main/docs/DEVELOPER_KIT.md
-[^manifest]: https://github.com/Morphicai/morphixai-cms/blob/main/docs/DEPLOY_MANIFEST.md
-[^sdk]: https://github.com/Morphicai/morphixai-cms/blob/main/docs/SDK.md#public-language-preference
+[^kit]: https://github.com/Morphicai/MosaicBase/blob/main/docs/DEVELOPER_KIT.md
+[^manifest]: https://github.com/Morphicai/MosaicBase/blob/main/docs/DEPLOY_MANIFEST.md
+[^sdk]: https://github.com/Morphicai/MosaicBase/blob/main/docs/SDK.md#public-language-preference

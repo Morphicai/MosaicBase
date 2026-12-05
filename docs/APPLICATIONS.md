@@ -64,6 +64,26 @@ with the local `mosaic-services-check-<service>:local` images (or the image over
 
 ## Adding an application
 
+### Running applications in single-image mode
+
+The [single image](../README.md#quick-start--run-it) runs all platform services in one
+container. Independent applications join the same way as in multi-container mode — through
+the service catalog and Gateway — but the deployment steps differ:
+
+1. **Register** the application via Admin → service catalog (same API as multi-container).
+2. **Route** through Gateway: declare `pathPattern` in the service catalog row; Portal
+   dispatches requests to the application's `baseUrl`.
+3. **Deploy**: in single-image mode the application runs as an additional process inside the
+   container (add an s6 service in `deploy/s6-rc.d/`) or as a sibling container on the same
+   Docker network. In production, deploy as an independent container and point the catalog
+   `baseUrl` at it.
+4. **Notes in single-image**: `pnpm dev:cms` registers Notes as `mosaic-notes` when
+   `MOSAIC_NOTES_BASE_URL` is set. For single-image, set the env var and add a Notes
+   s6 service; Portal exposes it at `/notes`.
+
+See [developer journey](DEVELOPER_JOURNEY.md) for the full path from evaluation to
+application deployment.
+
 Out-of-repo projects use the actual tarballs and distribution generator from the [developer kit](DEVELOPER_KIT.md); the install produces its own lockfile. Inside the workspace, keep using the skill's generator below — external developers never copy platform source or mount its `node_modules`.
 
 Write a standalone spec for the user's business first, reusing relevant implementations and callers. When you need a starting point, generate a package with the repository skill, then replace its model, migrations and pages: generation is not authorization to register anything online or to modify data.
