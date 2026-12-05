@@ -55,21 +55,5 @@ for i in $(seq 1 60); do
     sleep 1
 done
 
-echo "[core] MOSAIC_BUNDLED_DATABASE_SECRETS_DIR=$MOSAIC_BUNDLED_DATABASE_SECRETS_DIR"
-echo "[core] POSTGRES_HOST=$POSTGRES_HOST"
-
-# 验证 loadBundledDatabases 能正常工作
 cd /app/packages/core
-node -e "
-import('/app/deploy/runtime/database.mjs').then(m => {
-  try {
-    m.loadBundledDatabases(process.env);
-    console.log('[core] loadBundledDatabases OK, URL has password:', new URL(process.env.MOSAIC_CONTENT_POSTGRES_URL).password.length > 0);
-  } catch(e) {
-    console.error('[core] loadBundledDatabases FAILED:', e.message);
-    process.exit(1);
-  }
-});
-"
-
 exec node /app/deploy/runtime/core.mjs

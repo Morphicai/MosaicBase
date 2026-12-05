@@ -136,11 +136,12 @@ test('missing secrets, unsafe origin and altered data profile are explicit key-o
 });
 
 test('production Core refuses to fall back when the content database profile is absent', () => {
+  // Platform DB may be SQLite/MySQL/PostgreSQL; content engine (Payload) must be PostgreSQL.
   const deployed = spawnSync(process.execPath, ['deploy/runtime/core.mjs'], {
     env: { NODE_ENV: 'production', DATABASE_PROVIDER: 'sqlite' }, encoding: 'utf8',
   });
   assert.equal(deployed.status, 1);
-  assert.match(deployed.stderr, /Production Core requires the PostgreSQL platform and content profile/);
+  assert.match(deployed.stderr, /Production Core requires the PostgreSQL content profile/);
   const issues = configurationIssues('core', { ...valid(), MOSAIC_CONTENT_POSTGRES_URL: '' });
   assert(issues.some(issue => issue.startsWith('MOSAIC_CONTENT_POSTGRES_URL:')));
 });
