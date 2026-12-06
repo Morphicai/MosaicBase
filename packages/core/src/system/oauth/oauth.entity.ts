@@ -1,104 +1,56 @@
-import { Column, CreateDateColumn, Entity, Index, PrimaryGeneratedColumn } from "typeorm";
+import { Column, CreateDateColumn, Entity, Index, PrimaryColumn, PrimaryGeneratedColumn } from "typeorm";
 
 const AUTH_PRIMARY_TYPE = process.env.DATABASE_PROVIDER === "sqlite" || (!process.env.DATABASE_PROVIDER && !process.env.DATABASE_HOST) ? "integer" : "bigint";
+const NUMERIC_TRANSFORMER = { to: (value: number | null) => value, from: (value: string | number | null) => value === null ? null : Number(value) };
 
-/** OAuth 授权码（授权码 + PKCE，一次性使用）。 */
-@Entity("op_oauth_authorization_code")
-@Index(["code"], { unique: true })
-export class OAuthAuthorizationCodeEntity {
-    @PrimaryGeneratedColumn({ type: AUTH_PRIMARY_TYPE, name: "id" })
+/** oidc-provider 的通用协议模型存储；payload 只包含协议字段，不含管理员密码。 */
+@Entity("op_oauth_model")
+@Index(["uid"])
+@Index(["userCode"])
+@Index(["grantId"])
+@Index(["expiresAt"])
+export class OAuthModelEntity {
+    @PrimaryColumn({ name: "kind", type: "varchar", length: 64 })
+    kind: string;
+
+    @PrimaryColumn({ name: "id", type: "varchar", length: 256 })
     id: string;
 
-    @Column({ name: "code", length: 128 })
-    code: string;
+    @Column({ name: "uid", type: "varchar", length: 256, nullable: true })
+    uid?: string;
 
-    @Column({ name: "client_id", length: 128 })
-    clientId: string;
+    @Column({ name: "user_code", type: "varchar", length: 256, nullable: true })
+    userCode?: string;
 
-    @Column({ name: "redirect_uri", length: 512 })
-    redirectUri: string;
-
-    @Column({ name: "user_id", length: 128 })
-    userId: string;
-
-    @Column({ name: "credential_version", type: "int" })
-    credentialVersion: number;
-
-    @Column({ name: "scopes", type: "text" })
-    scopes: string;
-
-    @Column({ name: "code_challenge", length: 128 })
-    codeChallenge: string;
-
-    @Column({ name: "code_challenge_method", length: 8 })
-    codeChallengeMethod: "S256";
-
-    @Column({ name: "expires_at", type: "bigint" })
-    expiresAt: number;
-
-    @Column({ name: "used", type: "boolean", default: false })
-    used: boolean;
-
-    @Column({ name: "grant_id", length: 128, nullable: true })
+    @Column({ name: "grant_id", type: "varchar", length: 256, nullable: true })
     grantId?: string;
 
-    @Column({ name: "source_epoch", type: "text", nullable: true })
-    sourceEpoch?: string;
+    @Column({ name: "payload", type: "text" })
+    payload: string;
+
+    @Column({ name: "expires_at", type: "bigint", nullable: true, transformer: NUMERIC_TRANSFORMER })
+    expiresAt?: number | null;
+
+    @Column({ name: "consumed_at", type: "datetime", nullable: true })
+    consumedAt?: Date | null;
 
     @CreateDateColumn({ name: "created_at" })
     createdAt: Date;
 }
 
-/** OAuth refresh token（轮换 + 撤销）。 */
-@Entity("op_oauth_refresh_token")
-@Index(["token"], { unique: true })
-@Index(["grantId"])
-export class OAuthRefreshTokenEntity {
-    @PrimaryGeneratedColumn({ type: AUTH_PRIMARY_TYPE, name: "id" })
-    id: string;
-
-    @Column({ name: "token", length: 128 })
-    token: string;
-
-    @Column({ name: "client_id", length: 128 })
-    clientId: string;
-
-    @Column({ name: "user_id", length: 128 })
-    userId: string;
-
-    @Column({ name: "credential_version", type: "int" })
-    credentialVersion: number;
-
-    @Column({ name: "scopes", type: "text" })
-    scopes: string;
-
-    @Column({ name: "grant_id", length: 128 })
-    grantId: string;
-
-    @Column({ name: "source_epoch", type: "text", nullable: true })
-    sourceEpoch?: string;
-
-    @Column({ name: "expires_at", type: "bigint" })
-    expiresAt: number;
-
-    @Column({ name: "revoked", type: "boolean", default: false })
-    revoked: boolean;
-
-    @CreateDateColumn({ name: "created_at" })
-    createdAt: Date;
-}
-
-/** OAuth grant（授权授权范围，含 credentialVersion 和来源纪元快照）。 */
+/** 应用自有的 grant 安全状态；协议模型撤销时同步标记。 */
 @Entity("op_oauth_grant")
 @Index(["grantId"], { unique: true })
+@Index(["userId"])
+@Index(["clientId"])
 export class OAuthGrantEntity {
     @PrimaryGeneratedColumn({ type: AUTH_PRIMARY_TYPE, name: "id" })
     id: string;
 
-    @Column({ name: "grant_id", length: 128 })
+    @Column({ name: "grant_id", length: 256 })
     grantId: string;
 
-    @Column({ name: "client_id", length: 128 })
+    @Column({ name: "client_id", length: 256 })
     clientId: string;
 
     @Column({ name: "user_id", length: 128 })
@@ -110,7 +62,6 @@ export class OAuthGrantEntity {
     @Column({ name: "scopes", type: "text" })
     scopes: string;
 
-    /** 来源纪元快照（connection/binding/integration 版本）。 */
     @Column({ name: "source_epoch", type: "text", nullable: true })
     sourceEpoch?: string;
 
@@ -120,6 +71,6 @@ export class OAuthGrantEntity {
     @CreateDateColumn({ name: "created_at" })
     createdAt: Date;
 
-    @Column({ name: "expires_at", type: "bigint", nullable: true })
+    @Column({ name: "expires_at", type: "bigint", nullable: true, transformer: NUMERIC_TRANSFORMER })
     expiresAt?: number;
 }

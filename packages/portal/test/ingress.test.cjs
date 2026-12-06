@@ -47,7 +47,7 @@ test('OAuth and MCP protocol paths reach Core instead of the default site', asyn
   const portal = createPortal({ apiBaseUrl: base + '/api', render: (_req, res) => res.end('site') });
   const origin = await listen(portal);
   try {
-    for (const path of ['/.well-known/oauth-authorization-server', '/.well-known/oauth-protected-resource', '/oauth/authorize?client_id=agent', '/oauth/login', '/oauth/token', '/oauth/register', '/oauth/revoke', '/mcp']) {
+    for (const path of ['/.well-known/oauth-authorization-server', '/.well-known/oauth-protected-resource', '/.well-known/oauth-protected-resource/mcp', '/oauth/authorize?client_id=agent', '/oauth/login', '/oauth/token', '/oauth/register', '/oauth/revoke', '/mcp']) {
       const response = await raw(origin + path, { method: path === '/mcp' || path.endsWith('/token') || path.endsWith('/register') || path.endsWith('/revoke') ? 'POST' : 'GET', headers: { authorization: 'Bearer simulated' } });
       assert.equal(response.status, 200, path);
       assert.equal(response.body.toString(), (path === '/mcp' || path.endsWith('/token') || path.endsWith('/register') || path.endsWith('/revoke') ? 'POST ' : 'GET ') + path);

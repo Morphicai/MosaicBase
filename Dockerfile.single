@@ -86,6 +86,7 @@ ENV NODE_ENV=production \
     PNPM_HOME="/pnpm" \
     PATH="/pnpm:$PATH" \
     S6_BEHAVIOUR_IF_STAGE2_FAILS=2 \
+    S6_KEEP_ENV=1 \
     S6_CMD_WAIT_FOR_SERVICES_MAXTIME=600000
 
 # 安装 PostgreSQL 运行时（Alpine 3.24 使用 postgresql16）

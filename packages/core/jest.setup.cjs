@@ -16,4 +16,5 @@ Object.assign(globalThis, {
     Response: vm.runInThisContext('Response'),
     AbortController: vm.runInThisContext('AbortController'),
     AbortSignal: vm.runInThisContext('AbortSignal'),
+    structuredClone: vm.runInThisContext('structuredClone'),
 });

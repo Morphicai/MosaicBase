@@ -6,6 +6,9 @@ const sharpEntry = require.resolve("sharp");
 const sharpRequire = createRequire(sharpEntry);
 const sharpPackage = JSON.parse(readFileSync(resolve(dirname(sharpEntry), "../package.json"), "utf8"));
 const sharpNativeModules = {};
+const sdkRequire = createRequire(require.resolve("@modelcontextprotocol/sdk/package.json"));
+const honoNodeServer = sdkRequire.resolve("@hono/node-server");
+const honoWebSocket = sdkRequire.resolve("hono/ws");
 for (const name of Object.keys(sharpPackage.optionalDependencies || {})) {
     if (!name.startsWith("@img/sharp-") || name.startsWith("@img/sharp-libvips-")) continue;
     try { sharpNativeModules["^" + name + "/sharp\\.node$"] = sharpRequire.resolve(name + "/sharp.node"); }
@@ -31,6 +34,12 @@ module.exports = {
         // Jest 27 cannot resolve this package's exports-only CJS entry points.
         "^altcha-lib$": "<rootDir>/../node_modules/altcha-lib/dist/cjs/v2/index.js",
         "^altcha-lib/algorithms/pbkdf2$": "<rootDir>/../node_modules/altcha-lib/dist/cjs/v2/algorithms/pbkdf2.js",
+        "^@modelcontextprotocol/sdk/server/index\\.js$": "<rootDir>/../node_modules/@modelcontextprotocol/sdk/dist/cjs/server/index.js",
+        "^@modelcontextprotocol/sdk/server/streamableHttp\\.js$": "<rootDir>/../node_modules/@modelcontextprotocol/sdk/dist/cjs/server/streamableHttp.js",
+        "^@modelcontextprotocol/sdk/server/auth/middleware/bearerAuth\\.js$": "<rootDir>/../node_modules/@modelcontextprotocol/sdk/dist/cjs/server/auth/middleware/bearerAuth.js",
+        "^@modelcontextprotocol/sdk/types\\.js$": "<rootDir>/../node_modules/@modelcontextprotocol/sdk/dist/cjs/types.js",
+        "^@hono/node-server$": honoNodeServer,
+        "^hono/ws$": honoWebSocket,
         "^@/(.*)$": "<rootDir>/$1",
         // fast-check@4.x 是纯 ESM 包（package.json `main` 指向 ESM 入口，`exports`
         // 只暴露 CJS 子路径给 `require` 条件），Jest 27 的默认解析器不支持
@@ -66,7 +75,7 @@ module.exports = {
     // 本身没问题——只有 Jest 受影响，而且曾让依赖 content-safety 的文章/站点集成套件整批无法加载。
     // 让 babel-jest 把这几个包转译成 CJS，其余 node_modules 照旧不转译。pnpm 路径里有两层 node_modules，所以用「排除这几个包」的反向写法。
     transformIgnorePatterns: [
-        "^(?!.*/node_modules/\\.pnpm/(htmlparser2|domhandler|domutils|dom-serializer|domelementtype|entities)@).*/node_modules/",
+        "^(?!.*/node_modules/\\.pnpm/(htmlparser2|domhandler|domutils|dom-serializer|domelementtype|entities|oidc-provider|jose)@).*/node_modules/",
     ],
     testTimeout: 10000,
     // partner/points-engine/external-task 三个业务模块已整体迁到独立的

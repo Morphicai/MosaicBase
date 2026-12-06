@@ -34,6 +34,8 @@ import { requestStatsMiddleware } from "./shared/utils/request-stats";
 import { SentryLoggerService } from "./shared/libs/sentry-logger.service";
 import { SiteService } from "./system/site/site.service";
 import { parseMessagingHook } from "./system/messaging/notification-hooks.controller";
+import { OAuthService } from "./system/oauth/oauth.service";
+import { McpService } from "./system/mcp/mcp.service";
 
 async function bootstrap() {
     // 初始化日志目录
@@ -53,11 +55,17 @@ async function bootstrap() {
         app = await NestFactory.create(AppModule, {
             cors: true,
             logger: new SentryLoggerService(),
+            bodyParser: false,
         });
 
         // Upgrade the physical schema before bootstrap hooks, probes or Setup
         // use it. Running migrations must never create an installation record.
         await app.get(Connection).runMigrations({ transaction: "each" });
+
+        // Provider must receive untouched OAuth form bodies; application parsers are mounted below.
+        const protocolServer = app.getHttpAdapter().getInstance();
+        protocolServer.use(app.get(OAuthService).protocolMiddleware());
+        protocolServer.use("/mcp", app.get(McpService).bearerMiddleware());
 
         // 启用 class-validator 的依赖注入
         // 这样自定义验证装饰器可以注入 NestJS 的服务
@@ -92,14 +100,11 @@ async function bootstrap() {
     const messagingPath = `/${prefix.replace(/^\/+|\/+$/g, "")}/messaging`;
     app.setGlobalPrefix(prefix, {
         exclude: [
-            "/.well-known/oauth-authorization-server",
             "/.well-known/oauth-protected-resource",
-            "/oauth/authorize",
-            "/oauth/token",
-            "/oauth/register",
-            "/oauth/revoke",
-            "/oauth/login",
-            "/oauth/login/authorize",
+            "/.well-known/oauth-protected-resource/mcp",
+            "/oauth/interaction/:uid",
+            "/oauth/interaction/:uid/login",
+            "/oauth/interaction/:uid/consent",
             "/mcp",
         ],
     });

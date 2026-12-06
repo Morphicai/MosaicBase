@@ -132,6 +132,7 @@ export class AuthIntrospectController {
             const user = await this.authService.validateUser({ id: String(payload.id) });
             if (!user) return inactive;
             const embed = payload.mosaicEmbed;
+            if (!embed && body.audience && body.audience !== "admin") return inactive;
             let trustLevel: string | undefined;
             if (embed) {
                 if (body.audience !== embed.serviceKey || ((req as any).serviceIdentity?.key && (req as any).serviceIdentity.key !== embed.serviceKey)) return inactive;
@@ -146,6 +147,8 @@ export class AuthIntrospectController {
             return ResultData.ok({
                 active: true,
                 type: "admin",
+                tokenFamily: embed ? "admin-embed" : "admin",
+                audience: payload.aud,
                 expiresAt: payload.exp,
                 ...(embed ? { embed: { ...embed, trustLevel } } : {}),
                 user: {

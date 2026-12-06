@@ -12,7 +12,8 @@ import { randomBytes } from "crypto";
 
 import { RoleService } from "../role/role.service";
 import { LoginProtectionService } from "./login-protection.service";
-import { AdminSessionService, AdminTokenPayload } from "./admin-session.service";
+import { AdminSessionService, AdminTokenPayload, ADMIN_TOKEN_TYPE, expectedAdminTokenAudience } from "./admin-session.service";
+import { emitAdminCredentialChanged } from "../auth/auth-events";
 import { ResultData } from "../../shared/utils/result";
 import { AppHttpCode } from "../../shared/enums/code.enum";
 import { validPhone, validEmail } from "../../shared/utils/validate";
@@ -110,6 +111,7 @@ export class UserService {
             await manager.delete(UserRoleEntity, { userId });
             await manager.update(UserEntity, userId, { isDeleted: UserDeleted.YES, deletedDate: new Date(), credentialVersion: () => "credential_version + 1" });
         });
+        emitAdminCredentialChanged(userId, "delete");
         return ResultData.ok({});
     }
 
@@ -226,6 +228,7 @@ export class UserService {
             .set({ credentialVersion: () => "credential_version + 1" })
             .where("id = :id AND credential_version = :version AND status = 1 AND is_deleted = 1", { id: payload.id, version: payload.credentialVersion }).execute();
         if (!updated.affected) throw new UnauthorizedException();
+        emitAdminCredentialChanged(payload.id, "logout-all");
         return ResultData.ok({ revoked: true });
     }
 
@@ -435,7 +438,7 @@ export class UserService {
         if (existing.status === status) return ResultData.ok();
         const { affected } = await this.userRepo.update(userId, { status, credentialVersion: () => "credential_version + 1" });
         if (!affected) return ResultData.fail(AppHttpCode.SERVICE_ERROR, "更新失败，请稍后尝试");
-
+        emitAdminCredentialChanged(userId, "status");
         return ResultData.ok();
     }
 
@@ -472,6 +475,7 @@ export class UserService {
             .set({ password, salt, credentialVersion: () => "credential_version + 1" })
             .where("id = :id AND credential_version = :version", { id: userId, version: data.credentialVersion }).execute();
         if (!updated.affected) throw new BadRequestException("Credentials changed; sign in again");
+        emitAdminCredentialChanged(userId, "password");
         return ResultData.ok();
     }
 
@@ -491,6 +495,7 @@ export class UserService {
             .where("id = :id AND credential_version = :version AND must_change_password = :required AND temporary_password_expires_at > :now AND status = 1 AND is_deleted = 1",
                 { id: payload.id, version: payload.credentialVersion, required: true, now: Date.now() }).execute();
         if (!updated.affected) throw new UnauthorizedException("Recovery credential consumed or expired");
+        emitAdminCredentialChanged(payload.id, "recovery");
         // The credential update is committed. Never report an unchanged password if state allocation fails.
         try { return ResultData.ok({ passwordChanged: true, ...await this.sessions.create(payload.id, payload.credentialVersion + 1) }); }
         catch { return ResultData.ok({ passwordChanged: true, requiresLogin: true }); }
@@ -526,6 +531,7 @@ export class UserService {
         if (!affected) {
             return ResultData.fail(AppHttpCode.SERVICE_ERROR, "重置失败，请稍后重试");
         }
+        emitAdminCredentialChanged(userId, "reset");
         return ResultData.ok({ temporaryPassword, expiresAt, requiresPasswordChange: true });
     }
 
@@ -796,10 +802,11 @@ export class UserService {
         if (!record) throw new UnauthorizedException();
         const expiresIn = Math.min(120, Math.floor((record.expiresAt - Date.now()) / 1000), parent.exp! - Math.floor(Date.now() / 1000));
         if (expiresIn <= 0) throw new UnauthorizedException();
-        return { token: this.jwtService.sign({ id: parent.id, credentialVersion: parent.credentialVersion, purpose: "normal", parentSid: parent.sid, mosaicEmbed: embed }, { expiresIn, audience: `mosaic-embed:${embed.serviceKey}` }), expiresIn };
+        return { token: this.jwtService.sign({ id: parent.id, credentialVersion: parent.credentialVersion, purpose: "normal", type: ADMIN_TOKEN_TYPE, parentSid: parent.sid, mosaicEmbed: embed }, { expiresIn, audience: `mosaic-embed:${embed.serviceKey}` }), expiresIn };
     }
 
     async isCurrentCredential(payload: AdminTokenPayload): Promise<boolean> {
+        if (!expectedAdminTokenAudience(payload)) return false;
         if (!payload?.id || !Number.isSafeInteger(payload.credentialVersion)) return false;
         if (!await this.sessions.read(payload)) return false;
         let actor: UserEntity;
@@ -814,11 +821,16 @@ export class UserService {
     async verifyToken(token: string, options: { allowPasswordChange?: boolean; ignoreExpiration?: boolean } = {}): Promise<AdminTokenPayload | null> {
         let payload: AdminTokenPayload;
         try {
-            if (!token) return null;
-            payload = this.jwtService.verify(token.replace(/^Bearer\s+/i, ""), { ignoreExpiration: options.ignoreExpiration === true }) as AdminTokenPayload;
+            const raw = token.replace(/^Bearer\s+/i, "");
+            if (!raw) return null;
+            const decoded = this.jwtService.decode(raw) as AdminTokenPayload | null;
+            const expectedAudience = expectedAdminTokenAudience(decoded);
+            if (!expectedAudience) return null;
+            payload = this.jwtService.verify(raw, { ignoreExpiration: options.ignoreExpiration === true, audience: expectedAudience }) as AdminTokenPayload;
         } catch (error) {
             return null;
         }
+        if (!expectedAdminTokenAudience(payload)) return null;
         if (payload.purpose === "password-change" && !options.allowPasswordChange) return null;
         return await this.isCurrentCredential(payload) ? payload : null;
     }

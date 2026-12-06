@@ -115,7 +115,7 @@ describe("administrator sessions on isolated SQLite and real HTTP", () => {
         const identity = await users.verifyToken(token);
         const old = jwt.sign({ id: identity.id, credentialVersion: identity.credentialVersion });
         expect(await users.verifyToken(old)).toBeNull();
-        const expired = jwt.sign({ id: identity.id, credentialVersion: identity.credentialVersion, purpose: identity.purpose, sid: identity.sid }, { expiresIn: -1 });
+        const expired = jwt.sign({ id: identity.id, credentialVersion: identity.credentialVersion, purpose: identity.purpose, sid: identity.sid, type: identity.type }, { expiresIn: -1, audience: identity.aud });
         expect((await api().get("/api/auth/admin/session").set("Authorization", "Bearer " + expired)).status).toBe(401);
         expect((await api().post("/api/auth/admin/logout").set("Authorization", "Bearer " + expired)).status).toBe(200);
         expect(await users.verifyToken(token)).toBeNull();

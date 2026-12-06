@@ -13,15 +13,32 @@ import { AuthRealmConnectionEntity } from "../client-auth/entities/auth-realm-co
 import { AuthProviderIntegrationEntity } from "../client-auth/onboarding/auth-provider-integration.entity";
 
 export type AdminSessionPurpose = "normal" | "password-change";
+export const ADMIN_TOKEN_TYPE = "admin";
+export const ADMIN_TOKEN_AUDIENCE = "admin";
+export const ADMIN_EMBED_AUDIENCE_PREFIX = "mosaic-embed:";
 export interface AdminTokenPayload {
     id: string;
     credentialVersion: number;
     purpose: AdminSessionPurpose;
+    type: "admin";
+    aud: string;
     sid?: string;
     parentSid?: string;
     exp?: number;
     mosaicEmbed?: { ownerKey: string; serviceKey: string; scope: string };
 }
+
+/** 选择验签时必须匹配的 audience；decode 结果只用于选择约束，不能代替验签。 */
+export function expectedAdminTokenAudience(payload: AdminTokenPayload | null | undefined): string | null {
+    if (!payload || payload.type !== ADMIN_TOKEN_TYPE || typeof payload.aud !== "string") return null;
+    if (payload.mosaicEmbed) {
+        if (payload.purpose !== "normal" || typeof payload.mosaicEmbed.serviceKey !== "string" || !payload.mosaicEmbed.serviceKey) return null;
+        const expected = `${ADMIN_EMBED_AUDIENCE_PREFIX}${payload.mosaicEmbed.serviceKey}`;
+        return payload.aud === expected ? expected : null;
+    }
+    return payload.aud === ADMIN_TOKEN_AUDIENCE ? ADMIN_TOKEN_AUDIENCE : null;
+}
+
 export interface AdminSessionRecord {
     userId: string;
     credentialVersion: number;
@@ -109,6 +126,7 @@ export class AdminSessionService {
     }
 
     async read(payload: AdminTokenPayload): Promise<AdminSessionRecord | null> {
+        if (!expectedAdminTokenAudience(payload)) return null;
         const sid = payload?.mosaicEmbed ? payload.parentSid : payload?.sid;
         if (typeof sid !== "string" || !SID.test(sid) || typeof payload.id !== "string" || !Number.isSafeInteger(payload.credentialVersion)) return null;
         if (payload.purpose !== "normal" && payload.purpose !== "password-change") return null;
@@ -161,7 +179,7 @@ export class AdminSessionService {
         if (remaining < 1) throw new UnauthorizedException();
         const expiresIn = Math.min(remaining, this.seconds("jwt.expiresin"));
         return {
-            accessToken: "Bearer " + this.jwt.sign({ id: record.userId, credentialVersion: record.credentialVersion, sid, purpose: record.purpose }, { expiresIn }),
+            accessToken: "Bearer " + this.jwt.sign({ id: record.userId, credentialVersion: record.credentialVersion, sid, purpose: record.purpose, type: ADMIN_TOKEN_TYPE }, { expiresIn, audience: ADMIN_TOKEN_AUDIENCE }),
             session: { purpose: record.purpose, expiresAt: record.expiresAt },
         };
     }
