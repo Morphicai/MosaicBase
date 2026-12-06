@@ -129,6 +129,8 @@ module.exports = {
         "**/shared/database/seed-definitions.spec.ts",
         "**/shared/database/auth-bootstrap-seed.spec.ts",
         "**/setup/__tests__/*.spec.ts",
+        "**/oauth/**/*.spec.ts",
+        "**/mcp/**/*.spec.ts",
         "**/setup/setup.sqlite-integration.spec.ts",
         "**/site/site-configuration.sqlite.spec.ts",
         "**/site/public-locale.spec.ts",
