@@ -22,7 +22,7 @@ CMS SHALL 使用 `node-oidc-provider`（OpenID Certified OAuth 2.0 AS）提供 O
 - **THEN** 撤销已发 token（node-oidc-provider 内建重放检测）
 
 ### Requirement: Token 类型隔离
-OAuth access_token SHALL 用独立 `audience` + `type`（与管理员会话 JWT 不同），`UnifiedAuthGuard` / `verifyToken` / introspection 三处 SHALL 双向拒收。
+OAuth access_token SHALL 用独立 `audience`（固定 MCP resource identifier，RFC 8707）+ `type: "oauth_access"`（与管理员会话 JWT 不同）。管理员 JWT SHALL 加 `type: "admin"` + `aud: "admin"`（签发端和校验端都要改）。`UnifiedAuthGuard` / `verifyToken` / introspection 三处 SHALL 双向拒收。
 
 #### Scenario: OAuth token 不能调管理 API
 - **WHEN** OAuth access_token 直接调用 `/api/manage/*`（非 MCP）
@@ -32,8 +32,16 @@ OAuth access_token SHALL 用独立 `audience` + `type`（与管理员会话 JWT 
 - **WHEN** 管理员会话 JWT 调用 `/mcp`
 - **THEN** 拒绝（type 不匹配）
 
+#### Scenario: embed token 不受影响
+- **WHEN** admin embed token（audience `mosaic-embed:<serviceKey>`）调用 embed 入口
+- **THEN** 正常接受（按 token family 校验）
+
+#### Scenario: OAuth audience 是 resource identifier
+- **WHEN** OAuth access_token 的 audience 校验
+- **THEN** audience 是固定 MCP resource identifier（如 `https://cms.example.com/mcp`），不是 client_id
+
 ### Requirement: Token 生命周期
-SHALL 配置：access_token 1h、refresh_token 30d（轮换 + credentialVersion 耦合）、authorization_code 60s（一次性 + 重放检测）。改密码/改凭据 SHALL 使所有 OAuth token 失效（grant 级撤销）。
+SHALL 配置：access_token 1h、refresh_token 30d（轮换 + credentialVersion 耦合）、authorization_code 60s（一次性 + 重放检测）。改密码/改凭据 SHALL 使所有 OAuth token 失效（grant 级撤销）。来源禁用 SHALL 使关联 token 失效。
 
 #### Scenario: refresh token 轮换
 - **WHEN** agent 用 refresh_token 续期
@@ -46,6 +54,25 @@ SHALL 配置：access_token 1h、refresh_token 30d（轮换 + credentialVersion 
 #### Scenario: 来源禁用后 token 失效
 - **WHEN** 连接被禁用（来源纪元变化）
 - **THEN** 关联的 OAuth token 失效
+
+#### Scenario: 授权码重放被检测
+- **WHEN** authorization code 被重用
+- **THEN** 撤销已发 token（node-oidc-provider 内建重放检测）
+
+### Requirement: DCR 安全策略
+动态客户端注册 SHALL 限制：public client（授权码 + PKCE S256，禁止 plain）、仅允许受控 loopback/HTTPS redirect URI、grant_types/response_types/scopes allowlist、DCR 限频 + 存储配额、consent 页展示 client 身份。
+
+#### Scenario: 错误 redirect URI 被拒绝
+- **WHEN** DCR 请求的 redirect_uri 不在受控范围（非 loopback/HTTPS）
+- **THEN** 拒绝注册
+
+#### Scenario: 弱 PKCE 被拒绝
+- **WHEN** 授权请求用 `plain` code_challenge_method
+- **THEN** 拒绝（只允许 S256）
+
+#### Scenario: DCR 滥用被限频
+- **WHEN** 同一来源频繁注册客户端
+- **THEN** 限频/存储配额限制
 
 ### Requirement: 登录页 + consent 页（bridge 到 admin-session）
 登录页 SHALL 复用现有管理员会话认证（admin-session），consent 页 SHALL 展示请求的 scopes 供用户确认。登录成功后调用 `provider.interactionFinished()` 回填授权结果。SHALL NOT 新增独立凭据入口（复用 `POST /api/login/challenge` 体系，不绕过 admin-login-protection）。
