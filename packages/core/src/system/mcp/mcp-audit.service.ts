@@ -1,5 +1,6 @@
 import { Injectable } from "@nestjs/common";
 import { ConfigService } from "@nestjs/config";
+import { OperationLogService } from "../../shared/services/operation-log.service";
 
 /**
  * MCP 审计服务（字段白名单 + 脱敏 + 失败降级）。
@@ -10,7 +11,10 @@ import { ConfigService } from "@nestjs/config";
  */
 @Injectable()
 export class McpAuditService {
-    constructor(private readonly config: ConfigService) {}
+    constructor(
+        private readonly config: ConfigService,
+        private readonly operationLog: OperationLogService,
+    ) {}
 
     /** 记录审计日志（字段白名单 + 脱敏）。 */
     async log(params: {
@@ -28,22 +32,26 @@ export class McpAuditService {
         try {
             // 字段白名单（脱敏：不记录完整 values/result）
             const logEntry = {
-                sub: params.sub,
-                client_id: params.clientId,
-                grant_id: params.grantId,
-                tool: params.tool,
-                model_key: params.modelKey,
-                record_key: params.recordKey,
+                module: "mcp",
+                action: params.tool,
+                description: `MCP ${params.tool} ${params.status}`,
+                userId: params.sub,
+                beforeData: undefined,
+                afterData: {
+                    client_id: params.clientId,
+                    grant_id: params.grantId,
+                    model_key: params.modelKey,
+                    record_key: params.recordKey,
+                },
                 status: params.status,
-                failure_code: params.failureCode,
+                errorMessage: params.failureCode,
                 duration: params.duration,
-                request_id: params.requestId,
-                timestamp: new Date().toISOString(),
+                method: "POST",
+                path: "/mcp",
             };
 
             // 写入审计日志（复用 operation-log 体系）
-            // 当前为占位实现，实际由 OperationLogService 写入
-            console.log("[MCP AUDIT]", JSON.stringify(logEntry));
+            await this.operationLog.createLog(logEntry);
         } catch (error) {
             // 告警降级：不阻塞写操作，但记录失败
             console.error("[MCP AUDIT] Failed to write audit log:", error);
