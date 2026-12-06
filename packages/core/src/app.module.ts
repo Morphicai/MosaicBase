@@ -59,6 +59,7 @@ import { GatewayModule } from "./system/gateway/gateway.module";
 import { WorkbenchModule } from "./system/workbench/workbench.module";
 import { ClientAuthModule } from "./system/client-auth/client-auth.module";
 import { OAuthModule } from "./system/oauth/oauth.module";
+import { McpModule } from "./system/mcp/mcp.module";
 import { join } from "path";
 import { existsSync } from "fs";
 
@@ -239,6 +240,7 @@ import { existsSync } from "fs";
         // C 端 Auth 控制面、Provider Registry 与 Provider Runtime
         ClientAuthModule,
         OAuthModule,
+        McpModule,
         // 系统安装模块
         SetupModule,
         SiteModule,
