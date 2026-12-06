@@ -4,6 +4,7 @@ import { McpToolsRegistry, McpTool } from "./mcp-tools.registry";
 import { McpAuditService } from "./mcp-audit.service";
 import { OAuthService } from "../oauth/oauth.service";
 import { ManagedContentService } from "../managed-content/managed-content.service";
+import { AuthService } from "../auth/auth.service";
 
 /**
  * MCP Server 主服务。
@@ -19,6 +20,7 @@ export class McpService {
         private readonly audit: McpAuditService,
         private readonly oauth: OAuthService,
         private readonly content: ManagedContentService,
+        private readonly auth: AuthService,
     ) {}
 
     /** tools/list：按 token scopes 过滤工具。 */
@@ -74,41 +76,42 @@ export class McpService {
     private async executeTool(name: string, params: Record<string, unknown>, user: any): Promise<unknown> {
         const scope = await this.content.managementScope("site");
         const principal = this.content.principalOf(user);
+        const { modelKey = "", recordKey, ...input } = params;
+        const key = modelKey as string;
 
         switch (name) {
             case "cms_list_models":
                 return this.content.listModels(principal, scope);
             case "cms_get_model":
-                return this.content.getModel(principal, scope, params.modelKey as string);
+                return this.content.getModel(principal, scope, key);
             case "cms_create_model":
                 return this.content.createModel(principal, scope, params);
             case "cms_replace_candidate":
-                return this.content.replaceCandidate(principal, scope, params.modelKey as string, params);
+                return this.content.replaceCandidate(principal, scope, key, input);
             case "cms_activate_model":
-                return this.content.activateModel(principal, scope, params.modelKey as string, params);
+                return this.content.activateModel(principal, scope, key, input);
             case "cms_deactivate_model":
-                return this.content.deactivateModel(principal, scope, params.modelKey as string);
+                return this.content.deactivateModel(principal, scope, key);
             case "cms_list_records":
-                return this.content.listRecords(principal, scope, params.modelKey as string, params);
+                return this.content.listRecords(principal, scope, key, input);
             case "cms_get_record":
-                return this.content.getRecord(principal, scope, params.modelKey as string, params.recordKey as string, params.locale as string | undefined);
+                return this.content.getRecord(principal, scope, key, recordKey as string, params.locale as string | undefined);
             case "cms_create_record":
-                return this.content.saveRecord(principal, scope, params.modelKey as string, params.recordKey as string, params);
             case "cms_update_record":
-                return this.content.saveRecord(principal, scope, params.modelKey as string, params.recordKey as string, params);
+                return this.content.saveRecord(principal, scope, key, recordKey as string, input);
             case "cms_delete_record":
-                return this.content.archiveRecord(principal, scope, params.modelKey as string, params.recordKey as string, params);
+                return this.content.archiveRecord(principal, scope, key, recordKey as string, input);
             case "cms_set_record_visibility":
-                return this.content.saveRecord(principal, scope, params.modelKey as string, params.recordKey as string, params);
+                return this.content.setRecordVisibility(principal, scope, key, recordKey as string, input);
             default:
                 throw new Error("tool_not_found");
         }
     }
 
-    /** 加载当前用户（校验 credentialVersion）。 */
+    /** 加载当前用户、角色和权限（每次调用实时读取，不复用授权时快照）。 */
     private async loadUser(userId: string, credentialVersion: number): Promise<any> {
-        // 由调用方注入 UserService，避免循环依赖
-        // 当前为占位实现，实际由 McpModule 注入
-        return null;
+        const user = await this.auth.validateUser({ id: userId });
+        if (!user || user.credentialVersion !== credentialVersion || user.mustChangePassword) return null;
+        return user;
     }
 }

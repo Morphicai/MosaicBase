@@ -87,10 +87,22 @@ async function bootstrap() {
     });
     const config = app.get(ConfigService);
 
-    // 设置 api 访问前缀
+    // 设置 api 访问前缀（排除 OAuth/MCP 端点）
     const prefix = config.get("app.prefix") as string;
     const messagingPath = `/${prefix.replace(/^\/+|\/+$/g, "")}/messaging`;
-    app.setGlobalPrefix(prefix);
+    app.setGlobalPrefix(prefix, {
+        exclude: [
+            "/.well-known/oauth-authorization-server",
+            "/.well-known/oauth-protected-resource",
+            "/oauth/authorize",
+            "/oauth/token",
+            "/oauth/register",
+            "/oauth/revoke",
+            "/oauth/login",
+            "/oauth/login/authorize",
+            "/mcp",
+        ],
+    });
 
     const swaggerOptions = new DocumentBuilder()
         .setTitle(`${BRAND_NAME} API`)

@@ -1,14 +1,19 @@
 import { Test, TestingModule } from "@nestjs/testing";
 import { JwtModule } from "@nestjs/jwt";
-import { ConfigModule, ConfigService } from "@nestjs/config";
+import { ConfigModule } from "@nestjs/config";
 import { TypeOrmModule } from "@nestjs/typeorm";
+import { createHash } from "node:crypto";
 import { OAuthService, TOKEN_PROFILES } from "./oauth.service";
 import { OAuthAdapter } from "./oauth.adapter";
-import { OAuthAuthorizationCodeEntity, OAuthRefreshTokenEntity, OAuthGrantEntity } from "./entities";
+import { AuthService } from "../auth/auth.service";
+import { OAuthAuthorizationCodeEntity, OAuthRefreshTokenEntity, OAuthGrantEntity } from "./oauth.entity";
 
 describe("OAuthService", () => {
     let service: OAuthService;
     let adapter: OAuthAdapter;
+    const auth = {
+        validateUser: jest.fn(async ({ id }: { id: string }) => ({ id, credentialVersion: 1, mustChangePassword: false })),
+    };
 
     beforeAll(async () => {
         const module: TestingModule = await Test.createTestingModule({
@@ -23,72 +28,76 @@ describe("OAuthService", () => {
                 }),
                 TypeOrmModule.forFeature([OAuthAuthorizationCodeEntity, OAuthRefreshTokenEntity, OAuthGrantEntity]),
             ],
-            providers: [OAuthService, OAuthAdapter],
+            providers: [OAuthService, OAuthAdapter, { provide: AuthService, useValue: auth }],
         }).compile();
 
         service = module.get<OAuthService>(OAuthService);
         adapter = module.get<OAuthAdapter>(OAuthAdapter);
     });
 
-    describe("Token 类型隔离", () => {
-        it("OAuth access_token 有独立 type 和 audience", async () => {
-            const tokens = await service.issueTokens({
-                clientId: "test-client",
-                userId: "user-1",
-                credentialVersion: 1,
-                scopes: ["platform:content:read"],
-                grantId: "grant-1",
-            });
+    beforeEach(() => {
+        auth.validateUser.mockImplementation(async ({ id }: { id: string }) => ({ id, credentialVersion: 1, mustChangePassword: false }));
+    });
 
-            const payload = await service.verifyAccessToken(tokens.access_token);
-            expect(payload).toBeNull(); // grant 不存在，校验失败
+    it("签发的 access token 带独立 type、MCP audience 和 grantId，且可校验", async () => {
+        const tokens = await service.issueTokens({
+            clientId: "test-client",
+            userId: "user-1",
+            credentialVersion: 1,
+            scopes: ["platform:content:read"],
+            grantId: "grant-profile",
         });
 
-        it("OAuth token 的 audience 是 MCP resource identifier", async () => {
-            const tokens = await service.issueTokens({
-                clientId: "test-client",
-                userId: "user-1",
-                credentialVersion: 1,
-                scopes: ["platform:content:read"],
-                grantId: "grant-1",
-            });
-
-            // 解码 JWT 检查 audience
-            const jwt = require("jsonwebtoken");
-            const decoded = jwt.decode(tokens.access_token);
-            expect(decoded.type).toBe(TOKEN_PROFILES.oauthAccess.type);
-            expect(decoded.aud).toContain("/mcp");
+        const jwt = require("jsonwebtoken");
+        const decoded = jwt.decode(tokens.access_token);
+        expect(decoded.type).toBe(TOKEN_PROFILES.oauthAccess.type);
+        expect(decoded.aud).toContain("/mcp");
+        expect(decoded.grantId).toBe("grant-profile");
+        await expect(service.verifyAccessToken(tokens.access_token)).resolves.toMatchObject({
+            userId: "user-1",
+            grantId: "grant-profile",
+            scopes: ["platform:content:read"],
         });
     });
 
-    describe("授权码重放", () => {
-        it("重用授权码被拒绝", async () => {
-            const code = await service.createAuthorizationCode({
-                clientId: "test-client",
-                redirectUri: "http://127.0.0.1:3000/callback",
-                userId: "user-1",
-                credentialVersion: 1,
-                scopes: ["platform:content:read"],
-                codeChallenge: "challenge",
-                codeChallengeMethod: "S256",
-                grantId: "grant-1",
-            });
-
-            // 第一次消费
-            await service.exchangeCode({
-                code,
-                clientId: "test-client",
-                redirectUri: "http://127.0.0.1:3000/callback",
-                codeVerifier: "verifier",
-            }).catch(() => {});
-
-            // 第二次重用应该被拒绝
-            await expect(service.exchangeCode({
-                code,
-                clientId: "test-client",
-                redirectUri: "http://127.0.0.1:3000/callback",
-                codeVerifier: "verifier",
-            })).rejects.toThrow("invalid_grant");
+    it("授权码只能成功消费一次，重用被拒绝", async () => {
+        const verifier = "correct-verifier-0123456789-0123456789-0123456789";
+        const code = await service.createAuthorizationCode({
+            clientId: "test-client",
+            redirectUri: "http://127.0.0.1:3000/callback",
+            userId: "user-1",
+            credentialVersion: 1,
+            scopes: ["platform:content:read"],
+            codeChallenge: createHash("sha256").update(verifier).digest("base64url"),
+            codeChallengeMethod: "S256",
+            grantId: "grant-replay",
         });
+
+        await expect(service.exchangeCode({
+            code,
+            clientId: "test-client",
+            redirectUri: "http://127.0.0.1:3000/callback",
+            codeVerifier: verifier,
+        })).resolves.toMatchObject({ token_type: "Bearer" });
+
+        await expect(service.exchangeCode({
+            code,
+            clientId: "test-client",
+            redirectUri: "http://127.0.0.1:3000/callback",
+            codeVerifier: verifier,
+        })).rejects.toThrow("invalid_grant");
+        expect((await adapter.find(code))?.used).toBe(true);
+    });
+
+    it("credentialVersion 变化后旧 access token 失效", async () => {
+        const tokens = await service.issueTokens({
+            clientId: "test-client",
+            userId: "user-2",
+            credentialVersion: 1,
+            scopes: ["platform:content:read"],
+            grantId: "grant-revoked",
+        });
+        auth.validateUser.mockResolvedValue({ id: "user-2", credentialVersion: 2, mustChangePassword: false } as any);
+        await expect(service.verifyAccessToken(tokens.access_token)).resolves.toBeNull();
     });
 });

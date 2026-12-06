@@ -1,7 +1,7 @@
 import { Injectable } from "@nestjs/common";
 import { InjectRepository } from "@nestjs/typeorm";
 import { Repository } from "typeorm";
-import { OAuthAuthorizationCodeEntity, OAuthRefreshTokenEntity, OAuthGrantEntity } from "./entities";
+import { OAuthAuthorizationCodeEntity, OAuthRefreshTokenEntity, OAuthGrantEntity } from "./oauth.entity";
 
 /**
  * OAuth 存储 Adapter（node-oidc-provider 的存储接口 → TypeORM）。
@@ -35,6 +35,7 @@ export class OAuthAdapter {
                 codeChallengeMethod: payload.codeChallengeMethod as "S256",
                 expiresAt,
                 grantId: payload.grantId as string | undefined,
+                sourceEpoch: payload.sourceEpoch as string | undefined,
             }, ["code"]);
         } else if (payload.refreshToken) {
             // refresh token
@@ -45,6 +46,7 @@ export class OAuthAdapter {
                 credentialVersion: payload.credentialVersion as number,
                 scopes: JSON.stringify(payload.scopes),
                 grantId: payload.grantId as string,
+                sourceEpoch: payload.sourceEpoch as string | undefined,
                 expiresAt,
             }, ["token"]);
         } else if (payload.grantId) {
@@ -96,16 +98,25 @@ export class OAuthAdapter {
         await this.grants.delete({ grantId: id });
     }
 
-    /** consume：消费授权码（一次性使用，原子更新）。 */
-    async consume(id: string): Promise<void> {
-        // 原子更新：只更新未使用的授权码
-        await this.codes.update(
+    /** consume：消费授权码（一次性使用，原子更新）；并发时仅一个请求成功。 */
+    async consume(id: string): Promise<boolean> {
+        const result = await this.codes.update(
             { code: id, used: false },
             { used: true },
         );
+        return result.affected === 1;
     }
 
-    /** revokeByGrantId：撤销整个 grant（refresh token 轮换或改密码）。 */
+    /** 原子轮换 refresh token；并发或重放时返回 false。 */
+    async consumeRefreshToken(token: string): Promise<boolean> {
+        const result = await this.refreshTokens.update(
+            { token, revoked: false },
+            { revoked: true },
+        );
+        return result.affected === 1;
+    }
+
+    /** revokeByGrantId：撤销整个 grant（refresh token 重放或凭据失效）。 */
     async revokeByGrantId(grantId: string): Promise<void> {
         // 撤销 grant
         await this.grants.update({ grantId }, { revoked: true });
@@ -135,6 +146,7 @@ export class OAuthAdapter {
             expiresAt: code.expiresAt,
             used: code.used,
             grantId: code.grantId,
+            sourceEpoch: code.sourceEpoch,
         };
     }
 
@@ -148,6 +160,7 @@ export class OAuthAdapter {
             grantId: token.grantId,
             expiresAt: token.expiresAt,
             revoked: token.revoked,
+            sourceEpoch: token.sourceEpoch,
         };
     }
 

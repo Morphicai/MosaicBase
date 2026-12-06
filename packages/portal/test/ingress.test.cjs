@@ -41,6 +41,19 @@ test('Application descriptions reserve their namespace before wildcard routing a
     assert.deepEqual(calls, ['/api/public/apps/notes', '/api/public/apps/notes', '/api/public/apps/unknown']);
   } finally { await close(portal); await close(upstream); }
 });
+test('OAuth and MCP protocol paths reach Core instead of the default site', async () => {
+  const upstream = createServer((req, res) => res.end(req.method + ' ' + req.url));
+  const base = await listen(upstream);
+  const portal = createPortal({ apiBaseUrl: base + '/api', render: (_req, res) => res.end('site') });
+  const origin = await listen(portal);
+  try {
+    for (const path of ['/.well-known/oauth-authorization-server', '/.well-known/oauth-protected-resource', '/oauth/authorize?client_id=agent', '/oauth/login', '/oauth/token', '/oauth/register', '/oauth/revoke', '/mcp']) {
+      const response = await raw(origin + path, { method: path === '/mcp' || path.endsWith('/token') || path.endsWith('/register') || path.endsWith('/revoke') ? 'POST' : 'GET', headers: { authorization: 'Bearer simulated' } });
+      assert.equal(response.status, 200, path);
+      assert.equal(response.body.toString(), (path === '/mcp' || path.endsWith('/token') || path.endsWith('/register') || path.endsWith('/revoke') ? 'POST ' : 'GET ') + path);
+    }
+  } finally { await close(portal); await close(upstream); }
+});
 test('Portal preserves multipart bytes, compressed replies, status and independent cookies', async () => {
   const bytes = Buffer.from([0, 128, 255, 1, 13, 10]), compressed = gzipSync(bytes);
   const upstream = createServer((req, res) => {

@@ -3,6 +3,7 @@ import { JwtService } from "@nestjs/jwt";
 import { ConfigService } from "@nestjs/config";
 import { randomBytes, createHash } from "node:crypto";
 import { OAuthAdapter } from "./oauth.adapter";
+import { AuthService } from "../auth/auth.service";
 
 /**
  * OAuth 2.1 Authorization Server 主服务。
@@ -82,6 +83,7 @@ export class OAuthService {
         private readonly adapter: OAuthAdapter,
         private readonly jwt: JwtService,
         private readonly config: ConfigService,
+        private readonly auth: AuthService,
     ) {}
 
     /** 创建授权码（authorization_code + PKCE）。 */
@@ -107,8 +109,12 @@ export class OAuthService {
         const authCode = await this.adapter.find(code);
         if (!authCode) throw new Error("invalid_grant");
 
-        // 校验一次性（已使用则拒绝）
-        if (authCode.used) throw new Error("invalid_grant");
+        // 授权码重放撤销整个 grant，避免已签发的 refresh token 继续可用。
+        if (authCode.used) {
+            if (authCode.grantId) await this.adapter.revokeByGrantId(authCode.grantId as string);
+            throw new Error("invalid_grant");
+        }
+        if (Date.now() > Number(authCode.expiresAt)) throw new Error("invalid_grant");
 
         // 校验 client_id 和 redirect_uri
         if (authCode.clientId !== clientId) throw new Error("invalid_grant");
@@ -119,8 +125,8 @@ export class OAuthService {
             throw new Error("invalid_grant");
         }
 
-        // 消费授权码（原子更新）
-        await this.adapter.consume(code);
+        // 原子消费授权码：两个并发交换只能一个成功。
+        if (!await this.adapter.consume(code)) throw new Error("invalid_grant");
 
         // 签发 token 对
         return this.issueTokens({
@@ -148,6 +154,8 @@ export class OAuthService {
         const accessToken = this.jwt.sign(
             {
                 id: userId,
+                sub: userId,
+                grantId,
                 credentialVersion,
                 purpose: "normal",
                 type: TOKEN_PROFILES.oauthAccess.type,
@@ -192,18 +200,26 @@ export class OAuthService {
     async refreshTokens(refreshToken: string, clientId: string): Promise<TokenResponse> {
         const record = await this.adapter.find(refreshToken);
         if (!record) throw new Error("invalid_grant");
-        if (record.revoked) throw new Error("invalid_grant");
+        if (record.revoked) {
+            // refresh token 重放：撤销整个 grant（含后续 access token）。
+            await this.adapter.revokeByGrantId(record.grantId as string);
+            throw new Error("invalid_grant");
+        }
         if (Date.now() > (record.expiresAt as number)) throw new Error("invalid_grant");
         if (record.clientId !== clientId) throw new Error("invalid_grant");
 
         // 校验 credentialVersion（改密码后失效）
         const currentUser = await this.getCurrentUser(record.userId as string);
         if (!currentUser || currentUser.credentialVersion !== record.credentialVersion) {
+            await this.adapter.revokeByGrantId(record.grantId as string);
             throw new Error("invalid_grant");
         }
 
-        // 撤销旧 refresh_token + 整个 grant
-        await this.adapter.revokeByGrantId(record.grantId as string);
+        // 正常轮换只作废旧 refresh token，不撤销 grant；重放由上方分支撤销整个 grant。
+        if (!await this.adapter.consumeRefreshToken(refreshToken)) {
+            await this.adapter.revokeByGrantId(record.grantId as string);
+            throw new Error("invalid_grant");
+        }
 
         // 签发新 token 对
         return this.issueTokens({
@@ -237,7 +253,7 @@ export class OAuthService {
 
             // 校验 grant 状态（未撤销）
             const grant = await this.adapter.find(payload.grantId);
-            if (!grant || grant.revoked) return null;
+            if (!grant || grant.revoked || (grant.expiresAt && Date.now() > Number(grant.expiresAt))) return null;
 
             // 校验 credentialVersion（改密码后失效）
             const currentUser = await this.getCurrentUser(payload.id);
@@ -260,15 +276,18 @@ export class OAuthService {
         return computed === codeChallenge;
     }
 
-    /** 获取 MCP resource URL（固定 resource identifier）。 */
-    private getMcpResourceUrl(): string {
-        return this.config.get<string>("MOSAIC_MCP_RESOURCE_URL") || "http://localhost:8084/mcp";
+    /** 获取 MCP resource URL（固定 resource identifier，必须与公开入口一致）。 */
+    getMcpResourceUrl(): string {
+        const configured = this.config.get<string>("MOSAIC_MCP_RESOURCE_URL");
+        if (configured) return configured.replace(/\/$/, "");
+        const origin = this.config.get<string>("MOSAIC_PORTAL_PUBLIC_URL") || this.config.get<string>("SITE_PUBLIC_URL") || "http://localhost:8084";
+        return `${origin.replace(/\/$/, "")}/mcp`;
     }
 
-    /** 获取当前用户（校验 credentialVersion）。 */
+    /** 获取当前用户（校验 credentialVersion、账号状态和密码变更状态）。 */
     private async getCurrentUser(userId: string): Promise<{ credentialVersion: number } | null> {
-        // 由调用方注入 UserService，避免循环依赖
-        // 当前为占位实现，实际由 OAuthModule 注入
-        return null;
+        const user = await this.auth.validateUser({ id: userId });
+        if (!user || user.mustChangePassword) return null;
+        return { credentialVersion: user.credentialVersion };
     }
 }

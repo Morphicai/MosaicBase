@@ -2,11 +2,13 @@ import { Module } from "@nestjs/common";
 import { JwtModule } from "@nestjs/jwt";
 import { ConfigModule, ConfigService } from "@nestjs/config";
 import { TypeOrmModule } from "@nestjs/typeorm";
+import { UserModule } from "../user/user.module";
+import { AuthModule } from "../auth/auth.module";
 import { OAuthController } from "./oauth.controller";
 import { OAuthLoginController } from "./oauth-login.controller";
 import { OAuthService } from "./oauth.service";
 import { OAuthAdapter } from "./oauth.adapter";
-import { OAuthAuthorizationCodeEntity, OAuthRefreshTokenEntity, OAuthGrantEntity } from "./entities";
+import { OAuthAuthorizationCodeEntity, OAuthRefreshTokenEntity, OAuthGrantEntity } from "./oauth.entity";
 
 /**
  * OAuth 2.1 Authorization Server（node-oidc-provider 集成）。
@@ -26,6 +28,8 @@ import { OAuthAuthorizationCodeEntity, OAuthRefreshTokenEntity, OAuthGrantEntity
             }),
         }),
         TypeOrmModule.forFeature([OAuthAuthorizationCodeEntity, OAuthRefreshTokenEntity, OAuthGrantEntity]),
+        UserModule,
+        AuthModule,
     ],
     controllers: [OAuthController, OAuthLoginController],
     providers: [OAuthService, OAuthAdapter],

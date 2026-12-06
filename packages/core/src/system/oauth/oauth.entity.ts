@@ -42,6 +42,9 @@ export class OAuthAuthorizationCodeEntity {
     @Column({ name: "grant_id", length: 128, nullable: true })
     grantId?: string;
 
+    @Column({ name: "source_epoch", type: "text", nullable: true })
+    sourceEpoch?: string;
+
     @CreateDateColumn({ name: "created_at" })
     createdAt: Date;
 }
@@ -71,6 +74,9 @@ export class OAuthRefreshTokenEntity {
 
     @Column({ name: "grant_id", length: 128 })
     grantId: string;
+
+    @Column({ name: "source_epoch", type: "text", nullable: true })
+    sourceEpoch?: string;
 
     @Column({ name: "expires_at", type: "bigint" })
     expiresAt: number;

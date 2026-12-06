@@ -12,11 +12,17 @@ export class OAuthStorage1797000000000 implements MigrationInterface {
     name = "OAuthStorage1797000000000";
 
     async up(runner: QueryRunner): Promise<void> {
+        const database = runner.connection.options.type;
+        const sqlite = database === "sqlite" || database === "better-sqlite3";
+        // SQLite 的 INTEGER PRIMARY KEY 自动使用 rowid；PG/MySQL 需要显式自增。
+        const id = sqlite
+            ? { name: "id", type: "integer", isPrimary: true }
+            : { name: "id", type: "bigint", isPrimary: true, isGenerated: true, generationStrategy: "increment" as const };
         // 授权码表
         await runner.createTable(new Table({
             name: "op_oauth_authorization_code",
             columns: [
-                { name: "id", type: "bigint", isPrimary: true, isGenerated: true, generationStrategy: "increment" },
+                id,
                 { name: "code", type: "varchar", length: "128", isUnique: true },
                 { name: "client_id", type: "varchar", length: "128" },
                 { name: "redirect_uri", type: "varchar", length: "512" },
@@ -28,26 +34,23 @@ export class OAuthStorage1797000000000 implements MigrationInterface {
                 { name: "expires_at", type: "bigint" },
                 { name: "used", type: "boolean", default: false },
                 { name: "grant_id", type: "varchar", length: "128", isNullable: true },
+                { name: "source_epoch", type: "text", isNullable: true },
                 { name: "created_at", type: "datetime", default: "CURRENT_TIMESTAMP" },
             ],
-        }));
-
-        await runner.createIndex("op_oauth_authorization_code", new TableIndex({
-            name: "idx_oauth_code",
-            columnNames: ["code"],
         }));
 
         // refresh token 表
         await runner.createTable(new Table({
             name: "op_oauth_refresh_token",
             columns: [
-                { name: "id", type: "bigint", isPrimary: true, isGenerated: true, generationStrategy: "increment" },
+                id,
                 { name: "token", type: "varchar", length: "128", isUnique: true },
                 { name: "client_id", type: "varchar", length: "128" },
                 { name: "user_id", type: "varchar", length: "128" },
                 { name: "credential_version", type: "int" },
                 { name: "scopes", type: "text" },
                 { name: "grant_id", type: "varchar", length: "128" },
+                { name: "source_epoch", type: "text", isNullable: true },
                 { name: "expires_at", type: "bigint" },
                 { name: "revoked", type: "boolean", default: false },
                 { name: "created_at", type: "datetime", default: "CURRENT_TIMESTAMP" },
@@ -68,7 +71,7 @@ export class OAuthStorage1797000000000 implements MigrationInterface {
         await runner.createTable(new Table({
             name: "op_oauth_grant",
             columns: [
-                { name: "id", type: "bigint", isPrimary: true, isGenerated: true, generationStrategy: "increment" },
+                id,
                 { name: "grant_id", type: "varchar", length: "128", isUnique: true },
                 { name: "client_id", type: "varchar", length: "128" },
                 { name: "user_id", type: "varchar", length: "128" },

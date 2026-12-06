@@ -141,6 +141,11 @@ export function createPortal(options: PortalOptions) {
         proxyHttp(req, res, api.origin, '/_mosaic/mf/asset/browser' + path.slice(3)); return;
       }
       if (path === '/api' || path.startsWith('/api/')) { proxyHttp(req, res, api.origin); return; }
+      // OAuth 授权服务器与 MCP Resource Server 是 Core 的公开协议端点，不能落入默认站点 404。
+      if (path === '/mcp' || path === '/.well-known/oauth-authorization-server' || path === '/.well-known/oauth-protected-resource'
+          || path === '/oauth' || path.startsWith('/oauth/')) {
+        proxyHttp(req, res, api.origin); return;
+      }
       const asset = path.startsWith('/_next/') || path === '/favicon.ico';
       const destination = req.headers['sec-fetch-dest'];
       const documentRequest = !destination || destination === 'document' || destination === 'iframe';

@@ -7,6 +7,7 @@ import { McpAuditService } from "./mcp-audit.service";
 import { OAuthModule } from "../oauth/oauth.module";
 import { ManagedContentModule } from "../managed-content/managed-content.module";
 import { OperationLogModule } from "../../shared/modules/operation-log.module";
+import { AuthModule } from "../auth/auth.module";
 
 /**
  * MCP Server（@modelcontextprotocol/sdk 集成）。
@@ -16,7 +17,7 @@ import { OperationLogModule } from "../../shared/modules/operation-log.module";
  * 审计：每次 tools/call 记录审计日志（字段白名单 + 脱敏）。
  */
 @Module({
-    imports: [ConfigModule, OAuthModule, ManagedContentModule, OperationLogModule],
+    imports: [ConfigModule, OAuthModule, ManagedContentModule, OperationLogModule, AuthModule],
     controllers: [McpController],
     providers: [McpService, McpToolsRegistry, McpAuditService],
     exports: [McpService, McpToolsRegistry],

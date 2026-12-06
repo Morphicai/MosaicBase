@@ -50,7 +50,7 @@ export class OAuthController {
     async resourceMetadata(@Req() req: Request): Promise<any> {
         const base = this.baseUrl(req);
         return {
-            resource: `${base}/mcp`,
+            resource: this.oauth.getMcpResourceUrl(),
             authorization_servers: [base],
             scopes_supported: ["platform:content:read", "platform:content:write", "platform:content-model:define", "platform:content-model:activate"],
         };
@@ -105,23 +105,33 @@ export class OAuthController {
             refresh_token?: string;
             client_id: string;
         },
-    ): Promise<any> {
+        @Res() res: Response,
+    ): Promise<void> {
         const { grant_type, client_id } = body;
+        try {
+            if (grant_type === "authorization_code") {
+                const tokens = await this.oauth.exchangeCode({
+                    code: body.code!,
+                    clientId: client_id,
+                    redirectUri: body.redirect_uri!,
+                    codeVerifier: body.code_verifier!,
+                });
+                res.status(200).json(tokens);
+                return;
+            }
 
-        if (grant_type === "authorization_code") {
-            return this.oauth.exchangeCode({
-                code: body.code!,
-                clientId: client_id,
-                redirectUri: body.redirect_uri!,
-                codeVerifier: body.code_verifier!,
-            });
+            if (grant_type === "refresh_token") {
+                const tokens = await this.oauth.refreshTokens(body.refresh_token!, client_id);
+                res.status(200).json(tokens);
+                return;
+            }
+
+            res.status(400).json({ error: "unsupported_grant_type" });
+        } catch (error) {
+            const code = (error as Error).message;
+            const known = ["invalid_grant", "invalid_request", "invalid_client"].includes(code) ? code : "server_error";
+            res.status(known === "server_error" ? 500 : 400).json({ error: known });
         }
-
-        if (grant_type === "refresh_token") {
-            return this.oauth.refreshTokens(body.refresh_token!, client_id);
-        }
-
-        throw new Error("unsupported_grant_type");
     }
 
     /** 动态客户端注册（RFC 7591）。 */

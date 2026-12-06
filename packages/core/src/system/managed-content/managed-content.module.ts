@@ -25,5 +25,6 @@ import { SystemContentModelController } from "./system-content-model.controller"
         SystemContentModelController,
     ],
     providers: [ManagedContentDatabase, ManagedContentService],
+    exports: [ManagedContentService],
 })
 export class ManagedContentModule {}
