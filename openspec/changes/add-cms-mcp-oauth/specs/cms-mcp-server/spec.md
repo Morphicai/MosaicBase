@@ -1,79 +1,140 @@
 # Spec Delta
 
+## Purpose
+
+为标准 MCP 客户端提供受 OAuth 保护的站点内容管理入口，使 Agent 能发现和调用十二个内容工具，同时确保 scope、实时用户权限、模型授权、输入契约和审计在每次调用中一致执行。
+
 ## ADDED Requirements
 
-### Requirement: MCP Server 端点（@modelcontextprotocol/sdk）
-CMS SHALL 使用 `@modelcontextprotocol/sdk` 提供 `/mcp` 端点（Streamable HTTP transport），支持 `tools/list`（按 token scopes 过滤）和 `tools/call`（转发到管理 API）。SHALL 使用 MCP SDK 的 auth helpers 校验 Bearer token（→ node-oidc-provider introspection）。SHALL NOT 手写传输层。
+### Requirement: 标准 MCP Streamable HTTP 端点
+CMS SHALL 通过统一 Streamable HTTP transport 提供 `/mcp`，支持 initialize、initialized notification、ping、tools/list 和 tools/call。协议版本、内容协商、JSON/SSE、session 和传输错误 SHALL 由同一 transport 处理，SHALL NOT 保留手写 JSON-RPC method switch。
 
-#### Scenario: agent 发现工具
-- **WHEN** agent 调用 `tools/list`（Bearer access_token）
-- **THEN** 返回该 token scopes 允许的工具清单（含 JSON Schema 和 description）
+#### Scenario: 标准客户端初始化
+- **WHEN** 官方 MCP client 携带有效 Bearer token 发起 initialize 和 initialized notification
+- **THEN** 完成协议协商并返回工具能力与服务端信息
 
-#### Scenario: agent 调用工具
-- **WHEN** agent 调用 `tools/call`（工具名 + 参数）
-- **THEN** 强制 required scope → 从 sub 加载用户权限 → 调用公共服务方法 → per-model 授权，执行操作，返回结果
+#### Scenario: 客户端发现与调用工具
+- **WHEN** 已初始化客户端执行 ping、tools/list 和 tools/call
+- **THEN** transport 按协议返回响应，业务工具结果保持 MCP content 契约
 
-#### Scenario: 用户有权限但 token 无 scope 被拒绝
-- **WHEN** 用户有 `platform:content:write` 权限，但 OAuth token 未获得 write scope，调用 `cms_create_record`
-- **THEN** 拒绝（required scope 检查，consent 边界）
+#### Scenario: 不支持的协议请求
+- **WHEN** 客户端发送不支持的方法、版本、Accept 或无效 session 请求
+- **THEN** transport 返回标准协议或 HTTP 错误，不进入业务工具执行
 
-#### Scenario: token 有 scope 但无 grant 被拒绝
-- **WHEN** token 的 scopes 含 `platform:content:write`，但 explicit 模型未授权
-- **THEN** 返回 403（per-model grants）
+#### Scenario: 流式响应保持完整
+- **WHEN** transport 使用 SSE 或流式 HTTP 返回协议数据
+- **THEN** Portal 原样转发状态、header、body 和流，不包装为站点页面或应用 ResultData
 
-#### Scenario: 两层检查都通过才成功
-- **WHEN** token 有 scope 且 per-model 有 grant
-- **THEN** 执行成功
+### Requirement: Bearer 校验与当前授权状态
+`/mcp` SHALL 校验 OAuth access token 的 introspection、固定 MCP resource、token 类型、grant、用户和来源当前状态。仅离线验签 SHALL NOT 视为充分授权。
+
+#### Scenario: 缺少或无效 token
+- **WHEN** 请求缺少 Bearer token，或 token 无效、过期、撤销、audience/type 错误
+- **THEN** 返回 401 和指向 Protected Resource Metadata 的 `WWW-Authenticate`，不暴露工具或执行操作
+
+#### Scenario: introspection 非活跃
+- **WHEN** token 签名有效但 introspection、grant、credentialVersion 或来源 epoch 已失效
+- **THEN** 拒绝请求且不按离线 payload 恢复访问
+
+#### Scenario: 有效授权进入工具层
+- **WHEN** token 活跃且 audience/type、用户和 grant 当前状态均有效
+- **THEN** 将已验证的 sub、client_id、grant_id 和 scopes 传入工具授权与审计上下文
 
 ### Requirement: 站点内容管理工具（12 个）
-MCP Server SHALL 提供 12 个工具：`cms_list_models`、`cms_get_model`、`cms_create_model`、`cms_replace_candidate`、`cms_activate_model`、`cms_deactivate_model`、`cms_list_records`、`cms_get_record`、`cms_create_record`、`cms_update_record`、`cms_delete_record`（归档语义，含 expectedRevision）、`cms_set_record_visibility`（含 expectedRevision）。工具 JSON Schema SHALL 用共享 contract（从 `managed-content.definition.ts` 提取的共享 Schema），控制器与 MCP 共用同一套 Schema 校验。字段类型用 `CONTENT_FIELD_TYPES`，分页用游标。
+MCP SHALL 提供 `cms_list_models`、`cms_get_model`、`cms_create_model`、`cms_replace_candidate`、`cms_activate_model`、`cms_deactivate_model`、`cms_list_records`、`cms_get_record`、`cms_create_record`、`cms_update_record`、`cms_delete_record` 和 `cms_set_record_visibility`，并保持归档及 optimistic revision 语义。
 
-#### Scenario: Schema 单一来源
-- **WHEN** MCP 工具需要 JSON Schema
-- **THEN** 从共享 contract 获取（控制器与 MCP 共用，非从不存在的 DTO 推导）
+#### Scenario: Agent 创建并激活模型
+- **WHEN** Agent 依次调用 `cms_create_model` 和带 expectedCandidateRevision 的 `cms_activate_model`
+- **THEN** 创建候选定义并激活，返回当前 candidate/definition revision
 
-#### Scenario: agent 创建并激活模型
-- **WHEN** agent 调用 `cms_create_model` → `cms_activate_model`（含 expectedCandidateRevision）
-- **THEN** 创建候选定义并激活，返回生效定义
+#### Scenario: Agent 建模迭代
+- **WHEN** Agent 使用最新 expectedCandidateRevision 调用 `cms_replace_candidate`
+- **THEN** 更新候选定义且生效定义保持独立，直至再次激活
 
-#### Scenario: agent 建模迭代
-- **WHEN** agent 调用 `cms_replace_candidate`（PUT models/:modelKey/candidate，define 权限）
-- **THEN** 更新候选定义，支持"改字段→重激活"迭代
+#### Scenario: Agent 创建和读取记录
+- **WHEN** Agent 使用 modelKey、recordKey、values 和 expectedDefinitionRevision 创建记录后查询该记录
+- **THEN** 返回相同 recordKey、revision、visible 和多语言 values
 
-#### Scenario: agent 创建文章记录
-- **WHEN** agent 调用 `cms_create_record`（含 modelKey、recordKey、values、expectedDefinitionRevision）
-- **THEN** 创建记录，返回 recordKey 和 revision
-
-#### Scenario: 归档记录
-- **WHEN** agent 调用 `cms_delete_record`（含 expectedRevision）
-- **THEN** 归档记录（软删除），revision 冲突返回 `CONTENT_REVISION_CONFLICT`
+#### Scenario: 归档和可见性保持写安全
+- **WHEN** Agent 使用正确 expectedRevision 调用归档或可见性工具
+- **THEN** 分别软归档记录或修改 visible；过期 revision 返回 `CONTENT_REVISION_CONFLICT`
 
 #### Scenario: 游标分页
-- **WHEN** agent 调用 `cms_list_records`（含 cursor/limit/state）
-- **THEN** 按记录键稳定分页（非 page/pageSize）
+- **WHEN** Agent 使用 cursor/limit/state 调用 `cms_list_records`
+- **THEN** 返回稳定记录页和 nextCursor，不使用 page/pageSize 契约
 
-### Requirement: 审计
-每次 `tools/call` SHALL 记录审计日志，字段白名单：`sub/client_id/grant_id/tool/modelKey/recordKey/status/failureCode/duration/requestId`。SHALL 脱敏（不记录完整 values/result）。审计写入失败 SHALL 告警降级（不阻塞写操作，但记录失败）。
+### Requirement: 工具输入共享契约
+管理 API 与 MCP SHALL 使用同一内容模型和记录输入契约。十二个工具的 JSON Schema SHALL 表达必填项、字段枚举、revision、values 和 cursor pagination，并基于真实内容服务执行 contract tests。
 
-#### Scenario: MCP 操作被审计
-- **WHEN** agent 调用 `tools/call`
-- **THEN** 审计日志记录白名单字段（sub/client_id/grant_id/tool/modelKey/recordKey/status/failureCode/duration/requestId）
+#### Scenario: Schema 来源一致
+- **WHEN** 管理 API 或 MCP 校验同一模型定义或记录 values
+- **THEN** 两者接受与拒绝结果一致，字段类型来自同一内容字段类型集合
 
-#### Scenario: 脱敏
-- **WHEN** 审计日志记录
-- **THEN** 不记录完整 values/result（敏感/大体积）
+#### Scenario: 无效工具参数
+- **WHEN** 工具调用缺少必填参数、使用不支持字段类型或传入错误 revision 类型
+- **THEN** 在读写前返回稳定输入错误，不绕过内容服务校验
+
+#### Scenario: 十二个工具契约回归
+- **WHEN** 对十二个工具运行基于真实 ManagedContentService 的 contract tests
+- **THEN** inputSchema、业务校验和返回结构一致，无仅靠 mock 通过的契约
+
+### Requirement: Scopes 与实时业务授权
+每个工具 SHALL 声明唯一 requiredScope。tools/list SHALL 按 token scopes 过滤，tools/call SHALL 再次强制 scope，并实时加载用户角色和权限后调用公共内容服务执行 per-model 授权。
+
+#### Scenario: 用户有权限但 token 无 scope
+- **WHEN** 用户拥有写权限但 token 未获得 `platform:content:write`
+- **THEN** tools/list 不返回写工具，强行调用写工具返回 403 且不修改数据
+
+#### Scenario: token 有 scope 但无模型 grant
+- **WHEN** token 包含所需 scope 但用户对目标 explicit 模型无对应 grant
+- **THEN** 返回 403 且不读写目标模型数据
+
+#### Scenario: 两层授权均通过
+- **WHEN** token 有所需 scope 且用户有目标模型业务权限
+- **THEN** 通过公共内容服务执行操作并返回结果
+
+#### Scenario: 权限在授权后变化
+- **WHEN** 用户角色或模型 grant 在 token 签发后被收回
+- **THEN** 下一次 tools/call 使用最新权限并拒绝原操作，不复用授权时权限快照
+
+#### Scenario: 管理授权边界不扩大
+- **WHEN** token 请求 `platform:content-model:grant` 或 `platform:content:publish`
+- **THEN** 拒绝该 scope，且四个允许 scopes 不会隐式获得这些能力
+
+### Requirement: MCP 操作审计
+每次 tools/call SHALL 记录 sub、client_id、grant_id、tool、modelKey、recordKey、status、failureCode、duration 和 requestId。审计 SHALL 脱敏，写入失败 SHALL 告警降级但不阻塞已完成的内容操作。
+
+#### Scenario: 成功操作被审计
+- **WHEN** 工具成功读写内容
+- **THEN** 审计包含完整白名单字段和成功状态
+
+#### Scenario: 拒绝和业务异常被审计
+- **WHEN** 工具因 401/403、revision 冲突、无效输入或依赖异常失败
+- **THEN** 审计记录对应 status/failureCode，且不修改不应修改的数据
+
+#### Scenario: 审计脱敏
+- **WHEN** 工具参数或结果包含 token、密码、正文 values 或大体积 result
+- **THEN** 审计不保存这些秘密或完整内容，仅保留白名单元数据
 
 #### Scenario: 审计写入失败降级
-- **WHEN** 审计日志写入失败
-- **THEN** 告警降级（不阻塞写操作，但记录失败）
+- **WHEN** 内容操作已完成但审计写入失败
+- **THEN** 内容结果不被回滚或重复执行，同时产生可观测的审计失败告警
 
-### Requirement: Scopes ↔ @Perm 映射
-OAuth scopes SHALL 映射 `@Perm` 权限键，scope 做 `tools/list` 过滤，`tools/call` 授权 SHALL 走 `ManagedContentService.authorize`（per-model grants）。SHALL 显式排除 `platform:content-model:grant`、`platform:content:publish`（不在 4 scopes 内）。
+### Requirement: 公开入口与标准客户端兼容
+单镜像和多容器 SHALL 通过 Portal 暴露同一 `/mcp` 及 metadata。Portal SHALL 转发协议所需方法、header、body 和流式响应，官方 MCP client、Pi 和 Claude Code SHALL 能完成授权与内容闭环。
 
-#### Scenario: scope 校验
-- **WHEN** token 的 scopes 含 `platform:content-model:define`
-- **THEN** `tools/list` 返回 `cms_create_model` 和 `cms_replace_candidate`
+#### Scenario: 协议路径不落入默认站点
+- **WHEN** 请求 `/mcp`、OAuth metadata 或 OAuth 端点
+- **THEN** Portal 转发至 Core，默认站点不返回 404 HTML
 
-#### Scenario: 无权限调用被拒绝
-- **WHEN** token 的 scopes 不含 `platform:content:write`，调用 `cms_create_record`
-- **THEN** `tools/list` 不返回该工具；强行调用返回 403
+#### Scenario: 官方客户端内容闭环
+- **WHEN** 官方 MCP client 完成 OAuth 和初始化后调用建模、激活、写文章、查询、可见性及归档工具
+- **THEN** 全部通过真实内容服务完成且结果可再次读取
+
+#### Scenario: Pi 和 Claude Code 标准接入
+- **WHEN** Pi 或 Claude Code 使用浏览器 OAuth 和 MCP 配置接入
+- **THEN** 无需向 Agent 提供管理员密码即可完成相同内容闭环
+
+#### Scenario: 新 transport 验收后的旧路径清理
+- **WHEN** 官方 transport 通过初始化、工具、错误和流式回归
+- **THEN** 删除旧手写 JSON-RPC 分发及仅供旧 transport 使用的分支，不保留双生产入口

@@ -1,86 +1,155 @@
 # Spec Delta
 
+## Purpose
+
+为本地 Agent 和标准 OAuth 客户端提供安全、可撤销、可持久化的 CMS 授权能力，使用户无需把管理员密码交给 Agent，也能以明确的 scope 和固定资源边界访问 MCP。
+
 ## ADDED Requirements
 
-### Requirement: OAuth 2.1 Authorization Server（node-oidc-provider）
-CMS SHALL 使用 `node-oidc-provider`（OpenID Certified OAuth 2.0 AS）提供 OAuth Server 能力，含授权码 + PKCE S256（RFC 6749/7636）、动态客户端注册（RFC 7591）、Token 撤销（RFC 7009）、Token Introspection（RFC 7662）、AS Metadata（RFC 8414）、Protected Resource Metadata（RFC 9728）。SHALL 实现四个适配点：存储 Adapter（7 方法）、登录页 + consent 页、jwks 密钥、client/user 校验。
+### Requirement: OAuth 授权与发现端点
+CMS SHALL 提供 AS Metadata、Protected Resource Metadata、authorization、token、registration、revocation 和 introspection 端点。授权码流程 SHALL 强制 PKCE S256，并由同一协议状态机处理 code、grant 和 token，SHALL NOT 保留平行手写协议路径。
 
-#### Scenario: 存储 Adapter 映射到 TypeORM
-- **WHEN** 实现 `upsert / find / findByUid / findByUserCode / destroy / consume / revokeByGrantId`
-- **THEN** 映射到 TypeORM 存储，支持过期和撤销（参考 memory_adapter.js 范本）
+#### Scenario: 客户端发现授权能力
+- **WHEN** 客户端读取 AS Metadata 和 Protected Resource Metadata
+- **THEN** 返回一致的 issuer、端点、MCP resource、授权服务地址、grant types 和四个内容 scopes
 
-#### Scenario: agent 发起 OAuth 授权
-- **WHEN** agent 调用 `/oauth/authorize`（含 PKCE challenge）
-- **THEN** 重定向到登录页（`/interaction/:uid`），用户登录授权后 agent 获取 authorization code
-
-#### Scenario: agent 获取 access_token
-- **WHEN** agent 用 authorization code + code_verifier 调用 `/oauth/token`
-- **THEN** 返回 access_token + refresh_token（node-oidc-provider 内建 PKCE 校验和授权码一次性）
-
-#### Scenario: 授权码重用被检测
-- **WHEN** authorization code 被重用
-- **THEN** 撤销已发 token（node-oidc-provider 内建重放检测）
-
-### Requirement: Token 类型隔离
-OAuth access_token SHALL 用独立 `audience`（固定 MCP resource identifier，RFC 8707）+ `type: "oauth_access"`（与管理员会话 JWT 不同）。管理员 JWT SHALL 加 `type: "admin"` + `aud: "admin"`（签发端和校验端都要改）。`UnifiedAuthGuard` / `verifyToken` / introspection 三处 SHALL 双向拒收。
-
-#### Scenario: OAuth token 不能调管理 API
-- **WHEN** OAuth access_token 直接调用 `/api/manage/*`（非 MCP）
-- **THEN** 拒绝（audience 不匹配）
-
-#### Scenario: 管理员 JWT 不能当 OAuth token
-- **WHEN** 管理员会话 JWT 调用 `/mcp`
-- **THEN** 拒绝（type 不匹配）
-
-#### Scenario: embed token 不受影响
-- **WHEN** admin embed token（audience `mosaic-embed:<serviceKey>`）调用 embed 入口
-- **THEN** 正常接受（按 token family 校验）
-
-#### Scenario: OAuth audience 是 resource identifier
-- **WHEN** OAuth access_token 的 audience 校验
-- **THEN** audience 是固定 MCP resource identifier（如 `https://cms.example.com/mcp`），不是 client_id
-
-### Requirement: Token 生命周期
-SHALL 配置：access_token 1h、refresh_token 30d（轮换 + credentialVersion 耦合）、authorization_code 60s（一次性 + 重放检测）。改密码/改凭据 SHALL 使所有 OAuth token 失效（grant 级撤销）。来源禁用 SHALL 使关联 token 失效。
-
-#### Scenario: refresh token 轮换
-- **WHEN** agent 用 refresh_token 续期
-- **THEN** 旧 refresh_token 失效，返回新 access_token + 新 refresh_token
-
-#### Scenario: 改密码后 token 失效
-- **WHEN** 管理员改密码（credentialVersion 变化）
-- **THEN** 所有 OAuth token 失效（grant 级撤销）
-
-#### Scenario: 来源禁用后 token 失效
-- **WHEN** 连接被禁用（来源纪元变化）
-- **THEN** 关联的 OAuth token 失效
-
-#### Scenario: 授权码重放被检测
-- **WHEN** authorization code 被重用
-- **THEN** 撤销已发 token（node-oidc-provider 内建重放检测）
-
-### Requirement: DCR 安全策略
-动态客户端注册 SHALL 限制：public client（授权码 + PKCE S256，禁止 plain）、仅允许受控 loopback/HTTPS redirect URI、grant_types/response_types/scopes allowlist、DCR 限频 + 存储配额、consent 页展示 client 身份。
-
-#### Scenario: 错误 redirect URI 被拒绝
-- **WHEN** DCR 请求的 redirect_uri 不在受控范围（非 loopback/HTTPS）
-- **THEN** 拒绝注册
+#### Scenario: 客户端使用 PKCE 换取 token
+- **WHEN** 客户端提交有效 authorization code、匹配的 code_verifier、已注册 client 和 redirect URI
+- **THEN** 返回 access token 与 refresh token，且 authorization code 不能再次成功交换
 
 #### Scenario: 弱 PKCE 被拒绝
-- **WHEN** 授权请求用 `plain` code_challenge_method
-- **THEN** 拒绝（只允许 S256）
+- **WHEN** 授权请求使用 `plain` 或缺少有效 S256 code challenge
+- **THEN** 拒绝授权且不签发 authorization code
 
-#### Scenario: DCR 滥用被限频
-- **WHEN** 同一来源频繁注册客户端
-- **THEN** 限频/存储配额限制
+#### Scenario: 授权码重放撤销授权
+- **WHEN** 已消费的 authorization code 被再次提交
+- **THEN** 拒绝请求并撤销关联 grant 已签发的 token
 
-### Requirement: 登录页 + consent 页（bridge 到 admin-session）
-登录页 SHALL 复用现有管理员会话认证（admin-session），consent 页 SHALL 展示请求的 scopes 供用户确认。登录成功后调用 `provider.interactionFinished()` 回填授权结果。SHALL NOT 新增独立凭据入口（复用 `POST /api/login/challenge` 体系，不绕过 admin-login-protection）。
+### Requirement: 浏览器登录与明确授权
+未登录用户 SHALL 在浏览器中复用现有管理员认证和登录保护。consent SHALL 展示已注册 client 身份、redirect URI 和申请 scopes；接受或拒绝均 SHALL 绑定原 interaction，Agent SHALL NOT 接收管理员密码。
 
-#### Scenario: 用户登录并授权
-- **WHEN** 用户访问 `/interaction/:uid`，输入管理员凭据
-- **THEN** 复用 admin-session 登录，consent 页展示 scopes，确认后调用 `interactionFinished()` 完成授权
+#### Scenario: 用户登录并接受授权
+- **WHEN** 用户通过现有管理员登录并在 consent 页确认 scopes
+- **THEN** 原 interaction 完成并仅向已注册 redirect URI 返回 authorization code
 
-#### Scenario: 拒绝授权
+#### Scenario: 用户拒绝授权
 - **WHEN** 用户在 consent 页拒绝
-- **THEN** 返回 `access_denied`，不签发授权码
+- **THEN** 返回 `access_denied` 且不签发 authorization code
+
+#### Scenario: 跨 interaction 重放被拒绝
+- **WHEN** 登录或 consent 参数被用于另一个 interaction
+- **THEN** 拒绝请求且不建立新 grant
+
+#### Scenario: Agent 不接触管理员密码
+- **WHEN** Agent 按标准流程发起授权
+- **THEN** 管理员凭据只在浏览器与 CMS 认证入口之间提交，Agent 仅处理回调和 OAuth token
+
+### Requirement: 动态客户端持久化与安全策略
+动态客户端注册 SHALL 仅允许 public client、authorization code/refresh token、response type `code` 和四个内容 scopes。client SHALL 持久化，authorize/token SHALL 校验已注册记录及精确 redirect URI，并实施注册限频和存储配额。
+
+#### Scenario: 已注册 loopback client 完成授权
+- **WHEN** public client 使用已登记的受控 loopback callback 和 S256 发起授权
+- **THEN** 接受请求并在授权后仅回调该登记 URI
+
+#### Scenario: 未注册 client 被使用
+- **WHEN** authorize 或 token 请求使用不存在、已撤销或与登记信息不符的 client
+- **THEN** 拒绝请求且不签发 code 或 token
+
+#### Scenario: redirect URI 必须精确匹配
+- **WHEN** 请求的 redirect URI 与注册值存在路径、query、host 或 scheme 差异
+- **THEN** 拒绝请求且不重定向到该 URI
+
+#### Scenario: 不安全 redirect URI 被拒绝注册
+- **WHEN** DCR 使用非受控 HTTP、userinfo、fragment 或其他非 loopback/HTTPS URI
+- **THEN** 拒绝注册且不保存 client
+
+#### Scenario: DCR 滥用被限制
+- **WHEN** 同一来源超过注册限频或存储配额
+- **THEN** 返回限频或配额错误且不继续创建 client
+
+### Requirement: 稳定公开身份与签名状态
+生产启用 OAuth/MCP 时 SHALL 使用显式配置的固定 issuer 和 MCP resource。安全标识 SHALL NOT 随未受信 Host 或转发头变化，签名密钥 SHALL 持久化且不得进入日志。
+
+#### Scenario: 代理请求不改变 issuer 和 resource
+- **WHEN** 同一实例收到不同 Host 或 X-Forwarded-Host 的 metadata 请求
+- **THEN** 返回配置的固定 issuer 与 MCP resource，不信任未受信代理头
+
+#### Scenario: 生产缺少公开身份配置
+- **WHEN** 非 loopback 生产部署启用 OAuth/MCP 但未配置固定 issuer 或 MCP resource
+- **THEN** 启动或启用检查明确失败并指出缺失配置，不生成不稳定的临时公开身份
+
+#### Scenario: 容器重启保持签名状态
+- **WHEN** Core 或单镜像容器按既有持久化卷重启
+- **THEN** 签名状态与已登记 client/grant 按配置保持可用，日志不出现私钥或 token
+
+### Requirement: Token family 双向隔离
+Admin、embed、OAuth access、refresh、ID 和 service token SHALL 按类型、audience、用途和允许入口区分。MCP 只接受面向固定 MCP resource 的有效 OAuth access token，管理 API SHALL 拒绝其他 token family。
+
+#### Scenario: OAuth token 不能调用管理 API
+- **WHEN** OAuth access token 直接调用普通管理 API
+- **THEN** 拒绝请求，即使其中包含有效用户 id 或 scope
+
+#### Scenario: 管理员或 embed token 不能调用 MCP
+- **WHEN** admin 会话或 embed token 作为 Bearer token 调用 `/mcp`
+- **THEN** 返回 401 且不执行工具
+
+#### Scenario: embed token 保持专用入口可用
+- **WHEN** 有效 embed token 调用其允许的 embed 入口
+- **THEN** 正常接受，同时拒绝其进入普通管理 API 和 MCP
+
+#### Scenario: 错误 audience 或类型被拒绝
+- **WHEN** token 缺少所需 type/audience，或 audience 不是固定 MCP resource
+- **THEN** MCP、管理校验和 introspection 均按各自入口拒绝，不仅凭自报 payload 字段放行
+
+### Requirement: Token 生命周期与撤销
+authorization code SHALL 60 秒过期且一次性使用，access token SHALL 1 小时过期，refresh token SHALL 30 天过期并轮换。grant SHALL 关联用户、client、credentialVersion 和来源 epoch，并在凭据或来源失效时撤销。
+
+#### Scenario: access 过期后正常续期
+- **WHEN** access token 自然过期且关联 grant 仍有效
+- **THEN** MCP 拒绝旧 access token，有效 refresh token 可换取新 token 对
+
+#### Scenario: refresh 正常轮换
+- **WHEN** 有效 refresh token 成功续期
+- **THEN** 旧 refresh token 失效并返回新的 access/refresh token，grant 本身保持有效
+
+#### Scenario: refresh 重放撤销 grant
+- **WHEN** 已轮换的 refresh token 被再次使用
+- **THEN** 拒绝请求并撤销整个 grant，关联 access 和后续 refresh 均失败
+
+#### Scenario: 改密或重置后 token 失效
+- **WHEN** 用户 credentialVersion 因改密或重置发生变化
+- **THEN** 旧 access、refresh 和 introspection 结果立即失效
+
+#### Scenario: 停用账号或禁用来源后 token 失效
+- **WHEN** 用户被停用，或关联身份来源被禁用、解绑或 epoch 改变
+- **THEN** 关联 grant 被撤销，旧 access 和 refresh 均失败
+
+### Requirement: 协议状态持久化与并发一致性
+授权、client、grant 和 token 状态 SHALL 持久化。code consume 和 refresh rotation SHALL 具有原子语义，过期清理 SHALL 使用数据库原生条件，且全部迁移 SHALL 支持 SQLite、PostgreSQL 15 和 MySQL 8.0。
+
+#### Scenario: 并发授权码交换
+- **WHEN** 两个请求并发交换同一 authorization code
+- **THEN** 至多一个请求成功，另一个按重放或无效 grant 处理
+
+#### Scenario: 并发 refresh
+- **WHEN** 两个请求并发使用同一 refresh token
+- **THEN** 至多一个正常轮换，后续重放撤销关联 grant
+
+#### Scenario: 数据库迁移可执行
+- **WHEN** 在 SQLite、PostgreSQL 15 或 MySQL 8.0 执行和回滚本模块迁移
+- **THEN** 表、索引、自增主键和时间字段符合各数据库语义，不依赖运行时 synchronize
+
+### Requirement: 开发数据迁移与旧实现退出
+协议实现切换 SHALL NOT 保留长期双协议运行分支。可清理本模块开发/测试 client、grant 和 token 后重新授权，但 SHALL NOT 清除用户、角色、内容或其他模块数据；部署回滚 SHALL 使用不可变旧镜像。
+
+#### Scenario: 协议库验收通过后的旧路径清理
+- **WHEN** 新协议路径通过授权、token、MCP、refresh 和撤销回归
+- **THEN** 删除旧手写 OAuth code/PKCE/grant/token 状态机及仅供旧路径使用的分支
+
+#### Scenario: 开发 OAuth 数据不兼容
+- **WHEN** 新存储不兼容旧开发 token 或 client
+- **THEN** 仅清理 OAuth 本模块数据并要求重新授权，其他业务数据保持不变
+
+#### Scenario: 部署需要回滚
+- **WHEN** 新镜像未通过验收或出现阻断故障
+- **THEN** 按记录的备份和版本回滚到不可变旧镜像，不启用运行时双协议兼容开关

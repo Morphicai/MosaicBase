@@ -9,11 +9,13 @@
 ## What Changes
 
 - **OAuth Server（开源）**：用 `node-oidc-provider`（OpenID Certified OAuth 2.0 AS）替代自研。只做 4 个适配：存储 Adapter（7 方法 → TypeORM）、登录页 + consent 页（bridge 到 admin-session）、jwks 密钥、client/user 校验。
+- **稳定公开身份**：生产显式配置 issuer 和固定 MCP resource；client/grant/JWKS 持久化，受信代理边界之外不信任 Host 转发头。
 - **MCP Server（开源）**：用 `@modelcontextprotocol/sdk`（官方）的 Streamable HTTP + auth helpers。只做工具注册、工具执行、scopes 过滤。
 - **Token 类型隔离**（评审 P0）：OAuth access_token 用独立 audience/type，与管理员会话 JWT 三处双向拒收。
 - **Scopes ↔ 权限**：scopes 做 `tools/list` 过滤；`tools/call` 授权走 `ManagedContentService.authorize`（per-model grants）。
 - **审计**：每次 `tools/call` 记录审计日志。
 - **mosaic-cms skill**：浏览器登录（不 POST 账号密码）、流程指引（schema 交给 tools/list）。
+- **单路径收口**：正式协议库通过同一回归基线后，删除手写 OAuth 协议状态机和 MCP JSON-RPC 分发，不保留双生产路径；开发 OAuth 数据可按模块清理并重新授权。
 
 ## Capabilities
 
@@ -32,4 +34,4 @@
 - **新增**：`packages/core/src/system/oauth/`（node-oidc-provider 适配）、`packages/core/src/system/mcp/`（MCP server）、`.agents/skills/mosaic-cms/`（skill）
 - **依赖**：`node-oidc-provider`、`@modelcontextprotocol/sdk`
 - **复用**：现有 `@Perm` 权限体系、admin-session 登录、`ManagedContentService.authorize`、operation-log 审计
-- **验证**：OAuth 端到端 + MCP 工具 + 权限 + refresh + 审计 + 真实闭环
+- **验证**：OAuth 端到端 + MCP 工具 + 权限 + refresh + 审计 + 真实闭环 + Pi/Claude Code 标准接入 + SQLite/PostgreSQL/MySQL 迁移 + 单镜像/多容器重启

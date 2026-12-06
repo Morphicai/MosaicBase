@@ -153,6 +153,21 @@ tools/call(cms_create_record)
 
 保留原正文和 scenario，追加 Scene 5 条款。验证命令加 `openspec validate add-cms-mcp-oauth --strict`。
 
+### 11. 稳定公开身份与持久化密钥
+
+- 生产启用 OAuth/MCP 时显式配置固定 `MOSAIC_OAUTH_ISSUER` 与 `MOSAIC_MCP_RESOURCE_URL`；缺失时启动或启用检查明确失败，不用请求 Host 临时猜测安全标识。
+- metadata 仅在受信代理边界使用转发头，公开 issuer/resource 始终以配置为准。
+- JWKS 持久化在 Core 可读的受保护目录，单镜像位于 `/data`；私钥不打印、不进入仓库或审计。
+- client/grant/token/JWKS 重启语义纳入测试；access token 可采用协议库支持的格式，MCP 授权以 introspection + resource + 应用当前状态为准，不强求所有 token 都是应用自签 JWT。
+
+### 12. 单路径迁移与验收基线
+
+- 当前手写 OAuth/MCP 闭环仅作为回归基线；正式协议库落地后必须重跑，不直接继承“已验收”结论。
+- 允许在迁移过程中对照行为，但合并收口前删除旧 OAuth code/PKCE/grant/token 状态机、旧 MCP method switch 和仅供旧路径使用的分支；不增加运行时双协议兼容开关。
+- 项目尚未发布稳定 OAuth/MCP 接口，可清理本模块开发 client/grant/token 后重新授权；不得触碰用户、角色、内容和其他模块数据。
+- 回滚使用不可变旧镜像与迁移前备份，不通过保留双实现实现回滚。
+- 最终验收包含官方 MCP client、Pi、Claude Code、三数据库迁移、单镜像/多容器公开入口和重启持久化。
+
 ## Risks
 
 | 风险 | 影响 | 缓解 |
@@ -163,3 +178,5 @@ tools/call(cms_create_record)
 | 生命周期撤销机制 | 应用自有状态 | 事件驱动 + grant 快照 |
 | per-model grants 授权 | scope ≠ 实际授权 | tools/call 两层检查 |
 | skill/文档漂移 | schema 过时 | schema 交给 tools/list |
+| Host/issuer 或密钥重启漂移 | client 绑定错误、token 无法验证 | 固定公开配置 + 受信代理 + JWKS 持久化/重启测试 |
+| 双协议路径长期共存 | 安全语义不一致、维护成本翻倍 | 同一回归基线验收后删除旧路径，不设运行时双协议开关 |
