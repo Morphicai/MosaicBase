@@ -62,11 +62,23 @@ docs/SELF_HOSTING.md SHALL 增加「把 Mosaic Base 部署到 Coolify」章节�
 - **THEN** 能区分「部署 Mosaic Base」和「用 Coolify 部署业务应用」两个不同场景
 
 ### Requirement: 开发者旅程文档
-SHALL 创建 docs/DEVELOPER_JOURNEY.md 作为导航层，按场景串联评估→集成→扩展→部署的完整路径，每个场景指向对应的详细文档。SHALL 登记进 docs/README.md 索引。
+SHALL 维护 docs/DEVELOPER_JOURNEY.md 作为评估→集成→扩展→部署的导航层并登记到 docs/README.md。SHALL 增加 Scene 5，指导开发者配置公开 issuer/MCP resource、完成浏览器 OAuth + consent，并通过 MCP 管理内容，同时链接 Skill 和 SDK 集成指南。
 
 #### Scenario: 旅程文档链接正确
 - **WHEN** 开发者点击 docs/DEVELOPER_JOURNEY.md 中的链接
-- **THEN** 每个链接指向正确的详细文档，无死链
+- **THEN** 每个链接指向有效详细文档，无死链或旧路径占位
+
+#### Scenario: 开发者完成标准 MCP 接入
+- **WHEN** 开发者阅读 Scene 5 和 SDK.md 的 MCP 章节
+- **THEN** 能配置固定公开身份、通过浏览器授权并让标准 MCP client 完成 initialize、tools/list 和 tools/call
+
+#### Scenario: 文档明确密码与 consent 边界
+- **WHEN** 开发者按文档配置 Pi 或 Claude Code
+- **THEN** 文档不要求把管理员密码写入 Agent 配置，并说明 consent、scope、refresh 和撤销行为
+
+#### Scenario: Scene 5 与现有场景串联
+- **WHEN** 开发者完成 Scene 1-4（评估→集成→扩展→部署）
+- **THEN** Scene 5 提供“通过 Agent 管理”的进阶路径，复用现有部署和 SDK 文档而不另建平行指南
 
 ### Requirement: 单镜像制品发布
 SHALL 创建 `.github/workflows/single-image.yml`，构建单镜像并推送 GHCR（`ghcr.io/morphicai/mosaic`），支持 `sha-<12>` / `v*` / `latest` 标签。发布后 SHALL 通过 smoke 测试验证 `docker pull` → `docker run` → Setup → 登录 → 内容 CRUD 完整可用。
