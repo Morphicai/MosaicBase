@@ -123,6 +123,9 @@ describe("OAuth protocol integration", () => {
         const consentHtml = await consent.text();
         expect(consentHtml).toContain(clientId);
         expect(consentHtml).toContain("http://127.0.0.1:19090/callback");
+        expect(consentHtml).toContain("读取内容");
+        expect(consentHtml).toContain("定义内容模型");
+        expect(consentHtml).toContain('class="scope-list"');
         const accepted = await request(`${consentInteraction}/consent`, { method: "POST", headers: { "content-type": "application/x-www-form-urlencoded" }, body: "decision=accept" });
         expect([accepted.status, "consent submit"]).toEqual([303, "consent submit"]);
         const callback = await request(accepted.headers.get("location")!);
