@@ -25,6 +25,14 @@ CMS SHALL 通过统一 Streamable HTTP transport 提供 `/mcp`，支持 initiali
 - **WHEN** transport 使用 SSE 或流式 HTTP 返回协议数据
 - **THEN** Portal 原样转发状态、header、body 和流，不包装为站点页面或应用 ResultData
 
+#### Scenario: transport 读取原始请求体
+- **WHEN** `/mcp` 收到 malformed JSON、过大 body 或同时存在 Accept 与 JSON 错误
+- **THEN** MCP transport 自己读取 body 并返回标准解析、413 或内容协商错误，不被全局 Nest parser 截获
+
+#### Scenario: 长调用结果可解释
+- **WHEN** tools/call 超过普通 Portal 请求超时或客户端取消
+- **THEN** 使用 MCP 专用超时、心跳和取消语义；调用方获得查询真实写入状态的指引，不将 502 等同于未写入或盲目重试
+
 ### Requirement: Bearer 校验与当前授权状态
 `/mcp` SHALL 校验 OAuth access token 的 introspection、固定 MCP resource、token 类型、grant、用户和来源当前状态。仅离线验签 SHALL NOT 视为充分授权。
 
@@ -60,8 +68,8 @@ MCP SHALL 提供 `cms_list_models`、`cms_get_model`、`cms_create_model`、`cms
 - **THEN** 分别软归档记录或修改 visible；过期 revision 返回 `CONTENT_REVISION_CONFLICT`
 
 #### Scenario: 游标分页
-- **WHEN** Agent 使用 cursor/limit/state 调用 `cms_list_records`
-- **THEN** 返回稳定记录页和 nextCursor，不使用 page/pageSize 契约
+- **WHEN** Agent 使用上一次响应原样返回的 opaque nextCursor、合法 limit 和 `visible/hidden/archived/all` state 调用 `cms_list_records`
+- **THEN** 返回稳定记录页和下一页 nextCursor，不使用裸 recordKey、page/pageSize 或不存在的 active 状态
 
 ### Requirement: 工具输入共享契约
 管理 API 与 MCP SHALL 使用同一内容模型和记录输入契约。十二个工具的 JSON Schema SHALL 表达必填项、字段枚举、revision、values 和 cursor pagination，并基于真实内容服务执行 contract tests。
@@ -83,11 +91,11 @@ MCP SHALL 提供 `cms_list_models`、`cms_get_model`、`cms_create_model`、`cms
 
 #### Scenario: 用户有权限但 token 无 scope
 - **WHEN** 用户拥有写权限但 token 未获得 `platform:content:write`
-- **THEN** tools/list 不返回写工具，强行调用写工具返回 403 且不修改数据
+- **THEN** tools/list 不返回写工具，强行调用返回含 `INSUFFICIENT_SCOPE` 和 `httpStatus=403` 的 MCP 权限错误且不修改数据
 
 #### Scenario: token 有 scope 但无模型 grant
 - **WHEN** token 包含所需 scope 但用户对目标 explicit 模型无对应 grant
-- **THEN** 返回 403 且不读写目标模型数据
+- **THEN** 返回含 `CONTENT_ACCESS_DENIED` 和 `httpStatus=403` 的 MCP 权限错误，且不读写目标模型数据
 
 #### Scenario: 两层授权均通过
 - **WHEN** token 有所需 scope 且用户有目标模型业务权限
@@ -101,6 +109,25 @@ MCP SHALL 提供 `cms_list_models`、`cms_get_model`、`cms_create_model`、`cms
 - **WHEN** token 请求 `platform:content-model:grant` 或 `platform:content:publish`
 - **THEN** 拒绝该 scope，且四个允许 scopes 不会隐式获得这些能力
 
+### Requirement: 统一 MCP 错误语义
+Bearer transport 错误与 tools/call 错误 SHALL 分层处理。参数、权限、业务和内部异常 SHALL 使用同一归一化结果为客户端与审计提供稳定 failureCode，SHALL NOT 直接暴露普通 Error 或原始异常消息作为契约。
+
+#### Scenario: 无效工具参数
+- **WHEN** 工具缺少 modelKey/revision、revision 非整数或参数不符合共享 contract
+- **THEN** 读写前返回 JSON-RPC InvalidParams 和 `CONTENT_INPUT_INVALID`，不落入创建语义或通用内部错误
+
+#### Scenario: 未知工具
+- **WHEN** 客户端调用未注册工具
+- **THEN** 返回 JSON-RPC InvalidParams 和 `MCP_TOOL_NOT_FOUND`，不进入内容服务
+
+#### Scenario: 业务冲突
+- **WHEN** 内容服务返回 revision 冲突、记录已归档或模型已存在
+- **THEN** 返回 `isError:true` 的工具结果及对应稳定 failureCode，客户端可读取最新状态后安全重试
+
+#### Scenario: 未预期内部异常
+- **WHEN** 工具发生未分类依赖或数据库异常
+- **THEN** 返回 `MCP_INTERNAL_ERROR`，敏感细节仅进入受控服务端日志，审计保留 requestId
+
 ### Requirement: MCP 操作审计
 每次 tools/call SHALL 记录 sub、client_id、grant_id、tool、modelKey、recordKey、status、failureCode、duration 和 requestId。审计 SHALL 脱敏，写入失败 SHALL 告警降级但不阻塞已完成的内容操作。
 
@@ -109,8 +136,8 @@ MCP SHALL 提供 `cms_list_models`、`cms_get_model`、`cms_create_model`、`cms
 - **THEN** 审计包含完整白名单字段和成功状态
 
 #### Scenario: 拒绝和业务异常被审计
-- **WHEN** 工具因 401/403、revision 冲突、无效输入或依赖异常失败
-- **THEN** 审计记录对应 status/failureCode，且不修改不应修改的数据
+- **WHEN** 工具因 401、scope/grant 拒绝、revision 冲突、无效输入或依赖异常失败
+- **THEN** 审计记录对应 status、稳定 failureCode 和 requestId，未验证身份的字段留空，且不修改不应修改的数据
 
 #### Scenario: 审计脱敏
 - **WHEN** 工具参数或结果包含 token、密码、正文 values 或大体积 result
@@ -119,6 +146,10 @@ MCP SHALL 提供 `cms_list_models`、`cms_get_model`、`cms_create_model`、`cms
 #### Scenario: 审计写入失败降级
 - **WHEN** 内容操作已完成但审计写入失败
 - **THEN** 内容结果不被回滚或重复执行，同时产生可观测的审计失败告警
+
+#### Scenario: 失败审计进入平台统计
+- **WHEN** MCP 工具失败并查询 operation-log 统计
+- **THEN** 记录使用平台统一的 `failed` 状态并计入失败数，requestId 可串联 Portal/Core 请求
 
 ### Requirement: 公开入口与标准客户端兼容
 单镜像和多容器 SHALL 通过 Portal 暴露同一 `/mcp` 及 metadata。Portal SHALL 转发协议所需方法、header、body 和流式响应，官方 MCP client、Pi 和 Claude Code SHALL 能完成授权与内容闭环。

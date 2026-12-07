@@ -1,110 +1,94 @@
 # Tasks
 
-## 0. 阶段 0：依赖兼容性 spike
+## 0. 已验证迁移基线（不等于生产验收）
 
-- [x] 0.1 锁定 `node-oidc-provider` 和 `@modelcontextprotocol/sdk` 版本
-- [x] 0.2 验证与现有栈兼容性（NestJS 8 / Express 4 / TS 4.5：ESM/CJS、类型声明、中间件顺序）
-- [x] 0.3 验证全局 Guard/exception filter/body parser/global prefix 不会提前截断请求
-- [x] 0.4 跑 `pnpm check:licenses`
-- [x] 0.5 最小 spike：`authorize/token` + `initialize/tools/list`
+- [x] 0.1 锁定并接入 `oidc-provider@9.16.0` 与 `@modelcontextprotocol/sdk@1.32.2`
+- [x] 0.2 删除旧手写 OAuth code/PKCE/token 状态机与 MCP JSON-RPC method switch
+- [x] 0.3 单镜像 SQLite 正向 OAuth + MCP + 内容流程及同容器 restart
+- [x] 0.4 Admin/embed token type/audience 签发与校验基础、12 工具注册和实时权限执行链
 
-## 1. Token 类型隔离（P0-1）
+## 1. N1：数据库与部署合同
 
-- [x] 1.1 Token profile 表（issuer/audience/type/token_use/签名/允许入口）
-- [x] 1.2 管理员 JWT 签发端加 `type: "admin"` + `aud: "admin"`（AdminSessionService.sign）
-- [x] 1.3 embed 签发端保持 `audience: mosaic-embed:<serviceKey>`
-- [x] 1.4 `verifyToken` 按 token family 校验 audience + type
-- [x] 1.5 introspection 按 family 区分
-- [x] 1.6 OAuth audience 用固定 MCP resource identifier（RFC 8707）
-- [x] 1.7 三处双向拒收（UnifiedAuthGuard / verifyToken / introspection）
-- [ ] 1.8 Token 矩阵测试（admin/embed/oauth/refresh/id token + wrong/missing aud/type）
+- [ ] 1.1 用 portable migration 重写 OAuth 表，修正 PostgreSQL timestamp 与三库方言
+- [ ] 1.2 SQLite migration up/down/re-up + Core OAuth smoke
+- [ ] 1.3 PostgreSQL 15 migration up/down/re-up + Core OAuth smoke
+- [ ] 1.4 MySQL 8.0 migration up/down/re-up + Core OAuth smoke
+- [ ] 1.5 entity/schema parity 检查，运行保持 `DB_SYNCHRONIZE=false`
+- [ ] 1.6 Compose/.env.example/部署文档传递 issuer、resource、JWKS path，生产缺失即 fail-fast
+- [ ] 1.7 多容器 JWKS 独立最小权限卷与备份说明，单镜像继续使用 `/data`
+- [ ] 1.8 生产过期清理调度、重入保护、grant 清理和失败告警
+- [ ] 1.9 clean/no-cache 单镜像与多容器构建验证
 
-## 2. node-oidc-provider 集成
+## 2. N2：OAuth 协议安全
 
-- [x] 2.1 安装 + jwks 密钥配置
-- [x] 2.2 TypeORM Adapter（entity/migration/唯一键/grantId/uid/expiresAt 索引/过期清理）
-- [ ] 2.3 Adapter 原子语义（consume/destroy/rotation 条件更新 + 事务；consume/ReplayDetection 已完成，跨模型 rotation 事务待补）
-- [x] 2.4 clients 校验（DCR 安全策略：public client + PKCE S256 + 受控 redirect URI + allowlist + 限频）
-- [x] 2.5 findAccount（bridge 到 admin-session）
-- [x] 2.6 登录页 + consent 页（`/interaction/:uid` → admin 登录 UI → `interactionFinished()`）
-- [x] 2.7 启用 features（PKCE、dynamicClientRegistration、resourceIndicators、revocation、introspection）
-- [x] 2.8 生命周期配置（access 1h / refresh 30d / code 60s）
-- [x] 2.9 NestJS 集成层（provider.callback() 挂 Express/NestJS，全局前缀 exclude）
-- [x] 2.10 Resource Server metadata（`/.well-known/oauth-protected-resource/mcp` + 401 WWW-Authenticate）
-- [ ] 2.11 生产显式 issuer/resource 配置 + 受信代理边界 + Host 注入测试
-- [x] 2.12 JWKS 持久化、最小权限、日志脱敏与重启验证
-- [x] 2.13 正式 provider 回归通过后删除手写 OAuth 协议状态机及旧路径专用分支
+- [ ] 2.1 MCP Bearer verifier 使用 `InvalidTokenError`，无效/admin/embed/refresh/ID/service token 均 401 + challenge
+- [ ] 2.2 access token 强制 `type=oauth_access`，missing/wrong type 均拒绝
+- [ ] 2.3 introspection 保留 public-client ownership 并叠加当前 grant/user/client/source 状态
+- [ ] 2.4 client A/B 交叉 introspection/revocation 负向测试
+- [ ] 2.5 consume 冲突撤销 grant 并返回 `invalid_grant`，不产生普通 500
+- [ ] 2.6 真实并发 authorization code exchange 测试：至多一个成功且 grant 撤销
+- [ ] 2.7 真实并发 refresh/reuse 测试：至多一个轮换且 grant 撤销
+- [ ] 2.8 rotation 跨模型事务或补偿，故障注入不产生不可解释部分提交
+- [ ] 2.9 Provider 异步撤销事件捕获 rejection 并告警，不产生 unhandled rejection
+- [ ] 2.10 AS/PR metadata 的 issuer/resource/scopes 一致且保留 resource-specific scope 语义
+- [ ] 2.11 DCR 原子配额与受信来源限频，修正 Portal 共享 peer 问题
+- [ ] 2.12 access 自然过期、refresh 续期和完整 token family 矩阵测试
 
-## 3. 生命周期撤销机制（P1-1）
+## 3. N3：管理员交互与生命周期
 
-- [x] 3.1 grant 持久化字段（credentialVersion + 来源纪元快照）
-- [ ] 3.2 每次 refresh/introspection 时比对 credentialVersion + 来源纪元
-- [ ] 3.3 事件驱动撤销（改密/重置/停用/连接禁用/解绑 → revokeByGrantId）
-- [ ] 3.4 改密后旧 access 和 refresh 均失败（测试）
-- [ ] 3.5 来源禁用后旧 access 和 refresh 均失败（测试）
-- [ ] 3.6 停用账号、client 撤销后旧 access/refresh/introspection 均失败（测试）
+- [ ] 3.1 interaction 复用 Admin 密码/SSO、现有会话和登录保护，不创建孤立 Admin session
+- [ ] 3.2 challengeRequired/altcha 后仍能完成 OAuth 授权
+- [ ] 3.3 Consent 展示已注册 client_name/client_id/精确 redirect_uri/scopes，支持拒绝
+- [ ] 3.4 grant 保存 SSO connection/binding/integration epoch 与 identity link
+- [ ] 3.5 access/refresh/introspection/MCP 共用当前来源 enabled/link/epoch 校验
+- [ ] 3.6 改密、重置、停用、logout-all 后 access/refresh/introspection 均失效
+- [ ] 3.7 来源禁用、解绑、epoch 变化后 access/refresh/introspection 均失效
+- [ ] 3.8 受控 client 撤销服务/API，MCP 重新检查 client 当前状态并级联 grant
+- [ ] 3.9 client 撤销后 access/refresh/introspection 均失效
 
-## 4. MCP Server（@modelcontextprotocol/sdk）
+## 4. N4：MCP transport、错误与十二工具
 
-- [x] 4.1 安装 + Streamable HTTP transport
-- [x] 4.2 Bearer 校验（MCP SDK auth helper → introspection + audience/type 校验）
-- [ ] 4.3 注册 12 个工具，JSON Schema 用共享 contract（Decision 6）
-- [x] 4.4 `tools/list` 按 token scopes 过滤
-- [x] 4.5 `tools/call` 强制 required scope（P0-2）
-- [x] 4.6 `tools/call` 执行链：校验 scope → 从 sub 加载用户权限 → 公共服务方法 → per-model 授权
-- [x] 4.7 工具 description（何时用、参数含义、错误码）
-- [ ] 4.8 initialize/version/content negotiation/JSON/SSE/session/transport 错误测试
-- [x] 4.9 官方 transport 回归通过后删除手写 JSON-RPC method switch 及旧路径专用分支
+- [ ] 4.1 `/mcp` 排除全局 JSON/urlencoded parser，由 SDK 读取 raw body 并限制大小
+- [ ] 4.2 malformed JSON、413、版本、Accept、session、未知方法 transport 测试
+- [ ] 4.3 建立统一 MCP 错误归一化层，客户端与审计共用稳定 failureCode
+- [ ] 4.4 未知工具/无效参数使用 InvalidParams；scope/grant 使用 MCP 权限错误；业务冲突使用 `isError:true`
+- [ ] 4.5 提取共享 definition/values/revision/pagination schema 与 validator
+- [ ] 4.6 管理 Controller 与 MCP 共用 schema，tools/call 在读写前执行参数校验
+- [ ] 4.7 修正 update 缺 revision、revision/limit integer、menu/listColumns 等 contract
+- [ ] 4.8 修正 opaque nextCursor 与 `visible/hidden/archived/all` state，验证真实翻页
+- [ ] 4.9 十二工具全部通过真实 ManagedContentService 正反向 contract tests
+- [ ] 4.10 initialize/initialized/ping/JSON/SSE 经 Portal 真实验证
+- [ ] 4.11 `/mcp` 专用长调用超时、心跳、取消和结果查询语义测试
 
-## 5. Schema 单一来源（P1-5）
+## 5. N5：审计闭环
 
-- [ ] 5.1 定义共享 JSON Schema（ContentModelDefinitionSchema、ContentRecordValuesSchema）
-- [ ] 5.2 控制器与 MCP 共用同一套 Schema
-- [ ] 5.3 12 个工具的 contract test（真实 ManagedContentService）
+- [ ] 5.1 requestId 从 Portal/Core 传入审计白名单并可关联请求
+- [ ] 5.2 failureCode 使用稳定代码，不使用原始 error.message
+- [ ] 5.3 状态统一 `success/failed` 并进入 operation-log 统计
+- [ ] 5.4 Bearer 401 的可识别 tools/call 记录审计，未验证身份字段留空
+- [ ] 5.5 成功、401、scope、grant、输入、revision、依赖异常审计测试
+- [ ] 5.6 token/密码/values/result 脱敏与审计写失败告警降级测试
 
-## 6. 审计（P1-6）
+## 6. N6：部署与真实客户端验收
 
-- [ ] 6.1 字段白名单（sub/client_id/grant_id/tool/modelKey/recordKey/status/failureCode/duration/requestId）
-- [x] 6.2 脱敏（不记录完整 values/result）
-- [x] 6.3 失败策略（告警降级，不阻塞写操作）
-- [ ] 6.4 测试（成功、403、业务异常、日志写失败）
+- [ ] 6.1 单镜像 clean build、公开 metadata、OAuth/MCP/content smoke
+- [ ] 6.2 多容器空卷启动、公开 metadata、OAuth/MCP/content smoke
+- [ ] 6.3 Core restart/recreate 后 client/grant/JWKS 保持，单镜像 recreate 使用既有 `/data`
+- [ ] 6.4 Host/X-Forwarded-Host 不改变 issuer/resource，日志无 token/私钥/密码
+- [ ] 6.5 Portal `/mcp` headers、401、JSON/SSE、长调用真实回归
+- [ ] 6.6 官方 MCP SDK 自己完成 DCR、浏览器 OAuth、refresh、撤销与内容闭环
+- [ ] 6.7 Pi 浏览器 OAuth、refresh、错误恢复与真实内容闭环
+- [ ] 6.8 Claude Code 浏览器 OAuth、refresh、错误恢复与真实内容闭环
+- [ ] 6.9 修正 Skill 路径、表单编码、revision、cursor/state 和 MCP 错误恢复
+- [ ] 6.10 更新 Developer Journey Scene 5、SDK OAuth/MCP 指南与 Portal 真实路径测试
 
-## 7. Skill
+## 7. N7：全量质量与归档
 
-- [x] 7.1 `.agents/skills/mosaic-cms/SKILL.md`（浏览器登录、流程指引、错误处理）
-- [x] 7.2 场景示例：评估→建模型→发文章→查记录
-- [x] 7.3 不复刻工具 schema（交给 tools/list）
-
-## 8. 测试
-
-- [x] 8.1 Adapter 单元测试（7 方法 + 过期/撤销）
-- [ ] 8.2 Token 生命周期测试（过期→续期→轮换→credentialVersion 失效→来源禁用失效）
-- [ ] 8.3 授权码重放测试（重用 → 撤销 grant）
-- [ ] 8.4 Token 类型隔离测试（矩阵 + wrong/missing aud/type）
-- [ ] 8.5 tools/call 强制 scope 测试（用户有权限但 token 无 scope → 拒绝；token 有 scope 但无 grant → 拒绝）
-- [ ] 8.6 并发测试（两个并发 code exchange 只能一个成功；并发 refresh/reuse 撤销 grant）
-- [ ] 8.7 工具 Schema 测试（12 个工具的参数校验）
-- [ ] 8.8 SQLite/PostgreSQL 15/MySQL 8.0 实际迁移 up/down + 过期清理测试
-- [ ] 8.9 Core/容器重启后的 client/grant/JWKS 持久化与秘密日志检查
-
-## 9. 闭环验证
-
-> 下列已勾选项是当前手写实现的迁移基线；正式协议库路径必须重新执行全部验收后才能归档。
-
-- [x] 9.1 OAuth 端到端（agent 授权 → 浏览器登录 → token 获取）
-- [x] 9.2 MCP 工具调用（tools/list → tools/call → 公共服务方法 → 结果）
-- [ ] 9.3 权限校验（required scope + per-model grants）
-- [x] 9.4 真实闭环（agent 通过 MCP 完成：建模型→发文章→查记录）
-- [ ] 9.5 refresh 流程（access 过期 → refresh 续期 → 轮换；轮换与重放已验证，access 自然过期待验证）
-- [ ] 9.6 审计验证（所有 MCP 操作有审计记录）
-- [ ] 9.7 官方 MCP client + Pi + Claude Code 浏览器授权和真实内容闭环
-- [ ] 9.8 单镜像/多容器公开 metadata、固定 resource、Portal 流式转发与重启验证
-- [x] 9.9 确认旧手写 OAuth/MCP 协议路径已删除且无双生产入口
-
-## 10. 文档
-
-- [ ] 10.1 更新 docs/DEVELOPER_JOURNEY.md（Scene 5，保留原正文和 scenario）
-- [ ] 10.2 更新 docs/SDK.md（MCP + OAuth 集成指南）
-- [ ] 10.3 `pnpm check:docs` 通过
-- [ ] 10.4 `openspec validate --specs --strict` 通过
-- [ ] 10.5 `openspec validate add-cms-mcp-oauth --strict` 通过
+- [ ] 7.1 完整 Core 测试通过，不以定向 59 测试代替
+- [ ] 7.2 Portal 测试、Core/Portal builds 与 clean image builds 通过
+- [ ] 7.3 `check:docs`、文档测试、ports、permissions、licenses 与第三方依赖许可证审查通过
+- [ ] 7.4 `openspec validate add-cms-mcp-oauth --strict` 与 `openspec validate --specs --strict` 通过
+- [ ] 7.5 `git diff --check`、敏感信息和测试数据清理，工作区干净
+- [ ] 7.6 独立只读复审无未解决 P0/P1
+- [ ] 7.7 按当前提交和实际证据同步所有 tasks，不保留过度勾选
+- [ ] 7.8 同步主 Specs 并归档 change（仅在全部验收完成后）

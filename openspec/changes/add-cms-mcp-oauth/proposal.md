@@ -4,7 +4,7 @@
 
 开发者和运维需要通过本地 agent（Pi / Claude Code）直接操作和控制 CMS 管理后台（`cms-admin.dev.morphix.app/site`），但当前 CMS 只支持管理员会话 JWT，agent 无法通过标准化 OAuth 授权接入，也没有 MCP 工具封装。
 
-调研发现自研 OAuth Server 会踩已知的 5 个坑（token 互认、过期/续期、改密码失效、来源禁用失效、授权码重放）。评审发现 1 P0 + 9 P1。**用成熟开源替代自研**可规避全部已知坑。
+调研发现自研 OAuth Server 会踩已知的 5 个坑（token 互认、过期/续期、改密码失效、来源禁用失效、授权码重放）。正式协议库集成后的独立 review 又确认 PostgreSQL migration、无效 Bearer 500、并发重放撤销、跨 client introspection、source/client 撤销、MCP raw-body/契约/审计和多容器持久化问题。**用成熟开源替代自研**只是基础，应用层安全与部署验收仍必须完成。
 
 ## What Changes
 
@@ -16,6 +16,9 @@
 - **审计**：每次 `tools/call` 记录审计日志。
 - **mosaic-cms skill**：浏览器登录（不 POST 账号密码）、流程指引（schema 交给 tools/list）。
 - **单路径收口**：正式协议库通过同一回归基线后，删除手写 OAuth 协议状态机和 MCP JSON-RPC 分发，不保留双生产路径；开发 OAuth 数据可按模块清理并重新授权。
+- **生产安全收口**：修复 PostgreSQL migration、无效 Bearer 响应、并发重放、introspection 归属、client/source 撤销及生产公开配置。
+- **MCP 契约收口**：transport 读取原始 body，统一 JSON-RPC/工具错误，十二个工具共享并执行输入 contract，补齐审计、SSE 与长调用语义。
+- **可重复验收**：三数据库、单镜像/多容器 recreate、官方 SDK/Pi/Claude Code 浏览器授权及真实内容闭环进入可追溯验证。
 
 ## Capabilities
 

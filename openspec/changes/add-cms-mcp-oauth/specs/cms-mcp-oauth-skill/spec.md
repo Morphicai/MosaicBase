@@ -26,8 +26,12 @@ SHALL 提供 `.agents/skills/mosaic-cms/SKILL.md`，教 Agent 浏览器登录与
 - **THEN** 分别使用有效 refresh 续期或重新发起浏览器授权，不重复提交旧 refresh token
 
 #### Scenario: 权限与 revision 错误恢复
-- **WHEN** Agent 遇到 401、403 或 `CONTENT_REVISION_CONFLICT`
-- **THEN** Skill 指导其分别重新认证、检查 scope/模型 grant，或读取最新 revision 后重试
+- **WHEN** Agent 遇到 HTTP 401、含 `INSUFFICIENT_SCOPE`/`CONTENT_ACCESS_DENIED` 的 MCP 权限错误或 `CONTENT_REVISION_CONFLICT` 工具结果
+- **THEN** Skill 指导其分别重新认证、检查 scope/模型 grant，或读取最新 revision 后重试，不把 JSON-RPC HTTP 200 误判为工具成功
+
+#### Scenario: Skill 使用真实协议与分页契约
+- **WHEN** Agent 按 Skill 构造 token 请求、创建/更新记录或翻页
+- **THEN** 使用 `/oauth/interaction/:uid`、表单编码 token 请求、必需 revision、原样 nextCursor 和真实 state，不复制过期示例
 
 #### Scenario: Skill 不复刻 Schema
 - **WHEN** Agent 需要工具名、参数或字段定义

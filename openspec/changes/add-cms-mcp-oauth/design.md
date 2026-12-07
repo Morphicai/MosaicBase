@@ -180,3 +180,40 @@ tools/call(cms_create_record)
 | skill/文档漂移 | schema 过时 | schema 交给 tools/list |
 | Host/issuer 或密钥重启漂移 | client 绑定错误、token 无法验证 | 固定公开配置 + 受信代理 + JWKS 持久化/重启测试 |
 | 双协议路径长期共存 | 安全语义不一致、维护成本翻倍 | 同一回归基线验收后删除旧路径，不设运行时双协议开关 |
+
+## Production closure addendum（v3）
+
+### 13. 数据库与部署先行
+
+OAuth migration 必须使用 `createPortableTables/dropPortableTables`；PostgreSQL 时间列使用 `timestamp`。验收必须真实执行三库 `up → down → re-up`，不能用 `synchronize:true` 代替。多容器把 issuer/resource/JWKS path 纳入显式环境合同，并为 JWKS 单独挂载最小权限卷。生产启用 OAuth/MCP 时必须显式提供 issuer/resource，包括本地 loopback 验收。
+
+### 14. 协议安全失败语义
+
+- MCP Bearer verifier 失败抛 SDK `InvalidTokenError`，由 auth middleware 生成 401 + `WWW-Authenticate`。
+- introspection 保留库默认 public-client ownership，再叠加 Mosaic 当前状态。
+- access token 强制 `type=oauth_access`，缺失也拒绝；MCP 每次重新确认 Client 当前状态。
+- Adapter consume 冲突读取 grantId、撤销 grant 并抛 `InvalidGrant`，不得普通 500。rotation 使用事务或明确补偿，Provider 异步事件必须捕获 rejection。
+- DCR 配额原子预留，来源限频只在受信代理边界使用网络元数据。
+
+### 15. 管理员 interaction 与来源状态
+
+复用现有管理员登录/SSO、altcha 和会话来源，不维护独立密码认证，也不创建随后丢弃的 Admin session。Consent 从已注册 Client 读取 client_name/client_id/redirect URI。Grant 保存 credentialVersion 与 connection/binding/integration epoch 和 identity link；access/refresh/introspection/MCP 共用当前来源解析器。Client/source/credential 撤销均级联 grant。
+
+### 16. MCP transport 与错误归一化
+
+`/mcp` 排除全局 body parser，由 SDK 读取 raw body、限制大小并处理 malformed JSON/Accept。Bearer 错误使用 HTTP 401；tools/call 内部不再承诺字面 HTTP 403/409：
+
+- 未知工具/无效参数：JSON-RPC InvalidParams + 稳定 failureCode。
+- scope/grant：MCP 权限错误，`data.httpStatus=403`。
+- 业务冲突：`isError:true` + 稳定 failureCode。
+- 未预期异常：InternalError + `MCP_INTERNAL_ERROR`，敏感细节只进受控日志。
+
+Portal 为 `/mcp` 独立处理 SSE、长调用、取消与超时；502 不等同未写入。
+
+### 17. 共享契约与审计
+
+从 ManagedContent definition/values/revision 提取共享 schema 与 validator，在 Controller 和 MCP 调用前共同执行。cursor 只接受原样 opaque nextCursor，state 为 `visible/hidden/archived/all`。审计使用 `success/failed`、稳定 failureCode 和 requestId；Bearer 401 的可识别 tools/call 也记录，未验证身份字段留空。审计故障告警但不回滚内容。
+
+### 18. 验收与提交顺序
+
+按 N1 数据库/部署 → N2 OAuth 安全 → N3 身份生命周期 → N4 MCP 契约 → N5 审计 → N6 两种部署和真实客户端 → N7 独立复审/归档执行。关键回归进入仓库，不以 `.dev` 脚本、同容器 restart、预填 token 或 mock 绿替代 recreate、真实 OAuth 和真实内容服务验收。

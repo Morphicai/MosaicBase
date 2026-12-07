@@ -68,15 +68,15 @@ CMS SHALL 提供 AS Metadata、Protected Resource Metadata、authorization、tok
 - **THEN** 返回限频或配额错误且不继续创建 client
 
 ### Requirement: 稳定公开身份与签名状态
-生产启用 OAuth/MCP 时 SHALL 使用显式配置的固定 issuer 和 MCP resource。安全标识 SHALL NOT 随未受信 Host 或转发头变化，签名密钥 SHALL 持久化且不得进入日志。
+生产启用 OAuth/MCP 时 SHALL 显式配置固定 issuer 和 MCP resource，包括显式 loopback 本地验收。安全标识 SHALL NOT 随未受信 Host 或转发头变化，签名密钥 SHALL 持久化且不得进入日志。
 
 #### Scenario: 代理请求不改变 issuer 和 resource
 - **WHEN** 同一实例收到不同 Host 或 X-Forwarded-Host 的 metadata 请求
 - **THEN** 返回配置的固定 issuer 与 MCP resource，不信任未受信代理头
 
 #### Scenario: 生产缺少公开身份配置
-- **WHEN** 非 loopback 生产部署启用 OAuth/MCP 但未配置固定 issuer 或 MCP resource
-- **THEN** 启动或启用检查明确失败并指出缺失配置，不生成不稳定的临时公开身份
+- **WHEN** 任意生产部署启用 OAuth/MCP 但未显式配置固定 issuer 或 MCP resource
+- **THEN** 启动或启用检查明确失败并指出缺失配置，不以默认 loopback 或请求 Host 生成公开身份
 
 #### Scenario: 容器重启保持签名状态
 - **WHEN** Core 或单镜像容器按既有持久化卷重启
@@ -129,15 +129,19 @@ authorization code SHALL 60 秒过期且一次性使用，access token SHALL 1 �
 
 #### Scenario: 并发授权码交换
 - **WHEN** 两个请求并发交换同一 authorization code
-- **THEN** 至多一个请求成功，另一个按重放或无效 grant 处理
+- **THEN** 至多一个请求成功，失败方返回 `invalid_grant`，且关联 grant 及已签发 token 被撤销
 
 #### Scenario: 并发 refresh
 - **WHEN** 两个请求并发使用同一 refresh token
-- **THEN** 至多一个正常轮换，后续重放撤销关联 grant
+- **THEN** 至多一个正常轮换，竞争失败和后续重放均撤销关联 grant，不返回普通服务器错误
 
 #### Scenario: 数据库迁移可执行
 - **WHEN** 在 SQLite、PostgreSQL 15 或 MySQL 8.0 执行和回滚本模块迁移
-- **THEN** 表、索引、自增主键和时间字段符合各数据库语义，不依赖运行时 synchronize
+- **THEN** 表、索引、自增主键和时间字段符合各数据库语义，PostgreSQL 时间列使用 `timestamp`，不依赖运行时 synchronize
+
+#### Scenario: 过期状态被生产任务清理
+- **WHEN** 生产清理任务处理过期 protocol model 和应用 grant state
+- **THEN** 仅删除符合过期条件的行，保留有效状态和永久 Client，并具有重入保护和失败告警
 
 ### Requirement: 开发数据迁移与旧实现退出
 协议实现切换 SHALL NOT 保留长期双协议运行分支。可清理本模块开发/测试 client、grant 和 token 后重新授权，但 SHALL NOT 清除用户、角色、内容或其他模块数据；部署回滚 SHALL 使用不可变旧镜像。
@@ -153,3 +157,44 @@ authorization code SHALL 60 秒过期且一次性使用，access token SHALL 1 �
 #### Scenario: 部署需要回滚
 - **WHEN** 新镜像未通过验收或出现阻断故障
 - **THEN** 按记录的备份和版本回滚到不可变旧镜像，不启用运行时双协议兼容开关
+
+### Requirement: Introspection 与撤销的 client 归属
+introspection 和 revocation SHALL 同时执行协议库 client 归属策略与 Mosaic 当前 grant、用户、client、来源状态校验，SHALL NOT 因自定义策略而允许 public client 操作其他 client 的 token。
+
+#### Scenario: 跨 client introspection 被拒绝
+- **WHEN** public client B 使用属于 client A 的 access 或 refresh token 调 introspection
+- **THEN** 返回 inactive，不泄露 sub、scope、client_id、audience 或有效期
+
+#### Scenario: 跨 client revocation 被拒绝
+- **WHEN** public client B 尝试撤销 client A 的 token
+- **THEN** 拒绝撤销且 client A 的 grant 不受影响
+
+#### Scenario: 当前状态参与 introspection
+- **WHEN** token 的 type/resource 错误，或 grant、用户、client、来源状态已失效
+- **THEN** introspection 返回 inactive，不仅凭协议模型仍存在而返回 active
+
+### Requirement: Client 当前状态与级联撤销
+MCP access 校验 SHALL 重新确认 client 当前存在且允许使用。应用 SHALL 提供受控 client 撤销能力并级联撤销其 grant，不要求专门 Admin 页面。
+
+#### Scenario: client 撤销后旧 access 失效
+- **WHEN** client 已有有效 access token，随后该 client 被撤销
+- **THEN** 下一次 MCP 请求返回 401，不执行任何工具
+
+#### Scenario: client 撤销后 refresh 和 introspection 失效
+- **WHEN** client 被撤销后使用旧 refresh 或 introspection
+- **THEN** refresh 返回 `invalid_grant`，introspection 返回 inactive，关联 grant 不可继续使用
+
+### Requirement: 管理员登录保护与充分知情 Consent
+OAuth interaction SHALL 复用管理员密码/SSO、登录挑战和现有会话，不得创建被丢弃的 Admin session。Consent SHALL 展示已注册 client 身份、精确 redirect URI 和 scopes。
+
+#### Scenario: 登录挑战后仍能授权
+- **WHEN** 用户因连续密码失败进入 challengeRequired，随后完成有效挑战和登录
+- **THEN** 原 interaction 可继续，不以无效凭据或服务器错误阻断合法授权
+
+#### Scenario: 复用现有管理员会话
+- **WHEN** 管理员已有有效密码或 SSO 会话并发起 OAuth 授权
+- **THEN** interaction 复用其身份和来源状态，不重复创建孤立 Admin session
+
+#### Scenario: Consent 展示回调与客户端身份
+- **WHEN** 用户进入 Consent 页面
+- **THEN** 页面显示经转义的 client_name、client_id、本次精确 redirect_uri 和申请 scopes，可接受或拒绝
