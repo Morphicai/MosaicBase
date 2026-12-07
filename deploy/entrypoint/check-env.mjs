@@ -146,6 +146,10 @@ export function configurationIssues(role, env, storage = { bootstrap: true, mana
     if (env.MOSAIC_SITE_URL) url('MOSAIC_SITE_URL', false, true);
     for (const key of ['SITE_PUBLIC_URL', 'SITE_DOMAIN', 'AUTH_PUBLIC_ORIGIN']) url(key, true, true);
     if (env.MOSAIC_PORTAL_PUBLIC_URL) url('MOSAIC_PORTAL_PUBLIC_URL', true, true);
+    url('MOSAIC_OAUTH_ISSUER', true, true);
+    url('MOSAIC_MCP_RESOURCE_URL', true, false);
+    required('MOSAIC_OAUTH_JWKS_PATH');
+    if (env.MOSAIC_OAUTH_JWKS_PATH && !isAbsolute(env.MOSAIC_OAUTH_JWKS_PATH)) issues.push('MOSAIC_OAUTH_JWKS_PATH: expected an absolute persistent path');
   } else if (role === 'portal' || role === 'default-site') {
     secret('MOSAIC_SERVICE_IDENTITY_SECRET'); secret('MOSAIC_INTERNAL_CALL_SECRET'); url('MOSAIC_API_URL', false, false); required('MOSAIC_APP_ID'); required('MOSAIC_SERVICE_KEY');
     if (role === 'portal' && env.MOSAIC_SITE_URL) url('MOSAIC_SITE_URL', false, true);

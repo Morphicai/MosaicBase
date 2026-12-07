@@ -22,6 +22,7 @@ const valid = () => ({
   MOSAIC_ADMIN_BASE_URL: 'http://admin.test.internal:8090', MOSAIC_PORTAL_BASE_URL: 'http://portal.test.internal:8086',
   GATEWAY_PUBLIC_ORIGIN: 'http://core.test.internal:8084', AUTH_PUBLIC_ORIGIN: 'https://site.example.com',
   SITE_PUBLIC_URL: 'https://site.example.com', SITE_DOMAIN: 'https://admin.example.com',
+  MOSAIC_OAUTH_ISSUER: 'https://site.example.com', MOSAIC_MCP_RESOURCE_URL: 'https://site.example.com/mcp', MOSAIC_OAUTH_JWKS_PATH: '/data/identities/oauth/jwks.json',
   MOSAIC_SERVICE_IDENTITY_SECRET: secret, MOSAIC_APP_ID: 'mosaic-default-site', MOSAIC_SERVICE_KEY: 'mosaic-default-site',
   MOSAIC_API_URL: 'http://core.test.internal:8084/api', MOSAIC_ADMIN_PUBLIC_URL: 'https://admin.example.com', MOSAIC_PORTAL_PUBLIC_URL: 'https://site.example.com',
   MOSAIC_NOTES_API_URL: 'http://core.test.internal:8084/api', MOSAIC_NOTES_IDENTITY_SECRET: secret,

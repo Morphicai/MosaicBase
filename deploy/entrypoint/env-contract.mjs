@@ -45,6 +45,8 @@ export const keyTypes = Object.freeze({
   MOSAIC_ADMIN_PUBLIC_URL: 'origin',
   MOSAIC_PORTAL_PUBLIC_URL: 'origin',
   MOSAIC_AUTH_PUBLIC_ORIGIN: 'origin',
+  MOSAIC_OAUTH_ISSUER: 'origin',
+  MOSAIC_MCP_RESOURCE_URL: 'url',
   // host-side published ports
   MOSAIC_CORE_PORT: 'port',
   MOSAIC_PORTAL_PORT: 'port',
@@ -53,6 +55,7 @@ export const keyTypes = Object.freeze({
   CACHE_PROVIDER: 'plain',
   AUTH_STATE_PROVIDER: 'plain',
   MOSAIC_BIND_HOST: 'plain',
+  MOSAIC_OAUTH_JWKS_PATH: 'plain',
   MOSAIC_ADMIN_DEMO_ENABLED: 'plain',
   MOSAIC_DEFAULT_COMPOSITION: 'plain',
   MOSAIC_MF_EXTENSIONS: 'plain',

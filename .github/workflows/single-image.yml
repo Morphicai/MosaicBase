@@ -115,6 +115,9 @@ jobs:
           docker run -d --name mosaic-smoke \
             -p 127.0.0.1:18086:8086 -p 127.0.0.1:18090:8090 \
             -v mosaic-smoke-data:/data \
+            -e SITE_PUBLIC_URL=http://127.0.0.1:18086 \
+            -e MOSAIC_OAUTH_ISSUER=http://127.0.0.1:18086 \
+            -e MOSAIC_MCP_RESOURCE_URL=http://127.0.0.1:18086/mcp \
             --stop-timeout 120 \
             "${REGISTRY}/${IMAGE_NAME}:${sha}"
 

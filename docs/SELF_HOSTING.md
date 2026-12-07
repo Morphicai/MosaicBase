@@ -108,9 +108,11 @@ Two Coolify scenarios exist — do not confuse them:
    - **Volumes**: `mosaic-data` → `/data` (persistent storage for database, media, secrets).
    - **Domains**: `cms.example.com` → `8086`, `cms-admin.example.com` → `8090`
      (Traefik handles HTTPS via Let's Encrypt automatically).
-3. Environment variables (optional — defaults need zero configuration):
-   - `DATABASE_PROVIDER=postgresql` + `POSTGRES_HOST=...` to use an external platform database.
-   - `MOSAIC_CONTENT_POSTGRES_URL=...` to use an external content database.
+3. Environment variables:
+   - `SITE_PUBLIC_URL=https://cms.example.com`
+   - `MOSAIC_OAUTH_ISSUER=https://cms.example.com`
+   - `MOSAIC_MCP_RESOURCE_URL=https://cms.example.com/mcp`
+   - Production startup fails if the OAuth issuer/resource is missing. Optional: `DATABASE_PROVIDER=postgresql` + `POSTGRES_HOST=...` for an external platform database, or `MOSAIC_CONTENT_POSTGRES_URL=...` for an external content database.
 4. **Deploy**. First boot: open `https://cms-admin.example.com/setup` to create the
    administrator.
 
@@ -358,8 +360,9 @@ docker compose -f docker-compose.cms.yml down
 docker compose -f docker-compose.cms.yml up -d
 ```
 
-Keep `postgres-data`, `postgres-credentials`, `media-data` and the original application secrets when
-recreating containers. For a portable backup, stop all writers first, including Core and the public
+Keep `postgres-data`, `postgres-credentials`, `media-data`, `oauth-identity` and the original application secrets when
+recreating containers. The OAuth volume holds the persistent signing JWKS and must use the same backup and restore
+window as the platform database. For a portable backup, stop all writers first, including Core and the public
 ingress. Export both logical databases in the same maintenance window and preserve the media volume
 or object bucket and its connection encryption key. The database dumps include the installation
 identity that binds their contents.
@@ -425,6 +428,9 @@ SITE_DOMAIN=https://admin.example.com
 MOSAIC_ADMIN_PUBLIC_URL=https://admin.example.com
 MOSAIC_PORTAL_PUBLIC_URL=https://site.example.com
 MOSAIC_AUTH_PUBLIC_ORIGIN=https://site.example.com
+MOSAIC_OAUTH_ISSUER=https://site.example.com
+MOSAIC_MCP_RESOURCE_URL=https://site.example.com/mcp
+MOSAIC_OAUTH_JWKS_PATH=/data/identities/oauth/jwks.json
 ```
 
 | Key | Purpose |
@@ -434,6 +440,8 @@ MOSAIC_AUTH_PUBLIC_ORIGIN=https://site.example.com
 | `SITE_PUBLIC_URL` | Public site address; keep the real domain maintained in site configuration after deploy |
 | `SITE_DOMAIN` | Admin public origin used by Core; keep it identical to `MOSAIC_ADMIN_PUBLIC_URL` |
 | `MOSAIC_AUTH_PUBLIC_ORIGIN` | Compose input forwarded to Core's `AUTH_PUBLIC_ORIGIN`; use the Portal public origin |
+| `MOSAIC_OAUTH_ISSUER` / `MOSAIC_MCP_RESOURCE_URL` | Required stable OAuth issuer and MCP resource identifier. Use the Portal public origin and its `/mcp` URL; production startup fails when either is absent |
+| `MOSAIC_OAUTH_JWKS_PATH` | OAuth signing key path inside the persistent `oauth-identity` volume; keep it stable across Core recreation |
 | `STORAGE_PROVIDER` / `STORAGE_DATA_DIR` | Bootstrap provider for an empty instance (default `local`) and the persistent media directory; existing policy is never overridden by the environment |
 | `MOSAIC_STORAGE_SECRET_ENCRYPTION_KEY` | Required for remotely hosted connections: independent, stable 32 random bytes, Base64-encoded. Not needed for pure `local` |
 | `MOSAIC_STORAGE_ALLOWED_ENDPOINTS` / `MOSAIC_STORAGE_LOCAL_ROOTS` | Exact allow-list of custom endpoints and the `rootId` → absolute persistent directory map; changes require a restart — see [STORAGE](STORAGE.md) |

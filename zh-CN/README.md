@@ -54,6 +54,9 @@ docker build -f Dockerfile.single -t mosaic:latest .
 docker run -d --name mosaic \
   -p 127.0.0.1:8086:8086 -p 127.0.0.1:8090:8090 \
   -v mosaic-data:/data \
+  -e SITE_PUBLIC_URL=http://localhost:8086 \
+  -e MOSAIC_OAUTH_ISSUER=http://localhost:8086 \
+  -e MOSAIC_MCP_RESOURCE_URL=http://localhost:8086/mcp \
   --restart unless-stopped --stop-timeout 120 \
   mosaic:latest
 ```

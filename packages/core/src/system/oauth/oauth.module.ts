@@ -7,6 +7,7 @@ import { OAuthController } from "./oauth.controller";
 import { OAuthLoginController } from "./oauth-login.controller";
 import { OAuthService } from "./oauth.service";
 import { OAuthAdapter } from "./oauth.adapter";
+import { OAuthCleanupService } from "./oauth-cleanup.service";
 import { OAuthGrantEntity, OAuthModelEntity } from "./oauth.entity";
 
 /** OAuth/OIDC protocol server plus Mosaic identity, persistence and authorization adapters. */
@@ -18,7 +19,7 @@ import { OAuthGrantEntity, OAuthModelEntity } from "./oauth.entity";
         AuthModule,
     ],
     controllers: [OAuthController, OAuthLoginController],
-    providers: [OAuthService, OAuthAdapter],
+    providers: [OAuthService, OAuthAdapter, OAuthCleanupService],
     exports: [OAuthService, OAuthAdapter],
 })
 export class OAuthModule {}

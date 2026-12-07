@@ -9,14 +9,14 @@
 
 ## 1. N1：数据库与部署合同
 
-- [ ] 1.1 用 portable migration 重写 OAuth 表，修正 PostgreSQL timestamp 与三库方言
+- [x] 1.1 用 portable migration 重写 OAuth 表，修正 PostgreSQL timestamp 与三库方言
 - [ ] 1.2 SQLite migration up/down/re-up + Core OAuth smoke
 - [ ] 1.3 PostgreSQL 15 migration up/down/re-up + Core OAuth smoke
 - [ ] 1.4 MySQL 8.0 migration up/down/re-up + Core OAuth smoke
 - [ ] 1.5 entity/schema parity 检查，运行保持 `DB_SYNCHRONIZE=false`
-- [ ] 1.6 Compose/.env.example/部署文档传递 issuer、resource、JWKS path，生产缺失即 fail-fast
-- [ ] 1.7 多容器 JWKS 独立最小权限卷与备份说明，单镜像继续使用 `/data`
-- [ ] 1.8 生产过期清理调度、重入保护、grant 清理和失败告警
+- [x] 1.6 Compose/.env.example/部署文档传递 issuer、resource、JWKS path，生产缺失即 fail-fast
+- [x] 1.7 多容器 JWKS 独立最小权限卷与备份说明，单镜像继续使用 `/data`
+- [x] 1.8 生产过期清理调度、重入保护、grant 清理和失败告警
 - [ ] 1.9 clean/no-cache 单镜像与多容器构建验证
 
 ## 2. N2：OAuth 协议安全

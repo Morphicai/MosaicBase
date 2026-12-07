@@ -45,8 +45,8 @@ export class OAuthService implements OnModuleDestroy {
         const publicOrigin = configuredIssuer || config.get<string>("MOSAIC_PORTAL_PUBLIC_URL") || config.get<string>("SITE_PUBLIC_URL") || "http://localhost:8084";
         this.issuer = publicOrigin.replace(/\/$/, "");
         this.resource = (config.get<string>("MOSAIC_MCP_RESOURCE_URL") || `${this.issuer}/mcp`).replace(/\/$/, "");
-        if (process.env.NODE_ENV === "production" && !isLoopbackUrl(this.issuer) && (!configuredIssuer || !config.get<string>("MOSAIC_MCP_RESOURCE_URL"))) {
-            throw new Error("MOSAIC_OAUTH_ISSUER and MOSAIC_MCP_RESOURCE_URL are required for a non-loopback production OAuth deployment");
+        if (process.env.NODE_ENV === "production" && (!configuredIssuer || !config.get<string>("MOSAIC_MCP_RESOURCE_URL"))) {
+            throw new Error("MOSAIC_OAUTH_ISSUER and MOSAIC_MCP_RESOURCE_URL are required whenever OAuth/MCP is enabled in production");
         }
         const configuration: Configuration = {
             adapter: name => this.adapter.forModel(name),
@@ -288,11 +288,6 @@ export class OAuthService implements OnModuleDestroy {
         chmodSync(path, 0o600);
         return [jwk];
     }
-}
-
-function isLoopbackUrl(value: string): boolean {
-    try { return ["localhost", "127.0.0.1", "::1"].includes(new URL(value).hostname); }
-    catch { return false; }
 }
 
 function isAllowedRedirect(value: string): boolean {

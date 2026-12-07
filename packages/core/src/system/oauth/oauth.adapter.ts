@@ -114,6 +114,11 @@ export class OAuthAdapter {
         return result.affected || 0;
     }
 
+    async cleanupExpiredGrants(): Promise<number> {
+        const result = await this.grants.delete({ expiresAt: LessThan(Date.now()) });
+        return result.affected || 0;
+    }
+
     async clientCount(): Promise<number> {
         return this.models.count({ where: { kind: "Client" } });
     }

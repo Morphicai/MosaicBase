@@ -68,4 +68,14 @@ describe("OAuthAdapter", () => {
         expect(await adapter.cleanupExpired()).toBeGreaterThan(0);
         expect(await model.find("live-session")).toBeDefined();
     });
+
+    it("cleans expired application grants while retaining live grants", async () => {
+        const now = Date.now();
+        await adapter.createGrantState({ grantId: "expired-grant", clientId: "client-1", userId: "1", credentialVersion: 0, scopes: [] });
+        await adapter.createGrantState({ grantId: "live-grant", clientId: "client-1", userId: "1", credentialVersion: 0, scopes: [] });
+        await (adapter as any).grants.update({ grantId: "expired-grant" }, { expiresAt: now - 1 });
+        expect(await adapter.cleanupExpiredGrants()).toBe(1);
+        expect(await adapter.grantState("expired-grant")).toBeFalsy();
+        expect(await adapter.grantState("live-grant")).not.toBeNull();
+    });
 });

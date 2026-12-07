@@ -89,6 +89,9 @@ services:
       SITE_DOMAIN: ${SITE_DOMAIN:-http://localhost:8090}
       SITE_PUBLIC_URL: ${SITE_PUBLIC_URL:-http://localhost:8086}
       MOSAIC_PORTAL_PUBLIC_URL: ${MOSAIC_PORTAL_PUBLIC_URL:-${SITE_PUBLIC_URL:-http://localhost:8086}}
+      MOSAIC_OAUTH_ISSUER: ${MOSAIC_OAUTH_ISSUER:-${SITE_PUBLIC_URL:-http://localhost:8086}}
+      MOSAIC_MCP_RESOURCE_URL: ${MOSAIC_MCP_RESOURCE_URL:-${SITE_PUBLIC_URL:-http://localhost:8086}/mcp}
+      MOSAIC_OAUTH_JWKS_PATH: /data/identities/oauth/jwks.json
       AUTH_PUBLIC_ORIGIN: ${MOSAIC_AUTH_PUBLIC_ORIGIN:-http://localhost:8086}
       GATEWAY_PUBLIC_ORIGIN: http://core:8084
       MOSAIC_BOOTSTRAP_IDENTITY_DIR: /data/identities
@@ -102,6 +105,7 @@ services:
       - core-logs:/app/logs
       - site-identity:/data/identities/mosaic-default-site
       - portal-identity:/data/identities/mosaic-portal
+      - oauth-identity:/data/identities/oauth
     ports:
       - "${MOSAIC_BIND_HOST:-127.0.0.1}:${MOSAIC_CORE_PORT:-8084}:8084"
     depends_on:
@@ -227,6 +231,7 @@ volumes:
   core-logs:
   site-identity:
   portal-identity:
+  oauth-identity:
   gitea-data:
 
 networks:
