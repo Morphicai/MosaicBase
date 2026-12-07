@@ -84,11 +84,11 @@
 
 ## 7. N7：全量质量与归档
 
-- [ ] 7.1 完整 Core 测试通过，不以定向 59 测试代替
-- [ ] 7.2 Portal 测试、Core/Portal builds 与 clean image builds 通过
-- [ ] 7.3 `check:docs`、文档测试、ports、permissions、licenses 与第三方依赖许可证审查通过
-- [ ] 7.4 `openspec validate add-cms-mcp-oauth --strict` 与 `openspec validate --specs --strict` 通过
-- [ ] 7.5 `git diff --check`、敏感信息和测试数据清理，工作区干净
+- [x] 7.1 完整 Core 测试通过，不以定向 59 测试代替
+- [x] 7.2 Portal 测试、Core/Portal builds 与 clean image builds 通过
+- [x] 7.3 `check:docs`、文档测试、ports、permissions、licenses 与第三方依赖许可证审查通过
+- [x] 7.4 `openspec validate add-cms-mcp-oauth --strict` 与 `openspec validate --specs --strict` 通过
+- [x] 7.5 `git diff --check`、敏感信息和测试数据清理，工作区干净
 - [ ] 7.6 独立只读复审无未解决 P0/P1
 - [ ] 7.7 按当前提交和实际证据同步所有 tasks，不保留过度勾选
 - [ ] 7.8 同步主 Specs 并归档 change（仅在全部验收完成后）

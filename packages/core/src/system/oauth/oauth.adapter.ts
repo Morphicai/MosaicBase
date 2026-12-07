@@ -80,6 +80,10 @@ export class OAuthAdapter {
     }
 
     private async destroy(kind: string, id: string): Promise<void> {
+        if (kind === "Client") {
+            await this.revokeClient(id);
+            return;
+        }
         await this.models.delete({ kind, id });
         if (kind === "Grant") await this.revokeGrantState(id);
     }

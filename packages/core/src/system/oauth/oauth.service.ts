@@ -124,6 +124,7 @@ export class OAuthService implements OnModuleDestroy {
             features: {
                 devInteractions: { enabled: false },
                 registration: { enabled: true },
+                registrationManagement: { enabled: true },
                 revocation: {
                     enabled: true,
                     allowedPolicy: async (_ctx, client, token) => client.clientAuthMethod !== "none" || token.clientId === client.clientId,
@@ -210,7 +211,7 @@ export class OAuthService implements OnModuleDestroy {
                             if (res.statusCode === 201) return;
                             void this.adapter.releaseClientReservation().catch(error => this.logger.error("OAuth DCR reservation release failed", error));
                         });
-                        callback(req, res);
+                        serve();
                     })().catch(next);
                     return;
                 }

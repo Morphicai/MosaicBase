@@ -83,13 +83,17 @@ describe("OAuth protocol integration", () => {
     }
 
     async function register(clientName: string): Promise<string> {
+        return (await registerDetails(clientName)).client_id;
+    }
+
+    async function registerDetails(clientName: string): Promise<any> {
         const response = await request("/oauth/register", {
             method: "POST", headers: { "content-type": "application/json" },
             body: JSON.stringify({ client_name: clientName, redirect_uris: ["http://127.0.0.1:19090/callback"], scope: CONTENT_SCOPES.join(" ") }),
         });
         expect(response.status).toBe(201);
         const body = await response.json();
-        return body.client_id;
+        return body;
     }
 
     async function authorize(clientId: string): Promise<{ code: string; tokens: any }> {
@@ -267,6 +271,17 @@ describe("OAuth protocol integration", () => {
         for (const key of ["authorization_endpoint", "token_endpoint", "registration_endpoint", "jwks_uri", "introspection_endpoint", "revocation_endpoint"]) {
             expect(body[key]).toMatch(new RegExp(`^${base.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}/`));
         }
+    });
+
+    it("keeps DCR management URLs public and releases quota on self-delete", async () => {
+        const registered = await registerDetails("self-delete-client");
+        expect(registered.registration_client_uri).toMatch(new RegExp(`^${base.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}/`));
+        expect((await (adapter as any).quotas.findOne({ where: { id: "clients" } })).clientCount).toBe(1);
+        const deleted = await request(registered.registration_client_uri, { method: "DELETE", headers: { authorization: `Bearer ${registered.registration_access_token}` } });
+        expect(deleted.status).toBe(204);
+        expect((await (adapter as any).quotas.findOne({ where: { id: "clients" } })).clientCount).toBe(0);
+        expect((await (adapter as any).models.findOne({ where: { kind: "Client", id: registered.client_id } }))).toBeFalsy();
+        expect((await registerDetails("after-delete-client")).client_id).toBeDefined();
     });
 
     it("compensates a database failure after refresh rotation by revoking the grant", async () => {

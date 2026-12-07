@@ -1,6 +1,6 @@
 {
   "counts": {
-    "total": 584,
+    "total": 589,
     "admin": 317,
     "codes": 67
   },
@@ -1867,6 +1867,7 @@
       "mosaic-core DELETE /manage/content/site/models/:modelKey/records/:recordKey",
       "mosaic-core DELETE /user-data/:collection/:key",
       "mosaic-core GET /",
+      "mosaic-core GET /[",
       "mosaic-core GET /[/:modelKey",
       "mosaic-core GET /[/:modelKey/records",
       "mosaic-core GET /[/:modelKey/records/:recordKey",
@@ -1902,6 +1903,7 @@
       "mosaic-core GET /manage/content/system/models/:key/fields",
       "mosaic-core GET /manage/content/system/models/navigation",
       "mosaic-core GET /metrics-lite",
+      "mosaic-core GET /oauth/interaction/:uid",
       "mosaic-core GET /perm/user/check/:permission",
       "mosaic-core GET /perm/user/codes",
       "mosaic-core GET /proxy/file/:fileKey(*",
@@ -1963,6 +1965,8 @@
       "mosaic-core POST /manage/content/site/models/:modelKey/records",
       "mosaic-core POST /messaging/hooks/:hookId",
       "mosaic-core POST /messaging/receipts/:connectionId",
+      "mosaic-core POST /oauth/interaction/:uid/consent",
+      "mosaic-core POST /oauth/interaction/:uid/session",
       "mosaic-core POST /perm/user/verify",
       "mosaic-core POST /public/form/:slug/entries",
       "mosaic-core POST /setup/initialize",
@@ -2117,6 +2121,7 @@
       "mosaic-core POST /auth/onboarding/sources",
       "mosaic-core POST /auth/onboarding/sources/:sourceType/:sourceKey/configuration",
       "mosaic-core POST /auth/trials/realms/:realmKey/begin",
+      "mosaic-core POST /oauth/clients/:clientId/revoke",
       "mosaic-core POST /system/deploy/repositories/connections",
       "mosaic-core PUT /user/:id/super-admin",
       "partner-service DELETE /partners/:partnerId/clear-data",
