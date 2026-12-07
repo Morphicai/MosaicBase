@@ -68,6 +68,7 @@
     "@nestjs/swagger": "^5.1.5",
     "@nestjs/typeorm": "^7.1.5",
     "@nestjs/websockets": "^8.4.3",
+    "ajv": "8.17.1",
     "@payloadcms/db-postgres": "3.94.2",
     "@sentry/nestjs": "10.27.0",
     "ali-oss": "^6.17.1",

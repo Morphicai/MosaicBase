@@ -19,7 +19,7 @@ export class McpAuditService {
     /** 记录审计日志（字段白名单 + 脱敏）。 */
     async log(params: {
         tool: string;
-        status: "success" | "failure";
+        status: "success" | "failed";
         failureCode?: string;
         duration: number;
         sub?: string;
@@ -42,6 +42,7 @@ export class McpAuditService {
                     grant_id: params.grantId,
                     model_key: params.modelKey,
                     record_key: params.recordKey,
+                    request_id: params.requestId,
                 },
                 status: params.status,
                 errorMessage: params.failureCode,

@@ -58,6 +58,22 @@ test('OAuth and MCP protocol paths reach Core instead of the default site', asyn
     assert.ok(forwardedClientIp.length > 0);
   } finally { await close(portal); await close(upstream); }
 });
+test('MCP uses an independent upstream timeout instead of the generic 30 second budget', async () => {
+  const previous = process.env.MOSAIC_MCP_UPSTREAM_TIMEOUT_MS;
+  process.env.MOSAIC_MCP_UPSTREAM_TIMEOUT_MS = '20';
+  const upstream = createServer((_req, res) => setTimeout(() => res.end('late'), 100));
+  const base = await listen(upstream);
+  const portal = createPortal({ apiBaseUrl: base + '/api', render: (_req, res) => res.end('site') });
+  const origin = await listen(portal);
+  try {
+    const response = await raw(origin + '/mcp', { method: 'POST' });
+    assert.equal(response.status, 502);
+  } finally {
+    if (previous === undefined) delete process.env.MOSAIC_MCP_UPSTREAM_TIMEOUT_MS;
+    else process.env.MOSAIC_MCP_UPSTREAM_TIMEOUT_MS = previous;
+    await close(portal); await close(upstream);
+  }
+});
 test('Portal preserves multipart bytes, compressed replies, status and independent cookies', async () => {
   const bytes = Buffer.from([0, 128, 255, 1, 13, 10]), compressed = gzipSync(bytes);
   const upstream = createServer((req, res) => {

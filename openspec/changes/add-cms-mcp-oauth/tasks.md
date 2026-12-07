@@ -48,26 +48,26 @@
 
 ## 4. N4：MCP transport、错误与十二工具
 
-- [ ] 4.1 `/mcp` 排除全局 JSON/urlencoded parser，由 SDK 读取 raw body 并限制大小
-- [ ] 4.2 malformed JSON、413、版本、Accept、session、未知方法 transport 测试
-- [ ] 4.3 建立统一 MCP 错误归一化层，客户端与审计共用稳定 failureCode
-- [ ] 4.4 未知工具/无效参数使用 InvalidParams；scope/grant 使用 MCP 权限错误；业务冲突使用 `isError:true`
-- [ ] 4.5 提取共享 definition/values/revision/pagination schema 与 validator
-- [ ] 4.6 管理 Controller 与 MCP 共用 schema，tools/call 在读写前执行参数校验
-- [ ] 4.7 修正 update 缺 revision、revision/limit integer、menu/listColumns 等 contract
-- [ ] 4.8 修正 opaque nextCursor 与 `visible/hidden/archived/all` state，验证真实翻页
+- [x] 4.1 `/mcp` 排除全局 JSON/urlencoded parser，由 SDK 读取 raw body 并限制大小
+- [x] 4.2 malformed JSON、413、版本、Accept、session、未知方法 transport 测试
+- [x] 4.3 建立统一 MCP 错误归一化层，客户端与审计共用稳定 failureCode
+- [x] 4.4 未知工具/无效参数使用 InvalidParams；scope/grant 使用 MCP 权限错误；业务冲突使用 `isError:true`
+- [x] 4.5 提取共享 definition/values/revision/pagination schema 与 validator
+- [x] 4.6 管理 Controller 与 MCP 共用 schema，tools/call 在读写前执行参数校验
+- [x] 4.7 修正 update 缺 revision、revision/limit integer、menu/listColumns 等 contract
+- [ ] 4.8 修正 opaque nextCursor 与 `visible/hidden/archived/all` state，验证真实翻页（Schema 已修正，真实翻页随 4.9 验收）
 - [ ] 4.9 十二工具全部通过真实 ManagedContentService 正反向 contract tests
 - [ ] 4.10 initialize/initialized/ping/JSON/SSE 经 Portal 真实验证
 - [ ] 4.11 `/mcp` 专用长调用超时、心跳、取消和结果查询语义测试
 
 ## 5. N5：审计闭环
 
-- [ ] 5.1 requestId 从 Portal/Core 传入审计白名单并可关联请求
-- [ ] 5.2 failureCode 使用稳定代码，不使用原始 error.message
-- [ ] 5.3 状态统一 `success/failed` 并进入 operation-log 统计
-- [ ] 5.4 Bearer 401 的可识别 tools/call 记录审计，未验证身份字段留空
-- [ ] 5.5 成功、401、scope、grant、输入、revision、依赖异常审计测试
-- [ ] 5.6 token/密码/values/result 脱敏与审计写失败告警降级测试
+- [x] 5.1 requestId 从 Portal/Core 传入审计白名单并可关联请求
+- [x] 5.2 failureCode 使用稳定代码，不使用原始 error.message
+- [x] 5.3 状态统一 `success/failed` 并进入 operation-log 统计
+- [x] 5.4 Bearer 401 的可识别 tools/call 记录审计，未验证身份字段留空
+- [x] 5.5 成功、401、scope、grant、输入、revision、依赖异常审计测试
+- [x] 5.6 token/密码/values/result 脱敏与审计写失败告警降级测试
 
 ## 6. N6：部署与真实客户端验收
 

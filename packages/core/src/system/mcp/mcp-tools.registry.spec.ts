@@ -32,6 +32,30 @@ describe("McpToolsRegistry", () => {
         });
     });
 
+    describe("契约执行", () => {
+        it("在读写前拒绝缺失 revision、错误类型和非法分页 state", () => {
+            const update = registry.findByName("cms_update_record")!;
+            expect(() => registry.validateToolInput(update, {
+                modelKey: "articles", recordKey: "hello", values: { shared: {}, localized: {} }, expectedDefinitionRevision: 1,
+            })).toThrow("输入契约校验失败");
+            const list = registry.findByName("cms_list_records")!;
+            expect(() => registry.validateToolInput(list, { modelKey: "articles", state: "active" })).toThrow("输入契约校验失败");
+            expect(() => registry.validateToolInput(list, { modelKey: "articles", limit: 1.5 })).toThrow("输入契约校验失败");
+            expect(() => registry.validateToolInput(list, { modelKey: "articles", state: "visible", limit: 20 })).not.toThrow();
+        });
+
+        it("接受共享模型定义中的 menu 和 listColumns，并拒绝未知字段", () => {
+            const create = registry.findByName("cms_create_model")!;
+            const input = {
+                kind: "multiple", modelKey: "articles", label: { "zh-CN": "文章" },
+                menu: { group: "general", showInSidebar: true }, listColumns: ["title"],
+                fields: [{ key: "title", type: "text", label: { "zh-CN": "标题" } }],
+            };
+            expect(() => registry.validateToolInput(create, input)).not.toThrow();
+            expect(() => registry.validateToolInput(create, { ...input, unexpected: true })).toThrow("输入契约校验失败");
+        });
+    });
+
     describe("scopes 过滤", () => {
         it("platform:content:read 过滤出 4 个读取工具", () => {
             const tools = registry.filterByScopes(["platform:content:read"]);

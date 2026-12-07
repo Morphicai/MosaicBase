@@ -529,6 +529,9 @@ importers:
       '@sentry/nestjs':
         specifier: 10.27.0
         version: 10.27.0(@nestjs/common@8.4.7(class-transformer@0.5.1)(class-validator@0.14.4)(reflect-metadata@0.1.14)(rxjs@7.8.2))(@nestjs/core@8.4.7)
+      ajv:
+        specifier: 8.17.1
+        version: 8.17.1
       ali-oss:
         specifier: ^6.17.1
         version: 6.23.0

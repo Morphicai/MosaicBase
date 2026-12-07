@@ -181,6 +181,7 @@ services:
       MOSAIC_PORTAL_PUBLIC_URL: ${MOSAIC_PORTAL_PUBLIC_URL:-http://localhost:8086}
       MOSAIC_OAUTH_ISSUER: ${MOSAIC_OAUTH_ISSUER:-${SITE_PUBLIC_URL:-http://localhost:8086}}
       MOSAIC_PORTAL_TRUST_PROXY: ${MOSAIC_PORTAL_TRUST_PROXY:-true}
+      MOSAIC_MCP_UPSTREAM_TIMEOUT_MS: ${MOSAIC_MCP_UPSTREAM_TIMEOUT_MS:-120000}
     depends_on:
       core: { condition: service_healthy }
     healthcheck:

@@ -159,8 +159,10 @@ async function bootstrap() {
     app.use(`${messagingPath}/hooks`, rateLimit({ windowMs: 60_000, max: 600,
         message: { error: { http_code: 429, message: "SMS hook rate limit reached" } },
     }), parseMessagingHook);
-    app.use(express.json({ limit: "50mb" }));
-    app.use(express.urlencoded({ extended: true, limit: "50mb" }));
+    const applicationJsonParser = express.json({ limit: "50mb" });
+    const applicationFormParser = express.urlencoded({ extended: true, limit: "50mb" });
+    app.use((req, res, next) => req.path === "/mcp" ? next() : applicationJsonParser(req, res, next));
+    app.use((req, res, next) => req.path === "/mcp" ? next() : applicationFormParser(req, res, next));
     // client-user 的登录态整个建立在 httpOnly cookie 上（controller 写、守卫读、
     // refresh 从 cookie 取 refreshToken），没有这行 req.cookies 永远是 undefined，
     // C 端 cookie 认证等于全线失效——它缺席了很久，别再删

@@ -28,7 +28,7 @@ function localNavigationAlias(publicUrl?: string) {
 }
 
 /** Opaque streaming: binary, compression, SSE, status and multiple Set-Cookie stay intact. */
-export function proxyHttp(req: IncomingMessage, res: ServerResponse, origin: string, upstreamPath?: string, credentials = true) {
+export function proxyHttp(req: IncomingMessage, res: ServerResponse, origin: string, upstreamPath?: string, credentials = true, options: { timeoutMs?: number } = {}) {
   const path = new URL(req.url || '/', 'http://portal.local');
   const target = new URL(origin);
   target.pathname = upstreamPath ?? path.pathname; target.search = upstreamPath ? '' : path.search;
@@ -54,7 +54,7 @@ export function proxyHttp(req: IncomingMessage, res: ServerResponse, origin: str
     }
     pipeline(response, res, () => {});
   });
-  outgoing.setTimeout(30_000, () => outgoing.destroy(new Error('Upstream timed out')));
+  outgoing.setTimeout(options.timeoutMs ?? 30_000, () => outgoing.destroy(new Error('Upstream timed out')));
   outgoing.on('error', () => { if (!res.headersSent) { res.writeHead(502, { 'Content-Type': 'application/json' }); res.end(JSON.stringify({ code: 502, message: 'Upstream unavailable' })); } else res.destroy(); });
   res.on('close', () => { if (!res.writableEnded) outgoing.destroy(); });
   pipeline(req, outgoing, () => {});
@@ -147,7 +147,10 @@ export function createPortal(options: PortalOptions) {
       }
       if (path === '/api' || path.startsWith('/api/')) { proxyHttp(req, res, api.origin); return; }
       // OAuth 授权服务器与 MCP Resource Server 是 Core 的公开协议端点，不能落入默认站点 404。
-      if (path === '/mcp' || path === '/.well-known/oauth-authorization-server' || path === '/.well-known/oauth-protected-resource'
+      if (path === '/mcp') {
+        proxyHttp(req, res, api.origin, undefined, true, { timeoutMs: Number(process.env.MOSAIC_MCP_UPSTREAM_TIMEOUT_MS || 120_000) }); return;
+      }
+      if (path === '/.well-known/oauth-authorization-server' || path === '/.well-known/oauth-protected-resource'
           || path === '/.well-known/oauth-protected-resource/mcp' || path === '/oauth' || path.startsWith('/oauth/')) {
         proxyHttp(req, res, api.origin); return;
       }

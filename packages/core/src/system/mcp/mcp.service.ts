@@ -1,4 +1,5 @@
 import { Injectable } from "@nestjs/common";
+import { randomUUID } from "node:crypto";
 import type { RequestHandler } from "express";
 import type { Request, Response } from "express";
 // MCP SDK 1.32.2 runtime supports CJS, but its Zod 4 declarations require TS 5.
@@ -7,12 +8,13 @@ const { Server } = require("@modelcontextprotocol/sdk/server/index.js");
 const { StreamableHTTPServerTransport } = require("@modelcontextprotocol/sdk/server/streamableHttp.js");
 const { requireBearerAuth } = require("@modelcontextprotocol/sdk/server/auth/middleware/bearerAuth.js");
 const { InvalidTokenError } = require("@modelcontextprotocol/sdk/server/auth/errors.js");
-const { CallToolRequestSchema, ListToolsRequestSchema } = require("@modelcontextprotocol/sdk/types.js");
+const { CallToolRequestSchema, ListToolsRequestSchema, McpError } = require("@modelcontextprotocol/sdk/types.js");
 import { McpToolsRegistry, McpTool } from "./mcp-tools.registry";
 import { McpAuditService } from "./mcp-audit.service";
 import { OAuthService, OAuthAccessContext } from "../oauth/oauth.service";
 import { ManagedContentService } from "../managed-content/managed-content.service";
 import { AuthService } from "../auth/auth.service";
+import { normalizeMcpFailure } from "./mcp-errors";
 
 /** SDK transport and bearer middleware own protocol concerns; this service owns CMS execution. */
 @Injectable()
@@ -26,7 +28,7 @@ export class McpService {
     ) {}
 
     bearerMiddleware(): RequestHandler {
-        return requireBearerAuth({
+        const bearer = requireBearerAuth({
             verifier: {
                 verifyAccessToken: async (token: string) => {
                     const payload = await this.oauth.verifyAccessToken(token);
@@ -44,16 +46,26 @@ export class McpService {
             resourceMetadataUrl: `${this.oauth.issuer}/.well-known/oauth-protected-resource`,
             expectedResource: new URL(this.oauth.resource),
         });
+        return (req: Request, res: Response, next: () => void) => {
+            const start = Date.now();
+            const requestId = this.requestId(req, res);
+            res.on("finish", () => {
+                if (res.statusCode !== 401) return;
+                const tool = typeof req.headers["x-mcp-tool"] === "string" ? String(req.headers["x-mcp-tool"]) : "unresolved";
+                void this.audit.log({ tool, status: "failed", failureCode: "invalid_token", duration: Date.now() - start, requestId });
+            });
+            return bearer(req, res, next);
+        };
     }
 
     async handleRequest(req: Request, res: Response): Promise<void> {
         const context = (req as any).auth?.extra?.oauth as OAuthAccessContext | undefined;
         if (!context) throw new Error("invalid_token");
-        const server = this.createServer(context);
-        const transport = new StreamableHTTPServerTransport({ sessionIdGenerator: undefined, enableJsonResponse: true });
+        const server = this.createServer(context, this.requestId(req, res));
+        const transport = new StreamableHTTPServerTransport({ sessionIdGenerator: undefined, maxRequestBodySize: 4 * 1024 * 1024 });
         res.on("close", () => { void transport.close(); void server.close(); });
         await server.connect(transport);
-        await transport.handleRequest(req, res, req.body);
+        await transport.handleRequest(req, res);
     }
 
     async listTools(accessToken: string): Promise<McpTool[]> {
@@ -65,10 +77,10 @@ export class McpService {
     async callTool(accessToken: string, name: string, params: Record<string, unknown>): Promise<unknown> {
         const payload = await this.oauth.verifyAccessToken(accessToken);
         if (!payload) throw new Error("invalid_token");
-        return this.invokeTool(payload, name, params);
+        return this.invokeTool(payload, name, params, randomUUID());
     }
 
-    private createServer(context: OAuthAccessContext): any {
+    private createServer(context: OAuthAccessContext, requestId: string): any {
         const server = new Server({ name: "mosaic-base", version: "1.0.0" }, { capabilities: { tools: { listChanged: false } } });
         server.setRequestHandler(ListToolsRequestSchema, async () => ({
             tools: this.tools.filterByScopes(context.scopes).map(tool => ({
@@ -78,26 +90,43 @@ export class McpService {
             })),
         }));
         server.setRequestHandler(CallToolRequestSchema, async request => {
-            const result = await this.invokeTool(context, request.params.name, request.params.arguments || {});
-            return { content: [{ type: "text", text: JSON.stringify(result) }] };
+            try {
+                const result = await this.invokeTool(context, request.params.name, request.params.arguments || {}, requestId);
+                return { content: [{ type: "text", text: JSON.stringify(result) }] };
+            } catch (error) {
+                const failure = normalizeMcpFailure(error);
+                if (failure.kind === "business") {
+                    return {
+                        isError: true,
+                        content: [{ type: "text", text: failure.message }],
+                        structuredContent: { failureCode: failure.failureCode, httpStatus: failure.httpStatus, ...(failure.details ? { details: failure.details } : {}) },
+                    };
+                }
+                throw new McpError(failure.code, failure.message, {
+                    failureCode: failure.failureCode,
+                    httpStatus: failure.httpStatus,
+                    ...(failure.details ? { details: failure.details } : {}),
+                });
+            }
         });
         return server;
     }
 
-    private async invokeTool(payload: OAuthAccessContext, name: string, params: Record<string, unknown>): Promise<unknown> {
+    private async invokeTool(payload: OAuthAccessContext, name: string, params: Record<string, unknown>, requestId: string): Promise<unknown> {
         const startTime = Date.now();
-        let status: "success" | "failure" = "success";
+        let status: "success" | "failed" = "success";
         let failureCode: string | undefined;
         try {
             const tool = this.tools.findByName(name);
             if (!tool) throw new Error("tool_not_found");
             if (!payload.scopes.includes(tool.requiredScope)) throw new Error("insufficient_scope");
+            this.tools.validateToolInput(tool, params);
             const user = await this.loadUser(payload.userId, payload.credentialVersion);
             if (!user) throw new Error("invalid_token");
             return await this.executeTool(name, params, user);
         } catch (error) {
-            status = "failure";
-            failureCode = (error as Error).message;
+            status = "failed";
+            failureCode = normalizeMcpFailure(error).failureCode;
             throw error;
         } finally {
             await this.audit.log({
@@ -105,6 +134,7 @@ export class McpService {
                 status,
                 failureCode,
                 duration: Date.now() - startTime,
+                requestId,
                 sub: payload.userId,
                 clientId: payload.clientId,
                 grantId: payload.grantId,
@@ -112,6 +142,16 @@ export class McpService {
                 recordKey: typeof params.recordKey === "string" ? params.recordKey : undefined,
             });
         }
+    }
+
+    private requestId(req: Request, res: Response): string {
+        const existing = (req as any).mosaicRequestId;
+        if (existing) return existing;
+        const header = req.headers["x-request-id"];
+        const value = typeof header === "string" && /^[A-Za-z0-9._:-]{1,128}$/.test(header) ? header : randomUUID();
+        (req as any).mosaicRequestId = value;
+        res.setHeader("x-request-id", value);
+        return value;
     }
 
     private async executeTool(name: string, params: Record<string, unknown>, user: any): Promise<unknown> {

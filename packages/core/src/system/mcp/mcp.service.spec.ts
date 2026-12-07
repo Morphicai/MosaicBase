@@ -7,6 +7,8 @@ function response() {
         statusCode: 200,
         body: undefined as any,
         set(name: string, value: string) { headers[name] = value; return this; },
+        setHeader(name: string, value: string) { headers[name] = value; return this; },
+        on() { return this; },
         status(code: number) { this.statusCode = code; return this; },
         json(value: unknown) { this.body = value; return this; },
     };

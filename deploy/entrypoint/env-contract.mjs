@@ -58,6 +58,7 @@ export const keyTypes = Object.freeze({
   MOSAIC_OAUTH_JWKS_PATH: 'plain',
   MOSAIC_OAUTH_TRUST_PORTAL_CLIENT_IP: 'plain',
   MOSAIC_PORTAL_TRUST_PROXY: 'plain',
+  MOSAIC_MCP_UPSTREAM_TIMEOUT_MS: 'plain',
   MOSAIC_ADMIN_DEMO_ENABLED: 'plain',
   MOSAIC_DEFAULT_COMPOSITION: 'plain',
   MOSAIC_MF_EXTENSIONS: 'plain',

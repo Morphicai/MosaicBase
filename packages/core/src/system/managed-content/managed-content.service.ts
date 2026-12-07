@@ -9,6 +9,7 @@ import { SiteService } from "../site/site.service";
 import { ContentAction, ContentPrincipal, denyContentAction, isSubject } from "./managed-content.access";
 import { ManagedContentDatabase } from "./managed-content.database";
 import { MODEL_KEY_RE, RECORD_KEY_RE, referenceField } from "./managed-content.definition";
+import { validateContentModelDefinition, validateContentRecordValues } from "./managed-content.contract";
 import { ManagedContentEngine } from "./managed-content.engine";
 import { conflict, gone, invalid, ManagedContentError, missing, unavailable } from "./managed-content.errors";
 import {
@@ -326,6 +327,7 @@ export class ManagedContentService implements OnModuleInit {
     createModel(principal: ContentPrincipal, scope: ContentScope, definition: unknown): Promise<ContentModelView> {
         return this.run(async engine => {
             await this.authorize(engine, "define", principal, scope);
+            validateContentModelDefinition(definition);
             return engine.createModel({ scope, definition });
         });
     }
@@ -354,6 +356,7 @@ export class ManagedContentService implements OnModuleInit {
             const key = this.pathModelKey(modelKey);
             await this.authorize(engine, "define", principal, scope, key);
             const input = bodyOf(body, ["definition", "expectedCandidateRevision"]);
+            validateContentModelDefinition(input.definition);
             return engine.replaceCandidate({
                 scope,
                 modelKey: key,
@@ -442,6 +445,7 @@ export class ManagedContentService implements OnModuleInit {
             const key = this.pathModelKey(modelKey);
             await this.authorize(engine, "write", principal, scope, key);
             const input = bodyOf(body, recordKey === undefined ? ["recordKey", "values", "expectedDefinitionRevision", "expectedRevision"] : ["values", "expectedDefinitionRevision", "expectedRevision"]);
+            validateContentRecordValues(input.values);
             return engine.saveRecord({
                 scope,
                 modelKey: key,
