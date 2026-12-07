@@ -336,7 +336,7 @@ export class OAuthService implements OnModuleDestroy {
         }
         if (metadata.response_types && (metadata.response_types.length !== 1 || metadata.response_types[0] !== "code")) throw new errors.InvalidClientMetadata("Only response_type=code is supported");
         const requestedScopes = typeof metadata.scope === "string" ? metadata.scope.split(/\s+/).filter(Boolean) : [];
-        if (requestedScopes.some(scope => !CONTENT_SCOPES.includes(scope as any))) throw new errors.InvalidClientMetadata("Unsupported scope");
+        if (requestedScopes.some(scope => scope !== "openid" && !CONTENT_SCOPES.includes(scope as any))) throw new errors.InvalidClientMetadata("Unsupported scope");
         // oidc-provider validates client metadata scopes against global AS scopes. Content scopes are
         // resource-specific, so retain the allowlist check but do not misclassify them as OIDC scopes.
         delete metadata.scope;

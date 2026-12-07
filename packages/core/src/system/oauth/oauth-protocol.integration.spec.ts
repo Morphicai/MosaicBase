@@ -91,7 +91,7 @@ describe("OAuth protocol integration", () => {
     async function registerDetails(clientName: string): Promise<any> {
         const response = await request("/oauth/register", {
             method: "POST", headers: { "content-type": "application/json" },
-            body: JSON.stringify({ client_name: clientName, redirect_uris: ["http://127.0.0.1:19090/callback"], scope: CONTENT_SCOPES.join(" ") }),
+            body: JSON.stringify({ client_name: clientName, redirect_uris: ["http://127.0.0.1:19090/callback"], scope: ["openid", ...CONTENT_SCOPES].join(" ") }),
         });
         expect(response.status).toBe(201);
         const body = await response.json();
@@ -147,6 +147,12 @@ describe("OAuth protocol integration", () => {
         expect(response.status).toBe(200);
         return response.json();
     }
+
+    it("accepts the advertised openid scope during dynamic registration", async () => {
+        const client = await registerDetails("trellis-openid");
+        expect(client.client_id).toBeTruthy();
+        expect(client.redirect_uris).toEqual(["http://127.0.0.1:19090/callback"]);
+    });
 
     it("rejects cross-client introspection and revokes grants on concurrent code exchange", async () => {
         const clientA = await register("client-a");
