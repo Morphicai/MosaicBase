@@ -28,6 +28,7 @@ import { AuthProviderRegistry } from "./providers/auth-provider-registry.service
 import { AuthProviderSourceService } from "./auth-provider-source.service";
 import { AuthSsoDiscoveryService } from "./auth-sso-discovery.service";
 import { defaultPasswordLoginLabel, isPublicTextReference } from "@mosaic-base/site-contract";
+import { emitAdminSourceChanged } from "../auth/auth-events";
 
 // Public OIDC fields such as `accessTokenAudience` and `jwksUrl` contain “token/key”
 // in their names but are not credentials. Reject explicit secret-bearing names instead.
@@ -354,6 +355,7 @@ export class AuthControlPlaneService {
         if (dto.isDefault !== undefined) binding.isDefault = dto.isDefault;
         if (!binding.enabled) binding.isDefault = false;
         await this.bindings.save(binding);
+        if (dto.enabled === false) emitAdminSourceChanged({ connectionId: String(connection.connectionId), realmId: String(realm.realmId) });
         if (dto.enabled === false && dto.sessionAction !== "pause") await this.sessions.revokeByRealmConnection(String(realm.realmId), String(connection.connectionId));
         const result = { realmKey, connectionKey, enabled: binding.enabled, isDefault: binding.isDefault, displayOrder: binding.displayOrder };
         await this.discovery.invalidate();
@@ -371,6 +373,7 @@ export class AuthControlPlaneService {
         connection.enabled = enabled;
         if (!enabled && sessionAction === "revoke") connection.sessionVersion = (connection.sessionVersion || 1) + 1;
         await this.connections.save(connection);
+        if (!enabled) emitAdminSourceChanged({ connectionId: String(connection.connectionId) });
         if (!enabled && sessionAction === "revoke") {
             // The coarse kill switch revokes sessions, while each Realm binding
             // retains its administrator-selected state for a later re-enable.

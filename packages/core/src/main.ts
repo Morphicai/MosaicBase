@@ -103,8 +103,9 @@ async function bootstrap() {
             "/.well-known/oauth-protected-resource",
             "/.well-known/oauth-protected-resource/mcp",
             "/oauth/interaction/:uid",
-            "/oauth/interaction/:uid/login",
+            "/oauth/interaction/:uid/session",
             "/oauth/interaction/:uid/consent",
+            "/oauth/clients/:clientId/revoke",
             "/mcp",
         ],
     });

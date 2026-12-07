@@ -37,6 +37,7 @@ module.exports = {
         "^@modelcontextprotocol/sdk/server/index\\.js$": "<rootDir>/../node_modules/@modelcontextprotocol/sdk/dist/cjs/server/index.js",
         "^@modelcontextprotocol/sdk/server/streamableHttp\\.js$": "<rootDir>/../node_modules/@modelcontextprotocol/sdk/dist/cjs/server/streamableHttp.js",
         "^@modelcontextprotocol/sdk/server/auth/middleware/bearerAuth\\.js$": "<rootDir>/../node_modules/@modelcontextprotocol/sdk/dist/cjs/server/auth/middleware/bearerAuth.js",
+        "^@modelcontextprotocol/sdk/server/auth/errors\\.js$": "<rootDir>/../node_modules/@modelcontextprotocol/sdk/dist/cjs/server/auth/errors.js",
         "^@modelcontextprotocol/sdk/types\\.js$": "<rootDir>/../node_modules/@modelcontextprotocol/sdk/dist/cjs/types.js",
         "^@hono/node-server$": honoNodeServer,
         "^hono/ws$": honoWebSocket,

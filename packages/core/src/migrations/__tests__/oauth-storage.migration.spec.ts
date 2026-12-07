@@ -17,11 +17,11 @@ describe.each(dialects)("OAuth storage migration on $type", ({ type }) => {
         const runner = connection.createQueryRunner();
         const migration = new OAuthStorage1797000000000();
         try {
-            for (const table of ["op_oauth_grant", "op_oauth_model"]) {
+            for (const table of ["op_oauth_grant", "op_oauth_model", "op_oauth_quota"]) {
                 if (await runner.hasTable(table)) await runner.dropTable(table, true, true, true);
             }
             await migration.up(runner);
-            for (const name of ["op_oauth_model", "op_oauth_grant"]) expect(await runner.hasTable(name)).toBe(true);
+            for (const name of ["op_oauth_model", "op_oauth_grant", "op_oauth_quota"]) expect(await runner.hasTable(name)).toBe(true);
 
             const model = await runner.getTable("op_oauth_model");
             const grant = await runner.getTable("op_oauth_grant");
@@ -38,11 +38,12 @@ describe.each(dialects)("OAuth storage migration on $type", ({ type }) => {
             await migration.down(runner);
             expect(await runner.hasTable("op_oauth_grant")).toBe(false);
             expect(await runner.hasTable("op_oauth_model")).toBe(false);
+            expect(await runner.hasTable("op_oauth_quota")).toBe(false);
             await migration.up(runner);
             expect(await runner.hasTable("op_oauth_grant")).toBe(true);
             expect(await runner.hasTable("op_oauth_model")).toBe(true);
         } finally {
-            for (const table of ["op_oauth_grant", "op_oauth_model"]) {
+            for (const table of ["op_oauth_grant", "op_oauth_model", "op_oauth_quota"]) {
                 if (await runner.hasTable(table)) await runner.dropTable(table, true, true, true);
             }
             await connection.close();

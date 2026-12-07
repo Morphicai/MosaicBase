@@ -38,6 +38,11 @@ export function proxyHttp(req: IncomingMessage, res: ServerResponse, origin: str
   for (const key of blocked) delete headers[key];
   headers['x-forwarded-host'] = req.headers.host || '';
   headers['x-forwarded-proto'] = req.headers['x-forwarded-proto'] || 'http';
+  const trustedForwarded = process.env.MOSAIC_PORTAL_TRUST_PROXY === 'true'
+    ? String(req.headers['x-forwarded-for'] || '').split(',')[0].trim() : '';
+  // Always overwrite the application-level source header. Core only consumes it when
+  // explicitly configured to trust this Portal boundary; direct clients cannot spoof it.
+  headers['x-mosaic-client-ip'] = trustedForwarded || req.socket.remoteAddress || 'unknown';
   const outgoing = (target.protocol === 'https:' ? httpsRequest : httpRequest)(target, { method: req.method, headers }, response => {
     res.statusCode = response.statusCode || 502;
     if (response.statusMessage) res.statusMessage = response.statusMessage;

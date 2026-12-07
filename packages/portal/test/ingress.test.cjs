@@ -42,16 +42,20 @@ test('Application descriptions reserve their namespace before wildcard routing a
   } finally { await close(portal); await close(upstream); }
 });
 test('OAuth and MCP protocol paths reach Core instead of the default site', async () => {
-  const upstream = createServer((req, res) => res.end(req.method + ' ' + req.url));
+  let forwardedClientIp = '';
+  const upstream = createServer((req, res) => { forwardedClientIp = String(req.headers['x-mosaic-client-ip'] || ''); res.end(req.method + ' ' + req.url); });
   const base = await listen(upstream);
   const portal = createPortal({ apiBaseUrl: base + '/api', render: (_req, res) => res.end('site') });
   const origin = await listen(portal);
   try {
-    for (const path of ['/.well-known/oauth-authorization-server', '/.well-known/oauth-protected-resource', '/.well-known/oauth-protected-resource/mcp', '/oauth/authorize?client_id=agent', '/oauth/login', '/oauth/token', '/oauth/register', '/oauth/revoke', '/mcp']) {
-      const response = await raw(origin + path, { method: path === '/mcp' || path.endsWith('/token') || path.endsWith('/register') || path.endsWith('/revoke') ? 'POST' : 'GET', headers: { authorization: 'Bearer simulated' } });
+    for (const path of ['/.well-known/oauth-authorization-server', '/.well-known/oauth-protected-resource', '/.well-known/oauth-protected-resource/mcp', '/oauth/authorize?client_id=agent', '/oauth/interaction/fixture-uid', '/oauth/introspect', '/oauth/jwks', '/oauth/token', '/oauth/register', '/oauth/revoke', '/mcp']) {
+      const post = path === '/mcp' || path.endsWith('/token') || path.endsWith('/introspect') || path.endsWith('/register') || path.endsWith('/revoke');
+      const response = await raw(origin + path, { method: post ? 'POST' : 'GET', headers: { authorization: 'Bearer simulated', 'x-mosaic-client-ip': 'spoofed' } });
       assert.equal(response.status, 200, path);
-      assert.equal(response.body.toString(), (path === '/mcp' || path.endsWith('/token') || path.endsWith('/register') || path.endsWith('/revoke') ? 'POST ' : 'GET ') + path);
+      assert.equal(response.body.toString(), (post ? 'POST ' : 'GET ') + path);
     }
+    assert.notEqual(forwardedClientIp, 'spoofed');
+    assert.ok(forwardedClientIp.length > 0);
   } finally { await close(portal); await close(upstream); }
 });
 test('Portal preserves multipart bytes, compressed replies, status and independent cookies', async () => {

@@ -13,7 +13,7 @@ import { sitePreviewImpact, adminSessionStatus } from "./core";
 import { HOME_COPY_CORE_ROUTE, HOME_COPY_WRITE, extendedHomeCopyEnabled, extendedHomeCopyFields, homeCopyKeys, homeCopyPilotEnabled } from "./home-copy-pilot";
 import { matches } from "@mosaic-base/permission";
 import { canonicalLanguageTag } from "@mosaic-base/site-contract";
-import { core, currentAdmin, publicFile, mediaContent, articleCreateTranslation, articleList, articleDetail, articleByGroup, articleCreate, articleUpdate, articlePublish, articleArchive, categoryTree, categoryCreate, categoryUpdate, categoryRemove, mediaList, mediaUpload, mediaRemove, siteGet, siteUpdate, createPreviewToken, CoreError, setupStatus, publicOrigin, readToken, sessionHeader, tokenAge, LOCALE_COOKIE, adminUserList, adminUserCreate, adminUserUpdate, adminUserSetStatus, adminUserResetPassword, adminUserRemove, roleList, rolePerms, roleGrantableCatalog, roleCreate, roleUpdate, roleUpdatePerms, roleRemove, clientUserList, clientUserDetail, clientUserSetStatus, i18nNamespaces, i18nListEntries, i18nGetEntry, i18nPreviewImport, i18nCreateEntry, i18nUpdateEntry, i18nDeleteEntry, i18nListMissing, i18nWriteTranslation, i18nExport, i18nImport, I18N_READ, I18N_WRITE } from "./core";
+import { core, currentAdmin, publicFile, mediaContent, articleCreateTranslation, articleList, articleDetail, articleByGroup, articleCreate, articleUpdate, articlePublish, articleArchive, categoryTree, categoryCreate, categoryUpdate, categoryRemove, mediaList, mediaUpload, mediaRemove, siteGet, siteUpdate, createPreviewToken, CoreError, setupStatus, publicOrigin, readToken, sessionHeader, oauthReturnHeader, tokenAge, LOCALE_COOKIE, adminUserList, adminUserCreate, adminUserUpdate, adminUserSetStatus, adminUserResetPassword, adminUserRemove, roleList, rolePerms, roleGrantableCatalog, roleCreate, roleUpdate, roleUpdatePerms, roleRemove, clientUserList, clientUserDetail, clientUserSetStatus, i18nNamespaces, i18nListEntries, i18nGetEntry, i18nPreviewImport, i18nCreateEntry, i18nUpdateEntry, i18nDeleteEntry, i18nListMissing, i18nWriteTranslation, i18nExport, i18nImport, I18N_READ, I18N_WRITE } from "./core";
 const json = (data: unknown, status = 200, cookie?: string) => Response.json(data, { status, headers: { "Cache-Control": "no-store", ...(cookie ? { "Set-Cookie": cookie } : {}) } });
 
 const READ = "platform:content:read";
@@ -131,7 +131,7 @@ export async function handleApi(request: Request, route: string): Promise<Respon
       if (request.headers.get("origin") !== publicOrigin()) return json({ error: "forbidden" }, 403);
       assertJson(request);
       const body = await readBody(request, 4096);
-      onlyFields(body, ["realmKey", "connectionKey"]);
+      onlyFields(body, ["realmKey", "connectionKey", "returnTo"]);
       const realmKey = typeof body.realmKey === "string" ? body.realmKey : "";
       const connectionKey = typeof body.connectionKey === "string" ? body.connectionKey : "";
       // 转发路径由受控字符集拼接,杜绝注入;begin 限流在 Core(按对端地址,admin-app 声明触发)。
@@ -139,8 +139,9 @@ export async function handleApi(request: Request, route: string): Promise<Respon
       if (!/^[A-Za-z0-9_-]{1,100}$/.test(realmKey) || !/^[A-Za-z0-9_-]{1,100}$/.test(connectionKey)) throw new CoreError("validation", 400);
       const value = await core<{ mode?: string; authorizationUrl?: string }>(`auth/realms/${realmKey}/begin`, undefined, "POST", { connectionKey, applicationKey: "admin-app" });
       if (value?.mode !== "redirect" || typeof value.authorizationUrl !== "string" || !/^https?:\/\//i.test(value.authorizationUrl)) throw new CoreError("unavailable");
-      // 只透传跳转地址;事务 id、过期时间等细节不出 BFF。
-      return json({ authorizationUrl: value.authorizationUrl });
+      // 只透传跳转地址;事务 id、过期时间等细节不出 BFF。OAuth return 仅允许内部 interaction 路径。
+      const returnTo = typeof body.returnTo === "string" && /^\/oauth\/interaction\/[A-Za-z0-9_-]{8,128}$/.test(body.returnTo) ? body.returnTo : undefined;
+      return json({ authorizationUrl: value.authorizationUrl }, 200, returnTo ? oauthReturnHeader(returnTo, 600) : undefined);
     }
     if (route === "sso/link/complete" && method === "POST") {
       if (request.headers.get("origin") !== publicOrigin()) return json({ error: "forbidden" }, 403);

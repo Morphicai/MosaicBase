@@ -11,6 +11,7 @@ import { UserDeleted, UserEntity } from "../user/user.entity";
 import { UserStatus } from "../../shared/enums/user.enum";
 import { OperationLogService } from "../../shared/services/operation-log.service";
 import { RegisterAdminIdentityDto } from "./dto/auth-control.dto";
+import { emitAdminSourceChanged } from "../auth/auth-events";
 
 export interface AdminIdentityView {
     adminIdentityId: string;
@@ -110,6 +111,7 @@ export class AdminIdentityLinkService {
             const before = row.status;
             row.status = AdminAuthIdentityStatus.REVOKED;
             row = await this.adminIdentities.save(row);
+            emitAdminSourceChanged({ connectionId: String(row.connectionId), adminIdentityId: String(row.adminIdentityId) });
             await this.operationLogs.createLog({
                 module: "auth-control", action: "admin_identity_revoked",
                 description: "解除管理员身份源链接",

@@ -10,7 +10,7 @@ import { LoginChallenge } from "./login-challenge";
 import type { Dictionary } from "@/lib/dictionary";
 import { interfaceText } from "@/lib/interface-text";
 
-export function AuthForm({ mode, t, locale }: { mode: "setup" | "login"; t: Dictionary; locale: "zh-CN" | "en-US" }) {
+export function AuthForm({ mode, t, locale, returnTo }: { mode: "setup" | "login"; t: Dictionary; locale: "zh-CN" | "en-US"; returnTo?: string }) {
   const text = interfaceText(t);
   const router = useRouter();
   const [error, setError] = useState("");
@@ -57,7 +57,7 @@ export function AuthForm({ mode, t, locale }: { mode: "setup" | "login"; t: Dict
         }
         return;
       }
-      router.replace(mode === "setup" ? "/login" : body.state === "recovery" ? "/recover" : "/");
+      router.replace(mode === "setup" ? "/login" : body.state === "recovery" ? "/recover" : returnTo || "/");
       router.refresh();
     } catch {
       setError(t.unavailable);

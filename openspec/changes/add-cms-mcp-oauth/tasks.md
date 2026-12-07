@@ -21,30 +21,30 @@
 
 ## 2. N2：OAuth 协议安全
 
-- [ ] 2.1 MCP Bearer verifier 使用 `InvalidTokenError`，无效/admin/embed/refresh/ID/service token 均 401 + challenge
-- [ ] 2.2 access token 强制 `type=oauth_access`，missing/wrong type 均拒绝
-- [ ] 2.3 introspection 保留 public-client ownership 并叠加当前 grant/user/client/source 状态
-- [ ] 2.4 client A/B 交叉 introspection/revocation 负向测试
-- [ ] 2.5 consume 冲突撤销 grant 并返回 `invalid_grant`，不产生普通 500
-- [ ] 2.6 真实并发 authorization code exchange 测试：至多一个成功且 grant 撤销
-- [ ] 2.7 真实并发 refresh/reuse 测试：至多一个轮换且 grant 撤销
-- [ ] 2.8 rotation 跨模型事务或补偿，故障注入不产生不可解释部分提交
-- [ ] 2.9 Provider 异步撤销事件捕获 rejection 并告警，不产生 unhandled rejection
-- [ ] 2.10 AS/PR metadata 的 issuer/resource/scopes 一致且保留 resource-specific scope 语义
-- [ ] 2.11 DCR 原子配额与受信来源限频，修正 Portal 共享 peer 问题
-- [ ] 2.12 access 自然过期、refresh 续期和完整 token family 矩阵测试
+- [x] 2.1 MCP Bearer verifier 使用 `InvalidTokenError`，无效/admin/embed/refresh/ID/service token 均 401 + challenge
+- [x] 2.2 access token 强制 `type=oauth_access`，missing/wrong type 均拒绝
+- [x] 2.3 introspection 保留 public-client ownership 并叠加当前 grant/user/client/source 状态
+- [x] 2.4 client A/B 交叉 introspection/revocation 负向测试
+- [x] 2.5 consume 冲突撤销 grant 并返回 `invalid_grant`，不产生普通 500
+- [x] 2.6 真实并发 authorization code exchange 测试：至多一个成功且 grant 撤销
+- [x] 2.7 真实并发 refresh/reuse 测试：至多一个轮换且 grant 撤销
+- [x] 2.8 rotation 跨模型事务或补偿，故障注入不产生不可解释部分提交
+- [x] 2.9 Provider 异步撤销事件捕获 rejection 并告警，不产生 unhandled rejection
+- [x] 2.10 AS/PR metadata 的 issuer/resource/scopes 一致且保留 resource-specific scope 语义
+- [x] 2.11 DCR 原子配额与受信来源限频，修正 Portal 共享 peer 问题
+- [ ] 2.12 access 自然过期、refresh 续期和完整 token family 矩阵测试（自然过期已验证，管理 API 全矩阵待全量验收）
 
 ## 3. N3：管理员交互与生命周期
 
-- [ ] 3.1 interaction 复用 Admin 密码/SSO、现有会话和登录保护，不创建孤立 Admin session
+- [x] 3.1 interaction 复用 Admin 密码/SSO、现有会话和登录保护，不创建孤立 Admin session
 - [ ] 3.2 challengeRequired/altcha 后仍能完成 OAuth 授权
-- [ ] 3.3 Consent 展示已注册 client_name/client_id/精确 redirect_uri/scopes，支持拒绝
-- [ ] 3.4 grant 保存 SSO connection/binding/integration epoch 与 identity link
-- [ ] 3.5 access/refresh/introspection/MCP 共用当前来源 enabled/link/epoch 校验
-- [ ] 3.6 改密、重置、停用、logout-all 后 access/refresh/introspection 均失效
-- [ ] 3.7 来源禁用、解绑、epoch 变化后 access/refresh/introspection 均失效
-- [ ] 3.8 受控 client 撤销服务/API，MCP 重新检查 client 当前状态并级联 grant
-- [ ] 3.9 client 撤销后 access/refresh/introspection 均失效
+- [x] 3.3 Consent 展示已注册 client_name/client_id/精确 redirect_uri/scopes，支持拒绝
+- [x] 3.4 grant 保存 SSO connection/binding/integration epoch 与 identity link
+- [x] 3.5 access/refresh/introspection/MCP 共用当前来源 enabled/link/epoch 校验
+- [ ] 3.6 改密、重置、停用、logout-all 后 access/refresh/introspection 均失效（改密路径已验证，其余共享 credentialVersion 路径待全量验收）
+- [x] 3.7 来源禁用、解绑、epoch 变化后 access/refresh/introspection 均失效
+- [x] 3.8 受控 client 撤销服务/API，MCP 重新检查 client 当前状态并级联 grant
+- [x] 3.9 client 撤销后 access/refresh/introspection 均失效
 
 ## 4. N4：MCP transport、错误与十二工具
 

@@ -1,4 +1,4 @@
-import { core, currentAdmin, sessionHeader, tokenAge, CoreError } from "./core";
+import { core, currentAdmin, sessionHeader, tokenAge, CoreError, readOauthReturn, oauthReturnHeader } from "./core";
 
 /**
  * 管理域 SSO 回跳:Core 完成管理域事务后,带着一次性票据(admin_sso_ticket)或
@@ -8,7 +8,7 @@ import { core, currentAdmin, sessionHeader, tokenAge, CoreError } from "./core";
 const TICKET = /^[A-Za-z0-9_-]{43}$/;
 const JWT = /^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/;
 
-function seeOther(location: string, cookie?: string): Response {
+function seeOther(location: string, cookie?: string | string[]): Response {
   return new Response(null, { status: 303, headers: { Location: location, "Cache-Control": "no-store", ...(cookie ? { "Set-Cookie": cookie } : {}) } });
 }
 
@@ -26,7 +26,8 @@ export async function adminSsoCallback(request: Request): Promise<Response> {
       if (age <= 0) throw new CoreError("unauthenticated", 401);
       // 换到的会话必须能读出管理员身份才落 Cookie(与密码登录同一道校验)。
       await currentAdmin(next);
-      return seeOther("/", sessionHeader(next, age));
+      const returnTo = readOauthReturn(request.headers);
+      return seeOther(returnTo || "/", [sessionHeader(next, age), oauthReturnHeader("", 0)]);
     } catch (error) {
       if (error instanceof CoreError && error.kind === "unauthenticated") return seeOther("/login?sso=expired");
       return seeOther("/login?sso=failed");

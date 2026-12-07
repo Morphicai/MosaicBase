@@ -10,6 +10,7 @@ export MOSAIC_API_URL=http://127.0.0.1:8084/api
 export MOSAIC_SITE_URL=http://127.0.0.1:8184
 export MOSAIC_ADMIN_BASE_URL=http://127.0.0.1:8090
 export MOSAIC_PORTAL_BASE_URL=http://127.0.0.1:8086
+export MOSAIC_PORTAL_TRUST_PROXY=${MOSAIC_PORTAL_TRUST_PROXY:-true}
 
 # 服务身份（Core 派生后经 fix-identity-perms chown 给 portal）
 export MOSAIC_SERVICE_KEY=mosaic-portal

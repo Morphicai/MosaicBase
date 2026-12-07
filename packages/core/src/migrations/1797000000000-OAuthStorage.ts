@@ -21,6 +21,13 @@ const TABLES: PortableTableDefinition[] = [
         })),
     },
     {
+        name: "op_oauth_quota",
+        columns: [
+            { name: "id", type: "varchar", length: "64", isPrimary: true },
+            { name: "client_count", type: "int", default: 0 },
+        ],
+    },
+    {
         name: "op_oauth_grant",
         columns: [
             { name: "id", type: "bigint", isPrimary: true, isGenerated: true, generationStrategy: "increment" },

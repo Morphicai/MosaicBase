@@ -8,7 +8,8 @@ import { tmpdir } from "node:os";
 import { generateKeyPairSync, randomUUID } from "node:crypto";
 import { AuthService } from "../auth/auth.service";
 import { OAuthAdapter } from "./oauth.adapter";
-import { onAdminCredentialChanged } from "../auth/auth-events";
+import { onAdminCredentialChanged, onAdminSourceChanged } from "../auth/auth-events";
+import { OAuthSourceService, OAuthSourceSnapshot } from "./oauth-source.service";
 
 export const CONTENT_SCOPES = [
     "platform:content:read",
@@ -31,6 +32,7 @@ export interface OAuthAccessContext {
 export class OAuthService implements OnModuleDestroy {
     private readonly logger = new Logger(OAuthService.name);
     private unsubscribeCredentialEvents: () => void = () => {};
+    private unsubscribeSourceEvents: () => void = () => {};
     readonly provider: Provider;
     readonly issuer: string;
     readonly resource: string;
@@ -40,6 +42,7 @@ export class OAuthService implements OnModuleDestroy {
         private readonly adapter: OAuthAdapter,
         private readonly config: ConfigService,
         private readonly auth: AuthService,
+        private readonly sources: OAuthSourceService,
     ) {
         const configuredIssuer = config.get<string>("MOSAIC_OAUTH_ISSUER");
         const publicOrigin = configuredIssuer || config.get<string>("MOSAIC_PORTAL_PUBLIC_URL") || config.get<string>("SITE_PUBLIC_URL") || "http://localhost:8084";
@@ -48,10 +51,14 @@ export class OAuthService implements OnModuleDestroy {
         if (process.env.NODE_ENV === "production" && (!configuredIssuer || !config.get<string>("MOSAIC_MCP_RESOURCE_URL"))) {
             throw new Error("MOSAIC_OAUTH_ISSUER and MOSAIC_MCP_RESOURCE_URL are required whenever OAuth/MCP is enabled in production");
         }
+        const accessTokenTtl = Number(this.config.get<string>("MOSAIC_OAUTH_ACCESS_TOKEN_TTL") || 3600);
+        if (!Number.isSafeInteger(accessTokenTtl) || accessTokenTtl <= 0 || (process.env.NODE_ENV === "production" && accessTokenTtl !== 3600)) {
+            throw new Error("OAuth access token TTL must be 3600 seconds in production");
+        }
         const configuration: Configuration = {
             adapter: name => this.adapter.forModel(name),
             clients: [],
-            scopes: ["openid"],
+            scopes: ["openid", ...CONTENT_SCOPES],
             responseTypes: ["code"],
             clientDefaults: {
                 token_endpoint_auth_method: "none",
@@ -79,6 +86,7 @@ export class OAuthService implements OnModuleDestroy {
                 short: { httpOnly: true, sameSite: "lax", secure: this.issuer.startsWith("https:") },
             },
             pkce: { required: () => true },
+            clockTolerance: 0,
             rotateRefreshToken: async ctx => {
                 const token = ctx.oidc.entities.RefreshToken;
                 if (token?.grantId && !await this.isGrantCurrent(token.grantId)) {
@@ -91,7 +99,8 @@ export class OAuthService implements OnModuleDestroy {
             revokeGrantPolicy: () => true,
             ttl: {
                 AuthorizationCode: 60,
-                AccessToken: 3600,
+                IdToken: 3600,
+                AccessToken: accessTokenTtl,
                 RefreshToken: 30 * 24 * 60 * 60,
                 Grant: 30 * 24 * 60 * 60,
                 Interaction: 600,
@@ -115,16 +124,23 @@ export class OAuthService implements OnModuleDestroy {
             features: {
                 devInteractions: { enabled: false },
                 registration: { enabled: true },
-                revocation: { enabled: true },
+                revocation: {
+                    enabled: true,
+                    allowedPolicy: async (_ctx, client, token) => client.clientAuthMethod !== "none" || token.clientId === client.clientId,
+                },
                 introspection: {
                     enabled: true,
-                    allowedPolicy: async (_ctx, _client, token) => this.isGrantCurrent("grantId" in token ? token.grantId : undefined),
+                    allowedPolicy: async (ctx, client, token) => {
+                        if (client.clientAuthMethod === "none" && token.clientId !== ctx.oidc.client.clientId) return false;
+                        if (token.kind === "AccessToken" && (!this.tokenTargetsMcp(token as AccessToken) || token.extra?.type !== "oauth_access")) return false;
+                        return this.isGrantCurrent("grantId" in token ? token.grantId : undefined);
+                    },
                 },
                 resourceIndicators: {
                     enabled: true,
                     getResourceServerInfo: (_ctx, resource) => {
                         if (resource !== this.resource) throw new errors.InvalidTarget("Unknown MCP resource");
-                        return { scope: CONTENT_SCOPES.join(" "), audience: this.resource, accessTokenTTL: 3600, accessTokenFormat: "opaque" };
+                        return { scope: CONTENT_SCOPES.join(" "), audience: this.resource, accessTokenTTL: accessTokenTtl, accessTokenFormat: "opaque" };
                     },
                     defaultResource: () => this.resource,
                     useGrantedResource: () => true,
@@ -132,15 +148,32 @@ export class OAuthService implements OnModuleDestroy {
             },
         };
         this.provider = new Provider(this.issuer, configuration);
-        this.provider.on("grant.revoked", (_ctx, grantId) => { void this.adapter.revokeGrantState(grantId); });
-        this.provider.on("grant.destroyed", grant => { void this.adapter.revokeGrantState(grant.jti); });
+        this.provider.on("grant.revoked", (_ctx, grantId) => {
+            void this.adapter.revokeGrantState(grantId).catch(error => this.logger.error("OAuth grant-state revocation failed", error));
+        });
+        this.provider.on("grant.destroyed", grant => {
+            void this.adapter.revokeGrantState(grant.jti).catch(error => this.logger.error("OAuth destroyed-grant cleanup failed", error));
+        });
+        this.provider.on("server_error", (ctx, error) => {
+            const rotated = ctx.oidc?.entities?.RotatedRefreshToken;
+            if (!rotated?.grantId) {
+                this.logger.error("OAuth provider server error", error);
+                return;
+            }
+            void this.adapter.revokeByGrantId(rotated.grantId).catch(revokeError => this.logger.error("OAuth failed-rotation compensation failed", revokeError));
+            this.logger.error("OAuth token endpoint failed after refresh rotation; grant revoked", error);
+        });
         this.unsubscribeCredentialEvents = onAdminCredentialChanged(({ userId, reason }) => {
             void this.revokeUserGrants(userId).catch(error => this.logger.error(`OAuth grant revocation failed after ${reason}`, error));
+        });
+        this.unsubscribeSourceEvents = onAdminSourceChanged(selector => {
+            void this.revokeSourceGrants(selector).catch(error => this.logger.error("OAuth source grant revocation failed", error));
         });
     }
 
     onModuleDestroy(): void {
         this.unsubscribeCredentialEvents();
+        this.unsubscribeSourceEvents();
     }
 
     /** Mount before Express body parsers; only interaction pages return to Nest. */
@@ -148,7 +181,7 @@ export class OAuthService implements OnModuleDestroy {
         const callback = this.provider.callback();
         return (req: Request, res: Response, next: NextFunction) => {
             const path = req.path;
-            if (path.startsWith("/oauth/interaction/") || path === "/.well-known/oauth-protected-resource") return next();
+            if (path.startsWith("/oauth/interaction/") || path.startsWith("/oauth/clients/") || path === "/.well-known/oauth-protected-resource") return next();
             if (path === "/.well-known/oauth-authorization-server") {
                 req.url = "/.well-known/openid-configuration";
                 callback(req, res);
@@ -156,13 +189,21 @@ export class OAuthService implements OnModuleDestroy {
             }
             if (path === "/.well-known/openid-configuration" || path.startsWith("/oauth/")) {
                 if (path === "/oauth/register" && req.method === "POST") {
-                    void this.allowRegistration(req).then(allowed => {
-                        if (!allowed) {
+                    void (async () => {
+                        if (!await this.allowRegistration(req)) {
                             res.status(429).json({ error: "registration_rate_limited" });
                             return;
                         }
+                        if (!await this.adapter.reserveClient()) {
+                            res.status(429).json({ error: "registration_quota_exceeded" });
+                            return;
+                        }
+                        res.on("finish", () => {
+                            if (res.statusCode === 201) return;
+                            void this.adapter.releaseClientReservation().catch(error => this.logger.error("OAuth DCR reservation release failed", error));
+                        });
                         callback(req, res);
-                    }).catch(next);
+                    })().catch(next);
                     return;
                 }
                 callback(req, res);
@@ -176,14 +217,37 @@ export class OAuthService implements OnModuleDestroy {
         return this.resource;
     }
 
-    async createConsentGrant(input: { clientId: string; userId: string; scopes: string[]; sourceEpoch?: string }): Promise<string> {
+    getAdminInteractionUrl(uid: string): string {
+        const configured = this.config.get<string>("MOSAIC_ADMIN_PUBLIC_URL") || this.config.get<string>("SITE_DOMAIN") || this.config.get<string>("MOSAIC_ADMIN_BASE_URL");
+        if (!configured) throw new Error("MOSAIC_ADMIN_PUBLIC_URL is required for OAuth interactions");
+        const origin = new URL(configured).origin;
+        return `${origin}/oauth/interaction/${encodeURIComponent(uid)}`;
+    }
+
+    captureSource(record: Parameters<OAuthSourceService["capture"]>[0]): OAuthSourceSnapshot | undefined {
+        return this.sources.capture(record);
+    }
+
+    async latestSource(userId: string): Promise<OAuthSourceSnapshot | undefined> {
+        const serialized = await this.adapter.latestSource(userId);
+        if (!serialized) return undefined;
+        try { return JSON.parse(serialized); }
+        catch { return undefined; }
+    }
+
+    async createConsentGrant(input: { clientId: string; userId: string; scopes: string[]; source?: OAuthSourceSnapshot }): Promise<string> {
         const user = await this.auth.validateUser({ id: input.userId });
         if (!user || user.mustChangePassword) throw new Error("invalid_account");
         const scopes = input.scopes.filter(scope => CONTENT_SCOPES.includes(scope as any) || scope === "openid");
         const grant = new this.provider.Grant({ accountId: String(user.id), clientId: input.clientId });
         const resourceScopes = scopes.filter(scope => CONTENT_SCOPES.includes(scope as any));
         if (scopes.includes("openid")) grant.addOIDCScope("openid");
-        if (resourceScopes.length) grant.addResourceScope(this.resource, resourceScopes);
+        if (resourceScopes.length) {
+            // Keep discovery and resource authorization consistent. oidc-provider requires
+            // globally advertised scopes in the OIDC grant as well as the resource grant.
+            grant.addOIDCScope(resourceScopes.join(" "));
+            grant.addResourceScope(this.resource, resourceScopes);
+        }
         const grantId = await grant.save();
         await this.adapter.createGrantState({
             grantId,
@@ -191,7 +255,7 @@ export class OAuthService implements OnModuleDestroy {
             userId: String(user.id),
             credentialVersion: user.credentialVersion,
             scopes,
-            sourceEpoch: input.sourceEpoch,
+            sourceEpoch: input.source ? JSON.stringify(input.source) : undefined,
         });
         return grantId;
     }
@@ -201,7 +265,8 @@ export class OAuthService implements OnModuleDestroy {
             const token = await this.provider.AccessToken.find(rawToken.replace(/^Bearer\s+/i, ""));
             if (!token || !token.isValid || !token.grantId || !token.accountId) return null;
             if (!this.tokenTargetsMcp(token)) return null;
-            if (token.extra?.type && token.extra.type !== "oauth_access") return null;
+            if (token.extra?.type !== "oauth_access") return null;
+            if (!await this.provider.Client.find(String(token.clientId))) return null;
             const state = await this.currentGrantState(token.grantId);
             if (!state || String(state.userId) !== String(token.accountId) || String(state.clientId) !== String(token.clientId)) return null;
             return {
@@ -221,6 +286,14 @@ export class OAuthService implements OnModuleDestroy {
         await this.adapter.revokeUserGrants(userId);
     }
 
+    async revokeClient(clientId: string): Promise<void> {
+        await this.adapter.revokeClient(clientId);
+    }
+
+    async revokeSourceGrants(selector: { connectionId?: string; realmId?: string; adminIdentityId?: string }): Promise<void> {
+        await this.adapter.revokeSourceGrants(selector);
+    }
+
     private tokenTargetsMcp(token: AccessToken): boolean {
         if (token.aud) return (Array.isArray(token.aud) ? token.aud : [token.aud]).includes(this.resource);
         try { return token.resourceServer?.identifier() === this.resource; }
@@ -236,6 +309,12 @@ export class OAuthService implements OnModuleDestroy {
         if (!state || state.revoked || (state.expiresAt && Number(state.expiresAt) <= Date.now())) return null;
         const user = await this.auth.validateUser({ id: String(state.userId) });
         if (!user || user.mustChangePassword || user.credentialVersion !== state.credentialVersion) return null;
+        if (state.sourceEpoch) {
+            let source: OAuthSourceSnapshot;
+            try { source = JSON.parse(state.sourceEpoch); }
+            catch { return null; }
+            if (!await this.sources.isCurrent(source, String(state.userId))) return null;
+        }
         return state;
     }
 
@@ -257,14 +336,16 @@ export class OAuthService implements OnModuleDestroy {
 
     private async allowRegistration(req: Request): Promise<boolean> {
         const now = Date.now();
-        const key = req.ip || "unknown";
+        const forwarded = req.headers["x-mosaic-client-ip"];
+        const trustedPortal = this.config.get<string>("MOSAIC_OAUTH_TRUST_PORTAL_CLIENT_IP") === "true" && typeof forwarded === "string" && /^[0-9a-fA-F:.,]{3,64}$/.test(forwarded);
+        const key = trustedPortal ? forwarded : req.ip || "unknown";
         const bucket = this.registrationBuckets.get(key);
         if (!bucket || now - bucket.windowStart >= 60 * 60 * 1000) this.registrationBuckets.set(key, { windowStart: now, count: 1 });
         else {
             bucket.count += 1;
             if (bucket.count > 20) return false;
         }
-        return await this.adapter.clientCount() < 1000;
+        return true;
     }
 
     private loadSigningKeys(): any[] {

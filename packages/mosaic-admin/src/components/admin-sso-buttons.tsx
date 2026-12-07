@@ -9,7 +9,7 @@ import type { AdminSsoMethod } from "@/lib/core";
  * 登录页的管理域 SSO 入口。点击后经 BFF 发起 begin,拿到跳转地址后整页跳转
  * 到身份源(redirect 模式);事务细节留在服务端,浏览器只看到 authorizationUrl。
  */
-export function AdminSsoButtons({ methods, t }: { methods: AdminSsoMethod[]; t: Dictionary }) {
+export function AdminSsoButtons({ methods, t, returnTo }: { methods: AdminSsoMethod[]; t: Dictionary; returnTo?: string }) {
   const [pending, setPending] = useState<string | null>(null);
   const [error, setError] = useState("");
 
@@ -17,7 +17,7 @@ export function AdminSsoButtons({ methods, t }: { methods: AdminSsoMethod[]; t: 
     setPending(method.connectionKey);
     setError("");
     try {
-      const response = await fetch("/api/auth/admin/sso/begin", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ realmKey: method.realmKey, connectionKey: method.connectionKey }) });
+      const response = await fetch("/api/auth/admin/sso/begin", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ realmKey: method.realmKey, connectionKey: method.connectionKey, ...(returnTo ? { returnTo } : {}) }) });
       const body = await response.json().catch(() => ({}));
       if (!response.ok || typeof body.authorizationUrl !== "string") {
         // 限流时透出重试等待(review 修复):protection.retryAfterSeconds 由 BFF 自 200006 负载透传。

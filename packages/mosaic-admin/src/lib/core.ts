@@ -3,6 +3,7 @@ import { parseManagedSite, parseSiteImpact, parseSiteWrite } from "./site-manage
 import type { EditableExtensionValue, ExtensionInput } from "./content-models-contract";
 import { isEditableContentText, type EditableContentText } from "./content-references";
 export const SESSION_COOKIE = "mosaic_admin_session";
+export const OAUTH_RETURN_COOKIE = "mosaic_oauth_return";
 export const LOCALE_COOKIE = "mosaic_admin_locale";
 export type LoginProtection = { challengeRequired: boolean; retryAfterSeconds: number };
 export type CoreFailure = "unavailable" | "unauthenticated" | "recoveryRequired" | "forbidden" | "validation" | "invalidLogin" | "challengeRequired" | "loginRateLimited" | "disabledAccount" | "alreadyInstalled" | "notFound";
@@ -512,6 +513,20 @@ export function sessionHeader(token: string, maxAge: number) {
   let secure = false;
   try { secure = publicOrigin().startsWith("https:"); } catch { /* publicOrigin throws when MOSAIC_ADMIN_PUBLIC_URL is unset in production */ }
   return SESSION_COOKIE + "=" + encodeURIComponent(token) + "; Path=/; HttpOnly; SameSite=Lax; Max-Age=" + maxAge + (secure ? "; Secure" : "");
+}
+
+export function oauthReturnHeader(path: string, maxAge: number) {
+  let secure = false;
+  try { secure = publicOrigin().startsWith("https:"); } catch {}
+  return OAUTH_RETURN_COOKIE + "=" + encodeURIComponent(path) + "; Path=/; HttpOnly; SameSite=Lax; Max-Age=" + maxAge + (secure ? "; Secure" : "");
+}
+export function readOauthReturn(headers: Headers) {
+  const value = headers.get("cookie")?.split(";").map(v => v.trim()).find(v => v.startsWith(OAUTH_RETURN_COOKIE + "="));
+  if (!value) return undefined;
+  try {
+    const path = decodeURIComponent(value.slice(OAUTH_RETURN_COOKIE.length + 1));
+    return /^\/oauth\/interaction\/[A-Za-z0-9_-]{8,128}$/.test(path) ? path : undefined;
+  } catch { return undefined; }
 }
 
 // ── 授权预览 token（M4） ────────────────────────────────────────────

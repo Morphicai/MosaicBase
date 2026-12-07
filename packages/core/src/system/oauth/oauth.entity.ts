@@ -38,6 +38,16 @@ export class OAuthModelEntity {
     createdAt: Date;
 }
 
+/** Atomic DCR storage quota: registered clients plus in-flight reservations. */
+@Entity("op_oauth_quota")
+export class OAuthQuotaEntity {
+    @PrimaryColumn({ name: "id", type: "varchar", length: 64 })
+    id: string;
+
+    @Column({ name: "client_count", type: "int", default: 0 })
+    clientCount: number;
+}
+
 /** 应用自有的 grant 安全状态；协议模型撤销时同步标记。 */
 @Entity("op_oauth_grant")
 @Index(["grantId"], { unique: true })

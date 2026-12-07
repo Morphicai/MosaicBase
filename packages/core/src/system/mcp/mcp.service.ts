@@ -6,6 +6,7 @@ import type { Request, Response } from "express";
 const { Server } = require("@modelcontextprotocol/sdk/server/index.js");
 const { StreamableHTTPServerTransport } = require("@modelcontextprotocol/sdk/server/streamableHttp.js");
 const { requireBearerAuth } = require("@modelcontextprotocol/sdk/server/auth/middleware/bearerAuth.js");
+const { InvalidTokenError } = require("@modelcontextprotocol/sdk/server/auth/errors.js");
 const { CallToolRequestSchema, ListToolsRequestSchema } = require("@modelcontextprotocol/sdk/types.js");
 import { McpToolsRegistry, McpTool } from "./mcp-tools.registry";
 import { McpAuditService } from "./mcp-audit.service";
@@ -29,7 +30,7 @@ export class McpService {
             verifier: {
                 verifyAccessToken: async (token: string) => {
                     const payload = await this.oauth.verifyAccessToken(token);
-                    if (!payload) throw new Error("invalid_token");
+                    if (!payload) throw new InvalidTokenError("invalid_token");
                     return {
                         token,
                         clientId: payload.clientId,

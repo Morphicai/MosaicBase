@@ -16,5 +16,10 @@ Object.assign(globalThis, {
     Response: vm.runInThisContext('Response'),
     AbortController: vm.runInThisContext('AbortController'),
     AbortSignal: vm.runInThisContext('AbortSignal'),
+    ReadableStream: vm.runInThisContext('ReadableStream'),
+    WritableStream: vm.runInThisContext('WritableStream'),
+    TransformStream: vm.runInThisContext('TransformStream'),
+    Blob: vm.runInThisContext('Blob'),
+    FormData: vm.runInThisContext('FormData'),
     structuredClone: vm.runInThisContext('structuredClone'),
 });

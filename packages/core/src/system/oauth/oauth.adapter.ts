@@ -1,15 +1,19 @@
 import { Injectable } from "@nestjs/common";
 import { InjectRepository } from "@nestjs/typeorm";
 import { LessThan, Repository } from "typeorm";
-import type { Adapter, AdapterPayload } from "oidc-provider";
-import { OAuthGrantEntity, OAuthModelEntity } from "./oauth.entity";
+import { errors, type Adapter, type AdapterPayload } from "oidc-provider";
+import { OAuthGrantEntity, OAuthModelEntity, OAuthQuotaEntity } from "./oauth.entity";
 
 /** TypeORM-backed oidc-provider Adapter factory plus application grant state. */
 @Injectable()
 export class OAuthAdapter {
+    private revocationQueue: Promise<unknown> = Promise.resolve();
+    private quotaInitialization?: Promise<void>;
+
     constructor(
         @InjectRepository(OAuthModelEntity) private readonly models: Repository<OAuthModelEntity>,
         @InjectRepository(OAuthGrantEntity) private readonly grants: Repository<OAuthGrantEntity>,
+        @InjectRepository(OAuthQuotaEntity) private readonly quotas: Repository<OAuthQuotaEntity>,
     ) {}
 
     forModel(kind: string): Adapter {
@@ -68,8 +72,11 @@ export class OAuthAdapter {
             .set({ consumedAt })
             .where("kind = :kind AND id = :id AND consumed_at IS NULL", { kind, id })
             .execute();
-        // oidc-provider ignores a false return; conflicting consumption must throw.
-        if (result.affected !== 1) throw new Error("oauth_model_consumed");
+        if (result.affected !== 1) {
+            const row = await this.models.findOne({ where: { kind, id } });
+            if (row?.grantId) await this.revokeByGrantId(row.grantId);
+            throw new errors.InvalidGrant(`${kind} already consumed`);
+        }
     }
 
     private async destroy(kind: string, id: string): Promise<void> {
@@ -78,9 +85,16 @@ export class OAuthAdapter {
     }
 
     async revokeByGrantId(grantId: string): Promise<void> {
-        await this.models.delete({ grantId });
-        await this.models.delete({ kind: "Grant", id: grantId });
-        await this.revokeGrantState(grantId);
+        const run = () => this.models.manager.transaction(async manager => {
+            await manager.delete(OAuthModelEntity, { grantId });
+            await manager.delete(OAuthModelEntity, { kind: "Grant", id: grantId });
+            await manager.update(OAuthGrantEntity, { grantId }, { revoked: true });
+        });
+        // SQLite has one writer/connection and rejects nested transactions. Preserve the
+        // caller's error while serializing this instance's transaction queue.
+        const result = this.revocationQueue.then(run, run);
+        this.revocationQueue = result.catch(() => undefined);
+        return result;
     }
 
     async createGrantState(input: { grantId: string; clientId: string; userId: string; credentialVersion: number; scopes: string[]; sourceEpoch?: string }): Promise<void> {
@@ -100,6 +114,11 @@ export class OAuthAdapter {
         return this.grants.findOne({ where: { grantId } });
     }
 
+    async latestSource(userId: string): Promise<string | undefined> {
+        const rows = await this.grants.find({ where: { userId, revoked: false }, order: { id: "DESC" }, take: 1 });
+        return rows[0]?.sourceEpoch;
+    }
+
     async revokeGrantState(grantId: string): Promise<void> {
         await this.grants.update({ grantId }, { revoked: true });
     }
@@ -107,6 +126,55 @@ export class OAuthAdapter {
     async revokeUserGrants(userId: string): Promise<void> {
         const rows = await this.grants.find({ where: { userId, revoked: false } });
         await Promise.all(rows.map(row => this.revokeByGrantId(row.grantId)));
+    }
+
+    async revokeClientGrants(clientId: string): Promise<void> {
+        const rows = await this.grants.find({ where: { clientId, revoked: false } });
+        await Promise.all(rows.map(row => this.revokeByGrantId(row.grantId)));
+    }
+
+    async revokeClient(clientId: string): Promise<void> {
+        await this.revokeClientGrants(clientId);
+        const result = await this.models.delete({ kind: "Client", id: clientId });
+        if (result.affected === 1) await this.releaseClientReservation();
+    }
+
+    async revokeSourceGrants(selector: { connectionId?: string; realmId?: string; adminIdentityId?: string }): Promise<void> {
+        const rows = await this.grants.find({ where: { revoked: false } });
+        const grantIds = rows.filter(row => {
+            if (!row.sourceEpoch) return false;
+            try {
+                const source = JSON.parse(row.sourceEpoch);
+                if (selector.connectionId && source.connectionId !== selector.connectionId) return false;
+                if (selector.realmId && source.realmId !== selector.realmId) return false;
+                if (selector.adminIdentityId && source.adminIdentityId !== selector.adminIdentityId) return false;
+                return true;
+            } catch { return true; }
+        }).map(row => row.grantId);
+        await Promise.all(grantIds.map(grantId => this.revokeByGrantId(grantId)));
+    }
+
+    async reserveClient(): Promise<boolean> {
+        if (!this.quotaInitialization) {
+            this.quotaInitialization = (async () => {
+                const existing = await this.quotas.findOne({ where: { id: "clients" } });
+                if (existing) return;
+                const clientCount = await this.clientCount();
+                try { await this.quotas.insert({ id: "clients", clientCount }); }
+                catch { /* A concurrent initializer wins and performs the atomic reservation. */ }
+            })();
+        }
+        await this.quotaInitialization;
+        const result = await this.quotas.createQueryBuilder().update(OAuthQuotaEntity)
+            .set({ clientCount: () => "client_count + 1" })
+            .where("id = :id AND client_count < 1000", { id: "clients" }).execute();
+        return result.affected === 1;
+    }
+
+    async releaseClientReservation(): Promise<void> {
+        await this.quotas.createQueryBuilder().update(OAuthQuotaEntity)
+            .set({ clientCount: () => "client_count - 1" })
+            .where("id = :id AND client_count > 0", { id: "clients" }).execute();
     }
 
     async cleanupExpired(): Promise<number> {

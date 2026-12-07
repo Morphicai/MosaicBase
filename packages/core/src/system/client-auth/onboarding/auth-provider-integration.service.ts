@@ -21,6 +21,7 @@ import { ProviderOnboardingRegistry } from "./provider-onboarding.registry";
 import { AuthControlPlaneService } from "../auth-control-plane.service";
 import { AuthSsoDiscoveryService } from "../auth-sso-discovery.service";
 import { OperationLogService } from "../../../shared/services/operation-log.service";
+import { emitAdminSourceChanged } from "../../auth/auth-events";
 
 @Injectable()
 export class AuthProviderIntegrationService {
@@ -163,7 +164,12 @@ export class AuthProviderIntegrationService {
         row.enabled=enabled;
         if(!enabled && sessionAction==="revoke")row.sessionVersion=(row.sessionVersion||1)+1;
         row.status=enabled ? row.syncStatus==="failed" ? AuthIntegrationStatus.DEGRADED : AuthIntegrationStatus.ACTIVE : AuthIntegrationStatus.DISABLED;
-        await this.integrations.save(row);await this.discovery.invalidate();await this.audit("integration_"+sessionAction,row,actorId);return safeIntegration(row);
+        await this.integrations.save(row);
+        if (!enabled) {
+            const connections = await this.integrations.manager.getRepository(AuthConnectionEntity).find({ where: { integrationId: row.integrationId as never } });
+            for (const connection of connections) emitAdminSourceChanged({ connectionId: String(connection.connectionId) });
+        }
+        await this.discovery.invalidate();await this.audit("integration_"+sessionAction,row,actorId);return safeIntegration(row);
     }
 
     async deleteIntegration(key: string, actorId?: string) {
