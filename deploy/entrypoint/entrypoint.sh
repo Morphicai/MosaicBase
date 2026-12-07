@@ -9,9 +9,11 @@ if [ "$role" = core ] || [ "$role" = notes ]; then
         # A newly attached platform volume may be root-owned and mask image permissions.
         # Only initialize the two fixed directories; never recursively rewrite existing data.
         if [ "$role" = core ]; then
-            test ! -L /data/sqlite && test ! -L /data/media
-            mkdir -p /data/sqlite /data/media
-            chown node:node /data/sqlite /data/media
+            test ! -L /data/sqlite && test ! -L /data/media && test ! -L /data/identities/oauth
+            test ! -L /data/identities/mosaic-portal && test ! -L /data/identities/mosaic-default-site
+            mkdir -p /data/sqlite /data/media /data/identities/oauth /data/identities/mosaic-portal /data/identities/mosaic-default-site
+            chown node:node /data/sqlite /data/media /data/identities/oauth /data/identities/mosaic-portal /data/identities/mosaic-default-site
+            chmod 700 /data/identities/oauth /data/identities/mosaic-portal /data/identities/mosaic-default-site
         else
             test ! -L /data/notes
             mkdir -p /data/notes

@@ -1,6 +1,6 @@
 # Developer journey
 
-From evaluation to production in four scenes. Each scene points to the detailed guide —
+From evaluation to production in five scenes. Each scene points to the detailed guide —
 this page is navigation, not a replacement.
 
 ## Scene 1 — Evaluate (5 minutes)
@@ -40,6 +40,15 @@ environment configuration, persistence, backup. → **[Deployment manifest](DEPL
 declare your app's deployment contract.
 
 **Done when**: your instance runs on a public domain with HTTPS.
+
+## Scene 5 — Manage content with an Agent
+
+Authorize Pi, Claude Code or a standard MCP client without sharing the administrator password.
+
+→ **[MCP + OAuth guide](SDK.md#mcp--oauth-let-an-agent-manage-site-content)**: configure the public issuer/resource,
+complete DCR and browser Consent, then discover and call the twelve content tools. → **[mosaic-cms Skill](../.agents/skills/mosaic-cms/SKILL.md)**: modeling, publishing, pagination and error recovery.
+
+**Done when**: the Agent completes browser OAuth and performs a real model → activation → record → visibility → archive workflow through Portal.
 
 ## Naming
 

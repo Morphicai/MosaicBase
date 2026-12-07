@@ -11,7 +11,7 @@ export async function GET(request: Request, { params }: { params: Promise<{ uid:
     try {
         const api = new URL(process.env.MOSAIC_API_URL || "http://localhost:8084/api");
         const response = await fetch(`${api.origin}/oauth/interaction/${encodeURIComponent(uid)}/session`, {
-            method: "POST", headers: { Authorization: `Bearer ${token}` }, cache: "no-store", redirect: "manual",
+            method: "POST", headers: { Authorization: `Bearer ${token}`, cookie: request.headers.get("cookie") || "" }, cache: "no-store", redirect: "manual",
             signal: AbortSignal.timeout(15000),
         });
         if (response.status === 401) return Response.redirect(new URL(`/login?oauth=${encodeURIComponent(uid)}`, request.url), 303);

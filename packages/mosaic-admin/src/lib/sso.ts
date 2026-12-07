@@ -9,7 +9,9 @@ const TICKET = /^[A-Za-z0-9_-]{43}$/;
 const JWT = /^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/;
 
 function seeOther(location: string, cookie?: string | string[]): Response {
-  return new Response(null, { status: 303, headers: { Location: location, "Cache-Control": "no-store", ...(cookie ? { "Set-Cookie": cookie } : {}) } });
+  const headers = new Headers({ Location: location, "Cache-Control": "no-store" });
+  if (cookie) for (const value of Array.isArray(cookie) ? cookie : [cookie]) headers.append("Set-Cookie", value);
+  return new Response(null, { status: 303, headers });
 }
 
 export async function adminSsoCallback(request: Request): Promise<Response> {

@@ -2,126 +2,105 @@
 name: mosaic-cms
 description: 通过 MCP 管理 Mosaic Base CMS 站点内容（建模型、发文章、管记录）。当用户提到"操作 CMS"、"管理站点内容"、"发布文章"、"创建内容模型"、"cms-admin.dev.morphix.app"时使用。需要先完成 OAuth 授权获取 token。
 metadata:
-  revision: "1"
+  revision: "2"
 ---
 
 # Mosaic CMS 管理
 
-通过 MCP 工具直接操作 Mosaic Base CMS 的站点内容管理（`cms-admin.dev.morphix.app/site` 对应的 API）。
+通过标准 MCP 工具管理 Mosaic Base 的站点内容。Agent 不接触管理员密码；用户在 Admin 完成密码或 SSO 登录和 Consent。
 
 ## 前置条件
 
-1. CMS 实例运行中（如 `https://cms-admin.dev.morphix.app`）
-2. 已完成 OAuth 授权（获取 access_token）
-3. token 含对应 scopes（见下方权限说明）
+1. CMS Core、Portal、Admin 正在运行。
+2. 公开配置保持一致：
+   - `MOSAIC_OAUTH_ISSUER=https://<Portal 公网地址>`
+   - `MOSAIC_MCP_RESOURCE_URL=https://<Portal 公网地址>/mcp`
+   - `MOSAIC_ADMIN_PUBLIC_URL=https://<Admin 公网地址>`
+3. 当前 access token 含所需 scope；工具参数以实时 `tools/list` 为准。
 
-## OAuth 授权流程
+## OAuth 授权
 
-**浏览器登录**（不 POST 账号密码）：
-
-1. **注册客户端**（首次）：
-   ```
+1. 首次使用时，客户端通过 Protected Resource Metadata 发现 AS，并执行 DCR：
+   ```http
    POST /oauth/register
+   Content-Type: application/json
+
    { "client_name": "pi", "redirect_uris": ["http://127.0.0.1:<port>/callback"] }
-   → 返回 client_id
+   ```
+   客户端使用 public client + PKCE S256。
+2. 发起 `/oauth/authorize`，携带 `client_id`、精确 `redirect_uri`、`response_type=code`、`code_challenge`、`code_challenge_method=S256`、所需 scope 和 MCP resource。
+3. 浏览器进入 `/oauth/interaction/:uid`，再跳转到现有 Admin 登录。用户可复用密码/SSO 会话，完成 Consent；Agent 不代替用户提交密码。
+4. 浏览器仅向已登记 loopback/HTTPS redirect URI 返回 authorization code。
+5. token 请求使用 **application/x-www-form-urlencoded**，不是 JSON：
+   ```text
+   grant_type=authorization_code
+   code=<code>
+   redirect_uri=<精确 callback>
+   code_verifier=<本次 PKCE verifier>
+   client_id=<DCR client_id>
+   resource=<MOSAIC_MCP_RESOURCE_URL>
    ```
 
-2. **发起授权**：
-   ```
-   GET /oauth/authorize?client_id=...&redirect_uri=...&response_type=code
-       &scope=platform:content:read platform:content:write
-       &code_challenge=<PKCE-S256>&code_challenge_method=S256
-   → 浏览器跳转管理员登录页
-   ```
+标准客户端应让 OAuth 管理器处理 discovery、DCR、PKCE、token 保存和刷新，不要求 Agent 手工拼协议请求。
 
-3. **用户在浏览器完成登录和授权**：
-   - 复用现有管理员登录页（`/interaction/:uid`）
-   - 登录成功后展示 consent 页（请求的 scopes）
-   - 用户确认后重定向回 `redirect_uri?code=...`
-   - **agent 只接收 localhost 回调的 token**
+## 工具与权限
 
-4. **获取 token**：
-   ```
-   POST /oauth/token
-   { "grant_type": "authorization_code", "code": "...", "redirect_uri": "...",
-     "code_verifier": "...", "client_id": "..." }
-   → access_token + refresh_token
-   ```
+| Scope | 允许的工具 |
+| --- | --- |
+| `platform:content:read` | `cms_list_models`、`cms_get_model`、`cms_list_records`、`cms_get_record` |
+| `platform:content:write` | `cms_create_record`、`cms_update_record`、`cms_delete_record`、`cms_set_record_visibility` |
+| `platform:content-model:define` | `cms_create_model`、`cms_replace_candidate` |
+| `platform:content-model:activate` | `cms_activate_model`、`cms_deactivate_model` |
 
-## 工具调用
+`tools/list` 只显示 token 已授权的工具。强行调用时还必须通过实时用户权限和 per-model grant；工具隐藏不是安全边界。
 
-### 发现工具
-调用 `tools/list`（Bearer access_token），返回当前 token scopes 允许的工具。
+## 常见场景
 
-### 常见场景
+### 建模型并发布文章
 
-**场景 1：创建内容模型并发布文章**
-```
-1. cms_create_model        # kind=multiple, modelKey=articles, fields=[{key:title,type:text,localized:true,required:true}]
-2. cms_activate_model      # expectedCandidateRevision=<from step 1>
-3. cms_create_record       # recordKey=hello, values={shared:{},localized:{zh-CN:{title:"你好"},en-US:{title:"Hello"}}}
-4. cms_set_record_visibility  # visible=true, expectedRevision=<from step 3>
-```
+1. `cms_create_model`：准备 kind、modelKey、label、fields。
+2. `cms_activate_model`：使用返回的 `candidateRevision` 作为 `expectedCandidateRevision`。
+3. `cms_create_record`：提供 `recordKey`、`values` 和当前生效定义的 `expectedDefinitionRevision`。
+4. `cms_set_record_visibility`：使用记录当前 `expectedRevision`，将 `visible` 设为 true。
 
-**场景 2：查询现有内容**
-```
-1. cms_list_models         # 列出所有模型
-2. cms_list_records        # 列出指定模型的记录（游标分页）
-3. cms_get_record          # 获取单条记录详情
-```
+### 更新文章
 
-**场景 3：更新文章**
-```
-1. cms_get_record          # 获取当前 revision
-2. cms_update_record       # values + expectedRevision + expectedDefinitionRevision
-```
+1. `cms_get_record` 获取当前 revision 和 definitionRevision。
+2. `cms_update_record` 同时提供 `expectedRevision` 与 `expectedDefinitionRevision`。
 
-**场景 4：建模迭代**
-```
-1. cms_get_model           # 获取当前候选 revision
-2. cms_replace_candidate   # 更新候选定义 + expectedCandidateRevision
-3. cms_activate_model      # 重新激活 + expectedCandidateRevision
-```
+### 建模迭代
 
-## 权限说明
+1. `cms_get_model` 获取候选 revision。
+2. `cms_replace_candidate` 提供完整 definition 和 `expectedCandidateRevision`。
+3. 再次 `cms_activate_model`。
 
-| Scope | 能做什么 |
-|---|---|
-| `platform:content:read` | 读取模型和记录 |
-| `platform:content:write` | 创建/更新/删除记录 |
-| `platform:content-model:define` | 创建模型、更新候选定义 |
-| `platform:content-model:activate` | 激活/停用模型 |
+### 分页
 
-无权限的工具**不会出现在** `tools/list` 结果中。强行调用返回 403（required scope 检查）。
+1. `cms_list_records` 的 `state` 只能是 `visible / hidden / archived / all`，默认 `visible`。
+2. `limit` 为 1–50 的整数。
+3. 下一页必须原样传入上一次响应的 opaque `nextCursor`，不要传裸 recordKey，不要改成 page/pageSize。
 
-**per-model grants**：即使 token 有 `platform:content:write`，explicit 模型未授权时仍返回 403（两层检查：scope + grants）。
+## 错误与恢复
 
-## 错误处理
+Bearer transport 错误和工具错误不同，不能只看 HTTP 200：
 
-| 错误 | 原因 | 处理 |
-|---|---|---|
-| 403 Forbidden | required scope 不足 | 重新授权，请求对应 scope |
-| 403 Forbidden | per-model grants 未授权 | 在管理后台为模型分配权限 |
-| 401 Unauthorized | access_token 过期 | 用 refresh_token 调用 `/oauth/token` 续期 |
-| 400 invalid_grant | 授权码已用/过期、PKCE 不匹配 | 重新走授权流程 |
-| 409 CONTENT_MODEL_EXISTS | modelKey 已存在 | 换一个 modelKey |
-| 409 CONTENT_REVISION_CONFLICT | revision 冲突 | 先 cms_get_record 获取最新 revision |
-| 409 CONTENT_RECORD_ARCHIVED | 记录已归档 | 不能修改已归档记录 |
+| 错误 | 含义与恢复 |
+| --- | --- |
+| HTTP 401 `invalid_token` | token 无效、过期、撤销或 resource 错误。先用有效 refresh 续期；grant 失效则重新浏览器授权。 |
+| JSON-RPC `INSUFFICIENT_SCOPE` | token 缺少 requiredScope。重新授权对应 scope，不盲目重试。 |
+| JSON-RPC `CONTENT_ACCESS_DENIED` | 用户缺少 per-model grant。请管理员分配模型权限。 |
+| JSON-RPC `CONTENT_INPUT_INVALID` | 按实时 tools/list 修正参数；检查 revision 类型、modelKey、recordKey 和 values。 |
+| JSON-RPC `MCP_TOOL_NOT_FOUND` | 工具不存在或未按正确名称调用。 |
+| `isError:true` + `CONTENT_REVISION_CONFLICT` | 读取最新 model/record revision 后重新提交，不覆盖他人更新。 |
+| `isError:true` + `CONTENT_MODEL_EXISTS` | 换一个 modelKey。 |
+| `isError:true` + `CONTENT_RECORD_ARCHIVED` | 记录已归档，不能继续修改。 |
+| `MCP_INTERNAL_ERROR` | 查看服务端 requestId，按依赖健康状态恢复，不重复执行可能已完成的写操作。 |
 
-## Token 续期
+长调用超时或 502 不代表未写入。先调用 `cms_get_record`/`cms_list_records` 查询真实状态，再决定是否重试；非幂等写操作不要自动重放。
 
-access_token 过期后：
-```
-POST /oauth/token
-{ "grant_type": "refresh_token", "refresh_token": "...", "client_id": "..." }
-→ 新 access_token + 新 refresh_token（旧 refresh_token 失效）
-```
+## 注意
 
-## 注意事项
-
-- `modelKey`、`recordKey` 创建后**不可修改**（小写 slug）
-- 新建记录默认**隐藏**，需调用 `cms_set_record_visibility` 设为显示
-- 激活模型需要 `expectedCandidateRevision`（乐观锁，从 `cms_get_model` 获取）
-- 更新记录需要 `expectedRevision` + `expectedDefinitionRevision`（乐观锁，从 `cms_get_record` 获取）
-- `values` 分 `shared`（共享字段）和 `localized`（按语言字段），不混用
-- 工具参数从 `tools/list` 的 JSON Schema 获取（skill 不复制会漂移的接口清单）
+- 新建记录默认隐藏，需显式设置可见性。
+- `cms_delete_record` 是软归档，不是物理删除。
+- `values` 分 `shared` 和 `localized`，不要混用。
+- Skill 不复制完整 schema；以实时 tools/list 为唯一工具契约来源。

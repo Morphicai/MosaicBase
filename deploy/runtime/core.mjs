@@ -1,4 +1,5 @@
-import { mkdirSync, writeFileSync, renameSync, chmodSync } from 'node:fs';
+import { mkdirSync, writeFileSync, renameSync, chmodSync, chownSync, existsSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
 import { resolve, join } from 'node:path';
 import { defaultComposition } from './composition.mjs';
 import { deriveIdentity } from './export-identity.mjs';
@@ -18,6 +19,7 @@ if (process.env.MOSAIC_DEFAULT_COMPOSITION !== 'false') {
     const composition = defaultComposition(process.env);
     const file = '/tmp/mosaic-deployment-composition.json';
     writeFileSync(file, JSON.stringify(composition), { mode: 0o600 });
+    if (process.getuid?.() === 0) chownSync(file, 1000, 1000);
     process.env.MOSAIC_COMPOSITION_FILE = file;
     const directory = process.env.MOSAIC_BOOTSTRAP_IDENTITY_DIR;
     if (directory) {
@@ -34,4 +36,22 @@ if (process.env.MOSAIC_DEFAULT_COMPOSITION !== 'false') {
 }
 process.env.MOSAIC_MF_OFFICIAL_ROOT ||= resolve(root, 'mf/official');
 process.env.MOSAIC_MF_STORE ||= '/data/sqlite/mf-artifacts';
+
+// The canonical Compose image starts this wrapper as root so mounted volumes can be
+// initialized. Derived files are written above; fix only their fixed directories,
+// then run the actual Nest process as the unprivileged node user.
+if (process.getuid?.() === 0) {
+    for (const path of ['/data/sqlite', '/data/media', '/data/identities/oauth', '/data/identities/mosaic-portal', '/data/identities/mosaic-default-site']) {
+        if (!existsSync(path)) continue;
+        chownSync(path, 1000, 1000);
+        if (path === '/data/sqlite' && existsSync('/data/sqlite/mf-artifacts')) execFileSync('chown', ['-R', '1000:1000', '/data/sqlite/mf-artifacts']);
+        chmodSync(path, 0o700);
+        for (const file of ['secret', 'jwks.json']) {
+            const target = join(path, file);
+            if (existsSync(target)) { chownSync(target, 1000, 1000); chmodSync(target, 0o600); }
+        }
+    }
+    process.setgid(1000);
+    process.setuid(1000);
+}
 await import(resolve(root, 'packages/core/dist/src/main.js'));

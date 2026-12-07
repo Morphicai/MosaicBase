@@ -179,12 +179,20 @@ export class OAuthService implements OnModuleDestroy {
     /** Mount before Express body parsers; only interaction pages return to Nest. */
     protocolMiddleware(): RequestHandler {
         const callback = this.provider.callback();
+        const publicOrigin = new URL(this.issuer);
         return (req: Request, res: Response, next: NextFunction) => {
             const path = req.path;
+            const serve = () => {
+                // oidc-provider builds endpoint URLs from the request origin. Override it only
+                // from explicit public configuration, never from Host/X-Forwarded-Host.
+                req.headers.host = publicOrigin.host;
+                Object.defineProperty(req, "protocol", { value: publicOrigin.protocol.slice(0, -1), configurable: true });
+                callback(req, res);
+            };
             if (path.startsWith("/oauth/interaction/") || path.startsWith("/oauth/clients/") || path === "/.well-known/oauth-protected-resource") return next();
             if (path === "/.well-known/oauth-authorization-server") {
                 req.url = "/.well-known/openid-configuration";
-                callback(req, res);
+                serve();
                 return;
             }
             if (path === "/.well-known/openid-configuration" || path.startsWith("/oauth/")) {
@@ -206,7 +214,7 @@ export class OAuthService implements OnModuleDestroy {
                     })().catch(next);
                     return;
                 }
-                callback(req, res);
+                serve();
                 return;
             }
             next();

@@ -30,6 +30,7 @@ services:
 
   core:
     <<: *common
+    user: root
     build:
       context: .
       target: core

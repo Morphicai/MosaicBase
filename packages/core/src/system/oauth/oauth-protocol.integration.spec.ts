@@ -54,7 +54,7 @@ describe("OAuth protocol integration", () => {
         const interactions = new OAuthLoginController(oauth,
             { verifyToken: async () => ({ id: "1", purpose: "normal" }) } as any,
             { read: async () => ({ authMethod: "password" }) } as any);
-        const mcp = new McpService({} as any, {} as any, oauth, {} as any, {} as any);
+        const mcp = new McpService({} as any, { log: async () => undefined } as any, oauth, {} as any, {} as any);
         app.use("/mcp", mcp.bearerMiddleware());
         app.post("/mcp", (_req, res) => { res.status(204).end(); });
         app.use(oauth.protocolMiddleware());
@@ -234,6 +234,21 @@ describe("OAuth protocol integration", () => {
         expect((await token({ grant_type: "refresh_token", refresh_token: tokens.refresh_token, client_id: client })).response.status).toBe(400);
     });
 
+    it.each(["reset", "status", "logout-all"])("revokes access and refresh after %s", async reason => {
+        const client = await register(`credential-${reason}`);
+        const { tokens } = await authorize(client);
+        user.credentialVersion++;
+        emitAdminCredentialChanged("1", reason as any);
+        for (let attempt = 0; attempt < 20; attempt++) {
+            const rows = await (adapter as any).grants.find();
+            if (rows.every((row: any) => row.revoked)) break;
+            await new Promise(resolve => setTimeout(resolve, 10));
+        }
+        expect((await request("/mcp", { method: "POST", headers: { authorization: `Bearer ${tokens.access_token}` } })).status).toBe(401);
+        expect((await introspect(client, tokens.access_token)).active).toBe(false);
+        expect((await token({ grant_type: "refresh_token", refresh_token: tokens.refresh_token, client_id: client })).response.status).toBe(400);
+    });
+
     it("rejects a naturally expired access token and refreshes a live grant", async () => {
         const client = await register("expiry-client");
         const { tokens } = await authorize(client);
@@ -249,6 +264,9 @@ describe("OAuth protocol integration", () => {
         expect(response.status).toBe(200);
         const body = await response.json();
         for (const scope of CONTENT_SCOPES) expect(body.scopes_supported).toContain(scope);
+        for (const key of ["authorization_endpoint", "token_endpoint", "registration_endpoint", "jwks_uri", "introspection_endpoint", "revocation_endpoint"]) {
+            expect(body[key]).toMatch(new RegExp(`^${base.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}/`));
+        }
     });
 
     it("compensates a database failure after refresh rotation by revoking the grant", async () => {

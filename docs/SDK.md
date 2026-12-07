@@ -210,3 +210,39 @@ Type `BrowserLocale` is exported by `@mosaic-base/shell`. A successful save does
 Default resolution is saved preference, then the browser's first supported match, then `en-US`. The current preference remains distinct from the language of a particular brand string, entry or article. See [translation entries](TRANSLATIONS.md) for the explicit read pattern.
 
 Administrator login/recovery differs from the customer AuthSDK realm session. The admin's primary identity has its own server-side `sid`; an embed's short-lived delegation is bound to the parent session, and Core introspection rejects a stale delegation after the parent signs out or the credential version changes. Business SDKs never receive the admin's primary cookie or token, and a restricted recovery identity cannot obtain a delegation either. Third-party SDK introspection caches honor their TTL when revoking — see the [admin session guide](ADMIN_LOGIN.md).
+
+## MCP + OAuth: let an Agent manage site content
+
+Mosaic Base exposes a standard Streamable HTTP MCP endpoint at `/mcp` for Pi, Claude Code and other MCP clients. Use OAuth Authorization Code + PKCE instead of putting an administrator password or long-lived Admin JWT in an Agent configuration.
+
+### Public configuration
+
+Set these values on Core, Portal and Admin as appropriate:
+
+```dotenv
+SITE_PUBLIC_URL=https://site.example.com
+SITE_DOMAIN=https://admin.example.com
+MOSAIC_ADMIN_PUBLIC_URL=https://admin.example.com
+MOSAIC_OAUTH_ISSUER=https://site.example.com
+MOSAIC_MCP_RESOURCE_URL=https://site.example.com/mcp
+MOSAIC_OAUTH_JWKS_PATH=/data/identities/oauth/jwks.json
+```
+
+Production startup fails when issuer/resource is missing. Metadata, authorization/token/registration/JWKS endpoints and resume URLs all use the configured public origin, never an untrusted Host header. Preserve the OAuth volume and platform database together during backup and Core recreation.
+
+### Authorize a client
+
+1. Read `/.well-known/oauth-protected-resource` (or `/mcp` suffix) and the AS metadata.
+2. Register a public client at `POST /oauth/register` with a loopback or HTTPS callback.
+3. Start `/oauth/authorize` with the exact callback, `response_type=code`, required scopes and PKCE S256.
+4. The browser enters `/oauth/interaction/:uid` and the existing Admin password/SSO flow. Consent displays client identity, redirect URI and scopes.
+5. Exchange the authorization code at `/oauth/token` using `application/x-www-form-urlencoded` and the matching verifier.
+6. Call `/mcp` with the OAuth access token. Refresh at the same token endpoint when it expires.
+
+Scopes are `platform:content:read`, `platform:content:write`, `platform:content-model:define` and `platform:content-model:activate`. Scope checks and per-model grants are both required. A super administrator can revoke a compromised dynamic client and all of its grants at `POST /oauth/clients/{clientId}/revoke`.
+
+### Tools and errors
+
+The server exposes twelve `cms_*` tools for model definition, activation, records, visibility, cursor pagination and soft archiving. Read the live `tools/list` schema rather than copying it into prompts. Invalid token responses use HTTP 401 and `WWW-Authenticate`. Tool failures use MCP/JSON-RPC errors or `isError:true` results with stable codes such as `INSUFFICIENT_SCOPE`, `CONTENT_ACCESS_DENIED`, `CONTENT_INPUT_INVALID` and `CONTENT_REVISION_CONFLICT`.
+
+For a complete official-SDK example covering discovery, DCR, browser Consent, all twelve tools, cursor pagination, scope rejection, client revocation and refresh replay, run `node scripts/verify-cms-mcp-oauth.mjs` against a disposable instance. Its `MOSAIC_TEST_*` variables are only for local test accounts and must never be production credentials.
