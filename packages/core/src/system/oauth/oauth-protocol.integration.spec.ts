@@ -20,6 +20,7 @@ describe("OAuth protocol integration", () => {
     let server: Server;
     let app: Express;
     let base: string;
+    let publicIssuer: string;
     let oauth: OAuthService;
     let adapter: OAuthAdapter;
     let capturedSource: any;
@@ -41,10 +42,11 @@ describe("OAuth protocol integration", () => {
         server = app.listen(0, "127.0.0.1");
         await new Promise<void>(resolve => server.once("listening", resolve));
         base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+        publicIssuer = expect.getState().currentTestName.includes("HTTPS metadata") ? "https://public.example.com" : base;
         user = { id: "1", account: "admin", fullName: "Admin", email: "", credentialVersion: 0, mustChangePassword: false, status: 1, perms: ["*"] };
         const config = { get: (key: string) => ({
-            MOSAIC_OAUTH_ISSUER: base,
-            MOSAIC_MCP_RESOURCE_URL: `${base}/mcp`,
+            MOSAIC_OAUTH_ISSUER: publicIssuer,
+            MOSAIC_MCP_RESOURCE_URL: `${publicIssuer}/mcp`,
             MOSAIC_OAUTH_JWKS_PATH: `/tmp/mosaic-oauth-test-${process.pid}-${randomUUID()}.json`,
             MOSAIC_ADMIN_PUBLIC_URL: base,
             MOSAIC_OAUTH_ACCESS_TOKEN_TTL: String(accessTokenTtl),
@@ -261,6 +263,15 @@ describe("OAuth protocol integration", () => {
         const refreshed = await token({ grant_type: "refresh_token", refresh_token: tokens.refresh_token, client_id: client });
         expect(refreshed.response.status).toBe(200);
         expect((await request("/mcp", { method: "POST", headers: { authorization: `Bearer ${refreshed.body.access_token}` } })).status).toBe(204);
+    });
+
+    it("keeps HTTPS metadata endpoints on the configured public origin", async () => {
+        const response = await request("/.well-known/oauth-authorization-server");
+        expect(response.status).toBe(200);
+        const body = await response.json();
+        for (const key of ["issuer", "authorization_endpoint", "token_endpoint", "registration_endpoint", "jwks_uri", "introspection_endpoint", "revocation_endpoint"]) {
+            expect(body[key]).toMatch(/^https:\/\/public\.example\.com(?:\/|$)/);
+        }
     });
 
     it("publishes all content scopes in authorization-server metadata", async () => {

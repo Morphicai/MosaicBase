@@ -188,6 +188,7 @@ export class OAuthService implements OnModuleDestroy {
                 // from explicit public configuration, never from Host/X-Forwarded-Host.
                 req.headers.host = publicOrigin.host;
                 Object.defineProperty(req, "protocol", { value: publicOrigin.protocol.slice(0, -1), configurable: true });
+                if (publicOrigin.protocol === "https:") Object.defineProperty(req.socket, "encrypted", { value: true, configurable: true });
                 callback(req, res);
             };
             if (path.startsWith("/oauth/interaction/") || path.startsWith("/oauth/clients/") || path === "/.well-known/oauth-protected-resource") return next();
