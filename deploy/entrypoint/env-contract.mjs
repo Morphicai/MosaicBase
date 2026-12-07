@@ -56,6 +56,7 @@ export const keyTypes = Object.freeze({
   AUTH_STATE_PROVIDER: 'plain',
   MOSAIC_BIND_HOST: 'plain',
   MOSAIC_OAUTH_JWKS_PATH: 'plain',
+  MOSAIC_OAUTH_INTERACTION_COOKIE_DOMAIN: 'plain',
   MOSAIC_OAUTH_TRUST_PORTAL_CLIENT_IP: 'plain',
   MOSAIC_PORTAL_TRUST_PROXY: 'plain',
   MOSAIC_MCP_UPSTREAM_TIMEOUT_MS: 'plain',

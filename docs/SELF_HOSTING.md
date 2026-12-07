@@ -431,6 +431,7 @@ MOSAIC_AUTH_PUBLIC_ORIGIN=https://site.example.com
 MOSAIC_OAUTH_ISSUER=https://site.example.com
 MOSAIC_MCP_RESOURCE_URL=https://site.example.com/mcp
 MOSAIC_OAUTH_JWKS_PATH=/data/identities/oauth/jwks.json
+MOSAIC_OAUTH_INTERACTION_COOKIE_DOMAIN=example.com
 ```
 
 | Key | Purpose |
@@ -442,6 +443,7 @@ MOSAIC_OAUTH_JWKS_PATH=/data/identities/oauth/jwks.json
 | `MOSAIC_AUTH_PUBLIC_ORIGIN` | Compose input forwarded to Core's `AUTH_PUBLIC_ORIGIN`; use the Portal public origin |
 | `MOSAIC_OAUTH_ISSUER` / `MOSAIC_MCP_RESOURCE_URL` | Required stable OAuth issuer and MCP resource identifier. Use the Portal public origin and its `/mcp` URL; production startup fails when either is absent |
 | `MOSAIC_OAUTH_JWKS_PATH` | OAuth signing key path inside the persistent `oauth-identity` volume; keep it stable across Core recreation |
+| `MOSAIC_OAUTH_INTERACTION_COOKIE_DOMAIN` | Required when Portal and Admin use different hostnames. Set their narrowest shared parent (for example `example.com`); it scopes only the short-lived signed interaction cookie, never access/refresh tokens. Production startup fails if the hostnames differ and this is absent or invalid |
 | `MOSAIC_PORTAL_TRUST_PROXY` | Trust forwarded client IP only at the Portal ingress. Keep `true` behind Traefik; use `false` only for a direct public Portal with no trusted proxy |
 | `MOSAIC_MCP_UPSTREAM_TIMEOUT_MS` | Portal → Core MCP inactivity timeout (default 120000). Long writes must be queried for their actual state before retrying |
 | `STORAGE_PROVIDER` / `STORAGE_DATA_DIR` | Bootstrap provider for an empty instance (default `local`) and the persistent media directory; existing policy is never overridden by the environment |

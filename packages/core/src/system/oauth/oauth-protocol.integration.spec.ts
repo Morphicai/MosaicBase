@@ -42,13 +42,15 @@ describe("OAuth protocol integration", () => {
         server = app.listen(0, "127.0.0.1");
         await new Promise<void>(resolve => server.once("listening", resolve));
         base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
-        publicIssuer = expect.getState().currentTestName.includes("HTTPS metadata") ? "https://public.example.com" : base;
+        const crossOrigin = expect.getState().currentTestName.includes("signed interaction cookie");
+        publicIssuer = expect.getState().currentTestName.includes("HTTPS metadata") ? "https://public.example.com" : crossOrigin ? "https://portal.example.com" : base;
         user = { id: "1", account: "admin", fullName: "Admin", email: "", credentialVersion: 0, mustChangePassword: false, status: 1, perms: ["*"] };
         const config = { get: (key: string) => ({
             MOSAIC_OAUTH_ISSUER: publicIssuer,
             MOSAIC_MCP_RESOURCE_URL: `${publicIssuer}/mcp`,
             MOSAIC_OAUTH_JWKS_PATH: `/tmp/mosaic-oauth-test-${process.pid}-${randomUUID()}.json`,
-            MOSAIC_ADMIN_PUBLIC_URL: base,
+            MOSAIC_ADMIN_PUBLIC_URL: crossOrigin ? "https://admin.example.com" : base,
+            MOSAIC_OAUTH_INTERACTION_COOKIE_DOMAIN: crossOrigin ? "example.com" : undefined,
             MOSAIC_OAUTH_ACCESS_TOKEN_TTL: String(accessTokenTtl),
             "jwt.secretkey": "integration-only-signing-secret-with-enough-length",
         } as Record<string, string>)[key] };
@@ -269,6 +271,45 @@ describe("OAuth protocol integration", () => {
         const refreshed = await token({ grant_type: "refresh_token", refresh_token: tokens.refresh_token, client_id: client });
         expect(refreshed.response.status).toBe(200);
         expect((await request("/mcp", { method: "POST", headers: { authorization: `Bearer ${refreshed.body.access_token}` } })).status).toBe(204);
+    });
+
+    it("keeps a signed interaction cookie across explicit sibling origins", async () => {
+        const client = await register("cross-origin-admin");
+        const query = new URLSearchParams({
+            client_id: client, redirect_uri: "http://127.0.0.1:19090/callback", response_type: "code",
+            scope: ["openid", ...CONTENT_SCOPES].join(" "), resource: `${publicIssuer}/mcp`,
+            code_challenge: CHALLENGE, code_challenge_method: "S256", state: "cross-origin-state",
+        });
+        const authorization = await request(`/oauth/authorize?${query}`);
+        expect(authorization.status).toBe(303);
+        const interaction = authorization.headers.get("location")!;
+        expect(interaction).toMatch(/^\/oauth\/interaction\//);
+        const loginPage = await request(interaction);
+        expect(loginPage.status).toBe(303);
+        const target = loginPage.headers.get("location")!;
+        expect(target).toMatch(/^https:\/\/admin\.example\.com\/oauth\/interaction\//);
+        const location = new URL(target);
+        expect(location.origin).toBe("https://admin.example.com");
+        const responseCookies: string[] = (authorization.headers as any).getSetCookie();
+        const interactionCookies = responseCookies.filter(value => /^_interaction(?:\.sig)?=/.test(value));
+        const resumeCookie = responseCookies.find(value => value.startsWith("_interaction_resume="));
+        expect(interactionCookies).toHaveLength(2);
+        for (const value of interactionCookies) expect(value).toMatch(/domain=example\.com/i);
+        expect(resumeCookie).toBeTruthy();
+        expect(resumeCookie).not.toMatch(/domain=/i);
+
+        // Simulate the Admin BFF: it forwards only the shared interaction cookies,
+        // not the Portal host-only resume cookie.
+        cookies.clear();
+        const uid = location.pathname.split("/").pop()!;
+        const session = await request(`/oauth/interaction/${uid}/session`, {
+            method: "POST",
+            headers: {
+                authorization: "Bearer existing-admin-session",
+                cookie: interactionCookies.map(value => value.split(";")[0]).join("; "),
+            },
+        });
+        expect(session.status).toBe(303);
     });
 
     it("keeps HTTPS metadata endpoints on the configured public origin", async () => {

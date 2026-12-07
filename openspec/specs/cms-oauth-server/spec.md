@@ -185,7 +185,11 @@ MCP access 校验 SHALL 重新确认 client 当前存在且允许使用。应用
 - **THEN** refresh 返回 `invalid_grant`，introspection 返回 inactive，关联 grant 不可继续使用
 
 ### Requirement: 管理员登录保护与充分知情 Consent
-OAuth interaction SHALL 复用管理员密码/SSO、登录挑战和现有会话，不得创建被丢弃的 Admin session。Consent SHALL 展示已注册 client 身份、精确 redirect URI 和 scopes。
+OAuth interaction SHALL 复用管理员密码/SSO、登录挑战和现有会话，不得创建被丢弃的 Admin session。Consent SHALL 展示已注册 client 身份、精确 redirect URI 和 scopes。当 issuer 与 Admin 使用不同 hostname 时，部署 SHALL 显式配置二者最窄共享父域，仅将短期签名 interaction cookie 限定到该父域；Portal 的 resume cookie SHALL 保持 host-only，生产缺少有效共享域时 SHALL 启动失败。
+
+#### Scenario: Portal 与 Admin 使用不同 hostname
+- **WHEN** 管理员从 Portal 授权入口跳转到独立 Admin hostname 并完成现有会话交接
+- **THEN** Admin BFF 可凭共享父域的签名 interaction cookie 恢复原 interaction，Portal 仍只使用自己的 host-only resume cookie
 
 #### Scenario: 登录挑战后仍能授权
 - **WHEN** 用户因连续密码失败进入 challengeRequired，随后完成有效挑战和登录

@@ -48,6 +48,16 @@ export class OAuthService implements OnModuleDestroy {
         const publicOrigin = configuredIssuer || config.get<string>("MOSAIC_PORTAL_PUBLIC_URL") || config.get<string>("SITE_PUBLIC_URL") || "http://localhost:8084";
         this.issuer = publicOrigin.replace(/\/$/, "");
         this.resource = (config.get<string>("MOSAIC_MCP_RESOURCE_URL") || `${this.issuer}/mcp`).replace(/\/$/, "");
+        const adminPublicUrl = config.get<string>("MOSAIC_ADMIN_PUBLIC_URL") || config.get<string>("SITE_DOMAIN") || config.get<string>("MOSAIC_ADMIN_BASE_URL");
+        const issuerHostname = new URL(this.issuer).hostname;
+        const adminHostname = adminPublicUrl ? new URL(adminPublicUrl).hostname : issuerHostname;
+        const configuredCookieDomain = config.get<string>("MOSAIC_OAUTH_INTERACTION_COOKIE_DOMAIN")?.trim().replace(/^\./, "").toLowerCase();
+        if (configuredCookieDomain && ![issuerHostname, adminHostname].every(hostname => hostname === configuredCookieDomain || hostname.endsWith(`.${configuredCookieDomain}`))) {
+            throw new Error("MOSAIC_OAUTH_INTERACTION_COOKIE_DOMAIN must be a shared parent of the OAuth issuer and Admin public hostnames");
+        }
+        if (process.env.NODE_ENV === "production" && issuerHostname !== adminHostname && !configuredCookieDomain) {
+            throw new Error("MOSAIC_OAUTH_INTERACTION_COOKIE_DOMAIN is required when OAuth issuer and Admin use different hostnames");
+        }
         if (process.env.NODE_ENV === "production" && (!configuredIssuer || !config.get<string>("MOSAIC_MCP_RESOURCE_URL"))) {
             throw new Error("MOSAIC_OAUTH_ISSUER and MOSAIC_MCP_RESOURCE_URL are required whenever OAuth/MCP is enabled in production");
         }
@@ -83,7 +93,7 @@ export class OAuthService implements OnModuleDestroy {
             cookies: {
                 keys: [String(config.get("jwt.secretkey"))],
                 long: { httpOnly: true, sameSite: "lax", secure: this.issuer.startsWith("https:") },
-                short: { httpOnly: true, sameSite: "lax", secure: this.issuer.startsWith("https:") },
+                short: { httpOnly: true, sameSite: "lax", secure: this.issuer.startsWith("https:"), domain: configuredCookieDomain || undefined },
             },
             pkce: { required: () => true },
             clockTolerance: 0,
