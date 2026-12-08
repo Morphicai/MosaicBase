@@ -29,6 +29,12 @@ const valid = () => ({
   MOSAIC_NOTES_DATABASE_PATH: '/data/notes/notes.sqlite', MOSAIC_NOTES_LISTEN_HOST: '0.0.0.0',
 });
 
+test('CMS Skill stays in the Docker build context despite the Markdown exclusion', () => {
+  const ignore = readFileSync('.dockerignore', 'utf8');
+  assert.match(ignore, /!packages\/core\/src\/system\/mcp\/assets\/mosaic-cms\/SKILL\.md/);
+  assert.ok(readFileSync('packages/core/src/system/mcp/assets/mosaic-cms/SKILL.md', 'utf8').includes('cms_get_guidance'));
+});
+
 test('selected Dockerfiles preserve canonical stages and expose only their application', () => {
   const source = readFileSync('Dockerfile', 'utf8');
   for (const role of roles) {

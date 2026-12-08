@@ -71,6 +71,7 @@ deploy/storage/*
 !deploy/storage/rustfs-entrypoint.sh
 docs
 **/*.md
+!packages/core/src/system/mcp/assets/mosaic-cms/SKILL.md
 **/test
 **/tests
 **/e2e
