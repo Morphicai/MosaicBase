@@ -9,6 +9,7 @@ import { ArticleVersionEntity } from "../article-version/entities/article-versio
 import { SiteEntity } from "../site/site.entity";
 import { storageFixture } from "../oss/test-helpers/storage-fixture";
 import { MCP_SCOPES } from "../oauth/oauth.service";
+import { validateDefinition } from "../managed-content/managed-content.definition";
 
 const admin = { scopes: [...MCP_SCOPES], user: { id: "operator", perms: ["*"] } };
 
@@ -89,6 +90,8 @@ describe("built-in content providers with real SQLite services", () => {
 
         const drafts = await service.listRecords({ modelKey: "builtin.blog.article", state: "hidden", locale: "zh-CN", limit: 1 }, admin) as any;
         expect(drafts.total).toBe(1);
+        const group = await service.listRecords({ modelKey: "builtin.blog.article", state: "all", input: { translationGroup }, limit: 10 }, admin) as any;
+        expect(group.total).toBe(2);
         expect(drafts.items[0].native.currentVersion.title).toContain("修订");
         const allPage1 = await service.listRecords({ modelKey: "builtin.blog.article", state: "all", limit: 1 }, admin) as any;
         const page2 = await service.listRecords({ modelKey: "builtin.blog.article", state: "all", limit: 1, cursor: allPage1.nextCursor }, admin) as any;
@@ -138,6 +141,13 @@ describe("built-in content providers with real SQLite services", () => {
         const confirmed = await service.updateRecord({ modelKey: "builtin.site.config", recordKey: "_singleton", input: { ...input, confirmation: preview.native.confirmation } }, admin) as any;
         expect(confirmed.native.config.enabledLanguages).toEqual(["zh-CN"]);
         await expect(service.executeAction({ modelKey: "builtin.blog.category", recordKey: String(childId), action: "publish", input: {} }, admin)).rejects.toThrow(expect.objectContaining({ response: expect.objectContaining({ failureCode: "CONTENT_CAPABILITY_UNSUPPORTED" }) }));
+    });
+
+    it("rejects built-in namespaces at managed model definition boundaries", () => {
+        expect(() => validateDefinition({
+            kind: "multiple", modelKey: "builtin.blog.article", label: { "en-US": "Collision" },
+            fields: [{ key: "title", type: "text", label: { "en-US": "Title" } }],
+        }, { defaultLanguage: "en-US", enabledLanguages: ["en-US"] })).toThrow("modelKey");
     });
 
     it("rejects invalid native DTO input before creating content", async () => {

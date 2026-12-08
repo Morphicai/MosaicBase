@@ -77,6 +77,7 @@ const articleList = object({
     categoryId,
     categoryCode: { type: "string" },
     keyword: { type: "string" },
+    translationGroup,
     sortBy: { type: "string", enum: ["publishedAt", "updateDate", "sortWeight"] },
     sortOrder: { type: "string", enum: ["ASC", "DESC"] },
 });

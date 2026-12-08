@@ -80,7 +80,7 @@ Singleton 固定记录键为 `_singleton`，不提供显隐或归档。
 - `cms_delete_record` 使用 commandId/expectedRevision 执行内置文章归档，不是永久删除。
 - 不把 publish 当作自定义 visibility。
 
-长调用超时或 502 不代表未写入。先按 translationGroup、语言和 slug 查询真实状态；非幂等写操作不要自动重放。
+长调用超时或 502 不代表未写入。先按 translationGroup 和语言查询真实状态；非幂等写操作不要自动重放。
 
 ## 内置站点配置流程
 
