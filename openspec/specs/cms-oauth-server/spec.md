@@ -11,7 +11,7 @@ CMS SHALL 提供 AS Metadata、Protected Resource Metadata、authorization、tok
 
 #### Scenario: 客户端发现授权能力
 - **WHEN** 客户端读取 AS Metadata 和 Protected Resource Metadata
-- **THEN** 返回一致的 issuer、端点、MCP resource、授权服务地址、grant types 和四个内容 scopes
+- **THEN** 返回一致的 issuer、端点、MCP resource、授权服务地址、grant types、四个内容 scopes 和两个站点 scopes
 
 #### Scenario: 客户端使用 PKCE 换取 token
 - **WHEN** 客户端提交有效 authorization code、匹配的 code_verifier、已注册 client 和 redirect URI
@@ -45,11 +45,15 @@ CMS SHALL 提供 AS Metadata、Protected Resource Metadata、authorization、tok
 - **THEN** 管理员凭据只在浏览器与 CMS 认证入口之间提交，Agent 仅处理回调和 OAuth token
 
 ### Requirement: 动态客户端持久化与安全策略
-动态客户端注册 SHALL 仅允许 public client、authorization code/refresh token、response type `code` 和四个内容 scopes。client SHALL 持久化，authorize/token SHALL 校验已注册记录及精确 redirect URI，并实施注册限频和存储配额。
+动态客户端注册 SHALL 仅允许 public client、authorization code/refresh token、response type `code` 和六个允许的 MCP scopes。client SHALL 持久化，authorize/token SHALL 校验已注册记录及精确 redirect URI，并实施注册限频和存储配额。
 
 #### Scenario: 已注册 loopback client 完成授权
 - **WHEN** public client 使用已登记的受控 loopback callback 和 S256 发起授权
 - **THEN** 接受请求并在授权后仅回调该登记 URI
+
+#### Scenario: 客户端注册站点 scopes
+- **WHEN** public client 在 DCR 中申请 `openid`、四个内容 scopes 和两个站点 scopes
+- **THEN** 注册被接受，最终权限仍以 Consent、resource grant 和实时业务授权为准
 
 #### Scenario: 未注册 client 被使用
 - **WHEN** authorize 或 token 请求使用不存在、已撤销或与登记信息不符的 client
@@ -202,3 +206,25 @@ OAuth interaction SHALL 复用管理员密码/SSO、登录挑战和现有会话�
 #### Scenario: Consent 展示回调与客户端身份
 - **WHEN** 用户进入 Consent 页面
 - **THEN** 页面显示经转义的 client_name、client_id、本次精确 redirect_uri 和申请 scopes，可接受或拒绝
+
+### Requirement: 站点配置授权独立确认
+站点配置读写 SHALL 使用独立的 `platform:site:read` 与 `platform:site:write` scopes。Consent SHALL 以可理解的文案分别展示站点读取和修改权限，同时保留实际 scope 供核对。
+
+#### Scenario: 用户只授权内容权限
+- **WHEN** client 仅申请四个内容 scopes
+- **THEN** Consent 不宣称获得站点配置能力，签发的 token 不包含站点 scopes
+
+#### Scenario: 用户授权站点配置修改
+- **WHEN** client 申请 `platform:site:write` 且用户接受 Consent
+- **THEN** Consent 明确说明可修改站点名称、首页文案、SEO 与语言策略，resource grant 包含该站点 scope
+
+### Requirement: 旧授权不自动获得站点能力
+在站点 scopes 引入前签发的 token SHALL 保持原授权范围。资源服务端 SHALL NOT 因服务器新增工具或 scopes 而把旧 token 解释为拥有站点配置权限。
+
+#### Scenario: 旧 token 调用站点工具
+- **WHEN** 只有四个内容 scopes 的有效旧 token 请求站点配置工具
+- **THEN** tools/list 不返回站点工具，强行调用返回 `INSUFFICIENT_SCOPE`，配置不被读取或修改
+
+#### Scenario: 重新授权后获得站点能力
+- **WHEN** 用户通过新 Consent 明确授予所需站点 scopes
+- **THEN** 新 token 的 resource grant 和 MCP scope 投影包含这些 scopes，旧授权是否撤销按既有生命周期策略处理
