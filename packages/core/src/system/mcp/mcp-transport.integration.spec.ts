@@ -4,6 +4,8 @@ import { AddressInfo } from "node:net";
 import { HttpException } from "@nestjs/common";
 import { McpService } from "./mcp.service";
 import { McpToolsRegistry } from "./mcp-tools.registry";
+import { BuiltInContentService } from "./built-in-content.service";
+import { McpSkillService, CMS_SKILL_URI } from "./mcp-skill.service";
 
 const initialize = {
     jsonrpc: "2.0", id: 1, method: "initialize",
@@ -17,20 +19,32 @@ describe("MCP Streamable HTTP transport", () => {
     let base: string;
     let content: any;
     let audit: any;
+    let currentScopes: string[];
+    let currentPerms: string[];
+    let site: any;
+    let articleApi: any;
 
     beforeEach(async () => {
+        currentScopes = ["platform:content:read"];
+        currentPerms = ["*"];
+        site = { getManaged: jest.fn(async () => ({ config: {}, revision: 0 })), update: jest.fn() };
+        articleApi = { update: jest.fn() };
         const oauth = {
             issuer: "https://cms.example.com", resource: "https://cms.example.com/mcp",
-            verifyAccessToken: async (token: string) => token === "valid" ? { userId: "1", credentialVersion: 0, scopes: ["platform:content:read"], grantId: "grant-1", clientId: "client-1", expiresAt: Math.floor(Date.now() / 1000) + 3600 } : null,
+            verifyAccessToken: async (token: string) => token === "valid" ? { userId: "1", credentialVersion: 0, scopes: currentScopes, grantId: "grant-1", clientId: "client-1", expiresAt: Math.floor(Date.now() / 1000) + 3600 } : null,
         };
         content = {
             managementScope: async () => ({ kind: "site", key: "site" }),
             principalOf: (user: unknown) => user,
             listModels: jest.fn(async () => []),
+            listRecords: jest.fn(async () => ({ items: [] })),
+            getRecord: jest.fn(async () => ({ recordKey: "first" })),
+            saveRecord: jest.fn(async () => ({ recordKey: "first" })),
             getModel: jest.fn(async () => { throw new HttpException({ failureCode: "CONTENT_REVISION_CONFLICT" }, 409); }),
         };
         audit = { log: jest.fn(async () => undefined) };
-        const service = new McpService(new McpToolsRegistry(), audit, oauth as any, content, { validateUser: async () => ({ id: "1", credentialVersion: 0, perms: ["*"] }) } as any);
+        const builtIn = new BuiltInContentService(articleApi, {} as any, site, { get: () => "integration-only-cursor-secret" } as any);
+        const service = new McpService(new McpToolsRegistry(), audit, oauth as any, content, builtIn, new McpSkillService(), { validateUser: async () => ({ id: "1", credentialVersion: 0, perms: currentPerms }) } as any);
         app = express();
         app.use("/mcp", service.bearerMiddleware());
         app.all("/mcp", (req, res) => void service.handleRequest(req, res));
@@ -70,7 +84,7 @@ describe("MCP Streamable HTTP transport", () => {
         const tools = await rpc({ jsonrpc: "2.0", id: 3, method: "tools/list", params: {} });
         expect(tools.headers.get("content-type")).toContain("text/event-stream");
         const body = await responseBody(tools);
-        expect(body.result.tools).toHaveLength(4);
+        expect(body.result.tools).toHaveLength(5);
     });
 
     it("returns SDK parse and size errors instead of Nest parser errors", async () => {
@@ -108,5 +122,95 @@ describe("MCP Streamable HTTP transport", () => {
         const unknownBody = await responseBody(unknown);
         expect(unknownBody.error).toMatchObject({ code: -32602, data: { failureCode: "MCP_TOOL_NOT_FOUND" } });
         expect(audit.log).toHaveBeenCalledWith(expect.objectContaining({ tool: "cms_get_model", status: "failed", failureCode: "CONTENT_REVISION_CONFLICT" }));
+    });
+
+    it("exposes a versioned read-only Skill and scoped Agent guidance", async () => {
+        const listed = await rpc({ jsonrpc: "2.0", id: 8, method: "resources/list", params: {} });
+        const listedBody = await responseBody(listed);
+        expect(listedBody.result.resources).toHaveLength(1);
+        expect(listedBody.result.resources[0]).toMatchObject({ uri: CMS_SKILL_URI, mimeType: "text/markdown" });
+        const revision = listedBody.result.resources[0]._meta.revision;
+        expect(revision).toMatch(/^[a-f0-9]{64}$/);
+        const read = await rpc({ jsonrpc: "2.0", id: 9, method: "resources/read", params: { uri: CMS_SKILL_URI } });
+        const readBody = await responseBody(read);
+        expect(readBody.result.contents[0]).toMatchObject({ uri: CMS_SKILL_URI, mimeType: "text/markdown", _meta: { revision } });
+        expect(readBody.result.contents[0].text).toContain("# Mosaic CMS 管理");
+        const unknown = await rpc({ jsonrpc: "2.0", id: 10, method: "resources/read", params: { uri: "mosaic://skills/unknown" } });
+        expect((await responseBody(unknown)).error.data.failureCode).toBe("MCP_RESOURCE_NOT_FOUND");
+        const guidance = await rpc({ jsonrpc: "2.0", id: 11, method: "tools/call", params: { name: "cms_get_guidance", arguments: {} } });
+        const guidanceBody = await responseBody(guidance);
+        const result = JSON.parse(guidanceBody.result.content[0].text);
+        expect(result.skill).toMatchObject({ uri: CMS_SKILL_URI, revision });
+        expect(result.workflows.map((item: any) => item.name)).toEqual(["自定义模型与内置博客"]);
+        expect(audit.log).toHaveBeenCalledWith(expect.objectContaining({ tool: "cms_get_guidance", modelKey: "agent-guidance", status: "success" }));
+    });
+
+    it("enforces provider scopes and current document permission on generic site reads", async () => {
+        const denied = await rpc({ jsonrpc: "2.0", id: 12, method: "tools/call", params: { name: "cms_get_record", arguments: { modelKey: "builtin.site.config", recordKey: "_singleton" } } });
+        expect((await responseBody(denied)).error.data.failureCode).toBe("INSUFFICIENT_SCOPE");
+        expect(site.getManaged).not.toHaveBeenCalled();
+
+        currentScopes = ["platform:site:read"];
+        const models = await rpc({ jsonrpc: "2.0", id: 13, method: "tools/call", params: { name: "cms_list_models", arguments: {} } });
+        const modelsBody = await responseBody(models);
+        const descriptors = JSON.parse(modelsBody.result.content[0].text);
+        expect(descriptors.map((item: any) => item.modelKey)).toEqual(["builtin.site.config"]);
+        expect(content.listModels).not.toHaveBeenCalled();
+
+        const allowed = await rpc({ jsonrpc: "2.0", id: 15, method: "tools/call", params: { name: "cms_get_record", arguments: { modelKey: "builtin.site.config", recordKey: "_singleton" } } });
+        expect((await responseBody(allowed)).result.isError).toBeUndefined();
+        const successAudit = audit.log.mock.calls.map((entry: any) => entry[0]).find((entry: any) => entry.tool === "cms_get_record" && entry.status === "success");
+        expect(successAudit).toMatchObject({ modelKey: "builtin.site.config", recordKey: "_singleton" });
+        expect(successAudit).not.toHaveProperty("input");
+        expect(successAudit).not.toHaveProperty("result");
+        site.getManaged.mockClear();
+
+        currentPerms = [];
+        const forbidden = await rpc({ jsonrpc: "2.0", id: 14, method: "tools/call", params: { name: "cms_get_record", arguments: { modelKey: "builtin.site.config", recordKey: "_singleton" } } });
+        expect((await responseBody(forbidden)).error.data.failureCode).toBe("CONTENT_ACCESS_DENIED");
+        expect(site.getManaged).not.toHaveBeenCalled();
+        expect(audit.log).toHaveBeenCalledWith(expect.objectContaining({
+            tool: "cms_get_record", modelKey: "builtin.site.config", recordKey: "_singleton", status: "failed", failureCode: "CONTENT_ACCESS_DENIED",
+        }));
+    });
+
+    it("refuses managed custom reads and writes for site-only tokens before service dispatch", async () => {
+        currentScopes = ["platform:site:read"];
+        for (const [id, name, args] of [
+            [20, "cms_get_model", { modelKey: "articles" }],
+            [21, "cms_list_records", { modelKey: "articles" }],
+            [22, "cms_get_record", { modelKey: "articles", recordKey: "first" }],
+        ] as const) {
+            const response = await rpc({ jsonrpc: "2.0", id, method: "tools/call", params: { name, arguments: args } });
+            expect((await responseBody(response)).error.data.failureCode).toBe("INSUFFICIENT_SCOPE");
+        }
+        currentScopes = ["platform:site:write"];
+        for (const [id, name, args] of [
+            [23, "cms_create_record", { modelKey: "articles", recordKey: "first", values: { shared: {}, localized: {} }, expectedDefinitionRevision: 1 }],
+            [24, "cms_update_record", { modelKey: "articles", recordKey: "first", values: { shared: {}, localized: {} }, expectedRevision: 1, expectedDefinitionRevision: 1 }],
+        ] as const) {
+            const response = await rpc({ jsonrpc: "2.0", id, method: "tools/call", params: { name, arguments: args } });
+            expect((await responseBody(response)).error.data.failureCode).toBe("INSUFFICIENT_SCOPE");
+        }
+        expect(content.getModel).not.toHaveBeenCalled();
+        expect(content.listRecords).not.toHaveBeenCalled();
+        expect(content.getRecord).not.toHaveBeenCalled();
+        expect(content.saveRecord).not.toHaveBeenCalled();
+    });
+
+    it("preserves real article and site revision failures as business results", async () => {
+        currentScopes = ["platform:content:write"];
+        articleApi.update.mockRejectedValue(new HttpException({ code: "CONTENT_REVISION_CONFLICT", message: "CONTENT_REVISION_CONFLICT" }, 409));
+        const article = await rpc({ jsonrpc: "2.0", id: 30, method: "tools/call", params: { name: "cms_update_record", arguments: {
+            modelKey: "builtin.blog.article", recordKey: "1", input: { commandId: "0b0c6cf2-5f62-4d4b-a30d-6c4f26ee16d1", expectedRevision: 1 },
+        } } });
+        expect((await responseBody(article)).result).toMatchObject({ isError: true, structuredContent: { failureCode: "CONTENT_REVISION_CONFLICT" } });
+
+        currentScopes = ["platform:site:write"];
+        site.update.mockRejectedValue(new HttpException("SITE_REVISION_CONFLICT", 409));
+        const siteResponse = await rpc({ jsonrpc: "2.0", id: 31, method: "tools/call", params: { name: "cms_update_record", arguments: {
+            modelKey: "builtin.site.config", recordKey: "_singleton", input: { config: {}, expectedRevision: 1 },
+        } } });
+        expect((await responseBody(siteResponse)).result).toMatchObject({ isError: true, structuredContent: { failureCode: "SITE_REVISION_CONFLICT" } });
     });
 });

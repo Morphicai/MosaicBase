@@ -6,9 +6,10 @@ import { randomUUID } from "node:crypto";
 import { Connection, createConnection } from "typeorm";
 import { OAuthAdapter } from "./oauth.adapter";
 import { OAuthGrantEntity, OAuthModelEntity, OAuthQuotaEntity } from "./oauth.entity";
-import { CONTENT_SCOPES, OAuthService } from "./oauth.service";
+import { CONTENT_SCOPES, MCP_SCOPES, OAuthService } from "./oauth.service";
 import { OAuthLoginController } from "./oauth-login.controller";
 import { McpService } from "../mcp/mcp.service";
+import { McpToolsRegistry } from "../mcp/mcp-tools.registry";
 import { emitAdminSourceChanged, emitAdminCredentialChanged } from "../auth/auth-events";
 
 const VERIFIER = "integration-test-verifier-with-sufficient-length";
@@ -58,7 +59,7 @@ describe("OAuth protocol integration", () => {
         const interactions = new OAuthLoginController(oauth,
             { verifyToken: async () => ({ id: "1", purpose: "normal" }) } as any,
             { read: async () => ({ authMethod: "password" }) } as any);
-        const mcp = new McpService({} as any, { log: async () => undefined } as any, oauth, {} as any, {} as any);
+        const mcp = new McpService(new McpToolsRegistry(), { log: async () => undefined } as any, oauth, {} as any, {} as any, {} as any, {} as any);
         app.use("/mcp", mcp.bearerMiddleware());
         app.post("/mcp", (_req, res) => { res.status(204).end(); });
         app.use(oauth.protocolMiddleware());
@@ -93,17 +94,17 @@ describe("OAuth protocol integration", () => {
     async function registerDetails(clientName: string): Promise<any> {
         const response = await request("/oauth/register", {
             method: "POST", headers: { "content-type": "application/json" },
-            body: JSON.stringify({ client_name: clientName, redirect_uris: ["http://127.0.0.1:19090/callback"], scope: ["openid", ...CONTENT_SCOPES].join(" ") }),
+            body: JSON.stringify({ client_name: clientName, redirect_uris: ["http://127.0.0.1:19090/callback"], scope: ["openid", ...MCP_SCOPES].join(" ") }),
         });
         expect(response.status).toBe(201);
         const body = await response.json();
         return body;
     }
 
-    async function authorize(clientId: string): Promise<{ code: string; tokens: any }> {
+    async function authorize(clientId: string, requestedScopes: readonly string[] = CONTENT_SCOPES): Promise<{ code: string; tokens: any }> {
         const query = new URLSearchParams({
             client_id: clientId, redirect_uri: "http://127.0.0.1:19090/callback", response_type: "code",
-            scope: ["openid", ...CONTENT_SCOPES].join(" "), resource: `${base}/mcp`,
+            scope: ["openid", ...requestedScopes].join(" "), resource: `${base}/mcp`,
             code_challenge: CHALLENGE, code_challenge_method: "S256", state: "integration-state",
         });
         const authorization = await request(`/oauth/authorize?${query}`);
@@ -126,6 +127,7 @@ describe("OAuth protocol integration", () => {
         expect(consentHtml).toContain("读取内容");
         expect(consentHtml).toContain("定义内容模型");
         expect(consentHtml).toContain('class="scope-list"');
+        expect(consentHtml.includes("修改站点配置")).toBe(requestedScopes.includes("platform:site:write"));
         const accepted = await request(`${consentInteraction}/consent`, { method: "POST", headers: { "content-type": "application/x-www-form-urlencoded" }, body: "decision=accept" });
         expect([accepted.status, "consent submit"]).toEqual([303, "consent submit"]);
         const callback = await request(accepted.headers.get("location")!);
@@ -157,6 +159,12 @@ describe("OAuth protocol integration", () => {
         const client = await registerDetails("trellis-openid");
         expect(client.client_id).toBeTruthy();
         expect(client.redirect_uris).toEqual(["http://127.0.0.1:19090/callback"]);
+        const rejected = await request("/oauth/register", {
+            method: "POST", headers: { "content-type": "application/json" },
+            body: JSON.stringify({ client_name: "unsupported-scope", redirect_uris: ["http://127.0.0.1:19090/callback"], scope: "platform:content:publish" }),
+        });
+        expect(rejected.status).toBe(400);
+        expect((await rejected.json()).error).toBe("invalid_client_metadata");
     });
 
     it("rejects cross-client introspection and revokes grants on concurrent code exchange", async () => {
@@ -328,10 +336,24 @@ describe("OAuth protocol integration", () => {
         const response = await request("/.well-known/oauth-authorization-server");
         expect(response.status).toBe(200);
         const body = await response.json();
-        for (const scope of CONTENT_SCOPES) expect(body.scopes_supported).toContain(scope);
+        for (const scope of MCP_SCOPES) expect(body.scopes_supported).toContain(scope);
         for (const key of ["authorization_endpoint", "token_endpoint", "registration_endpoint", "jwks_uri", "introspection_endpoint", "revocation_endpoint"]) {
             expect(body[key]).toMatch(new RegExp(`^${base.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}/`));
         }
+    });
+
+    it("grants site scopes only after explicit consent", async () => {
+        const client = await register("site-scope-client");
+        const contentOnly = await authorize(client);
+        const contentState = await introspect(client, contentOnly.tokens.access_token);
+        expect(contentState.scope).not.toContain("platform:site:read");
+        expect(contentState.scope).not.toContain("platform:site:write");
+        const elevatedClient = await register("site-scope-elevated-client");
+        cookies.clear();
+        const elevated = await authorize(elevatedClient, MCP_SCOPES);
+        const elevatedState = await introspect(elevatedClient, elevated.tokens.access_token);
+        expect(elevatedState.scope).toContain("platform:site:read");
+        expect(elevatedState.scope).toContain("platform:site:write");
     });
 
     it("keeps DCR management URLs public and releases quota on self-delete", async () => {

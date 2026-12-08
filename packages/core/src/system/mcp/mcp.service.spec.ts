@@ -20,7 +20,7 @@ describe("MCP bearer middleware", () => {
         issuer: "https://cms.example.com",
         verifyAccessToken: jest.fn(),
     };
-    const service = new McpService({} as any, {} as any, oauth as any, {} as any, {} as any);
+    const service = new McpService({} as any, {} as any, oauth as any, {} as any, {} as any, {} as any, {} as any);
 
     beforeEach(() => { oauth.verifyAccessToken.mockReset(); });
 

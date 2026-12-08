@@ -18,9 +18,9 @@ function failureDetails(error: any, response: Record<string, any>): Record<strin
 /** Single error normalization used by MCP responses and the audit trail. */
 export function normalizeMcpFailure(error: any): McpFailure {
     const rawResponse = typeof error?.getResponse === "function" ? error.getResponse() : undefined;
-    const response = rawResponse && typeof rawResponse === "object" ? rawResponse : {};
+    const response = rawResponse && typeof rawResponse === "object" ? rawResponse : typeof rawResponse === "string" && /^[A-Z][A-Z0-9_]+$/.test(rawResponse) ? { code: rawResponse } : {};
     const httpStatus = Number(error?.status || error?.getStatus?.() || response.statusCode || 500);
-    const declaredCode = error?.failureCode || response.failureCode || response.data?.failureCode;
+    const declaredCode = error?.failureCode || response.failureCode || response.data?.failureCode || (typeof response.code === "string" && /^[A-Z][A-Z0-9_]+$/.test(response.code) ? response.code : undefined);
     const message = error?.message === "insufficient_scope" || error?.message === "tool_not_found" ? error.message : error?.message || "MCP tool execution failed";
     const base = { httpStatus, message, details: failureDetails(error, response) };
     if (message === "insufficient_scope") return { ...base, kind: "protocol", code: -32003, failureCode: "INSUFFICIENT_SCOPE", httpStatus: 403 };

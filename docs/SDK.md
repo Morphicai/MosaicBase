@@ -239,10 +239,16 @@ Production startup fails when issuer/resource is missing. Metadata, authorizatio
 5. Exchange the authorization code at `/oauth/token` using `application/x-www-form-urlencoded` and the matching verifier.
 6. Call `/mcp` with the OAuth access token. Refresh at the same token endpoint when it expires.
 
-Scopes are `platform:content:read`, `platform:content:write`, `platform:content-model:define` and `platform:content-model:activate`. Scope checks and per-model grants are both required. A super administrator can revoke a compromised dynamic client and all of its grants at `POST /oauth/clients/{clientId}/revoke`.
+Scopes are `platform:content:read`, `platform:content:write`, `platform:content-model:define`, `platform:content-model:activate`, `platform:site:read` and `platform:site:write`. Scope checks and current business permissions are both required: built-in blog calls use current `platform:content:*`, while site configuration also requires current `platform:document:*`. Existing tokens do not gain site scopes automatically; repeat browser Consent when upgrading access. A super administrator can revoke a compromised dynamic client and all of its grants at `POST /oauth/clients/{clientId}/revoke`.
 
 ### Tools and errors
 
-The server exposes twelve `cms_*` tools for model definition, activation, records, visibility, cursor pagination and soft archiving. Read the live `tools/list` schema rather than copying it into prompts. Invalid token responses use HTTP 401 and `WWW-Authenticate`. Tool failures use MCP/JSON-RPC errors or `isError:true` results with stable codes such as `INSUFFICIENT_SCOPE`, `CONTENT_ACCESS_DENIED`, `CONTENT_INPUT_INVALID` and `CONTENT_REVISION_CONFLICT`.
+The server exposes fourteen `cms_*` tools: twelve existing custom-model tools plus `cms_execute_record_action` and `cms_get_guidance`. Start with `cms_get_guidance` (获取指导作为 Agent 的指导), then discover custom and built-in models through `cms_list_models`. Built-in providers include `builtin.blog.category`, `builtin.blog.article` and `builtin.site.config`; their native input schemas, revisions, capabilities and actions come from `cms_get_model`, not hardcoded prompts.
 
-For a complete official-SDK example covering discovery, DCR, browser Consent, all twelve tools, cursor pagination, scope rejection, client revocation and refresh replay, run `node scripts/verify-cms-mcp-oauth.mjs` against a disposable instance. Its `MOSAIC_TEST_*` variables are only for local test accounts and must never be production credentials.
+Generic record tools preserve the custom `values + expectedDefinitionRevision` branch. Built-in content uses the mutually exclusive native `input` branch, current business revisions and `commandId`. Categories are read-only. Blog publishing uses `cms_execute_record_action(action=publish)`; site language impact uses the same generic action before a confirmed update. The singleton site config is read and updated with `_singleton`, without create/visibility/archive.
+
+The read-only, versioned Skill is exposed through standard MCP Resources at `mosaic://skills/mosaic-cms/SKILL.md`. Use resources/list and resources/read to obtain the current Markdown and revision. Skill updates ship as reviewed Core assets; no remote Skill write tool exists.
+
+Invalid token responses use HTTP 401 and `WWW-Authenticate`. Tool failures use MCP/JSON-RPC errors or `isError:true` results with stable codes such as `INSUFFICIENT_SCOPE`, `CONTENT_ACCESS_DENIED`, `CONTENT_INPUT_INVALID`, `CONTENT_CAPABILITY_UNSUPPORTED`, `CONTENT_REVISION_CONFLICT` and `SITE_REVISION_CONFLICT`.
+
+For a complete official-SDK example covering discovery, DCR, browser Consent, custom tools, built-in content, guidance, Skill Resources, scope rejection, client revocation and refresh replay, run `node scripts/verify-cms-mcp-oauth.mjs` against a disposable instance. Its `MOSAIC_TEST_*` variables are only for local test accounts and must never be production credentials.

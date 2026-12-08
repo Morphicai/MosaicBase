@@ -28,3 +28,17 @@ if (!existsSync(join(outDir, "prod.yml"))) {
     process.exit(1);
 }
 console.log(`[copy-config-assets] ${files.length} yml -> dist/shared/config`);
+
+const skillSource = join(pkgRoot, "src", "system", "mcp", "assets", "mosaic-cms", "SKILL.md");
+const skillOutput = join(pkgRoot, "dist", "system", "mcp", "assets", "mosaic-cms", "SKILL.md");
+if (!existsSync(skillSource)) {
+    console.error(`[copy-config-assets] CMS Skill missing: ${skillSource}`);
+    process.exit(1);
+}
+mkdirSync(dirname(skillOutput), { recursive: true });
+copyFileSync(skillSource, skillOutput);
+if (!existsSync(skillOutput)) {
+    console.error(`[copy-config-assets] CMS Skill missing after copy: ${skillOutput}`);
+    process.exit(1);
+}
+console.log("[copy-config-assets] CMS Skill -> dist/system/mcp/assets/mosaic-cms/SKILL.md");

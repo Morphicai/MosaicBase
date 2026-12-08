@@ -1,7 +1,7 @@
 import { Controller, Get } from "@nestjs/common";
 import { ApiOperation, ApiTags } from "@nestjs/swagger";
 import { AnonymousAuth } from "../../shared/decorators/auth-mode.decorator";
-import { CONTENT_SCOPES, OAuthService } from "./oauth.service";
+import { MCP_SCOPES, OAuthService } from "./oauth.service";
 
 /** OAuth discovery is served by oidc-provider; only protected-resource metadata is application-specific. */
 @ApiTags("OAuth")
@@ -16,7 +16,7 @@ export class OAuthController {
         return {
             resource: this.oauth.resource,
             authorization_servers: [this.oauth.issuer],
-            scopes_supported: [...CONTENT_SCOPES],
+            scopes_supported: [...MCP_SCOPES],
         };
     }
 }

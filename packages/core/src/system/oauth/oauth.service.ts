@@ -17,6 +17,8 @@ export const CONTENT_SCOPES = [
     "platform:content-model:define",
     "platform:content-model:activate",
 ] as const;
+export const SITE_SCOPES = ["platform:site:read", "platform:site:write"] as const;
+export const MCP_SCOPES = [...CONTENT_SCOPES, ...SITE_SCOPES] as const;
 
 export interface OAuthAccessContext {
     userId: string;
@@ -68,7 +70,7 @@ export class OAuthService implements OnModuleDestroy {
         const configuration: Configuration = {
             adapter: name => this.adapter.forModel(name),
             clients: [],
-            scopes: ["openid", ...CONTENT_SCOPES],
+            scopes: ["openid", ...MCP_SCOPES],
             responseTypes: ["code"],
             clientDefaults: {
                 token_endpoint_auth_method: "none",
@@ -151,7 +153,7 @@ export class OAuthService implements OnModuleDestroy {
                     enabled: true,
                     getResourceServerInfo: (_ctx, resource) => {
                         if (resource !== this.resource) throw new errors.InvalidTarget("Unknown MCP resource");
-                        return { scope: CONTENT_SCOPES.join(" "), audience: this.resource, accessTokenTTL: accessTokenTtl, accessTokenFormat: "opaque" };
+                        return { scope: MCP_SCOPES.join(" "), audience: this.resource, accessTokenTTL: accessTokenTtl, accessTokenFormat: "opaque" };
                     },
                     defaultResource: () => this.resource,
                     useGrantedResource: () => true,
@@ -258,9 +260,9 @@ export class OAuthService implements OnModuleDestroy {
     async createConsentGrant(input: { clientId: string; userId: string; scopes: string[]; source?: OAuthSourceSnapshot }): Promise<string> {
         const user = await this.auth.validateUser({ id: input.userId });
         if (!user || user.mustChangePassword) throw new Error("invalid_account");
-        const scopes = input.scopes.filter(scope => CONTENT_SCOPES.includes(scope as any) || scope === "openid");
+        const scopes = input.scopes.filter(scope => MCP_SCOPES.includes(scope as any) || scope === "openid");
         const grant = new this.provider.Grant({ accountId: String(user.id), clientId: input.clientId });
-        const resourceScopes = scopes.filter(scope => CONTENT_SCOPES.includes(scope as any));
+        const resourceScopes = scopes.filter(scope => MCP_SCOPES.includes(scope as any));
         if (scopes.includes("openid")) grant.addOIDCScope("openid");
         if (resourceScopes.length) {
             // Keep discovery and resource authorization consistent. oidc-provider requires
@@ -292,7 +294,7 @@ export class OAuthService implements OnModuleDestroy {
             return {
                 userId: String(token.accountId),
                 credentialVersion: state.credentialVersion,
-                scopes: String(token.scope || "").split(/\s+/).filter(scope => CONTENT_SCOPES.includes(scope as any)),
+                scopes: String(token.scope || "").split(/\s+/).filter(scope => MCP_SCOPES.includes(scope as any)),
                 grantId: token.grantId,
                 clientId: String(token.clientId),
                 expiresAt: token.exp!,
@@ -346,7 +348,7 @@ export class OAuthService implements OnModuleDestroy {
         }
         if (metadata.response_types && (metadata.response_types.length !== 1 || metadata.response_types[0] !== "code")) throw new errors.InvalidClientMetadata("Only response_type=code is supported");
         const requestedScopes = typeof metadata.scope === "string" ? metadata.scope.split(/\s+/).filter(Boolean) : [];
-        if (requestedScopes.some(scope => scope !== "openid" && !CONTENT_SCOPES.includes(scope as any))) throw new errors.InvalidClientMetadata("Unsupported scope");
+        if (requestedScopes.some(scope => scope !== "openid" && !MCP_SCOPES.includes(scope as any))) throw new errors.InvalidClientMetadata("Unsupported scope");
         // oidc-provider validates client metadata scopes against global AS scopes. Content scopes are
         // resource-specific, so retain the allowlist check but do not misclassify them as OIDC scopes.
         delete metadata.scope;

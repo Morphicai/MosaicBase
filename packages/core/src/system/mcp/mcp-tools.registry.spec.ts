@@ -13,14 +13,15 @@ describe("McpToolsRegistry", () => {
     });
 
     describe("工具注册", () => {
-        it("注册 12 个工具", () => {
-            expect(registry.tools.length).toBe(12);
+        it("注册 14 个工具", () => {
+            expect(registry.tools.length).toBe(14);
         });
 
-        it("每个工具有 requiredScope", () => {
+        it("每个工具声明 requiredScope 或 requiredAnyScopes", () => {
             registry.tools.forEach(tool => {
-                expect(tool.requiredScope).toBeDefined();
-                expect(tool.requiredScope).toMatch(/^platform:/);
+                const scopes = tool.requiredScope ? [tool.requiredScope] : tool.requiredAnyScopes;
+                expect(scopes?.length).toBeGreaterThan(0);
+                scopes?.forEach(scope => expect(scope).toMatch(/^platform:/));
             });
         });
 
@@ -57,19 +58,19 @@ describe("McpToolsRegistry", () => {
     });
 
     describe("scopes 过滤", () => {
-        it("platform:content:read 过滤出 4 个读取工具", () => {
+        it("platform:content:read 过滤出 4 个内容读取工具和指导工具", () => {
             const tools = registry.filterByScopes(["platform:content:read"]);
-            expect(tools.length).toBe(4);
+            expect(tools.length).toBe(5);
             expect(tools.map(t => t.name)).toEqual([
-                "cms_list_models", "cms_get_model", "cms_list_records", "cms_get_record",
+                "cms_list_models", "cms_get_model", "cms_list_records", "cms_get_record", "cms_get_guidance",
             ]);
         });
 
-        it("platform:content:write 过滤出 4 个写入工具", () => {
+        it("platform:content:write 过滤出原 4 个写入工具和通用动作", () => {
             const tools = registry.filterByScopes(["platform:content:write"]);
-            expect(tools.length).toBe(4);
+            expect(tools.length).toBe(5);
             expect(tools.map(t => t.name)).toEqual([
-                "cms_create_record", "cms_update_record", "cms_delete_record", "cms_set_record_visibility",
+                "cms_create_record", "cms_update_record", "cms_delete_record", "cms_set_record_visibility", "cms_execute_record_action",
             ]);
         });
 

@@ -1,5 +1,6 @@
 import { Injectable } from "@nestjs/common";
 import { randomUUID } from "node:crypto";
+import { BadRequestException } from "@nestjs/common";
 import type { RequestHandler } from "express";
 import type { Request, Response } from "express";
 // MCP SDK 1.32.2 runtime supports CJS, but its Zod 4 declarations require TS 5.
@@ -8,13 +9,16 @@ const { Server } = require("@modelcontextprotocol/sdk/server/index.js");
 const { StreamableHTTPServerTransport } = require("@modelcontextprotocol/sdk/server/streamableHttp.js");
 const { requireBearerAuth } = require("@modelcontextprotocol/sdk/server/auth/middleware/bearerAuth.js");
 const { InvalidTokenError } = require("@modelcontextprotocol/sdk/server/auth/errors.js");
-const { CallToolRequestSchema, ListToolsRequestSchema, McpError } = require("@modelcontextprotocol/sdk/types.js");
+const { CallToolRequestSchema, ListToolsRequestSchema, ListResourcesRequestSchema, ReadResourceRequestSchema, McpError } = require("@modelcontextprotocol/sdk/types.js");
 import { McpToolsRegistry, McpTool } from "./mcp-tools.registry";
 import { McpAuditService } from "./mcp-audit.service";
 import { OAuthService, OAuthAccessContext } from "../oauth/oauth.service";
 import { ManagedContentService } from "../managed-content/managed-content.service";
 import { AuthService } from "../auth/auth.service";
 import { normalizeMcpFailure } from "./mcp-errors";
+import { BuiltInContentService } from "./built-in-content.service";
+import { builtInModel, unsupportedCapability } from "./content-provider.registry";
+import { CMS_SKILL_URI, McpSkillService } from "./mcp-skill.service";
 
 /** SDK transport and bearer middleware own protocol concerns; this service owns CMS execution. */
 @Injectable()
@@ -24,6 +28,8 @@ export class McpService {
         private readonly audit: McpAuditService,
         private readonly oauth: OAuthService,
         private readonly content: ManagedContentService,
+        private readonly builtIn: BuiltInContentService,
+        private readonly skill: McpSkillService,
         private readonly auth: AuthService,
     ) {}
 
@@ -81,7 +87,12 @@ export class McpService {
     }
 
     private createServer(context: OAuthAccessContext, requestId: string): any {
-        const server = new Server({ name: "mosaic-base", version: "1.0.0" }, { capabilities: { tools: { listChanged: false } } });
+        const server = new Server({ name: "mosaic-base", version: "1.0.0" }, { capabilities: { tools: { listChanged: false }, resources: { listChanged: false } } });
+        server.setRequestHandler(ListResourcesRequestSchema, async () => this.skill.listResources());
+        server.setRequestHandler(ReadResourceRequestSchema, async request => {
+            if (request.params.uri !== CMS_SKILL_URI) throw new McpError(-32602, "MCP resource not found", { failureCode: "MCP_RESOURCE_NOT_FOUND" });
+            return this.skill.readResource(request.params.uri);
+        });
         server.setRequestHandler(ListToolsRequestSchema, async () => ({
             tools: this.tools.filterByScopes(context.scopes).map(tool => ({
                 name: tool.name,
@@ -119,11 +130,11 @@ export class McpService {
         try {
             const tool = this.tools.findByName(name);
             if (!tool) throw new Error("tool_not_found");
-            if (!payload.scopes.includes(tool.requiredScope)) throw new Error("insufficient_scope");
+            if (!this.tools.allowsScopes(tool, payload.scopes)) throw new Error("insufficient_scope");
             this.tools.validateToolInput(tool, params);
             const user = await this.loadUser(payload.userId, payload.credentialVersion);
             if (!user) throw new Error("invalid_token");
-            return await this.executeTool(name, params, user);
+            return await this.executeTool(name, params, user, payload.scopes);
         } catch (error) {
             status = "failed";
             failureCode = normalizeMcpFailure(error).failureCode;
@@ -138,7 +149,7 @@ export class McpService {
                 sub: payload.userId,
                 clientId: payload.clientId,
                 grantId: payload.grantId,
-                modelKey: typeof params.modelKey === "string" ? params.modelKey : undefined,
+                modelKey: typeof params.modelKey === "string" ? params.modelKey : name === "cms_get_guidance" ? "agent-guidance" : undefined,
                 recordKey: typeof params.recordKey === "string" ? params.recordKey : undefined,
             });
         }
@@ -154,13 +165,36 @@ export class McpService {
         return value;
     }
 
-    private async executeTool(name: string, params: Record<string, unknown>, user: any): Promise<unknown> {
+    private async executeTool(name: string, params: Record<string, unknown>, user: any, scopes: string[]): Promise<unknown> {
+        const context = { scopes, user };
+        const builtIn = builtInModel(params.modelKey);
+        if (name === "cms_list_models") {
+            const managed = scopes.includes("platform:content:read") ? await this.content.listModels(this.content.principalOf(user), await this.content.managementScope("site")) : [];
+            return [...managed, ...this.builtIn.listModels(context)];
+        }
+        if (name === "cms_get_guidance") return this.skill.guidance(context.scopes);
+        if (builtIn) {
+            switch (name) {
+                case "cms_get_model": return this.builtIn.getModel(builtIn.modelKey, context);
+                case "cms_list_records": return this.builtIn.listRecords(params, context);
+                case "cms_get_record": return this.builtIn.getRecord(builtIn.modelKey, String(params.recordKey), context);
+                case "cms_create_record": return this.builtIn.createRecord(params, context);
+                case "cms_update_record": return this.builtIn.updateRecord(params, context);
+                case "cms_delete_record": return this.builtIn.deleteRecord(params, context);
+                case "cms_execute_record_action": return this.builtIn.executeAction(params, context);
+                default: return unsupportedCapability(builtIn.modelKey, name);
+            }
+        }
+        if (name === "cms_execute_record_action") throw new BadRequestException("CONTENT_PROVIDER_NOT_FOUND");
+        if (["cms_get_model", "cms_list_records", "cms_get_record"].includes(name) && !scopes.includes("platform:content:read")) throw new Error("insufficient_scope");
+        if (["cms_create_record", "cms_update_record"].includes(name) && !scopes.includes("platform:content:write")) throw new Error("insufficient_scope");
+        if (params.input !== undefined && ["cms_list_records", "cms_create_record", "cms_update_record"].includes(name)) throw new BadRequestException("CONTENT_INPUT_INVALID");
+
         const scope = await this.content.managementScope("site");
         const principal = this.content.principalOf(user);
         const { modelKey = "", recordKey, ...input } = params;
         const key = modelKey as string;
         switch (name) {
-            case "cms_list_models": return this.content.listModels(principal, scope);
             case "cms_get_model": return this.content.getModel(principal, scope, key);
             case "cms_create_model": return this.content.createModel(principal, scope, params);
             case "cms_replace_candidate": return this.content.replaceCandidate(principal, scope, key, input);

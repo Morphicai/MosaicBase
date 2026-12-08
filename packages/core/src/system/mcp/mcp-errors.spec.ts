@@ -18,4 +18,10 @@ describe("MCP error normalization", () => {
         });
         expect(normalizeMcpFailure(new Error("database password=secret"))).toEqual(expect.objectContaining({ kind: "internal", failureCode: "MCP_INTERNAL_ERROR", message: "MCP tool execution failed" }));
     });
+
+    it("normalizes object code and string Nest conflict responses", () => {
+        expect(normalizeMcpFailure(new HttpException({ code: "CONTENT_REVISION_CONFLICT" }, 409))).toMatchObject({ kind: "business", failureCode: "CONTENT_REVISION_CONFLICT" });
+        expect(normalizeMcpFailure(new HttpException("SITE_REVISION_CONFLICT", 409))).toMatchObject({ kind: "business", failureCode: "SITE_REVISION_CONFLICT" });
+        expect(normalizeMcpFailure(new HttpException("lowercase internal detail", 500))).toMatchObject({ kind: "internal", failureCode: "MCP_INTERNAL_ERROR" });
+    });
 });

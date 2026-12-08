@@ -1,4 +1,5 @@
 import { createRequire } from 'node:module';
+import { randomUUID } from 'node:crypto';
 
 const require = createRequire(new URL('../packages/core/package.json', import.meta.url));
 const { Client } = require('@modelcontextprotocol/sdk/client/index.js');
@@ -10,7 +11,7 @@ const admin = (process.env.MOSAIC_TEST_ADMIN_URL || 'http://127.0.0.1:18390').re
 const password = process.env.MOSAIC_TEST_PASSWORD;
 if (!password) throw new Error('Set MOSAIC_TEST_PASSWORD for the disposable acceptance administrator');
 const account = process.env.MOSAIC_TEST_ACCOUNT || 'admin';
-const scopes = ['platform:content:read', 'platform:content:write', 'platform:content-model:define', 'platform:content-model:activate'];
+const scopes = ['platform:content:read', 'platform:content:write', 'platform:content-model:define', 'platform:content-model:activate', 'platform:site:read', 'platform:site:write'];
 const callback = 'http://127.0.0.1:19090/callback';
 let adminCookie = '';
 const protocolCookies = new Map();
@@ -136,8 +137,8 @@ async function main() {
     const provider = new AcceptanceOAuthProvider(scopes);
     const { client } = await connectProvider(provider);
     const discovered = await client.listTools();
-    if (discovered.tools.length !== 12) throw new Error(`Expected 12 tools, got ${discovered.tools.length}`);
-    console.log('1 official SDK OAuth + initialize + 12 tools OK');
+    if (discovered.tools.length !== 14) throw new Error(`Expected 14 tools, got ${discovered.tools.length}`);
+    console.log('1 official SDK OAuth + initialize + 14 tools OK');
 
     await call(client, 'cms_list_models');
     const created = await call(client, 'cms_create_model', definition);
@@ -184,15 +185,78 @@ async function main() {
     } });
     if (!conflict.isError || conflict.structuredContent?.failureCode !== 'CONTENT_REVISION_CONFLICT') throw new Error(`Revision conflict contract missing: ${JSON.stringify(conflict)}`);
     await call(client, 'cms_deactivate_model', { modelKey });
-    console.log('5 stable business error + deactivate OK — all 12 tools called');
+    console.log('5 stable business error + deactivate OK — custom model tools called');
+
+    const guidance = await call(client, 'cms_get_guidance');
+    if (!guidance.skill?.uri || !guidance.skill.revision) throw new Error('Agent guidance has no Skill revision');
+    const resources = await client.listResources();
+    const skillResource = resources.resources.find(item => item.uri === guidance.skill.uri);
+    if (!skillResource || skillResource.mimeType !== 'text/markdown') throw new Error('CMS Skill resource missing');
+    const skill = await client.readResource({ uri: guidance.skill.uri });
+    if (!skill.contents[0].text.includes('cms_execute_record_action') || skill.contents[0]._meta.revision !== guidance.skill.revision) throw new Error('Skill revision/content mismatch');
+    console.log('6 Agent guidance + read-only Skill Resource OK');
+
+    const providerModels = await call(client, 'cms_list_models');
+    for (const key of ['builtin.blog.category', 'builtin.blog.article', 'builtin.site.config']) {
+        if (!providerModels.some(item => item.modelKey === key)) throw new Error(`Built-in provider missing: ${key}`);
+    }
+    const articleDescriptor = await call(client, 'cms_get_model', { modelKey: 'builtin.blog.article' });
+    if (!articleDescriptor.createInputSchema || !articleDescriptor.actions.publish) throw new Error('Built-in article guidance schema missing');
+    const categoryPage = await call(client, 'cms_list_records', { modelKey: 'builtin.blog.category', state: 'all', limit: 50 });
+    const categoryId = categoryPage.items[0]?.native.id;
+    if (!Number.isSafeInteger(categoryId)) throw new Error('No real built-in category available');
+    console.log('7 built-in provider discovery + category read OK');
+
+    const translationGroup = randomUUID();
+    const builtInSlug = `mcp-built-in-${Date.now()}`;
+    const createInput = language => ({
+        commandId: randomUUID(), title: language === 'zh-CN' ? 'MCP 内置文章' : 'MCP built-in article',
+        content: language === 'zh-CN' ? '<p>通过通用 MCP 创建</p>' : '<p>Created through generic MCP</p>',
+        categoryId, language, translationGroup, slug: builtInSlug,
+        summary: language === 'zh-CN' ? '初始摘要' : 'Initial summary',
+    });
+    const zh = await call(client, 'cms_create_record', { modelKey: 'builtin.blog.article', input: createInput('zh-CN') });
+    const en = await call(client, 'cms_create_record', { modelKey: 'builtin.blog.article', input: createInput('en-US') });
+    const revised = await call(client, 'cms_update_record', { modelKey: 'builtin.blog.article', recordKey: zh.recordKey, input: {
+        commandId: randomUUID(), expectedRevision: zh.revision, summary: '通过通用 input 修订',
+    } });
+    for (const record of [revised, en]) {
+        await call(client, 'cms_execute_record_action', { modelKey: 'builtin.blog.article', recordKey: record.recordKey, action: 'publish', input: {
+            commandId: randomUUID(), expectedRevision: record.revision, versionId: record.native.versionId,
+        } });
+    }
+    for (const language of ['zh-CN', 'en-US']) {
+        const publicArticles = await (await request(`${portal}/api/public/articles?language=${language}`)).json();
+        if (!publicArticles.data?.items?.some(item => item.slug === builtInSlug)) throw new Error(`Published built-in article missing: ${language}`);
+    }
+    console.log('8 generic native create/update/publish + public bilingual read OK');
+
+    const siteBefore = await call(client, 'cms_get_record', { modelKey: 'builtin.site.config', recordKey: '_singleton' });
+    const siteConfig = JSON.parse(JSON.stringify(siteBefore.native.config));
+    const defaultLanguage = siteConfig.defaultLanguage;
+    siteConfig.copy[defaultLanguage].description = `MCP site acceptance ${Date.now()}`;
+    const siteInput = {
+        config: siteConfig, expectedRevision: siteBefore.revision,
+        ...(siteBefore.native.presentationRevision !== undefined ? { expectedPresentationRevision: siteBefore.native.presentationRevision } : {}),
+        ...(siteBefore.native.policyRevision !== undefined ? { expectedPolicyRevision: siteBefore.native.policyRevision } : {}),
+    };
+    const siteAfter = await call(client, 'cms_update_record', { modelKey: 'builtin.site.config', recordKey: '_singleton', input: siteInput });
+    const publicSite = await (await request(`${portal}/api/public/site?language=${defaultLanguage}`)).json();
+    if (publicSite.data?.description !== siteConfig.copy[defaultLanguage].description) throw new Error('Public site configuration did not update');
+    if (siteAfter.revision === siteBefore.revision) throw new Error('Site revision did not advance');
+    console.log('9 generic site singleton update + public read OK');
 
     const limitedProvider = new AcceptanceOAuthProvider(['platform:content:read']);
     const limited = await connectProvider(limitedProvider);
-    if ((await limited.client.listTools()).tools.length !== 4) throw new Error('Read-only tool filtering failed');
+    if ((await limited.client.listTools()).tools.length !== 5) throw new Error('Read-only tool filtering failed');
     let scopeError;
     try { await limited.client.callTool({ name: 'cms_create_record', arguments: {} }); }
     catch (error) { scopeError = error; }
     if (scopeError?.data?.failureCode !== 'INSUFFICIENT_SCOPE') throw new Error(`Missing scope error: ${scopeError}`);
+    let siteScopeError;
+    try { await limited.client.callTool({ name: 'cms_get_record', arguments: { modelKey: 'builtin.site.config', recordKey: '_singleton' } }); }
+    catch (error) { siteScopeError = error; }
+    if (siteScopeError?.data?.failureCode !== 'INSUFFICIENT_SCOPE') throw new Error(`Missing site scope rejection: ${siteScopeError}`);
     const adminToken = adminCookie.split(';').find(value => value.trim().startsWith('mosaic_admin_session='))?.split('=')[1];
     if (!adminToken) throw new Error('Admin token unavailable for client revocation');
     const revoked = await request(`${portal}/oauth/clients/${limitedProvider.clientInfo.client_id}/revoke`, {
