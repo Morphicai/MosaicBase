@@ -127,6 +127,7 @@ export class McpService {
         const startTime = Date.now();
         let status: "success" | "failed" = "success";
         let failureCode: string | undefined;
+        let result: unknown;
         try {
             const tool = this.tools.findByName(name);
             if (!tool) throw new Error("tool_not_found");
@@ -134,7 +135,8 @@ export class McpService {
             this.tools.validateToolInput(tool, params);
             const user = await this.loadUser(payload.userId, payload.credentialVersion);
             if (!user) throw new Error("invalid_token");
-            return await this.executeTool(name, params, user, payload.scopes);
+            result = await this.executeTool(name, params, user, payload.scopes);
+            return result;
         } catch (error) {
             status = "failed";
             failureCode = normalizeMcpFailure(error).failureCode;
@@ -150,7 +152,7 @@ export class McpService {
                 clientId: payload.clientId,
                 grantId: payload.grantId,
                 modelKey: typeof params.modelKey === "string" ? params.modelKey : name === "cms_get_guidance" ? "agent-guidance" : undefined,
-                recordKey: typeof params.recordKey === "string" ? params.recordKey : undefined,
+                recordKey: typeof params.recordKey === "string" ? params.recordKey : name === "cms_create_record" && typeof (result as any)?.recordKey === "string" ? (result as any).recordKey : undefined,
             });
         }
     }

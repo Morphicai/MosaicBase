@@ -28,7 +28,7 @@ describe("MCP Streamable HTTP transport", () => {
         currentScopes = ["platform:content:read"];
         currentPerms = ["*"];
         site = { getManaged: jest.fn(async () => ({ config: {}, revision: 0 })), update: jest.fn() };
-        articleApi = { update: jest.fn() };
+        articleApi = { create: jest.fn(async () => ({ id: 42, editRevision: 1, status: "draft" })), update: jest.fn() };
         const oauth = {
             issuer: "https://cms.example.com", resource: "https://cms.example.com/mcp",
             verifyAccessToken: async (token: string) => token === "valid" ? { userId: "1", credentialVersion: 0, scopes: currentScopes, grantId: "grant-1", clientId: "client-1", expiresAt: Math.floor(Date.now() / 1000) + 3600 } : null,
@@ -196,6 +196,21 @@ describe("MCP Streamable HTTP transport", () => {
         expect(content.listRecords).not.toHaveBeenCalled();
         expect(content.getRecord).not.toHaveBeenCalled();
         expect(content.saveRecord).not.toHaveBeenCalled();
+    });
+
+    it("audits the generated built-in article ID without retaining content", async () => {
+        currentScopes = ["platform:content:write"];
+        const created = await rpc({ jsonrpc: "2.0", id: 32, method: "tools/call", params: { name: "cms_create_record", arguments: {
+            modelKey: "builtin.blog.article", input: { commandId: "8d7291bf-b32f-4037-9661-e0f16e73e6de", title: "Draft", content: "<p>private body</p>", categoryId: 1, language: "zh-CN" },
+        } } });
+        expect((await responseBody(created)).result.isError).toBeUndefined();
+        expect(audit.log).toHaveBeenCalledWith(expect.objectContaining({
+            tool: "cms_create_record", modelKey: "builtin.blog.article", recordKey: "42", status: "success",
+        }));
+        const entry = audit.log.mock.calls.map((call: any) => call[0]).find((call: any) => call.tool === "cms_create_record");
+        expect(entry).not.toHaveProperty("input");
+        expect(entry).not.toHaveProperty("result");
+        expect(entry).not.toHaveProperty("content");
     });
 
     it("preserves real article and site revision failures as business results", async () => {
