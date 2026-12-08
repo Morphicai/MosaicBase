@@ -1,7 +1,7 @@
 import express, { Express } from "express";
 import { Server } from "node:http";
 import { AddressInfo } from "node:net";
-import { HttpException } from "@nestjs/common";
+import { ConflictException, HttpException } from "@nestjs/common";
 import { McpService } from "./mcp.service";
 import { McpToolsRegistry } from "./mcp-tools.registry";
 import { BuiltInContentService } from "./built-in-content.service";
@@ -200,14 +200,14 @@ describe("MCP Streamable HTTP transport", () => {
 
     it("preserves real article and site revision failures as business results", async () => {
         currentScopes = ["platform:content:write"];
-        articleApi.update.mockRejectedValue(new HttpException({ code: "CONTENT_REVISION_CONFLICT", message: "CONTENT_REVISION_CONFLICT" }, 409));
+        articleApi.update.mockRejectedValue(new ConflictException({ code: "CONTENT_REVISION_CONFLICT", message: "CONTENT_REVISION_CONFLICT" }));
         const article = await rpc({ jsonrpc: "2.0", id: 30, method: "tools/call", params: { name: "cms_update_record", arguments: {
             modelKey: "builtin.blog.article", recordKey: "1", input: { commandId: "0b0c6cf2-5f62-4d4b-a30d-6c4f26ee16d1", expectedRevision: 1 },
         } } });
         expect((await responseBody(article)).result).toMatchObject({ isError: true, structuredContent: { failureCode: "CONTENT_REVISION_CONFLICT" } });
 
         currentScopes = ["platform:site:write"];
-        site.update.mockRejectedValue(new HttpException("SITE_REVISION_CONFLICT", 409));
+        site.update.mockRejectedValue(new ConflictException("SITE_REVISION_CONFLICT"));
         const siteResponse = await rpc({ jsonrpc: "2.0", id: 31, method: "tools/call", params: { name: "cms_update_record", arguments: {
             modelKey: "builtin.site.config", recordKey: "_singleton", input: { config: {}, expectedRevision: 1 },
         } } });

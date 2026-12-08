@@ -1,4 +1,4 @@
-import { HttpException } from "@nestjs/common";
+import { ConflictException, HttpException } from "@nestjs/common";
 import { normalizeMcpFailure } from "./mcp-errors";
 
 describe("MCP error normalization", () => {
@@ -22,6 +22,7 @@ describe("MCP error normalization", () => {
     it("normalizes object code and string Nest conflict responses", () => {
         expect(normalizeMcpFailure(new HttpException({ code: "CONTENT_REVISION_CONFLICT" }, 409))).toMatchObject({ kind: "business", failureCode: "CONTENT_REVISION_CONFLICT" });
         expect(normalizeMcpFailure(new HttpException("SITE_REVISION_CONFLICT", 409))).toMatchObject({ kind: "business", failureCode: "SITE_REVISION_CONFLICT" });
+        expect(normalizeMcpFailure(new ConflictException("SITE_REVISION_CONFLICT"))).toMatchObject({ kind: "business", failureCode: "SITE_REVISION_CONFLICT" });
         expect(normalizeMcpFailure(new HttpException("lowercase internal detail", 500))).toMatchObject({ kind: "internal", failureCode: "MCP_INTERNAL_ERROR" });
     });
 });
