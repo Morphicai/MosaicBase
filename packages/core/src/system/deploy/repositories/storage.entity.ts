@@ -1,5 +1,6 @@
 import { Column, CreateDateColumn, Entity, Index, JoinColumn, ManyToOne, PrimaryColumn, UpdateDateColumn } from "typeorm";
 import type { ProviderNamespace, RepositoryProviderKind } from "@mosaic-base/repository-provider";
+import { GitHubAppFlowEntity } from "./github-app.entity";
 
 export type RepositoryGrantState = "pending" | "registered" | "verified" | "revoke-pending" | "revoked";
 
@@ -16,7 +17,7 @@ export class RepositoryConnectionEntity extends RepositoryRecord {
     @Column({ type: "varchar", length: 16 }) provider: RepositoryProviderKind;
     @Column({ name: "base_url", type: "varchar", length: 255 }) baseUrl: string;
     @Column({ name: "instance_key", type: "varchar", length: 64 }) instanceKey: string;
-    @Column({ name: "auth_mode", type: "varchar", length: 24 }) authMode: "access-token";
+    @Column({ name: "auth_mode", type: "varchar", length: 24 }) authMode: "access-token" | "github-app";
     @Column({ name: "credential_ref", type: "varchar", length: 128 }) credentialRef: string;
     @Column({ name: "namespaces_json", type: "simple-json" }) namespaces: ProviderNamespace[];
     @Column({ name: "operators_json", type: "simple-json" }) operators: string[];
@@ -103,4 +104,4 @@ export class RepositoryCreateReceiptEntity extends RepositoryRecord {
 }
 
 export const REPOSITORY_ENTITIES = [RepositoryConnectionEntity, ManagedRepositoryEntity, RepositoryGrantEntity,
-    RepositoryGrantKeyEntity, RepositoryCreateReceiptEntity];
+    RepositoryGrantKeyEntity, RepositoryCreateReceiptEntity, GitHubAppFlowEntity];

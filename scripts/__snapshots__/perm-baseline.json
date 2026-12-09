@@ -1,6 +1,6 @@
 {
   "counts": {
-    "total": 589,
+    "total": 594,
     "admin": 317,
     "codes": 67
   },
@@ -1926,6 +1926,8 @@
       "mosaic-core GET /public/site/extensions",
       "mosaic-core GET /public/zone-routes",
       "mosaic-core GET /setup/status",
+      "mosaic-core GET /system/deploy/repositories/github/callback",
+      "mosaic-core GET /system/deploy/repositories/github/setup",
       "mosaic-core GET /system/services/entries",
       "mosaic-core GET /system/workbench/summary",
       "mosaic-core GET /user-data/:collection",
@@ -1971,6 +1973,7 @@
       "mosaic-core POST /public/form/:slug/entries",
       "mosaic-core POST /setup/initialize",
       "mosaic-core POST /system/deploy/apps/:id/deploy",
+      "mosaic-core POST /system/deploy/repositories/github/webhook/:flowId",
       "mosaic-core POST /update/token",
       "mosaic-core PUT /dictionary/:collection/:key",
       "mosaic-core PUT /manage/content/app/:appKey/grants",
@@ -2088,6 +2091,7 @@
       "mosaic-core GET /auth/onboarding/integrations",
       "mosaic-core GET /auth/onboarding/integrations/:integrationKey/methods",
       "mosaic-core GET /auth/onboarding/sources/:sourceType/:sourceKey/checks",
+      "mosaic-core GET /system/deploy/repositories/github/flows",
       "mosaic-core PATCH /system/deploy/repositories/connections/:id",
       "mosaic-core POST /auth/control/admin-identities",
       "mosaic-core POST /auth/control/admin-identities/:adminIdentityId/revoke",
@@ -2123,6 +2127,7 @@
       "mosaic-core POST /auth/trials/realms/:realmKey/begin",
       "mosaic-core POST /oauth/clients/:clientId/revoke",
       "mosaic-core POST /system/deploy/repositories/connections",
+      "mosaic-core POST /system/deploy/repositories/github/flows",
       "mosaic-core PUT /user/:id/super-admin",
       "partner-service DELETE /partners/:partnerId/clear-data",
       "partner-service DELETE /partners/clear-all-data",

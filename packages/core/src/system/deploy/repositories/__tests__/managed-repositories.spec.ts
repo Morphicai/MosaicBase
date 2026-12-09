@@ -16,6 +16,7 @@ import { DeployTargetService } from "../../targets/deploy-target.service";
 import { ManagedRepositoriesService } from "../managed-repositories.service";
 import { RepositoryGrantsService } from "../repository-grants.service";
 import { ManagedRepositoryEntity, REPOSITORY_ENTITIES, RepositoryConnectionEntity, RepositoryCreateReceiptEntity, RepositoryGrantEntity, RepositoryGrantKeyEntity } from "../storage.entity";
+import { GitHubAppFlowEntity } from "../github-app.entity";
 
 const admin = { id: "1", type: UserType.SUPER_ADMIN };
 const writer = { id: "2", type: UserType.ORDINARY_USER };
@@ -71,7 +72,7 @@ describe("managed repositories on SQLite", () => {
         } as unknown as SecretsService;
         const logs = { createLog: jest.fn(async () => null) } as unknown as OperationLogService;
         service = new ManagedRepositoriesService(db.getRepository(RepositoryConnectionEntity), db.getRepository(ManagedRepositoryEntity),
-            db.getRepository(RepositoryCreateReceiptEntity), db.getRepository(RepositoryGrantEntity), secrets, logs,
+            db.getRepository(RepositoryCreateReceiptEntity), db.getRepository(RepositoryGrantEntity), db.getRepository(GitHubAppFlowEntity), secrets, logs,
             (() => supplier) as typeof createRepositoryProvider);
         const targets = { get: jest.fn(async (targetId) => ({ targetId, state: "active" })) } as unknown as DeployTargetService;
         grants = new RepositoryGrantsService(db.getRepository(RepositoryGrantEntity), db.getRepository(RepositoryGrantKeyEntity), service, targets, secrets, logs);

@@ -74,8 +74,11 @@ from evaluation to production in four scenes.
 | Naming and brand | [package and technical identifiers](NAMING.md), [Mosaic Base brand](BRAND.md) |
 | Documentation maintenance rules | [documentation governance](DOCUMENTATION.md) |
 
-There are no published public SDK packages, image tags or hosted demos yet. Default installs build
-from source; release scope, accepted work and remaining public delivery are tracked in the
+The source repository and GHCR images are public. `latest`, `sha-<12>` and versioned image tags
+are anonymously readable; image version tags omit the Git tag's leading `v`. Public npm packages,
+GitHub Releases and an accepted official read-only demo are not available yet. A reachable
+development experience site is not the official demo. Release scope, accepted work and remaining
+public delivery are tracked in the
 [main requirements status table](PUBLIC_BUILD_REQUIREMENTS.md#9-整体任务进度) (Chinese).
 
 The sections below are annotated **reference lists**; the task tables above are the quick entry

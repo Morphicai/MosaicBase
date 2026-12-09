@@ -12,6 +12,7 @@ import { DeployableAppEntity } from "../entities/deployable-app.entity";
 import { deploymentWriteLock } from "../apps/deployable-app-lock";
 import { databaseTransaction } from "../../../shared/database/transaction";
 import { ManagedRepositoryEntity, RepositoryConnectionEntity, RepositoryCreateReceiptEntity, RepositoryGrantEntity, RepositoryGrantState } from "./storage.entity";
+import { GitHubAppFlowEntity } from "./github-app.entity";
 
 export const REPOSITORY_PROVIDER_FACTORY = Symbol("REPOSITORY_PROVIDER_FACTORY");
 export interface RepositoryActor { id: string; type?: UserType }
@@ -45,6 +46,7 @@ export class ManagedRepositoriesService {
         @InjectRepository(ManagedRepositoryEntity) private readonly repositories: Store<ManagedRepositoryEntity>,
         @InjectRepository(RepositoryCreateReceiptEntity) private readonly receipts: Store<RepositoryCreateReceiptEntity>,
         @InjectRepository(RepositoryGrantEntity) private readonly grants: Store<RepositoryGrantEntity>,
+        @InjectRepository(GitHubAppFlowEntity) private readonly githubApps: Store<GitHubAppFlowEntity>,
         private readonly secrets: SecretsService,
         private readonly logs: OperationLogService,
         @Inject(REPOSITORY_PROVIDER_FACTORY) private readonly factory: typeof createRepositoryProvider,
@@ -89,6 +91,7 @@ export class ManagedRepositoriesService {
         const row = await this.requireConnection(actor, id, true);
         const operators = input.operatorIds === undefined ? row.operators : this.operatorIds(input.operatorIds);
         if (input.credentialToken !== undefined) {
+            if (row.provider === "github") throw new BadRequestException("GITHUB_APP_CREDENTIAL_ROTATION_UNSUPPORTED");
             const candidate = this.candidate(row.provider, row.baseUrl, input.credentialToken);
             const identity = await this.remote(() => candidate.inspectConnection());
             if (identity.id !== row.identityId) throw new ConflictException("REPO_CONNECTION_IDENTITY_CHANGED");
@@ -99,6 +102,10 @@ export class ManagedRepositoriesService {
             row.identityName = identity.username;
         }
         row.operators = operators;
+        if (row.provider === "github" && input.enabled === true) {
+            const app = await this.githubApps.findOne({ connectionId: row.id });
+            if (!app || app.state !== "installed") throw new ConflictException("GITHUB_APP_REVOKED");
+        }
         row.enabled = input.enabled ?? row.enabled;
         await this.connections.save(row);
         await this.audit(actor, "connection-updated", { connectionId: id });
@@ -115,7 +122,8 @@ export class ManagedRepositoriesService {
             row.identityName = identity.username;
             row.lastCheckCode = "IDENTITY_VERIFIED";
         } catch (e) {
-            row.lastCheckCode = e instanceof RepositoryProviderError ? e.code : "IDENTITY_MISMATCH";
+            row.lastCheckCode = e instanceof RepositoryProviderError ? e.code
+                : e instanceof Error && /^[A-Z][A-Z0-9_]{0,39}$/.test(e.message) ? e.message : "IDENTITY_MISMATCH";
         }
         row.lastCheckedAt = new Date();
         await this.connections.save(row);
@@ -385,6 +393,14 @@ export class ManagedRepositoriesService {
     }
 
     private provider(row: RepositoryConnectionEntity) {
+        if (row.provider === "github") return this.factory(row.provider, { baseUrl: row.baseUrl,
+            assertRepositoryScope: repo => this.assertNamespace(row, repo.namespace.id), credential: async () => {
+                const app = await this.githubApps.findOne({ connectionId: row.id });
+                if (!app || app.state !== "installed" || !app.appId || !app.installationId || !app.privateKeyRef)
+                    throw new ForbiddenException("GITHUB_APP_REVOKED");
+                return { kind: "github-app", appId: app.appId, installationId: app.installationId,
+                    privateKey: await this.secrets.resolve(app.privateKeyRef, defaultEnvironment, "github-app:" + app.id) };
+            } });
         return this.factory(row.provider, { baseUrl: row.baseUrl, assertRepositoryScope: repo => this.assertNamespace(row, repo.namespace.id),
             credential: async () => ({ kind: "access-token",
             token: await this.secrets.resolve(row.credentialRef, defaultEnvironment, "repo-provider:" + row.id) }) });

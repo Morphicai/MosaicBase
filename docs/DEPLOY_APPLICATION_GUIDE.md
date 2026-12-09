@@ -8,16 +8,18 @@
 
 | 手上有什么 | 从哪里开始 | Coolify 怎么获取 |
 | --- | --- | --- |
-| **Mosaic 托管的 Git 仓库**，来自 Gitea 或 GitLab | 在「交付 → 仓库」连接代码平台并绑定仓库；在「应用部署」直接选仓库和分支 | 由 Mosaic 按「仓库 × 部署目标」管理只读 Deploy Key，Coolify 通过 SSH 拉取并构建 |
+| **Mosaic 托管的 Git 仓库**，来自 GitHub、Gitea 或 GitLab | 在「交付 → 仓库」连接代码平台并绑定仓库；在「应用部署」直接选仓库和分支 | 由 Mosaic 按「仓库 × 部署目标」管理只读 Deploy Key，Coolify 通过 SSH 拉取并构建 |
 | **公开 Git 仓库**，如公开的 GitHub、GitLab 或 Gitea 仓库 | 在「发布来源」登记公开 Git 地址，再在「应用部署」选已登记来源 | 通过 HTTP/HTTPS 无凭据拉取并构建 |
 | **私有 Git 仓库**，托管在支持只读 Deploy Key 的 Git 平台 | 在「发布来源」登记 SSH 地址，签发 Deploy Key，将公钥添加到代码平台，再注册应用 | 通过 SSH 用对应私钥拉取并构建 |
 | **已构建的容器镜像**，如 Docker Hub 或 GHCR 镜像 | 在「发布来源」登记镜像地址，再在部署声明中指定镜像标签 | 直接拉镜像；私有镜像须由目标具备拉取权限，当前登记表单不配置镜像仓库账号 |
 
-Gitea 和 GitLab 的连接统一在「仓库」管理，通过 Access Token 授权，并受管理员配置的组织或群组范围限制。内置 `forge` 仍是可选的 Gitea 服务，已有 Forge API 和脚本可以继续使用。GitHub 通过通用 Git 地址或 Deploy Key 使用；镜像在「发布来源」管理。
+Gitea 和 GitLab 的连接通过 Access Token 授权，并受管理员配置的组织或群组范围限制。GitHub 使用专用 App Manifest 流程：超级管理员在「仓库」创建 App，Core 将私钥、OAuth client secret 和可选 webhook secret 写入 secrets-management，再把 App 安装到指定组织。只有安装完成后才出现连接和仓库选择器；App 权限为 Contents: read、Metadata: read、Administration: write，后者用于注册只读 Deploy Key。内置 `forge` 仍是可选的 Gitea 服务，已有 Forge API 和脚本可以继续使用；镜像在「发布来源」管理。
+
+创建和安装是 GitHub 到浏览器的重定向，非生产环境可使用 loopback 地址完成，不需要 GitHub 主动访问 Core。只有启用 webhook 时，Core 才必须有 GitHub 可访问的公网 API 地址；关闭「启用公网 webhook」时，Manifest 不配置 webhook，私网或本地实例仍可发现仓库、读取分支和声明、注册应用并手动发布。GitHub App 凭据和 installation token 不会传给 Coolify，供应商只收到 Mosaic 下发的 Deploy Key 私钥。
 
 ## 从托管仓库注册
 
-1. 进入「交付 → 仓库」。由超级管理员连接 Gitea 或 GitLab，填写平台地址、Access Token 和授权组织或群组，分配仓库操作员。绑定一个已有仓库，或创建私有空仓库后用 Git 推送代码。
+1. 进入「交付 → 仓库」。GitHub 选择「创建 GitHub App」，填写组织、Core API 地址和操作员，创建后按页面引导安装；Gitea 或 GitLab 则填写平台地址、Access Token 和授权组织或群组。绑定一个已有仓库，或创建私有空仓库后用 Git 推送代码。
 2. 在待发布分支的根目录提交 `mosaic.app.yaml`。托管仓库使用 `source: { type: git-deploykey }`；省略 `url` 和 `branch` 时，Mosaic 使用绑定仓库的 SSH 地址和表单选中的分支。显式填写则应一致。
 3. 到「交付 → 应用部署 → 注册应用」，选「从仓库注册」，或在仓库详情点「注册应用」预选当前仓库。空仓库推送初始提交后，先刷新仓库信息。选好分支后点「读取部署声明」，核对连接名、仓库路径、环境和域名；可展开查看原始声明和提交 SHA。若分支已推进，重新读取声明；若仓库或分支失效，请从刷新后的选项重新选择。
 4. 同一仓库最多有一条由 Mosaic 管理的发布来源，多个应用可以复用，各自的注册分支保留在应用声明中。有权限的用户能在应用页看到仓库路径和注册分支。绑定仓库只建立仓库管理记录；没有部署目标也可以完成应用注册。

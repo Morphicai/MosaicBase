@@ -15,19 +15,31 @@ For the four release source types and click-by-click instructions, see the
    not a supported path.
 2. The client provides Mosaic Base, a Coolify target, a code repository and a deployment
    environment (for example `prod`). Point the application domain at the provider's ingress.
-   Private repositories on Gitea (the optional `forge` profile) and GitLab.com are verified.
-   Public Git URLs and private repositories with manually registered Deploy Keys are also supported.
-   GitHub App and GitLab OAuth onboarding are separate work. See the
-   [app deployment walkthrough](../deploy/README.md#app-deployment-optional).
+   Private repositories on Gitea (the optional `forge` profile), GitLab.com and GitHub are verified.
+   GitHub App Manifest onboarding, installation-scoped repository discovery and read-only Deploy
+   Keys passed real organization acceptance on 2026-12-09, including a manual Coolify deployment
+   to `healthy`. Public Git URLs and private repositories with manually registered Deploy Keys are
+   also supported. See the [app deployment walkthrough](../deploy/README.md#app-deployment-optional)
+   and [GitHub acceptance record](../openspec/changes/deployment-control-plane/verification.md#2026-12-09-github-私有仓真实部署).
 3. A client contact with deployment rights triggers the deploy (there is no push-to-deploy yet —
    it is planned for the second phase). **The contractor needs no Mosaic account at any point.**
 4. Schedule and retain off-host snapshots if the platform owns the data. The
    [snapshot script](../scripts/platform-backup.sh) can capture the Mosaic SQLite database and
    forge data directory when configured. It does not schedule itself or verify restoration.
 
+The 2026-12-09 GitHub acceptance cleanup remains partial: the Coolify token lacked delete
+permission, so application deletion returned `403`; the test application was stopped, but its
+record and isolated project remain. The private GitHub repository remains as a fixture. The GitHub
+App was uninstalled and deleted, its Deploy Key was revoked, and the organization policy was
+restored to `Disabled`.
+
 ## Set up the delivery workspace
 
-1. In **Delivery → Repositories**, connect Gitea or GitLab and bind a repository.
+1. In **Delivery → Repositories**, connect GitHub, Gitea or GitLab and bind a repository.
+   GitHub uses **Create GitHub App** followed by installation into the selected organization.
+   Creation and installation are GitHub-to-browser redirects; non-production loopback callbacks
+   are supported. Only enabled webhooks require a Core public API URL reachable by GitHub. Disable
+   public webhooks on private networks to use explicit manual publishing instead.
    In **Application deployment → Configure application**, select the repository
    and branch, preview `mosaic.app.yaml`, then confirm. Mosaic creates or reuses
    the release source automatically. No deployment target is needed to register.

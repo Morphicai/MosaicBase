@@ -122,4 +122,4 @@ The [registry acceptance](MF_REGISTRY.md#verify-locally) checks real Browser and
 | Runtime | Zone/API/controlled admin, SSR/CSR with request identity isolation, missing module/export failure and explicit recovery |
 | Updates | Own image and MF builds, whole-package activation and rollback, browser refresh/Node restart, retained business volumes and disable isolation |
 | Verified environments | Local dual HTTPS, Linux arm64, Node 22, SQLite/local storage, no Redis by default; consumers hold no persistent business data |
-| Out of scope for now | Public npm/image releases, customer servers or public Zeabur, additional runtime combinations and real cloud authorization — not covered by the local acceptance above |
+| Out of scope for now | Public npm publishing, customer-server deployments, additional runtime combinations and real cloud authorization — not covered by the local acceptance above. Public GHCR images do not publish these SDK tarballs or turn this local kit into an npm release |

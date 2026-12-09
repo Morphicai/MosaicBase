@@ -37,3 +37,18 @@ test("forwards only supported repository operations and does not accept caller-s
   assert.deepEqual(JSON.parse(String((call[1] as RequestInit).body)), { targetId: "4" });
   await assert.rejects(repositoryManagement(new Request(origin), prefix + "/unknown", admin, token, origin), { kind: "notFound" });
 });
+
+test("GitHub Manifest onboarding is super-admin only and derives the return origin on the server", async t => {
+  const route = prefix + "/github/flows";
+  const body = { name: "acme-github", organization: "acme", publicApiUrl: "https://platform.example.test/api", webhookEnabled: false,
+    operatorIds: ["2"], adminOrigin: "https://attacker.invalid", credentialRef: "attacker-input" };
+  const request = new Request(origin + "/api/" + route, { method: "POST", headers: { origin, "Content-Type": "application/json" }, body: JSON.stringify(body) });
+  await assert.rejects(repositoryManagement(request, route, writer, token, origin), { kind: "forbidden" });
+  const mock = t.mock.method(globalThis, "fetch", async () => Response.json({ code: 200, data: { state: "creating" } }));
+  const response = await repositoryManagement(request, route, admin, token, origin);
+  assert.deepEqual(await response.json(), { state: "creating" });
+  const call = mock.mock.calls[0].arguments;
+  assert.match(String(call[0]), /\/system\/deploy\/repositories\/github\/flows$/);
+  assert.deepEqual(JSON.parse(String((call[1] as RequestInit).body)), { name: "acme-github", organization: "acme",
+    publicApiUrl: "https://platform.example.test/api", webhookEnabled: false, operatorIds: ["2"], adminOrigin: origin });
+});

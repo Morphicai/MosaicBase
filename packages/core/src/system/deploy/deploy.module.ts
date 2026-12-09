@@ -27,6 +27,8 @@ import { REPOSITORY_ENTITIES } from "./repositories/storage.entity";
 import { ManagedRepositoriesService, REPOSITORY_PROVIDER_FACTORY } from "./repositories/managed-repositories.service";
 import { ManagedRepositoriesController } from "./repositories/managed-repositories.controller";
 import { RepositoryGrantsService } from "./repositories/repository-grants.service";
+import { GitHubAppsController } from "./repositories/github-app.controller";
+import { GITHUB_APP_CLIENT, githubAppClient, GitHubAppsService } from "./repositories/github-app.service";
 import { DeployInput } from "./contract/supplier-contract";
 
 const driverRegistryProvider = {
@@ -75,8 +77,10 @@ const driverRegistryProvider = {
         // 测试构造 CodeSourceService 时可注入内存传输的实例。
         { provide: ForgeProvider, useValue: new ForgeProvider() },
         { provide: REPOSITORY_PROVIDER_FACTORY, useValue: createRepositoryProvider },
+        { provide: GITHUB_APP_CLIENT, useValue: githubAppClient },
         ManagedRepositoriesService,
         RepositoryGrantsService,
+        GitHubAppsService,
         CodeSourceService,
         AppRegistrationService,
         DeploymentProjectionService,
@@ -85,7 +89,7 @@ const driverRegistryProvider = {
         DeployHealthEvents,
         DeployHealthService,
     ],
-    controllers: [DeployController, ManagedRepositoriesController],
+    controllers: [DeployController, ManagedRepositoriesController, GitHubAppsController],
     exports: [DeployTargetService, DeploymentOrchestrationService, DeployIntegrationService, DeployHealthService],
 })
 export class DeployModule {}

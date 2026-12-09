@@ -2,10 +2,16 @@ import { matches } from "@mosaic-base/permission";
 import { core, CoreError } from "./core";
 
 export interface RepositoryConnectionItem {
-  id: string; name: string; provider: "gitea" | "gitlab"; baseUrl: string; enabled: boolean;
+  id: string; name: string; provider: "gitea" | "github" | "gitlab"; baseUrl: string; enabled: boolean;
   namespaces: { id: string; path: string }[]; identityName: string;
   operatorIds?: string[]; lastCheckCode: string | null;
 }
+export interface GitHubAppFlowItem {
+  id: string; name: string; organization: string; state: string; appId: string | null; appSlug: string | null;
+  installationId: string | null; connectionId: string | null; webhookMode: "webhook" | "manual";
+  webhookUrl: string; lastError: string | null; expiresAt: string; installUrl: string | null;
+}
+export interface GitHubAppStart extends GitHubAppFlowItem { creationUrl: string; manifest: Record<string, unknown> }
 export interface RepositoryItem {
   id: string; connectionId: string; remoteId: string; path: string; description: string; visibility: string;
   connectionName?: string;
@@ -24,6 +30,7 @@ const id = "[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}";
 const readPath = new RegExp("^/(?:connections|" + id + "(?:/(?:branches|commits|manifest))?|connections/" + id + "/(?:discover|receipts/" + id + "))$");
 const writeRoutes: Record<string, [RegExp, string[]][]> = {
   POST: [
+    [/^\/github\/flows$/, ["name", "organization", "publicApiUrl", "webhookEnabled", "operatorIds"]],
     [/^\/connections$/, ["name", "provider", "baseUrl", "credentialToken", "namespaces", "operatorIds"]],
     [new RegExp("^/connections/" + id + "/create$"), ["namespaceId", "name", "description", "requestId"]],
     [new RegExp("^/connections/" + id + "/bind$"), ["remoteId"]],
@@ -37,23 +44,24 @@ const writeRoutes: Record<string, [RegExp, string[]][]> = {
   DELETE: [[new RegExp("^/" + id + "(?:/grants/" + id + ")?$"), []]],
 };
 
-export async function repositoryWorkspace(token: string) {
-  const [connections, repositories] = await Promise.all([
+export async function repositoryWorkspace(token: string, includeGitHubFlows = false) {
+  const [connections, repositories, githubFlows] = await Promise.all([
     core<RepositoryConnectionItem[]>(repositoryPath + "/connections", token),
     core<RepositoryItem[]>(repositoryPath, token),
+    includeGitHubFlows ? core<GitHubAppFlowItem[]>(repositoryPath + "/github/flows", token) : Promise.resolve([]),
   ]);
-  return { connections, repositories };
+  return { connections, repositories, githubFlows };
 }
 
 export async function repositoryManagement(request: Request, route: string, user: { perms: string[]; type?: number }, token: string, origin: string) {
   const path = route.slice("deploy/repositories".length);
   const read = request.method === "GET";
-  const allowed = read ? path === "" || readPath.test(path) : writeRoutes[request.method]?.find(([pattern]) => pattern.test(path));
+  const allowed = read ? path === "" || path === "/github/flows" || readPath.test(path) : writeRoutes[request.method]?.find(([pattern]) => pattern.test(path));
   if (!allowed) throw new CoreError("notFound", 404);
   if (!user.perms.some(held => matches(held, read ? "platform:deploy:read" : "platform:deploy:write")))
     throw new CoreError("forbidden", 403);
   if (!read && request.headers.get("origin") !== origin) throw new CoreError("forbidden", 403);
-  if (!read && (path === "/connections" || request.method === "PATCH" && path.startsWith("/connections/")) && user.type !== 0)
+  if ((path.startsWith("/github/") || !read && (path === "/connections" || request.method === "PATCH" && path.startsWith("/connections/"))) && user.type !== 0)
     throw new CoreError("forbidden", 403);
 
   let body: Record<string, unknown> | undefined;
@@ -65,6 +73,7 @@ export async function repositoryManagement(request: Request, route: string, user
       const parsed = JSON.parse(raw);
       if (typeof parsed !== "object" || !parsed || Array.isArray(parsed)) throw new Error();
       body = Object.fromEntries(Object.entries(parsed).filter(([key]) => allowed[1].includes(key)));
+      if (path === "/github/flows") body.adminOrigin = origin;
     } catch { throw new CoreError("validation", 400); }
   }
   const query = new URLSearchParams();

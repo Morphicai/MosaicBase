@@ -18,9 +18,9 @@ on one shared base.</p>
 
 ![AI-native business platform base — business capability grows as tiles on one shared base](docs/assets/base-tiles.svg)
 
-> Status: preparing the first public alpha. The repository is still private and there are no
-> published images or npm packages yet — installs build from source. See
-> [Status & limitations](#status--limitations).
+> Status: the source repository and GHCR images are public. Git tags and versioned image tags
+> exist, but the full same-version Public Build, GitHub Releases, public npm packages and an
+> accepted official read-only demo remain pending. See [Status & limitations](#status--limitations).
 
 ## What is Mosaic Base
 
@@ -120,8 +120,9 @@ docker run -d --name mosaic \
 - **Default site**: <http://localhost:8086>
 - **Admin console**: <http://localhost:8090> — open `/setup` to create the administrator
 
-GHCR image (published by CI): `ghcr.io/morphicai/mosaic:latest` —
-use `docker run … ghcr.io/morphicai/mosaic:latest` once available.
+GHCR image (publicly readable): `ghcr.io/morphicai/mosaic:latest` — replace `mosaic:latest` in
+the command above to use the prebuilt image. Image version tags omit the Git tag's leading `v`
+(for example, Git tag `v1.1.10` maps to image tag `1.1.10`).
 
 **Next steps after evaluation**: [SDK guide](docs/SDK.md) to call platform APIs,
 [application integration](docs/APPLICATIONS.md) to build a standalone app,
@@ -142,8 +143,8 @@ chmod +x stack.sh && mkdir -p deploy && mv stack.sh deploy/
 MOSAIC_STACK_IMAGES=1 MOSAIC_IMAGE_TAG=latest deploy/stack.sh   # pull + start + wait until healthy
 ```
 
-Pin a specific release with `MOSAIC_IMAGE_TAG=v0.1.0` for production; use `sha-<commit>`
-for reproducible environments. The launcher generates `.env` with independent random secrets
+Pin a specific release with `MOSAIC_IMAGE_TAG=1.1.10` for production; use `sha-<commit>`
+for reproducible environments. GHCR version tags omit the Git tag's leading `v`. The launcher generates `.env` with independent random secrets
 (values are never echoed), starts the stack and waits for health.
 
 ### From source (developer iteration)
@@ -220,8 +221,13 @@ in Chinese and are marked (Chinese) where this index links to them. Docs mainten
 
 ## Status & limitations
 
-- The first public alpha is **not released yet**: the repository is private; no published images,
-  public npm packages, hosted demos or support windows exist. Installs build from source.
+- Source code and GHCR images are public, but the full first Public Build is **not accepted yet**.
+  Git tags `v1.0.0`–`v1.1.10` and publicly readable GHCR `latest`, `sha-<12>` and version tags
+  exist; GitHub Releases and public npm packages do not. Main has advanced beyond `v1.1.10`, and
+  neither tags nor a successful image smoke test replace the same-version A-01–A-12 acceptance.
+- The public development experience site is not an accepted official read-only demo. The official
+  demo still needs its own same-version, anonymous read-only, Setup-closed and data-boundary
+  acceptance. No administrator account is published.
 - The default Compose configuration uses PostgreSQL, local media storage and database-backed auth
   state. Redis is optional. See [self-hosting](docs/SELF_HOSTING.md) for startup and recovery.
 - Deferred by decision: AI translation, partner/marketing/order

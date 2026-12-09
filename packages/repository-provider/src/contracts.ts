@@ -1,5 +1,6 @@
-export type RepositoryProviderKind = "gitea" | "gitlab";
-export type RepositoryCredential = { kind: "access-token" | "oauth"; token: string };
+export type RepositoryProviderKind = "gitea" | "github" | "gitlab";
+export type RepositoryCredential = { kind: "access-token" | "oauth"; token: string }
+    | { kind: "github-app"; appId: string; installationId: string; privateKey: string };
 
 export interface ProviderConnection {
     baseUrl: string;

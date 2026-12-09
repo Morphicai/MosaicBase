@@ -4,15 +4,16 @@ Names at a glance: images are `ghcr.io/morphicai/mosaic-*` (single image:
 `ghcr.io/morphicai/mosaic`); the repository is **MosaicBase**. Full table:
 [NAMING](NAMING.md).
 
-Build and run the default Mosaic Base installation from source — no published images required.
-This guide covers the default CMS stack, installation, first-run setup, optional add-ons, and the
-configuration contract for domains and ports.
+Build Mosaic Base from source or use the publicly readable GHCR images. This guide covers the
+default CMS stack, installation, first-run setup, optional add-ons, and the configuration contract
+for domains and ports.
 
 The default configuration uses Node 22, PostgreSQL, local media storage and database-backed auth
 state. Redis 7.4.11 is an optional add-on. Scope and evidence live in the
-[overall status table](PUBLIC_BUILD_REQUIREMENTS.md) (Chinese). No release tag, published image or
-public demo exists yet, so public HTTPS and a final same-version candidate still need their own
-verification.
+[overall status table](PUBLIC_BUILD_REQUIREMENTS.md) (Chinese). Git tags and GHCR image tags exist,
+but GitHub Releases, the official read-only demo and the final same-version A-01–A-12 candidate
+acceptance remain incomplete. Single-image resource, security and full functional acceptance also
+remain open; a successful CI smoke test or a reachable development site does not close them.
 
 ## Deployment modes at a glance
 
@@ -142,12 +143,13 @@ curl -fsSL -o docker-compose.cms.yml https://raw.githubusercontent.com/Morphicai
 curl -fsSL -o docker-compose.image.yml https://raw.githubusercontent.com/Morphicai/MosaicBase/main/docker-compose.image.yml
 curl -fsSL -o stack.sh https://raw.githubusercontent.com/Morphicai/MosaicBase/main/deploy/stack.sh
 chmod +x stack.sh && mkdir -p deploy && mv stack.sh deploy/
-MOSAIC_STACK_IMAGES=1 MOSAIC_IMAGE_TAG=v0.1.0 deploy/stack.sh
+MOSAIC_STACK_IMAGES=1 MOSAIC_IMAGE_TAG=1.1.10 deploy/stack.sh
 ```
 
 Pin `MOSAIC_IMAGE_TAG` to a version for production; use `sha-<commit>` for reproducible
-environments; `latest` is convenience for evaluation. The launcher generates `.env` with
-independent random secrets and starts the stack.
+environments; `latest` is convenience for evaluation. GHCR version tags omit the Git tag's leading
+`v` (Git tag `v1.1.10` → image tag `1.1.10`). The launcher generates `.env` with independent random
+secrets and starts the stack.
 
 ### From source (developer iteration)
 

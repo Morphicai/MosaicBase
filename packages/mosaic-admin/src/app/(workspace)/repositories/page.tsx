@@ -26,7 +26,7 @@ export default async function RepositoriesPage() {
 }
 async function RepositoryContent({ token, t, canWrite, canConnect }: { token: string; t: Dictionary; canWrite: boolean; canConnect: boolean }) {
   try {
-    const [data, deployment] = await Promise.all([repositoryWorkspace(token), deployWorkspace(token)]);
+    const [data, deployment] = await Promise.all([repositoryWorkspace(token, canConnect), deployWorkspace(token)]);
     const targets = deployment.targets.filter(target => target.state === "active").map(({ targetId, name }) => ({ targetId, name }));
     return <RepositoriesManager initial={data} targets={targets} labels={t.repositoryUi} canWrite={canWrite} canConnect={canConnect} />;
   } catch (error) {

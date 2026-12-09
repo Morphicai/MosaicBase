@@ -12,8 +12,9 @@
 
 ![AI Native 业务通用底座——业务能力像拼块一样生长在公共基座上](../docs/assets/base-tiles.svg)
 
-> 状态：首次公开 alpha 准备中。仓库当前仍为私有，没有已发布的镜像或 npm 包——
-> 安装一律从源码构建。详见英文版 [Status & limitations](../README.md#status--limitations)。
+> 状态：源码仓库与 GHCR 镜像已公开，Git 标签和版本镜像标签已存在；完整同版本 Public Build、
+> GitHub Releases、公开 npm 包及已验收的官方只读演示仍未完成。详见英文版
+> [Status & limitations](../README.md#status--limitations)。
 
 ## 这是什么
 
@@ -64,7 +65,8 @@ docker run -d --name mosaic \
 - **默认站点**：`http://localhost:8086`
 - **管理后台**：`http://localhost:8090` — 打开 `/setup` 创建管理员
 
-GHCR 镜像（CI 发布后可用）：`ghcr.io/morphicai/mosaic:latest`。
+GHCR 预构建镜像已可匿名读取：`ghcr.io/morphicai/mosaic:latest`。镜像版本标签不带 Git 标签的
+`v` 前缀（例如 Git 标签 `v1.1.10` 对应镜像标签 `1.1.10`）。
 
 **下一步**：[SDK 指南](../docs/SDK.md) 调用平台 API、[应用集成](../docs/APPLICATIONS.md) 开发独立应用、[开发者旅程](../docs/DEVELOPER_JOURNEY.md) 查看完整路径。
 
@@ -79,7 +81,7 @@ dploy/stack.sh          # 构建 + 启动 + 等到健康 + 打摘要
 ```
 
 首次运行生成 `.env` 并在本机从源码构建 Core、Portal、Default Site、Admin 四个镜像。已经构建过可按
-[自部署指南](../docs/SELF_HOSTING.md#install)直接启动；定期发布的稳定镜像目前还没有。然后：
+[自部署指南](../docs/SELF_HOSTING.md#install)直接启动；也可按该指南使用已公开的 GHCR 镜像。然后：
 
 1. 打开 `http://localhost:8090/setup` 创建管理员——没有预置账号。
 2. 浏览：管理后台 `http://localhost:8090`、C 端 `http://localhost:8086`、

@@ -76,6 +76,12 @@ export function canonicalRepositoryBaseUrl(value: string): string {
     return url.origin + url.pathname.replace(/\/+$/, "");
 }
 
+export function repositoryApiRoot(kind: RepositoryProviderKind, baseUrl: string): string {
+    const canonical = canonicalRepositoryBaseUrl(baseUrl);
+    if (kind === "github") return canonical === "https://github.com" ? "https://api.github.com" : `${canonical}/api/v3`;
+    return `${canonical}/api/${kind === "gitea" ? "v1" : "v4"}`;
+}
+
 async function readJson(response: Response): Promise<unknown> {
     if (!response.body) return null;
     const reader = response.body.getReader();
@@ -113,7 +119,7 @@ export class ProviderHttp {
     private readonly timeoutMs: number;
 
     constructor(private readonly kind: RepositoryProviderKind, private readonly connection: ProviderConnection) {
-        this.root = `${canonicalRepositoryBaseUrl(connection.baseUrl)}/api/${kind === "gitea" ? "v1" : "v4"}`;
+        this.root = repositoryApiRoot(kind, connection.baseUrl);
         this.fetch = connection.fetch ?? globalThis.fetch;
         this.timeoutMs = connection.timeoutMs ?? 10_000;
         if (!Number.isSafeInteger(this.timeoutMs) || this.timeoutMs <= 0 || this.timeoutMs > 60_000)
@@ -128,10 +134,19 @@ export class ProviderHttp {
         let credential;
         try { credential = await this.connection.credential(); }
         catch { throw new RepositoryProviderError("AUTHENTICATION_FAILED"); }
-        if (!credential || !/^[\x21-\x7e]+$/.test(credential.token)) throw new RepositoryProviderError("AUTHENTICATION_FAILED");
-        if (credential.kind === "oauth") headers.authorization = `Bearer ${credential.token}`;
-        else if (this.kind === "gitea") headers.authorization = `token ${credential.token}`;
-        else headers["private-token"] = credential.token;
+        if (!credential) throw new RepositoryProviderError("AUTHENTICATION_FAILED");
+        if (credential.kind === "github-app") {
+            if (this.kind !== "github") throw new RepositoryProviderError("AUTHENTICATION_FAILED");
+            const { createGitHubInstallationToken } = await import("./github-app");
+            const token = await createGitHubInstallationToken(this.connection, credential);
+            headers.authorization = `Bearer ${token}`;
+            headers["x-github-api-version"] = "2022-11-28";
+        } else {
+            if (!/^[\x21-\x7e]+$/.test(credential.token)) throw new RepositoryProviderError("AUTHENTICATION_FAILED");
+            if (credential.kind === "oauth") headers.authorization = `Bearer ${credential.token}`;
+            else if (this.kind === "gitea") headers.authorization = `token ${credential.token}`;
+            else headers["private-token"] = credential.token;
+        }
         if (options.body) headers["content-type"] = "application/json";
         const signal = AbortSignal.timeout(this.timeoutMs);
         try {

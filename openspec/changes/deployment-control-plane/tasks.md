@@ -1,6 +1,6 @@
 # Tasks
 
-当前接手点：[本地手动部署与博客业务闭环](verification.md#2026-11-18-本地闭环收尾)已验收，可进入人工体验。剩余 GitHub / GitLab 原生接入及私网提示（8.1–8.3）、sidecar 最低主机规格（9.3）；整体变更仍保留为进行中。
+当前接手点：[GitHub 私有仓真实部署](verification.md#2026-12-09-github-私有仓真实部署)已验收。剩余 GitLab 原生接入及私网提示（8.2–8.3）、sidecar 最低主机规格（9.3）；整体变更仍保留为进行中。
 
 ## 1. 地基:契约、抽象与投影
 
@@ -55,7 +55,9 @@
 
 ## 8. GitHub / GitLab 接入
 
-- [ ] 8.1 GitHub App Manifest 两段流程(创建回传凭据→引导安装)+ 仓库选择器 + webhook 验签 + Deploy Key 下发,真实 GitHub 组织接入并部署私有仓
+- [x] 8.1 GitHub App Manifest 两段流程(创建回传凭据→引导安装)+ 仓库选择器 + webhook 验签 + Deploy Key 下发,真实 GitHub 组织接入并部署私有仓
+  - 2026-12-08：本地实现与定向测试完成。
+  - 2026-12-09：真实 GitHub 组织、私有仓、只读 Deploy Key 和 Coolify 手动部署验收通过；证据及清理边界见[验收记录](verification.md#2026-12-09-github-私有仓真实部署)。
 - [ ] 8.2 GitLab 接入(OAuth 主路径 / 自建 Access Token / PAT 兜底 + baseUrl),gitlab.com 与自建实例各验一条
 - [ ] 8.3 私网实例退化路径(webhook 不可达→手动触发提示),验证提示与手动闭环
 

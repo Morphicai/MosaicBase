@@ -10,7 +10,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import type { Dictionary } from "@/lib/dictionary";
-import type { CreateReceipt, RepositoryConnectionItem, RepositoryDetail, RepositoryDiscovery, RepositoryItem } from "@/lib/repository-management";
+import type { CreateReceipt, GitHubAppFlowItem, GitHubAppStart, RepositoryConnectionItem, RepositoryDetail, RepositoryDiscovery, RepositoryItem } from "@/lib/repository-management";
 
 const root = "/api/deploy/repositories";
 async function api<T>(path = "", method = "GET", data?: unknown): Promise<T> {
@@ -22,7 +22,7 @@ async function api<T>(path = "", method = "GET", data?: unknown): Promise<T> {
 }
 
 interface Props {
-  initial: { connections: RepositoryConnectionItem[]; repositories: RepositoryItem[] };
+  initial: { connections: RepositoryConnectionItem[]; repositories: RepositoryItem[]; githubFlows: GitHubAppFlowItem[] };
   targets: { targetId: string; name: string }[];
   labels: Dictionary["repositoryUi"]; canWrite: boolean; canConnect: boolean;
 }
@@ -42,6 +42,7 @@ export function RepositoriesManager({ initial, targets, labels: t, canWrite, can
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [showConnectionForm, setShowConnectionForm] = useState(false);
+  const [showGitHubForm, setShowGitHubForm] = useState(false);
   const requests = useRef(new Map<string, string>());
   const unknown = t.failed;
   const stateLabels: Record<string, string> = {
@@ -53,6 +54,9 @@ export function RepositoriesManager({ initial, targets, labels: t, canWrite, can
     REPO_NAMESPACE_NOT_ALLOWED: t.outOfScope,
     MANAGED_REPOSITORY_IN_USE: t.inUse,
     REPO_CONNECTION_DISABLED: t.disabledConnection,
+    GITHUB_APP_CREDENTIAL_SAVE_FAILED: t.githubCredentialSaveFailed,
+    GITHUB_APP_INSTALLATION_SCOPE_MISMATCH: t.githubScopeMismatch,
+    GITHUB_APP_FLOW_EXPIRED: t.githubExpired,
   };
   async function run(work: () => Promise<void>) {
     setBusy(true); setError("");
@@ -61,8 +65,9 @@ export function RepositoriesManager({ initial, targets, labels: t, canWrite, can
     finally { setBusy(false); }
   }
   async function reload() {
-    const [connections, repositories] = await Promise.all([api<RepositoryConnectionItem[]>("/connections"), api<RepositoryItem[]>()]);
-    setData({ connections, repositories });
+    const [connections, repositories, githubFlows] = await Promise.all([api<RepositoryConnectionItem[]>("/connections"), api<RepositoryItem[]>(),
+      canConnect ? api<GitHubAppFlowItem[]>("/github/flows") : Promise.resolve([])]);
+    setData({ connections, repositories, githubFlows });
     return connections;
   }
   async function openRepository(id: string, reset = true) {
@@ -74,6 +79,14 @@ export function RepositoriesManager({ initial, targets, labels: t, canWrite, can
     setDiscovery(await api<RepositoryDiscovery>("/connections/" + connectionId + "/discover?" + new URLSearchParams({ namespaceId, page: String(page) })));
   }
   const split = (value: FormDataEntryValue | null) => String(value ?? "").split(/[,\s]+/).filter(Boolean);
+  const flowStates: Record<string, string> = { creating: t.githubCreating, converting: t.githubCreating, created: t.githubCreated,
+    installing: t.githubCreated, installed: t.githubInstalled, revoked: t.githubRevoked, expired: t.githubExpired, unconfirmed: t.githubUnconfirmed };
+  function openGitHubManifest(result: GitHubAppStart) {
+    const form = document.createElement("form");
+    form.method = "POST"; form.action = result.creationUrl;
+    const manifest = document.createElement("input"); manifest.type = "hidden"; manifest.name = "manifest"; manifest.value = JSON.stringify(result.manifest);
+    form.appendChild(manifest); document.body.appendChild(form); form.submit();
+  }
 
   return <div className="space-y-6">
     <div className="space-y-2">
@@ -97,6 +110,7 @@ export function RepositoriesManager({ initial, targets, labels: t, canWrite, can
             </Select></label>
           <Button type="button" variant="outline" disabled={busy || !connection?.enabled || !namespaceId} onClick={() => void run(() => discover())}>{t.discover}</Button>
           {canConnect && <Button type="button" variant="outline" onClick={() => setShowConnectionForm(v => !v)}>{t.newConnection}</Button>}
+          {canConnect && <Button type="button" variant="outline" onClick={() => setShowGitHubForm(v => !v)}>{t.githubConnect}</Button>}
         </div>
         {connection && <div className="flex flex-wrap items-center gap-3 text-sm text-muted-foreground">
           <span>{connection.identityName} · {connection.baseUrl}</span>
@@ -121,6 +135,30 @@ export function RepositoriesManager({ initial, targets, labels: t, canWrite, can
           <label className="space-y-1 text-sm">{t.operatorIds}<Input name="operatorIds" placeholder="12, 23" /></label>
           <Button disabled={busy} className="justify-self-start">{t.verifySave}</Button>
         </form>}
+        {canConnect && showGitHubForm && <form className="grid gap-3 rounded-md border p-4 sm:grid-cols-2" onSubmit={event => {
+          event.preventDefault(); const fields = new FormData(event.currentTarget);
+          const input = { name: fields.get("name"), organization: fields.get("organization"), publicApiUrl: fields.get("publicApiUrl"),
+            webhookEnabled: fields.get("webhookEnabled") === "on", operatorIds: split(fields.get("operatorIds")) };
+          void run(async () => openGitHubManifest(await api<GitHubAppStart>("/github/flows", "POST", input)));
+        }}>
+          <div className="space-y-1 text-sm sm:col-span-2"><p className="font-medium">{t.githubApp}</p><p className="text-muted-foreground">{t.githubFlowIntro}</p></div>
+          <label className="space-y-1 text-sm">{t.connectionName}<Input name="name" required placeholder="acme-github" /></label>
+          <label className="space-y-1 text-sm">{t.githubOrganization}<Input name="organization" required placeholder="acme" /></label>
+          <label className="space-y-1 text-sm sm:col-span-2">{t.githubPublicApiUrl}<Input name="publicApiUrl" required type="url" placeholder="https://platform.example.com/api" /><span className="text-xs text-muted-foreground">{t.githubPublicApiHint}</span></label>
+          <label className="space-y-1 text-sm sm:col-span-2">{t.operatorIds}<Input name="operatorIds" placeholder="12, 23" /></label>
+          <label className="flex items-center gap-2 text-sm sm:col-span-2"><input name="webhookEnabled" type="checkbox" defaultChecked />{t.githubWebhookEnabled}</label>
+          <Button disabled={busy} className="justify-self-start">{t.githubConnect}</Button>
+        </form>}
+        {canConnect && data.githubFlows.length > 0 && <div className="space-y-2 rounded-md border p-4">
+          <h2 className="text-sm font-medium">{t.githubApp}</h2>
+          {data.githubFlows.map(flow => <div key={flow.id} className="flex flex-wrap items-center gap-2 text-sm">
+            <span>{flow.name} · {flow.organization}</span><Badge variant="outline">{flowStates[flow.state] ?? flow.state}</Badge>
+            <span className="text-muted-foreground">{flow.webhookMode === "manual" ? t.githubManual : t.githubAutomatic}</span>
+            {flow.lastError && <code className="text-destructive">{flow.lastError}</code>}
+            {flow.installUrl && <Button asChild size="sm" variant="outline"><a href={flow.installUrl} target="_blank" rel="noreferrer">{t.githubInstall}</a></Button>}
+            {flow.connectionId && <Button size="sm" variant="ghost" onClick={() => { setConnectionId(flow.connectionId!); setNamespace(""); setDiscovery(null); }}>{t.connection}</Button>}
+          </div>)}
+        </div>}
         {canWrite && connection?.enabled && namespaceId && <form className="flex flex-wrap items-end gap-3 border-t pt-3" onSubmit={event => {
           event.preventDefault(); const name = String(new FormData(event.currentTarget).get("name") ?? "");
           const scope = connectionId + ":" + namespaceId + ":" + name;
