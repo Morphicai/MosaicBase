@@ -58,6 +58,16 @@ services:
 
 运行地址是由供应商提供的服务地址。已部署环境新增域名时，在应用详情的「部署域名审批」核对该环境的声明、已批和待审域名。要承接 Gateway API 或嵌入管理后台，请另外在「服务管理」核对和批准运行时声明；要显示在 Portal，可再配置 Page Zone 或导航。参见[部署声明与接入审批](DEPLOY_MANIFEST.md#deployment-and-application-approval)。
 
+## 通过 MCP 部署和控制既有实例
+
+统一 `/mcp` 在 OAuth Authorization Code + PKCE 下提供 14 个 `deploy_*` 工具。完整流程需要 `platform:deploy:read` 和 `platform:deploy:write` 两个 scope；预览、注册和仓库×目标授权还需要当前部署写权限与仓库 operator/namespace 范围，部署及运行控制需要当前 `deploy:{env}:{app}`。开始前仍须按上文准备可用连接、已绑定仓库、active 且探活成功的 Target、声明所需秘密和仓库×目标授权。字段、错误和恢复示例见 [SDK 的 MCP 部署章节](SDK.md#mcp--oauth-let-an-agent-manage-content-and-applications)。
+
+部署提交使用小写 UUID `commandId` 和预览/当前声明的 `manifestDigest`。工具在供应商提交后返回，不等待构建完成；中断后按同一 `commandId` 查询，不得盲目再发。`deploy_start_application`、`deploy_stop_application`、`deploy_restart_application` 必须精确给出 `appId + envName + targetId`，只作用于该组合已有供应商实例，并拒绝活跃发布、停用或失联 Target。启动/重启不会变成 redeploy，停止也不会删除路由、授权、服务目录或数据。
+
+运行操作返回 `accepted` 只表示供应商已接受，不等于已经 healthy 或 stopped；随后的一次有界刷新失败时保留 stale/unknown 语义。停止不是构建失败，历史 `attemptPhase` 不因运行状态改变；未确认响应不得自动重放。上述操作不新增 Deployment、不审批集成，也不授予运行时服务权限。
+
+后续统一验收可从 `node scripts/verify-application-lifecycle-mcp.mjs` 入口执行，但本地实现、fake driver 和生产构建不构成真实 GitHub/Coolify 证据。真实验收使用唯一命名的隔离应用、环境和新域名，宣传页不得替换首页；dev 博客内容管理与匿名公开浏览另行验收。首版没有删除工具，fixture 停止、残留与线下清理必须单独记录。
+
 ## 本地体验
 
 本次独立预览：[应用部署](http://127.0.0.1:18092/deployments) · [仓库](http://127.0.0.1:18092/repositories) · [发布来源](http://127.0.0.1:18092/deploy-sources) · [部署目标](http://127.0.0.1:18092/deploy-targets)。用现有本地体验账号登录。

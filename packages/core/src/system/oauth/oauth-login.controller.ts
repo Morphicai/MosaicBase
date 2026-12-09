@@ -94,6 +94,8 @@ const SCOPE_COPY: Record<string, { title: string; description: string }> = {
     "platform:content-model:activate": { title: "更改模型状态", description: "启用或停用已有内容模型" },
     "platform:site:read": { title: "读取站点配置", description: "查看站点名称、首页文案、SEO 和语言策略" },
     "platform:site:write": { title: "修改站点配置", description: "修改站点名称、首页文案、SEO，并在确认后调整语言策略" },
+    "platform:deploy:read": { title: "读取部署资源", description: "查看已授权仓库、部署目标、应用和部署运行状态" },
+    "platform:deploy:write": { title: "管理应用部署", description: "注册和授权应用来源，触发部署并启动、停止或重启已有应用实例" },
 };
 
 function consentPage(input: ConsentPageInput): string {

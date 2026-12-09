@@ -33,6 +33,23 @@ const branchedRecordSchema = (properties: Record<string, unknown>, baseRequired:
     ],
 });
 
+const repositoryId = { type: "string", pattern: "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$" } as const;
+const resourceId = { type: "string", pattern: "^[1-9][0-9]{0,19}$" } as const;
+const appId = { ...resourceId, description: "已注册应用标识" } as const;
+const targetId = { ...resourceId, description: "部署目标标识" } as const;
+const deploymentId = { ...resourceId, description: "部署尝试标识" } as const;
+const envName = { type: "string", minLength: 1, maxLength: 64, pattern: "^[a-z0-9][a-z0-9-]{0,63}$" } as const;
+const branch = {
+    type: "string", minLength: 1, maxLength: 255,
+    pattern: "^(?!/)(?!.*//)(?!.*\\.\\.)(?!.*@\\{)[^\\s~^:?*\\[\\]\\\\]+(?<![/.])(?<!\\.lock)$",
+} as const;
+const commitSha = { type: "string", pattern: "^[0-9a-fA-F]{40}$" } as const;
+const commandId = { ...repositoryId, pattern: "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$", description: "当前用户唯一的小写部署恢复命令 UUID" } as const;
+const manifestDigest = { type: "string", pattern: "^[0-9a-f]{64}$" } as const;
+const runtimeInput = { appId, envName, targetId };
+const deployRead = "platform:deploy:read";
+const deployWrite = "platform:deploy:write";
+
 @Injectable()
 export class McpToolsRegistry {
     readonly tools: McpTool[] = [
@@ -72,6 +89,26 @@ export class McpToolsRegistry {
         { name: "cms_execute_record_action", requiredAnyScopes: WRITE_SCOPES, description: "执行目标模型描述中声明的通用记录动作。",
             inputSchema: schema({ modelKey, recordKey, action: { type: "string" }, input: nativeInput }, ["modelKey", "recordKey", "action", "input"]) },
         { name: "cms_get_guidance", requiredAnyScopes: READ_SCOPES, description: "获取指导作为 Agent 的指导。", inputSchema: schema({}) },
+        { name: "deploy_list_repositories", requiredScope: deployRead, description: "列出当前用户可操作的已绑定仓库。", inputSchema: schema({ releaseOnly: { type: "boolean" } }) },
+        { name: "deploy_list_branches", requiredScope: deployRead, description: "按页列出一个可见仓库的分支。", inputSchema: schema({ repositoryId, page: { type: "integer", minimum: 1, maximum: 1000 } }, ["repositoryId"]) },
+        { name: "deploy_list_targets", requiredScope: deployRead, description: "列出部署目标的安全状态和能力摘要。", inputSchema: schema({}) },
+        { name: "deploy_list_applications", requiredScope: deployRead, description: "列出可部署应用的安全声明摘要。", inputSchema: schema({}) },
+        { name: "deploy_list_deployments", requiredScope: deployRead, description: "按应用、环境和目标有界列出部署尝试。", inputSchema: schema({ appId, envName, targetId, limit: { type: "integer", minimum: 1, maximum: 50 } }) },
+        { name: "deploy_get_deployment", requiredScope: deployRead, description: "按部署标识或当前用户的 commandId 精确查询一次部署。", inputSchema: {
+            ...schema({ deploymentId, commandId }),
+            oneOf: [
+                { required: ["deploymentId"], not: { required: ["commandId"] } },
+                { required: ["commandId"], not: { required: ["deploymentId"] } },
+            ],
+        } },
+        { name: "deploy_get_application_status", requiredScope: deployRead, description: "读取应用各环境的最新尝试、最近健康版本和集成摘要。", inputSchema: schema({ appId, envName, targetId }, ["appId"]) },
+        { name: "deploy_preview_application", requiredScope: deployWrite, description: "读取并校验仓库分支上的应用声明安全摘要。", inputSchema: schema({ repositoryId, branch }, ["repositoryId", "branch"]) },
+        { name: "deploy_register_application", requiredScope: deployWrite, description: "按预览确认的完整提交 SHA 注册应用。", inputSchema: schema({ repositoryId, branch, expectedCommitSha: commitSha }, ["repositoryId", "branch", "expectedCommitSha"]) },
+        { name: "deploy_grant_repository_target", requiredScope: deployWrite, description: "为仓库与 active Target 建立只读拉取授权。", inputSchema: schema({ repositoryId, targetId }, ["repositoryId", "targetId"]) },
+        { name: "deploy_trigger_deployment", requiredScope: deployWrite, description: "提交可恢复的一次异步部署，不等待构建完成。", inputSchema: schema({ commandId, appId, envName, targetId, manifestDigest, confirmVolumesRemoved: { type: "boolean" } }, ["commandId", "appId", "envName", "targetId", "manifestDigest"]) },
+        { name: "deploy_start_application", requiredScope: deployWrite, description: "启动精确匹配的已有应用实例，不创建部署。", inputSchema: schema(runtimeInput, ["appId", "envName", "targetId"]) },
+        { name: "deploy_stop_application", requiredScope: deployWrite, description: "停止精确匹配的已有应用实例，不删除路由或授权。", inputSchema: schema(runtimeInput, ["appId", "envName", "targetId"]) },
+        { name: "deploy_restart_application", requiredScope: deployWrite, description: "重启精确匹配的已有应用实例，不触发重新部署。", inputSchema: schema(runtimeInput, ["appId", "envName", "targetId"]) },
     ];
 
     filterByScopes(scopes: string[]): McpTool[] {

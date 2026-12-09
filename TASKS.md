@@ -14,6 +14,7 @@ app on a developer host does not satisfy the public demo or release candidate cr
 
 | Change | Genuinely remaining scope |
 | --- | --- |
+| [Application lifecycle usage acceptance](openspec/changes/archive/2026-12-09-add-application-lifecycle-mcp/ROADMAP.md) | The 14-tool MCP code is complete and archived (21/21). Build the same candidate, then verify Morphix dev, a non-homepage promotional page through MCP + GitHub Provider, lifecycle controls and public blog usage. Full Public Build remains deferred |
 | [Deployment control plane](openspec/changes/deployment-control-plane/tasks.md) | Native GitLab onboarding, private-network fallback guidance and minimum sidecar host sizing remain. GitHub Provider 8.1 is complete: a real organization private repository, read-only Deploy Key, Coolify deployment, matching SHA and healthy service were verified, and the test application/project were deleted and read back as absent. See the [GitHub acceptance](openspec/changes/deployment-control-plane/verification.md#2026-12-09-github-私有仓真实部署). Push auto-deploy and Dokploy are phase two |
 | [Single-image deployment](openspec/changes/add-single-image-deployment/tasks.md) | **57/68.** Resource/performance evidence (9.1–9.6) and full acceptance (12.1–12.5) remain. Public CI smoke, readable GHCR tags and a reachable development site do not close those items. The 2026-12-05 “all remaining items complete” statement was unsupported and has been corrected. The delta specs are not synced and the change must not be archived while these items remain |
 | [Identity architecture refactor](openspec/changes/identity-source-method-application/tasks.md) | Package extraction (3.1/3.2), optional StorageAdapter SPI (3.5) and the three-part documentation rewrite (4.1). See [verification](openspec/changes/identity-source-method-application/verification.md) for completed work |
@@ -29,7 +30,7 @@ app on a developer host does not satisfy the public demo or release candidate cr
 
 **处置分类（2026-12-03 静态核对代码后）** — 按「还差什么」分三类，作为后续排期依据：
 
-- **验收待做（代码已完成，缺真实环境/凭据）**：可在环境/凭据到位后快速收口 —— Order service extraction（缺支付网关）、Platform closed loop（缺 AI key）、Cloud object storage（缺云账号）、Register-deployment-app（缺 Gitea/GitLab+Coolify）。
+- **验收待做（代码已完成，缺真实环境/凭据）**：Application lifecycle MCP 使用验收（代码 21/21 已归档，待构建后在 dev/宣传页/博客统一使用）；Order service extraction（缺支付网关）、Platform closed loop（缺 AI key）、Cloud object storage（缺云账号）、Register-deployment-app（缺 Gitea/GitLab+Coolify）。
 - **短信供应商后置（2026-12-03 决策）**：Twilio 接入已验证（Trial 仅能发预定义模板给 Verified 号，不做业务通道）；国内短信以阿里云为准；Message center 2.6/3.3 等真实验收按需推进。
 - **代码未完成（真开发缺口，需排期开发）**：Deployment control plane（GitHub Provider 8.1 已完成真实验收和清理；GitLab 未写）、Micro-frontend（module loader/sharedPeers 未写）、Identity refactor（`@mosaic-base/auth` 包抽取 3.1/3.2）、Auth Core standalone（未开工）、Invitation-claim-email-proof（未开工）。
 - **deferred / coming-soon（业务未上线，待业务决策）**：order/partner/marketing businesses（见下方 deferred 节）；order/product 权限范围待业务决策。

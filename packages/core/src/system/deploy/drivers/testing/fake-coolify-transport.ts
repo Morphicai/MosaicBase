@@ -132,6 +132,10 @@ export function fakeCoolifyApi() {
                 app.status = "exited:stopped";
                 return json(200, { uuid: app.uuid });
             }
+            if (method === "POST" && (sub === "/start" || sub === "/restart")) {
+                app.status = "running:healthy";
+                return json(200, { uuid: app.uuid });
+            }
             if (method === "DELETE" && sub === "") {
                 apps.delete(app.uuid);
                 return json(200, { uuid: app.uuid });

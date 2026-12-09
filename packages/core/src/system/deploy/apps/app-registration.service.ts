@@ -5,7 +5,7 @@ import { EntityManager, IsNull, Not, Repository } from "typeorm";
 import { DeployableAppEntity } from "../entities/deployable-app.entity";
 import { CodeSourceEntity } from "../entities/code-source.entity";
 import { releaseAddress, releaseImageRepository } from "../codesource/release-source";
-import { AppManifest, parseAppManifest } from "../manifest/manifest";
+import { AppManifest, parseAppManifest, safeManifestIssueField } from "../manifest/manifest";
 import { OperationLogService } from "../../../shared/services/operation-log.service";
 import { UserType } from "../../../shared/enums/user.enum";
 import { ManagedRepositoriesService } from "../repositories/managed-repositories.service";
@@ -72,7 +72,12 @@ export class AppRegistrationService {
     parseAndValidate(manifestYaml: string): AppManifest {
         const result = parseAppManifest(manifestYaml);
         if (result.ok === false) {
-            throw new BadRequestException({ message: "MANIFEST_INVALID", code: "MANIFEST_INVALID", errors: result.errors });
+            throw new BadRequestException({
+                message: "MANIFEST_INVALID",
+                code: "MANIFEST_INVALID",
+                errors: result.errors,
+                details: { issues: result.errors.map(issue => ({ field: safeManifestIssueField(issue.field), code: "INVALID_MANIFEST_FIELD" })) },
+            });
         }
         return result.manifest;
     }

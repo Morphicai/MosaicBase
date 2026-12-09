@@ -129,6 +129,9 @@ points, and one document may appear in both.
 
 ## Applications and SDK
 
+- [Application lifecycle MCP execution roadmap](../openspec/changes/archive/2026-12-09-add-application-lifecycle-mcp/ROADMAP.md)
+  (Chinese): the active code-first implementation, subsequent dev/promotional-page/blog usage
+  acceptance, and the separately deferred Public Build sequence.
 - [Application integration](APPLICATIONS.md): Portal SDK reference, own-persistence applications and
   the out-of-repo development skill.
 - [Headless SDK composition spec](../openspec/specs/shell-sdk-composition/spec.md),

@@ -62,6 +62,28 @@ export type ManifestParseResult =
     | { ok: true; manifest: AppManifest }
     | { ok: false; errors: ManifestFieldError[] };
 
+const SAFE_MANIFEST_ROOT_FIELDS = new Set(["(root)", "mosaic.app.yaml", "name", "domains", "services", "env"]);
+
+/** Keep MCP issue paths useful without copying untrusted YAML mapping keys into the response. */
+export function safeManifestIssueField(field: string): string {
+    if (SAFE_MANIFEST_ROOT_FIELDS.has(field)) return field;
+    if (field.startsWith("domains.")) return "domains";
+    if (field.startsWith("env.")) return "env";
+    const service = /^services\[(\d+)\](.*)$/.exec(field);
+    if (!service) return field === "services" ? "services" : "(root)";
+    const base = `services[${service[1]}]`;
+    const suffix = service[2];
+    if (["", ".key", ".source", ".build", ".port", ".healthCheck", ".volumes"].includes(suffix)) return `${base}${suffix}`;
+    if ([".source.type", ".source.url", ".source.branch", ".source.image"].includes(suffix)) return `${base}${suffix}`;
+    if (suffix.startsWith(".source.")) return `${base}.source`;
+    if (suffix === ".build.pack") return `${base}.build.pack`;
+    if (suffix.startsWith(".build.")) return `${base}.build`;
+    const volume = /^\.volumes\[(\d+)\](?:\.(name|mount))?$/.exec(suffix);
+    if (volume) return `${base}.volumes[${volume[1]}]${volume[2] ? `.${volume[2]}` : ""}`;
+    if (suffix.startsWith(".volumes")) return `${base}.volumes`;
+    return base;
+}
+
 const NAME_RE = /^[a-z0-9][a-z0-9-]{0,63}$/;
 const ENV_NAME_RE = /^[A-Za-z_][A-Za-z0-9_]{0,63}$/;
 const ENV_KEY_RE = /^[a-z0-9][a-z0-9-]{0,63}$/;

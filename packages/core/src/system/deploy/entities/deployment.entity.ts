@@ -11,6 +11,7 @@ const PRIMARY_TYPE = process.env.DATABASE_PROVIDER === "sqlite" || (!process.env
 @Entity("op_deployment")
 @Index(["appId", "targetId", "envName"])
 @Index(["activeKey"], { unique: true })
+@Index(["startedBy", "clientCommandId"], { unique: true })
 export class DeploymentEntity {
     @PrimaryGeneratedColumn({ type: PRIMARY_TYPE, name: "deployment_id" })
     deploymentId: string;
@@ -88,6 +89,14 @@ export class DeploymentEntity {
 
     @Column({ type: "varchar", length: 64, nullable: true, name: "started_by" })
     startedBy: string | null;
+
+    /** MCP recovery key, unique only within the submitting user; Admin/API rows remain null. */
+    @Column({ type: "varchar", length: 36, nullable: true, name: "client_command_id" })
+    clientCommandId: string | null;
+
+    /** SHA-256 over non-secret deployment command fields, never over resolved env or credentials. */
+    @Column({ type: "varchar", length: 64, nullable: true, name: "command_fingerprint" })
+    commandFingerprint: string | null;
 
     @CreateDateColumn({ type: "datetime", name: "created_at" })
     createdAt: Date;

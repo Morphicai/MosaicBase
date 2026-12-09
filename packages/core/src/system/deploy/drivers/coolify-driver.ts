@@ -224,9 +224,19 @@ export class CoolifyApiDriver implements DeploySupplierDriver {
         }
     }
 
+    async start(target: SupplierTargetConfig, handle: DeployHandle): Promise<void> {
+        const res = await this.call(target, "POST", `/api/v1/applications/${encodeURIComponent(handle.supplierAppId)}/start`);
+        this.assertOk(res, "START_FAILED");
+    }
+
     async stop(target: SupplierTargetConfig, handle: DeployHandle): Promise<void> {
         const res = await this.call(target, "POST", `/api/v1/applications/${encodeURIComponent(handle.supplierAppId)}/stop`);
         this.assertOk(res, "STOP_FAILED");
+    }
+
+    async restart(target: SupplierTargetConfig, handle: DeployHandle): Promise<void> {
+        const res = await this.call(target, "POST", `/api/v1/applications/${encodeURIComponent(handle.supplierAppId)}/restart`);
+        this.assertOk(res, "RESTART_FAILED");
     }
 
     async remove(target: SupplierTargetConfig, handle: DeployHandle): Promise<void> {

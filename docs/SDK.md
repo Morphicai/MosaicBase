@@ -211,9 +211,9 @@ Default resolution is saved preference, then the browser's first supported match
 
 Administrator login/recovery differs from the customer AuthSDK realm session. The admin's primary identity has its own server-side `sid`; an embed's short-lived delegation is bound to the parent session, and Core introspection rejects a stale delegation after the parent signs out or the credential version changes. Business SDKs never receive the admin's primary cookie or token, and a restricted recovery identity cannot obtain a delegation either. Third-party SDK introspection caches honor their TTL when revoking — see the [admin session guide](ADMIN_LOGIN.md).
 
-## MCP + OAuth: let an Agent manage site content
+## MCP + OAuth: let an Agent manage content and applications
 
-Mosaic Base exposes a standard Streamable HTTP MCP endpoint at `/mcp` for Pi, Claude Code and other MCP clients. Use OAuth Authorization Code + PKCE instead of putting an administrator password or long-lived Admin JWT in an Agent configuration.
+Mosaic Base exposes a standard Streamable HTTP MCP endpoint at `/mcp` for Pi, Claude Code and other MCP clients. Use OAuth Authorization Code + PKCE instead of putting an administrator password or long-lived Admin JWT in an Agent configuration. The same endpoint serves content, site configuration and governed application deployment without sharing one domain's scopes with another.
 
 ### Public configuration
 
@@ -239,7 +239,22 @@ Production startup fails when issuer/resource is missing. Metadata, authorizatio
 5. Exchange the authorization code at `/oauth/token` using `application/x-www-form-urlencoded` and the matching verifier.
 6. Call `/mcp` with the OAuth access token. Refresh at the same token endpoint when it expires.
 
-Scopes are `platform:content:read`, `platform:content:write`, `platform:content-model:define`, `platform:content-model:activate`, `platform:site:read` and `platform:site:write`. Scope checks and current business permissions are both required: built-in blog calls use current `platform:content:*`, while site configuration also requires current `platform:document:*`. Existing tokens do not gain site scopes automatically; repeat browser Consent when upgrading access. A super administrator can revoke a compromised dynamic client and all of its grants at `POST /oauth/clients/{clientId}/revoke`.
+The eight MCP scopes are `platform:content:read`, `platform:content:write`, `platform:content-model:define`, `platform:content-model:activate`, `platform:site:read`, `platform:site:write`, `platform:deploy:read` and `platform:deploy:write`; `openid` is the separate identity scope. DCR and discovery advertise only this allowlist. Consent explains deployment reads separately from registration, repository-target grants, deployment submission and runtime control. Deployment write does not imply deployment read: a complete workflow must explicitly request both scopes.
+
+An OAuth scope is the client capability ceiling, not proof of a business permission. Every call separately loads the current user and checks current server-side permissions. Built-in blog calls use current `platform:content:*`, while site configuration also requires current `platform:document:*`. Deployment reads require current `platform:deploy:read`; preview, registration and repository-target grants require current `platform:deploy:write` plus repository operator scope. Triggering or controlling `appId` in `envName` requires the dynamic `deploy:{env}:{app}` permission, even when the token and user have `platform:deploy:write`. Repository, target and integration checks remain additional gates.
+
+| Deployment tools | OAuth scope | Current business authorization |
+| --- | --- | --- |
+| `deploy_list_repositories`, `deploy_list_branches` | `platform:deploy:read` | `platform:deploy:read` and current repository operator/namespace visibility |
+| `deploy_list_targets`, `deploy_list_applications`, `deploy_list_deployments`, `deploy_get_deployment`, `deploy_get_application_status` | `platform:deploy:read` | `platform:deploy:read`; command recovery is also restricted to the submitting user |
+| `deploy_preview_application`, `deploy_register_application`, `deploy_grant_repository_target` | `platform:deploy:write` | `platform:deploy:write`, repository operator/namespace scope and domain/source/branch or active-Target rules |
+| `deploy_trigger_deployment`, `deploy_start_application`, `deploy_stop_application`, `deploy_restart_application` | `platform:deploy:write` | Current `deploy:{env}:{app}` plus target, grant and active-release checks; global deploy write is not a substitute |
+
+Existing tokens gain neither site nor deployment scopes automatically. Repeat browser Consent and request only the additional scopes needed when upgrading access; a content-only token cannot discover or directly call `deploy_*` tools, and a deployment-only token cannot discover or call `cms_*` tools. A super administrator can revoke a compromised dynamic client and all of its grants at `POST /oauth/clients/{clientId}/revoke`.
+
+Deployment tools return new per-tool DTOs rather than domain entities or Admin responses. Repositories expose only repository identity/state and connection id/name/provider; Targets expose identity, driver/capabilities and probe state; applications and previews expose identity, digest, domains, service build/source-type summaries and environment entries containing only `key`, `kind` and `required`. Grants expose only ids, version, state, verification time and the last stable operation code. Deployment and application-status DTOs expose deployment/application/target/environment ids, `commandId`, attempt/runtime state, timestamps, stale/deploying flags, digest, source revision, safe URLs and integration status. URLs must be HTTP(S), contain no userinfo and match a declared application domain or the configured Target host; query strings and fragments are removed even on an allowed host.
+
+Raw YAML, environment defaults/overrides/ref targets, `repoRef`, `credentialRef`, `driverConfig`, key material, tokens, supplier refs/raw responses, raw runtime state and failure-log tails are not MCP result fields. The same boundary applies to error details and MCP OperationLog metadata; do not infer that an omitted Admin field is available through another deployment tool.
 
 ### Tools and errors
 
@@ -250,5 +265,25 @@ Generic record tools preserve the custom `values + expectedDefinitionRevision` b
 The read-only, versioned Skill is exposed through standard MCP Resources at `mosaic://skills/mosaic-cms/SKILL.md`. Use resources/list and resources/read to obtain the current Markdown and revision. Skill updates ship as reviewed Core assets; no remote Skill write tool exists.
 
 Invalid token responses use HTTP 401 and `WWW-Authenticate`. Tool failures use MCP/JSON-RPC errors or `isError:true` results with stable codes such as `INSUFFICIENT_SCOPE`, `CONTENT_ACCESS_DENIED`, `CONTENT_INPUT_INVALID`, `CONTENT_CAPABILITY_UNSUPPORTED`, `CONTENT_REVISION_CONFLICT` and `SITE_REVISION_CONFLICT`.
+
+Deployment failures stay in a separate domain: malformed tool input uses `DEPLOYMENT_INPUT_INVALID`, scope-valid but currently unauthorized calls use `DEPLOYMENT_ACCESS_DENIED`, and allowlisted domain outcomes return `isError:true` with a stable `failureCode`. A provider-side 403 such as `GITHUB_APP_REVOKED` retains that business code instead of becoming a user-permission error. Missing required values use `ENV_VALUE_MISSING` or `SECRET_VALUE_MISSING` with a format-checked `details.envKey`. `MANIFEST_INVALID` exposes only `details.issues[{field,code}]`; untrusted YAML mapping keys are replaced by safe parent paths, and neither rejected values nor raw YAML are returned. Deployment recovery rules are:
+
+| Condition | Client/operator recovery |
+| --- | --- |
+| Anonymous, invalid, expired or revoked token (HTTP 401) | Repeat OAuth discovery/PKCE/Consent; do not reuse an Admin cookie or print the token |
+| `INSUFFICIENT_SCOPE` | Request the missing deployment read/write scope in a new Consent; write does not imply read |
+| `DEPLOYMENT_ACCESS_DENIED` | Restore current `platform:deploy:*` or `deploy:{env}:{app}` permission; Consent cannot replace it |
+| `MANAGED_REPOSITORY_NOT_FOUND` | Check the binding, current operator and namespace; the same code intentionally covers missing and other-operator repositories |
+| `REPO_CONNECTION_DISABLED`, `GITHUB_APP_REVOKED` | A repository administrator must enable/reinstall the connection before preview, registration or grant |
+| `TARGET_DISABLED`, `TARGET_UNREACHABLE` | Restore/probe the Target; status reads remain available and no runtime action is replayed |
+| `MANAGED_REPOSITORY_GRANT_REQUIRED` | Run `deploy_grant_repository_target` as a repository operator, then submit once with a new command only when no prior command exists |
+| `MANIFEST_INVALID`, `REPO_PREVIEW_STALE` | Fix the field-level issues or preview the moved branch again; no application/source is written on failure |
+| Long call, `unknown`, lost submission response | Query `deploy_get_deployment` by the original lowercase UUID `commandId`; never blindly issue another deployment |
+| `RUNTIME_ACTION_UNCONFIRMED` | Query application/deployment status using the returned deployment id; do not automatically repeat start/stop/restart |
+| MCP audit storage degradation | Treat the completed business operation as authoritative; operations investigates the logging alert without replaying the call |
+
+These cases correspond to `mcp-transport.integration.spec.ts`, `application-lifecycle-mcp.service.spec.ts`, `managed-repositories.spec.ts`, `deployment-orchestration.spec.ts`, `application-runtime-control.spec.ts`, `mcp-errors.spec.ts` and `mcp-audit.service.spec.ts`. Arguments, results, stable error details and OperationLog metadata are independently checked with secret canaries; audit records only sub/client/grant/request and repository/target/app/environment/deployment/command identifiers, never parameter or result bodies.
+
+For a later, isolated real deployment acceptance, use `node scripts/verify-application-lifecycle-mcp.mjs`. It uses the official SDK for discovery, DCR, PKCE and Consent and covers the applicable deployment tools, negative scope checks, command recovery and safe-output checks. Protected `MOSAIC_TEST_*` inputs select the GitHub repository, active Target and optional isolated registration/runtime fixture. The script is not run by local unit/build checks and must not print tokens, secrets or raw results.
 
 For a complete official-SDK example covering discovery, DCR, browser Consent, custom tools, built-in content, guidance, Skill Resources, scope rejection, client revocation and refresh replay, run `node scripts/verify-cms-mcp-oauth.mjs` against a disposable instance. Its `MOSAIC_TEST_*` variables are only for local test accounts and must never be production credentials.

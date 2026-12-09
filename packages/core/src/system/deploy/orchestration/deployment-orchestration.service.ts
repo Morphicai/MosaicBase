@@ -1,7 +1,7 @@
 import { BadRequestException, ConflictException, ForbiddenException, Injectable, Logger, NotFoundException, Optional } from "@nestjs/common";
 import { Interval } from "@nestjs/schedule";
 import { InjectRepository } from "@nestjs/typeorm";
-import { randomBytes } from "crypto";
+import { createHash, randomBytes } from "crypto";
 import { IsNull, Not, Repository } from "typeorm";
 import { matches } from "@mosaic-base/permission";
 import { UserType } from "../../../shared/enums/user.enum";
@@ -42,6 +42,17 @@ export interface TriggerDeployInput {
     /** volumes 删减强制确认(D6)。 */
     confirmVolumesRemoved?: boolean;
     manifestDigest?: string;
+    /** MCP-only durable recovery key. Admin/API calls leave both command fields null. */
+    clientCommandId?: string;
+    /** Return after submission; the existing poller owns the first projection. */
+    deferProjection?: boolean;
+}
+
+export interface DeploymentHistoryFilter {
+    appId?: string;
+    envName?: string;
+    targetId?: string;
+    limit?: number;
 }
 
 @Injectable()
@@ -74,6 +85,15 @@ export class DeploymentOrchestrationService {
 
         // 部署权限码 deploy:{env}:{app}(通配匹配,不手写 includes)。
         await this.assertDeployPerm(actor, input.envName, app.name);
+        const commandFingerprint = input.clientCommandId ? this.commandFingerprint(input) : null;
+        if (input.clientCommandId && !input.manifestDigest) throw new BadRequestException("DEPLOYMENT_MANIFEST_DIGEST_REQUIRED");
+        if (input.clientCommandId) {
+            const existing = await this.deployments.findOne({ where: { startedBy: actor.id, clientCommandId: input.clientCommandId } });
+            if (existing) {
+                if (existing.commandFingerprint !== commandFingerprint) throw new ConflictException("DEPLOYMENT_COMMAND_REUSED");
+                return this.deploymentResult(app, existing, input.envName);
+            }
+        }
         if (input.manifestDigest && input.manifestDigest !== app.manifestDigest)
             throw new ConflictException("DEPLOY_CONFIGURATION_CHANGED");
         if (!Object.hasOwn(manifest.domains, input.envName))
@@ -132,6 +152,7 @@ export class DeploymentOrchestrationService {
             runtimeIdentityDigest: digestDeploymentIdentity(runtimeIdentity),
             managedRepoKeyId: source.type === "git-deploykey" ? source.managedKeyId ?? null : null,
             isDeploying: true, startedBy: actor.id,
+            clientCommandId: input.clientCommandId ?? null, commandFingerprint,
         });
         try {
             await serviceRegistrationTransaction(this.deployments.manager, async manager => {
@@ -141,6 +162,13 @@ export class DeploymentOrchestrationService {
                 await manager.getRepository(DeploymentEntity).save(deployment);
             });
         } catch (error) {
+            if (input.clientCommandId) {
+                const existing = await this.deployments.findOne({ where: { startedBy: actor.id, clientCommandId: input.clientCommandId } });
+                if (existing) {
+                    if (existing.commandFingerprint !== commandFingerprint) throw new ConflictException("DEPLOYMENT_COMMAND_REUSED");
+                    return this.deploymentResult(app, existing, input.envName);
+                }
+            }
             if (await this.deployments.findOne({ where: { activeKey: deployment.activeKey! } }))
                 throw new ConflictException("DEPLOYMENT_IN_PROGRESS");
             throw error;
@@ -160,7 +188,9 @@ export class DeploymentOrchestrationService {
             deployment.isDeploying = false;
         }
         await this.deployments.save(deployment);
-        const outcome = await this.refreshProjection(actor, deployment.deploymentId);
+        const outcome = input.deferProjection
+            ? { deployment: this.sanitize(deployment), fresh: false, alert: null }
+            : await this.refreshProjection(actor, deployment.deploymentId);
         const integration = await this.gate.find(app.appId, input.envName) ?? gateRow;
         const integrationView = this.gate.view(integration, manifest);
 
@@ -184,11 +214,78 @@ export class DeploymentOrchestrationService {
         };
     }
 
+    private async deploymentResult(app: DeployableAppEntity, deployment: DeploymentEntity, envName: string) {
+        const integration = await this.gate.find(app.appId, envName);
+        const manifest = JSON.parse(app.manifestJson) as AppManifest;
+        const sanitized = this.sanitize(deployment);
+        return {
+            deployment: sanitized,
+            fresh: !deployment.isStale && deployment.checkedAt != null,
+            alert: null,
+            failureSummary: sanitized.failureSummary as FailureSummary | null,
+            integration: integration ? this.gate.view(integration, manifest) : null,
+        };
+    }
+
+    private commandFingerprint(input: TriggerDeployInput): string {
+        return createHash("sha256").update(JSON.stringify({
+            appId: input.appId,
+            envName: input.envName,
+            targetId: input.targetId,
+            manifestDigest: input.manifestDigest,
+            confirmVolumesRemoved: input.confirmVolumesRemoved === true,
+        })).digest("hex");
+    }
+
     async history(appId?: string) {
         const rows = appId
             ? await this.deployments.find({ where: { appId }, order: { deploymentId: "DESC" } })
             : await this.deployments.find({ order: { deploymentId: "DESC" } });
         return rows.map((r) => this.sanitize(r));
+    }
+
+    async historyForMcp(filter: DeploymentHistoryFilter) {
+        const where: Record<string, string> = {};
+        if (filter.appId !== undefined) where.appId = filter.appId;
+        if (filter.envName !== undefined) where.envName = filter.envName;
+        if (filter.targetId !== undefined) where.targetId = filter.targetId;
+        const rows = await this.deployments.find({ where, order: { deploymentId: "DESC" }, take: filter.limit ?? 20 });
+        return rows.map(row => this.sanitize(row));
+    }
+
+    async getForMcp(actor: DeployActor, selector: { deploymentId?: string; commandId?: string }) {
+        const where: any = selector.commandId
+            ? { clientCommandId: selector.commandId, startedBy: actor.id }
+            : { deploymentId: selector.deploymentId };
+        const row = await this.deployments.findOne({ where });
+        if (!row) throw new NotFoundException("DEPLOYMENT_NOT_FOUND");
+        return this.sanitize(row);
+    }
+
+    async applicationStatusForMcp(filter: { appId: string; envName?: string; targetId?: string }) {
+        const application = await this.apps.findOne({ where: { appId: filter.appId } });
+        if (!application) throw new NotFoundException("APP_NOT_FOUND");
+        const where: Record<string, string> = { appId: application.appId };
+        if (filter.envName !== undefined) where.envName = filter.envName;
+        if (filter.targetId !== undefined) where.targetId = filter.targetId;
+        const rows = await this.deployments.find({ where, order: { deploymentId: "DESC" } });
+        const integrations = await this.gate.listForApp(application.appId);
+        const manifest = JSON.parse(application.manifestJson) as AppManifest;
+        // Integration is environment-scoped, but attempts are target-scoped. Never invent
+        // an empty-target group for an environment that has no matching deployment attempt.
+        const keys = new Set<string>(rows.map(row => `${row.envName}\n${row.targetId}`));
+        const environments = [...keys].map(key => {
+            const [envName, targetId] = key.split("\n");
+            const attempts = rows.filter(row => row.envName === envName && (!targetId || String(row.targetId) === targetId));
+            const integration = integrations.find(row => row.envName === envName);
+            return {
+                envName, targetId,
+                latestAttempt: attempts[0] ? this.sanitize(attempts[0]) : null,
+                latestHealthy: attempts.find(row => row.attemptPhase === "healthy") ? this.sanitize(attempts.find(row => row.attemptPhase === "healthy")!) : null,
+                integration: integration ? this.gate.view(integration, manifest) : null,
+            };
+        });
+        return { application, environments };
     }
 
     refreshProjection(_actor: DeployActor, deploymentId: string) {
@@ -201,9 +298,9 @@ export class DeploymentOrchestrationService {
     }
 
     /** Recheck runtime health without modifying the result or approval of a settled release. */
-    async refreshSettledRuntime(deployment: DeploymentEntity, target: DeployTargetEntity): Promise<void> {
+    async refreshSettledRuntime(deployment: DeploymentEntity, target: DeployTargetEntity): Promise<boolean> {
         const driver = this.registry.get(target.driverKey);
-        if (!driver || !deployment.supplierAppId) return;
+        if (!driver || !deployment.supplierAppId) return false;
         const token = await this.secrets.resolve(target.credentialRef, "default", `deploy-health:${target.name}`);
         const wasUnknown = deployment.state === "unknown";
         const outcome = await this.projection.pollOnce(deployment, driver, this.targetService.targetConfig(target, token), {
@@ -213,6 +310,7 @@ export class DeploymentOrchestrationService {
         if (outcome.alert === "PROJECTION_TIMEOUT" && !wasUnknown) {
             this.publishProjectionTimeout(deployment);
         }
+        return outcome.fresh;
     }
 
     @Interval(10_000)
@@ -458,6 +556,7 @@ export class DeploymentOrchestrationService {
             isDeploying: row.isDeploying,
             failureSummary: row.failureSummaryJson ? JSON.parse(row.failureSummaryJson) : null,
             startedBy: row.startedBy,
+            clientCommandId: row.clientCommandId,
             createdAt: row.createdAt,
         };
     }

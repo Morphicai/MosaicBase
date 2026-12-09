@@ -28,6 +28,12 @@ export class McpAuditService {
         modelKey?: string;
         recordKey?: string;
         requestId?: string;
+        repositoryId?: string;
+        targetId?: string;
+        appId?: string;
+        envName?: string;
+        deploymentId?: string;
+        commandId?: string;
     }): Promise<void> {
         try {
             // 字段白名单（脱敏：不记录完整 values/result）
@@ -43,6 +49,12 @@ export class McpAuditService {
                     model_key: params.modelKey,
                     record_key: params.recordKey,
                     request_id: params.requestId,
+                    repository_id: params.repositoryId,
+                    target_id: params.targetId,
+                    app_id: params.appId,
+                    env_name: params.envName,
+                    deployment_id: params.deploymentId,
+                    command_id: params.commandId,
                 },
                 status: params.status,
                 errorMessage: params.failureCode,

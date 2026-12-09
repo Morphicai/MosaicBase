@@ -12,7 +12,6 @@ import { SecretsService } from "../../../secrets/secrets.service";
 import { CodeSourceEntity } from "../../entities/code-source.entity";
 import { DeployableAppEntity } from "../../entities/deployable-app.entity";
 import { AppRegistrationService } from "../../apps/app-registration.service";
-import { DeployTargetService } from "../../targets/deploy-target.service";
 import { ManagedRepositoriesService } from "../managed-repositories.service";
 import { RepositoryGrantsService } from "../repository-grants.service";
 import { ManagedRepositoryEntity, REPOSITORY_ENTITIES, RepositoryConnectionEntity, RepositoryCreateReceiptEntity, RepositoryGrantEntity, RepositoryGrantKeyEntity } from "../storage.entity";
@@ -41,6 +40,7 @@ describe("managed repositories on SQLite", () => {
     let grants: RepositoryGrantsService;
     let apps: AppRegistrationService;
     let supplier: RepositoryProvider;
+    let targets: any;
     let remote: RemoteRepository;
     const credentials = new Map<string, string>();
 
@@ -74,7 +74,7 @@ describe("managed repositories on SQLite", () => {
         service = new ManagedRepositoriesService(db.getRepository(RepositoryConnectionEntity), db.getRepository(ManagedRepositoryEntity),
             db.getRepository(RepositoryCreateReceiptEntity), db.getRepository(RepositoryGrantEntity), db.getRepository(GitHubAppFlowEntity), secrets, logs,
             (() => supplier) as typeof createRepositoryProvider);
-        const targets = { get: jest.fn(async (targetId) => ({ targetId, state: "active" })) } as unknown as DeployTargetService;
+        targets = { get: jest.fn(async (targetId) => ({ targetId, state: "active" })) };
         grants = new RepositoryGrantsService(db.getRepository(RepositoryGrantEntity), db.getRepository(RepositoryGrantKeyEntity), service, targets, secrets, logs);
         apps = new AppRegistrationService(db.getRepository(DeployableAppEntity), logs, db.getRepository(CodeSourceEntity), null, service);
     });
@@ -189,10 +189,10 @@ describe("managed repositories on SQLite", () => {
         const preview = await apps.previewFromRepository(writer, bound.id, "release/stable");
         expect(preview).toMatchObject({ commitSha: secondSha, manifest: { name: "stable", services: [{ source: { branch: "release/stable" } }] } });
         expect(await db.getRepository(CodeSourceEntity).count()).toBe(0);
-        await expect(apps.registerFromRepository(other, bound.id, "release/stable", secondSha)).rejects.toThrow("REPO_CONNECTION_NOT_FOUND");
+        await expect(apps.registerFromRepository(other, bound.id, "release/stable", secondSha)).rejects.toThrow("MANAGED_REPOSITORY_NOT_FOUND");
         await expect(apps.registerFromRepository(writer, bound.id, "release/stable", sha)).rejects.toThrow("REPO_PREVIEW_STALE");
         await service.updateConnection(admin, connection.id, { operatorIds: [] });
-        await expect(apps.registerFromRepository(writer, bound.id, "release/stable", secondSha)).rejects.toThrow("REPO_CONNECTION_NOT_FOUND");
+        await expect(apps.registerFromRepository(writer, bound.id, "release/stable", secondSha)).rejects.toThrow("MANAGED_REPOSITORY_NOT_FOUND");
         await service.updateConnection(admin, connection.id, { operatorIds: [writer.id] });
         expect(await db.getRepository(CodeSourceEntity).count()).toBe(0);
         const [sample, stable] = await Promise.all([apps.registerFromRepository(writer, bound.id, "main", sha),
@@ -238,6 +238,48 @@ describe("managed repositories on SQLite", () => {
         await service.updateConnection(admin, connection.id, { enabled: false });
         expect(await service.listRepositories(writer, true)).toEqual([]);
         await expect(apps.registerFromRepository(writer, bound.id, "main", sha)).rejects.toThrow("REPO_CONNECTION_DISABLED");
+    });
+
+    it("normalizes missing and other-operator repositories and always trims revoked namespaces", async () => {
+        const connection = await service.createConnection(admin, input);
+        const bound = await service.bind(writer, connection.id, remote.id);
+        const missing = randomUUID();
+        const [missingRead, otherOperatorRead] = await Promise.allSettled([
+            service.branches(writer, missing, 1),
+            service.branches(other, bound.id, 1),
+        ]);
+        expect(missingRead).toMatchObject({ status: "rejected", reason: { message: "MANAGED_REPOSITORY_NOT_FOUND" } });
+        expect(otherOperatorRead).toMatchObject({ status: "rejected", reason: { message: missingRead.status === "rejected" ? missingRead.reason.message : undefined } });
+        expect(supplier.listBranches).not.toHaveBeenCalled();
+
+        expect((await service.listRepositories(writer)).map(row => row.id)).toEqual([bound.id]);
+        await db.getRepository(RepositoryConnectionEntity).update(connection.id, { namespaces: [{ id: "11", path: "other" }] });
+        expect(await service.listRepositories(writer)).toEqual([]);
+        expect(await service.listRepositories(writer, true)).toEqual([]);
+    });
+
+    it("returns stable manifest issues and writes no grant for a disabled target", async () => {
+        const connection = await service.createConnection(admin, input);
+        const bound = await service.bind(writer, connection.id, remote.id);
+        const illegalValue = "raw_illegal_value_canary";
+        jest.mocked(supplier.readFileAtCommit).mockResolvedValue({ commitSha: sha, path: "mosaic.app.yaml",
+            content: Buffer.from(yaml("sample").replace("name: sample", `name: ${illegalValue}`)) });
+        const failure = await apps.previewFromRepository(writer, bound.id, "main").catch(error => error);
+        expect(failure).toMatchObject({
+            response: {
+                code: "MANIFEST_INVALID",
+                errors: [{ field: "name", message: "name 必须是小写字母/数字/连字符 slug" }],
+                details: { issues: [{ field: "name", code: "INVALID_MANIFEST_FIELD" }] },
+            },
+        });
+        expect(JSON.stringify(failure.response)).not.toContain(illegalValue);
+        expect(await db.getRepository(CodeSourceEntity).count()).toBe(0);
+        expect(await db.getRepository(DeployableAppEntity).count()).toBe(0);
+
+        targets.get.mockResolvedValue({ targetId: "1", state: "disabled" });
+        await expect(grants.grant(writer, bound.id, "1")).rejects.toThrow("TARGET_DISABLED");
+        expect(await db.getRepository(RepositoryGrantEntity).count()).toBe(0);
+        expect(await db.getRepository(RepositoryGrantKeyEntity).count()).toBe(0);
     });
 
     it("does not reserve a pull grant when the repository was unbound during the provider lookup", async () => {

@@ -84,6 +84,25 @@ from the preview. If the branch moves, preview again before confirming. Use
 `GET /system/deploy/apps/{appId}/pull-access?targetId={targetId}` to inspect the
 recorded grant state for that target; Core verifies the key when publishing.
 
+The same governed workflow is available through the unified `/mcp` deployment tools after OAuth
+discovery, DCR, PKCE and explicit deployment Consent. Prepare the repository connection/operator
+namespace, active Target, required secrets and `deploy:{env}:{app}` role first. A submission
+requires a lowercase UUID `commandId` plus the current `manifestDigest`; Core persists the attempt
+before supplier submission and returns without waiting for the build. If the supplier response or
+MCP connection is interrupted, call `deploy_get_deployment` with the original `commandId` (or the
+returned deployment id). Do **not** blindly retry with a new command: `queued`, `submitting` and
+`unknown` do not prove that the supplier rejected the action. Reusing the same command with the
+same fingerprint rereads the original attempt; changed parameters return
+`DEPLOYMENT_COMMAND_REUSED`, while a different command cannot bypass an active release.
+
+Application status separates target-scoped latest attempts and last healthy deployments from the
+environment-scoped integration summary. Runtime controls never approve integration or create a
+release. The later official-SDK entry point is
+`node scripts/verify-application-lifecycle-mcp.mjs`; use an isolated application/environment/domain
+and protected `MOSAIC_TEST_*` inputs. Local fake/transport tests are not real GitHub or Coolify
+acceptance. A promotional-page fixture must not replace the home page, and dev blog management and
+anonymous public browsing are separate acceptance activities.
+
 ## What the contractor delivers
 
 1. The repository and its commit history, pushed to the client's code host.

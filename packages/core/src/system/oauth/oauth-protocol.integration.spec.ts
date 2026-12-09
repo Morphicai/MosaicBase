@@ -6,8 +6,9 @@ import { randomUUID } from "node:crypto";
 import { Connection, createConnection } from "typeorm";
 import { OAuthAdapter } from "./oauth.adapter";
 import { OAuthGrantEntity, OAuthModelEntity, OAuthQuotaEntity } from "./oauth.entity";
-import { CONTENT_SCOPES, MCP_SCOPES, OAuthService } from "./oauth.service";
+import { CONTENT_SCOPES, DEPLOY_SCOPES, MCP_SCOPES, OAuthService } from "./oauth.service";
 import { OAuthLoginController } from "./oauth-login.controller";
+import { OAuthController } from "./oauth.controller";
 import { McpService } from "../mcp/mcp.service";
 import { McpToolsRegistry } from "../mcp/mcp-tools.registry";
 import { emitAdminSourceChanged, emitAdminCredentialChanged } from "../auth/auth-events";
@@ -28,6 +29,7 @@ describe("OAuth protocol integration", () => {
     let sourceCurrent: boolean;
     let accessTokenTtl: number;
     let user: any;
+    let mcpService: McpService;
     const cookies = new Map<string, string>();
 
     beforeEach(async () => {
@@ -59,10 +61,12 @@ describe("OAuth protocol integration", () => {
         const interactions = new OAuthLoginController(oauth,
             { verifyToken: async () => ({ id: "1", purpose: "normal" }) } as any,
             { read: async () => ({ authMethod: "password" }) } as any);
-        const mcp = new McpService(new McpToolsRegistry(), { log: async () => undefined } as any, oauth, {} as any, {} as any, {} as any, {} as any);
-        app.use("/mcp", mcp.bearerMiddleware());
+        mcpService = new McpService(new McpToolsRegistry(), { log: async () => undefined } as any, oauth, {} as any, {} as any, {} as any, {} as any, {} as any);
+        app.use("/mcp", mcpService.bearerMiddleware());
         app.post("/mcp", (_req, res) => { res.status(204).end(); });
         app.use(oauth.protocolMiddleware());
+        const oauthController = new OAuthController(oauth);
+        app.get("/.well-known/oauth-protected-resource", (_req, res) => res.json(oauthController.resourceMetadata()));
         app.get("/oauth/interaction/:uid", (req, res) => void interactions.page(req, res));
         app.post("/oauth/interaction/:uid/session", express.urlencoded({ extended: true }), (req, res) => void interactions.session(req, res));
         app.post("/oauth/interaction/:uid/consent", express.urlencoded({ extended: true }), (req, res) => void interactions.consent(req, res, req.body));
@@ -124,10 +128,12 @@ describe("OAuth protocol integration", () => {
         const consentHtml = await consent.text();
         expect(consentHtml).toContain(clientId);
         expect(consentHtml).toContain("http://127.0.0.1:19090/callback");
-        expect(consentHtml).toContain("读取内容");
-        expect(consentHtml).toContain("定义内容模型");
+        expect(consentHtml.includes("读取内容")).toBe(requestedScopes.includes("platform:content:read"));
+        expect(consentHtml.includes("定义内容模型")).toBe(requestedScopes.includes("platform:content-model:define"));
         expect(consentHtml).toContain('class="scope-list"');
         expect(consentHtml.includes("修改站点配置")).toBe(requestedScopes.includes("platform:site:write"));
+        expect(consentHtml.includes("读取部署资源")).toBe(requestedScopes.includes("platform:deploy:read"));
+        expect(consentHtml.includes("管理应用部署")).toBe(requestedScopes.includes("platform:deploy:write"));
         const accepted = await request(`${consentInteraction}/consent`, { method: "POST", headers: { "content-type": "application/x-www-form-urlencoded" }, body: "decision=accept" });
         expect([accepted.status, "consent submit"]).toEqual([303, "consent submit"]);
         const callback = await request(accepted.headers.get("location")!);
@@ -332,14 +338,42 @@ describe("OAuth protocol integration", () => {
         }
     });
 
-    it("publishes all content scopes in authorization-server metadata", async () => {
+    it("publishes all content, site and deploy scopes in OAuth metadata", async () => {
         const response = await request("/.well-known/oauth-authorization-server");
         expect(response.status).toBe(200);
         const body = await response.json();
         for (const scope of MCP_SCOPES) expect(body.scopes_supported).toContain(scope);
+        expect(body.scopes_supported).toEqual(expect.arrayContaining([...DEPLOY_SCOPES]));
+        const resource = await request("/.well-known/oauth-protected-resource");
+        expect(resource.status).toBe(200);
+        expect((await resource.json()).scopes_supported).toEqual(body.scopes_supported.filter((scope: string) => scope !== "openid"));
         for (const key of ["authorization_endpoint", "token_endpoint", "registration_endpoint", "jwks_uri", "introspection_endpoint", "revocation_endpoint"]) {
             expect(body[key]).toMatch(new RegExp(`^${base.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}/`));
         }
+    });
+
+    it("grants deploy scopes only after explicit consent and never implies read from write", async () => {
+        const writeClient = await register("deploy-write-client");
+        const writeOnly = await authorize(writeClient, ["platform:deploy:write"]);
+        const writeState = await introspect(writeClient, writeOnly.tokens.access_token);
+        expect(writeState.scope.split(" ")).toContain("platform:deploy:write");
+        expect(writeState.scope.split(" ")).not.toContain("platform:deploy:read");
+        expect((await oauth.verifyAccessToken(writeOnly.tokens.access_token))?.scopes).toEqual(["platform:deploy:write"]);
+
+        cookies.clear();
+        const fullClient = await register("deploy-full-client");
+        const full = await authorize(fullClient, DEPLOY_SCOPES);
+        const fullState = await introspect(fullClient, full.tokens.access_token);
+        expect(fullState.scope.split(" ")).toEqual(expect.arrayContaining([...DEPLOY_SCOPES]));
+        expect((await oauth.verifyAccessToken(full.tokens.access_token))?.scopes).toEqual(expect.arrayContaining([...DEPLOY_SCOPES]));
+    });
+
+    it("does not expose or execute deploy tools for an existing content token", async () => {
+        const client = await register("legacy-content-client");
+        const { tokens } = await authorize(client, CONTENT_SCOPES);
+        const tools = await mcpService.listTools(tokens.access_token);
+        expect(tools.some(tool => tool.name.startsWith("deploy_"))).toBe(false);
+        await expect(mcpService.callTool(tokens.access_token, "deploy_list_targets", {})).rejects.toThrow("insufficient_scope");
     });
 
     it("grants site scopes only after explicit consent", async () => {

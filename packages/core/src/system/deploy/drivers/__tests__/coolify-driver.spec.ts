@@ -99,6 +99,31 @@ describe("CoolifyApiDriver", () => {
         expect(calls.filter(x => x.method === "POST" && x.path.endsWith("/storages"))).toHaveLength(1);
     });
 
+    it("uses exact start/stop/restart endpoints without substituting a deployment", async () => {
+        const calls: SupplierHttpRequest[] = [];
+        const wire = fakeCoolifyApi();
+        const driver = new CoolifyApiDriver(async (base, request) => { calls.push(request); return wire(base, request); });
+        const handle = await driver.ensureApp(TARGET, brokenInput());
+        await driver.deploy(TARGET, handle, brokenInput());
+        calls.length = 0;
+        await driver.start(TARGET, handle);
+        await driver.stop(TARGET, handle);
+        await driver.restart(TARGET, handle);
+        expect(calls.map(call => [call.method, call.path])).toEqual([
+            ["POST", `/api/v1/applications/${handle.supplierAppId}/start`],
+            ["POST", `/api/v1/applications/${handle.supplierAppId}/stop`],
+            ["POST", `/api/v1/applications/${handle.supplierAppId}/restart`],
+        ]);
+        expect(calls.some(call => call.path.startsWith("/api/v1/deploy"))).toBe(false);
+
+        const unavailable = new CoolifyApiDriver(async () => ({ status: 503, body: { secret: "not-returned" } }));
+        await expect(unavailable.start(TARGET, handle)).rejects.toThrow("START_FAILED");
+        await expect(unavailable.stop(TARGET, handle)).rejects.toThrow("STOP_FAILED");
+        await expect(unavailable.restart(TARGET, handle)).rejects.toThrow("RESTART_FAILED");
+        const lost = new CoolifyApiDriver(async () => { throw new Error("response lost"); });
+        await expect(lost.restart(TARGET, handle)).rejects.toThrow("response lost");
+    });
+
     it("供应商原始状态归一化:停止/休眠 ≠ 失败", async () => {
         expect(normalizeCoolifyStatus("running:healthy")).toBe("healthy");
         expect(normalizeCoolifyStatus("running:unhealthy")).toBe("unhealthy");

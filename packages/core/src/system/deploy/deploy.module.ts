@@ -9,6 +9,7 @@ import { DeployTargetService } from "./targets/deploy-target.service";
 import { CodeSourceService } from "./codesource/code-source.service";
 import { ForgeProvider } from "./codesource/forge-provider";
 import { AppRegistrationService } from "./apps/app-registration.service";
+import { ApplicationRuntimeControlService } from "./apps/application-runtime-control.service";
 import { DeploymentOrchestrationService } from "./orchestration/deployment-orchestration.service";
 import { DeployIntegrationService } from "./orchestration/integration-gate.service";
 import { DeploymentProjectionService } from "./projection/projection.service";
@@ -83,6 +84,7 @@ const driverRegistryProvider = {
         GitHubAppsService,
         CodeSourceService,
         AppRegistrationService,
+        ApplicationRuntimeControlService,
         DeploymentProjectionService,
         DeployIntegrationService,
         DeploymentOrchestrationService,
@@ -90,6 +92,9 @@ const driverRegistryProvider = {
         DeployHealthService,
     ],
     controllers: [DeployController, ManagedRepositoriesController, GitHubAppsController],
-    exports: [DeployTargetService, DeploymentOrchestrationService, DeployIntegrationService, DeployHealthService],
+    exports: [
+        DeployTargetService, ManagedRepositoriesService, RepositoryGrantsService, AppRegistrationService,
+        ApplicationRuntimeControlService, DeploymentOrchestrationService, DeployIntegrationService, DeployHealthService,
+    ],
 })
 export class DeployModule {}

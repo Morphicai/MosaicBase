@@ -133,8 +133,10 @@ export interface DeploySupplierDriver {
     /** 配置更新(env/域名/卷变更后下发;域名只含已批准集合)。 */
     updateConfig(target: SupplierTargetConfig, handle: DeployHandle, input: DeployInput): Promise<void>;
 
-    /** S6:停止(保留资源)与移除。 */
+    /** S6:既有实例运行控制；start/restart 不得由 deploy 代替。 */
+    start(target: SupplierTargetConfig, handle: DeployHandle): Promise<void>;
     stop(target: SupplierTargetConfig, handle: DeployHandle): Promise<void>;
+    restart(target: SupplierTargetConfig, handle: DeployHandle): Promise<void>;
     remove(target: SupplierTargetConfig, handle: DeployHandle): Promise<void>;
 }
 

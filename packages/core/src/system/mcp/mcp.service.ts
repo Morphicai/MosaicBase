@@ -19,6 +19,7 @@ import { normalizeMcpFailure } from "./mcp-errors";
 import { BuiltInContentService } from "./built-in-content.service";
 import { builtInModel, unsupportedCapability } from "./content-provider.registry";
 import { CMS_SKILL_URI, McpSkillService } from "./mcp-skill.service";
+import { ApplicationLifecycleMcpService } from "./application-lifecycle-mcp.service";
 
 /** SDK transport and bearer middleware own protocol concerns; this service owns CMS execution. */
 @Injectable()
@@ -31,6 +32,7 @@ export class McpService {
         private readonly builtIn: BuiltInContentService,
         private readonly skill: McpSkillService,
         private readonly auth: AuthService,
+        private readonly lifecycle: ApplicationLifecycleMcpService,
     ) {}
 
     bearerMiddleware(): RequestHandler {
@@ -105,7 +107,7 @@ export class McpService {
                 const result = await this.invokeTool(context, request.params.name, request.params.arguments || {}, requestId);
                 return { content: [{ type: "text", text: JSON.stringify(result) }] };
             } catch (error) {
-                const failure = normalizeMcpFailure(error);
+                const failure = normalizeMcpFailure(error, request.params.name.startsWith("deploy_") ? "deployment" : "cms");
                 if (failure.kind === "business") {
                     return {
                         isError: true,
@@ -128,18 +130,24 @@ export class McpService {
         let status: "success" | "failed" = "success";
         let failureCode: string | undefined;
         let result: unknown;
+        let auditInput: Record<string, unknown> = {};
         try {
             const tool = this.tools.findByName(name);
-            if (!tool) throw new Error("tool_not_found");
+            if (!tool) {
+                const hasDeployScope = payload.scopes.some(scope => scope === "platform:deploy:read" || scope === "platform:deploy:write");
+                if (name.startsWith("deploy_") && !hasDeployScope) throw new Error("insufficient_scope");
+                throw new Error("tool_not_found");
+            }
             if (!this.tools.allowsScopes(tool, payload.scopes)) throw new Error("insufficient_scope");
             this.tools.validateToolInput(tool, params);
+            auditInput = params;
             const user = await this.loadUser(payload.userId, payload.credentialVersion);
             if (!user) throw new Error("invalid_token");
             result = await this.executeTool(name, params, user, payload.scopes);
             return result;
         } catch (error) {
             status = "failed";
-            failureCode = normalizeMcpFailure(error).failureCode;
+            failureCode = normalizeMcpFailure(error, name.startsWith("deploy_") ? "deployment" : "cms").failureCode;
             throw error;
         } finally {
             await this.audit.log({
@@ -151,8 +159,14 @@ export class McpService {
                 sub: payload.userId,
                 clientId: payload.clientId,
                 grantId: payload.grantId,
-                modelKey: typeof params.modelKey === "string" ? params.modelKey : name === "cms_get_guidance" ? "agent-guidance" : undefined,
-                recordKey: typeof params.recordKey === "string" ? params.recordKey : name === "cms_create_record" && typeof (result as any)?.recordKey === "string" ? (result as any).recordKey : undefined,
+                modelKey: typeof auditInput.modelKey === "string" ? auditInput.modelKey : name === "cms_get_guidance" ? "agent-guidance" : undefined,
+                recordKey: typeof auditInput.recordKey === "string" ? auditInput.recordKey : name === "cms_create_record" && typeof (result as any)?.recordKey === "string" ? (result as any).recordKey : undefined,
+                repositoryId: typeof auditInput.repositoryId === "string" ? auditInput.repositoryId : undefined,
+                targetId: typeof auditInput.targetId === "string" ? auditInput.targetId : undefined,
+                appId: typeof (result as any)?.appId === "string" ? (result as any).appId : typeof auditInput.appId === "string" ? auditInput.appId : undefined,
+                envName: typeof auditInput.envName === "string" ? auditInput.envName : undefined,
+                deploymentId: typeof (result as any)?.deploymentId === "string" ? (result as any).deploymentId : undefined,
+                commandId: typeof auditInput.commandId === "string" ? auditInput.commandId : undefined,
             });
         }
     }
@@ -168,6 +182,7 @@ export class McpService {
     }
 
     private async executeTool(name: string, params: Record<string, unknown>, user: any, scopes: string[]): Promise<unknown> {
+        if (name.startsWith("deploy_")) return this.lifecycle.execute(name, params, user);
         const context = { scopes, user };
         const builtIn = builtInModel(params.modelKey);
         if (name === "cms_list_models") {

@@ -18,7 +18,8 @@ export const CONTENT_SCOPES = [
     "platform:content-model:activate",
 ] as const;
 export const SITE_SCOPES = ["platform:site:read", "platform:site:write"] as const;
-export const MCP_SCOPES = [...CONTENT_SCOPES, ...SITE_SCOPES] as const;
+export const DEPLOY_SCOPES = ["platform:deploy:read", "platform:deploy:write"] as const;
+export const MCP_SCOPES = [...CONTENT_SCOPES, ...SITE_SCOPES, ...DEPLOY_SCOPES] as const;
 
 export interface OAuthAccessContext {
     userId: string;

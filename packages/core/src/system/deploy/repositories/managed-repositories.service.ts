@@ -143,8 +143,11 @@ export class ManagedRepositoriesService {
         const byId = new Map(connections.map(connection => [connection.id, connection]));
         return rows.flatMap(row => {
             const connection = byId.get(row.connectionId);
-            if (!connection || forRelease && !this.isReleaseEligible(row, connection)) return [];
-            return [{ ...this.repositoryView(row), connectionName: connection.name }];
+            // Namespace is an access boundary, not merely a release-eligibility hint.
+            if (!connection || !connection.namespaces.some(ns => ns.id === row.namespaceId)
+                || forRelease && !this.isReleaseEligible(row, connection)) return [];
+            return [{ ...this.repositoryView(row), connectionName: connection.name, connectionProvider: connection.provider,
+                releaseEligible: this.isReleaseEligible(row, connection) }];
         });
     }
 
@@ -324,7 +327,7 @@ export class ManagedRepositoriesService {
         if (!row) throw new NotFoundException("MANAGED_REPOSITORY_NOT_FOUND");
         const connection = await manager.getRepository(RepositoryConnectionEntity).findOne(row.connectionId);
         if (!connection || (!this.isAdmin(actor) && !connection.operators.includes(actor.id)))
-            throw new NotFoundException("REPO_CONNECTION_NOT_FOUND");
+            throw new NotFoundException("MANAGED_REPOSITORY_NOT_FOUND");
         if (live) {
             if (!connection.enabled) throw new BadRequestException("REPO_CONNECTION_DISABLED");
             if (live.connectionId !== connection.id) throw new ConflictException("REPO_PREVIEW_STALE");
@@ -365,7 +368,11 @@ export class ManagedRepositoriesService {
     private async visibleBinding(actor: RepositoryActor, id: string) {
         const row = await this.repositories.findOne({ id, bound: true });
         if (!row) throw new NotFoundException("MANAGED_REPOSITORY_NOT_FOUND");
-        return { row, connection: await this.requireConnection(actor, row.connectionId, true) };
+        const connection = await this.connections.findOne(row.connectionId);
+        // Do not reveal whether a binding exists under another operator's connection.
+        if (!connection || (!this.isAdmin(actor) && !connection.operators.includes(actor.id)))
+            throw new NotFoundException("MANAGED_REPOSITORY_NOT_FOUND");
+        return { row, connection };
     }
 
     private isReleaseEligible(row: ManagedRepositoryEntity, connection: RepositoryConnectionEntity) {

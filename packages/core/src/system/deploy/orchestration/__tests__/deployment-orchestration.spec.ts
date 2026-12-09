@@ -145,7 +145,7 @@ describe("DeploymentOrchestrationService(Gate-2 语义)", () => {
             codeSourceId: "1",
             repoRef: "https://git.example.com/team/member-points.git",
             manifestYaml,
-        }) as Promise<{ appId: string; name: string }>;
+        }) as Promise<{ appId: string; name: string; manifestDigest: string }>;
     }
 
     it("binds a reusable repository to the manifest without requiring a second URL", async () => {
@@ -401,6 +401,116 @@ describe("DeploymentOrchestrationService(Gate-2 语义)", () => {
                 conflicts: [expect.stringContaining("points.example.com")],
             },
         });
+    });
+
+    it("recovers concurrent MCP commands before and after supplier submission without duplicate writes", async () => {
+        const app = await registerApp();
+        perms.state.codes = ["deploy:prod:member-points"];
+        await fillSecret(app.appId);
+        const driver = registry.get("fake")!;
+        const ensure = jest.spyOn(driver, "ensureApp");
+        const originalDeploy = driver.deploy.bind(driver);
+        let supplierStarted!: () => void;
+        const started = new Promise<void>(resolve => { supplierStarted = resolve; });
+        let releaseSupplier!: () => void;
+        const release = new Promise<void>(resolve => { releaseSupplier = resolve; });
+        const deploy = jest.spyOn(driver, "deploy").mockImplementation(async (target, handle, input) => {
+            supplierStarted();
+            await release;
+            return originalDeploy(target, handle, input);
+        });
+        const input = { appId: app.appId, envName: "prod", targetId, manifestDigest: app.manifestDigest,
+            clientCommandId: "123e4567-e89b-42d3-a456-426614174001", deferProjection: true };
+        const firstPromise = orchestration.triggerDeploy(actor, input);
+        await started;
+        const persisted = await connection.getRepository(DeploymentEntity).findOne({ clientCommandId: input.clientCommandId });
+        expect(persisted).toMatchObject({ attemptPhase: "submitting", startedBy: actor.id });
+        const duplicate = await orchestration.triggerDeploy(actor, input);
+        expect(duplicate.deployment.deploymentId).toBe(persisted!.deploymentId);
+        releaseSupplier();
+        const first = await firstPromise;
+        expect(first.deployment).toMatchObject({ attemptPhase: "queued", clientCommandId: input.clientCommandId });
+        expect(ensure).toHaveBeenCalledTimes(1);
+        expect(deploy).toHaveBeenCalledTimes(1);
+
+        for (const phase of ["submitting", "supplier-ref", "queued", "unknown"] as const) {
+            await connection.getRepository(DeploymentEntity).update(first.deployment.deploymentId, {
+                attemptPhase: phase === "queued" ? "queued" : phase === "submitting" ? "submitting" : "unknown",
+                supplierAppId: phase === "submitting" ? null : "fake-member-points-prod",
+                supplierDeploymentRef: phase === "queued" || phase === "unknown" ? "supplier-deployment-ref" : null,
+                activeKey: phase === "submitting" || phase === "queued" ? `${app.appId}:prod` : null,
+                isDeploying: phase === "submitting" || phase === "queued",
+            });
+            const recovered = await Promise.all([orchestration.triggerDeploy(actor, input), orchestration.triggerDeploy(actor, input)]);
+            expect(recovered.map(item => item.deployment.deploymentId)).toEqual([first.deployment.deploymentId, first.deployment.deploymentId]);
+        }
+        expect(ensure).toHaveBeenCalledTimes(1);
+        expect(deploy).toHaveBeenCalledTimes(1);
+        await expect(orchestration.triggerDeploy(actor, { ...input, confirmVolumesRemoved: true }))
+            .rejects.toThrow("DEPLOYMENT_COMMAND_REUSED");
+    });
+
+    it("keeps command recovery distinct from active-release conflicts and enforces the target grant", async () => {
+        const app = await registerApp();
+        perms.state.codes = ["deploy:prod:member-points"];
+        await fillSecret(app.appId);
+        const base = { appId: app.appId, envName: "prod", targetId, manifestDigest: app.manifestDigest, deferProjection: true };
+        await orchestration.triggerDeploy(actor, { ...base, clientCommandId: "123e4567-e89b-42d3-a456-426614174001" });
+        const driver = registry.get("fake")!;
+        const deploy = jest.spyOn(driver, "deploy");
+        await expect(orchestration.triggerDeploy(actor, { ...base, clientCommandId: "123e4567-e89b-42d3-a456-426614174002" }))
+            .rejects.toThrow("DEPLOYMENT_IN_PROGRESS");
+        expect(deploy).not.toHaveBeenCalled();
+
+        const other = await registerApp(MANIFEST.replace("name: member-points", "name: grant-app")
+            .replace("prod: points.example.com", "prod: grant.example.com"));
+        await orchestration.setSecretEnvValue(actor, other.appId, "prod", "DATABASE_URL", "x");
+        perms.state.codes = ["deploy:prod:*"];
+        (orchestration as any).repositoryGrants = { resolveReleaseSource: jest.fn(async () => { throw new Error("MANAGED_REPOSITORY_GRANT_REQUIRED"); }) };
+        await expect(orchestration.triggerDeploy(actor, { appId: other.appId, envName: "prod", targetId,
+            manifestDigest: other.manifestDigest, clientCommandId: "123e4567-e89b-42d3-a456-426614174003", deferProjection: true }))
+            .rejects.toThrow("MANAGED_REPOSITORY_GRANT_REQUIRED");
+        expect(deploy).not.toHaveBeenCalled();
+        expect(await connection.getRepository(DeploymentEntity).count({ appId: other.appId })).toBe(0);
+    });
+
+    it("returns an unknown submitted attempt after a lost supplier response and never replays it", async () => {
+        const app = await registerApp();
+        perms.state.codes = ["deploy:prod:member-points"];
+        await fillSecret(app.appId);
+        const driver = registry.get("fake")!;
+        const deploy = jest.spyOn(driver, "deploy").mockRejectedValue(new Error("response lost"));
+        const input = { appId: app.appId, envName: "prod", targetId, manifestDigest: app.manifestDigest,
+            clientCommandId: "123e4567-e89b-42d3-a456-426614174001", deferProjection: true };
+        const submitted = await orchestration.triggerDeploy(actor, input);
+        expect(submitted.deployment).toMatchObject({ attemptPhase: "unknown", isDeploying: false });
+        expect((await orchestration.triggerDeploy(actor, input)).deployment.deploymentId).toBe(submitted.deployment.deploymentId);
+        expect(deploy).toHaveBeenCalledTimes(1);
+    });
+
+    it("groups target attempts with environment integration and preserves the last healthy attempt", async () => {
+        const app = await registerApp();
+        await gate.getOrCreate(app.appId, "prod", actor.id);
+        const secondTarget = await targetService.create(actor, { name: "second", driverKey: "fake", baseUrl: "fake://second", credentialToken: "tok" });
+        const store = connection.getRepository(DeploymentEntity);
+        const healthy = await store.save(store.create({ appId: app.appId, targetId, envName: "prod", attemptPhase: "healthy", state: "healthy",
+            manifestDigest: app.manifestDigest, startedBy: actor.id, clientCommandId: "123e4567-e89b-42d3-a456-426614174001" }));
+        const failed = await store.save(store.create({ appId: app.appId, targetId, envName: "prod", attemptPhase: "failed", state: "failed",
+            manifestDigest: app.manifestDigest, startedBy: actor.id, clientCommandId: "123e4567-e89b-42d3-a456-426614174002" }));
+        const queued = await store.save(store.create({ appId: app.appId, targetId: secondTarget.targetId, envName: "prod", attemptPhase: "queued", state: "unknown",
+            activeKey: `${app.appId}:prod`, manifestDigest: app.manifestDigest, startedBy: "other-user", clientCommandId: "123e4567-e89b-42d3-a456-426614174003" }));
+        const status = await orchestration.applicationStatusForMcp({ appId: app.appId });
+        expect(status.environments).toHaveLength(2);
+        expect(status.environments.every(group => group.targetId)).toBe(true);
+        const primary = status.environments.find(group => group.targetId === String(targetId))!;
+        expect(primary.latestAttempt.deploymentId).toBe(failed.deploymentId);
+        expect(primary.latestHealthy.deploymentId).toBe(healthy.deploymentId);
+        expect(primary.integration).toMatchObject({ state: "pending" });
+        expect(status.environments.find(group => group.targetId === String(secondTarget.targetId))!.latestAttempt.deploymentId).toBe(queued.deploymentId);
+        expect((await orchestration.applicationStatusForMcp({ appId: app.appId, envName: "staging" })).environments).toEqual([]);
+        expect((await orchestration.historyForMcp({ appId: app.appId, limit: 2 })).map(row => row.deploymentId)).toEqual([queued.deploymentId, failed.deploymentId]);
+        expect((await orchestration.getForMcp(actor, { commandId: healthy.clientCommandId! })).deploymentId).toBe(healthy.deploymentId);
+        await expect(orchestration.getForMcp(actor, { commandId: queued.clientCommandId! })).rejects.toThrow("DEPLOYMENT_NOT_FOUND");
     });
 
     it("Target 停用/失联:部署操作明确报错", async () => {
