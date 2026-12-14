@@ -1,125 +1,92 @@
-name: Single Image
-
-# Builds the all-in-one single image from Dockerfile.single and publishes it to
-# GHCR (ghcr.io/morphicai/mosaic).
-#
-# Tags written:
-#   sha-<12-char commit>   every build (push to main, PR, tag) — immutable, what deployments pin
-#   <git tag>              on `v*` tags (e.g. v0.1.0) — the release identifier
-#   latest                 only on main — convenience for evaluation, never for production pinning
-#
-# PR builds push nothing (packages: write is scoped to non-PR events) so the workflow still
-# validates that the single image builds. The image is public: the repository is public and a
-# developer must be able to `docker pull` without a registry token.
+name: Mosaic 1.2.0 native image check
 
 on:
   push:
-    branches: [main]
-    tags: ["v*"]
-  pull_request:
-    paths:
-      - "Dockerfile.single"
-      - ".dockerignore"
-      - "deploy/s6-rc.d/**"
-      - "deploy/s6-scripts/**"
-      - "deploy/runtime/**"
-      - "deploy/postgres/**"
-      - "packages/**"
-      - "pnpm-lock.yaml"
-      - "pnpm-workspace.yaml"
-      - ".github/workflows/single-image.yml"
-  workflow_dispatch:
-
-concurrency:
-  group: single-image-${{ github.ref }}
-  cancel-in-progress: false
+    branches: [release/native-v1.2.0]
 
 permissions:
   contents: read
   packages: write
 
 env:
-  REGISTRY: ghcr.io
-  IMAGE_NAME: morphicai/mosaic
+  IMAGE: ghcr.io/morphicai/mosaic
+  CANDIDATE: v1.2.0-native-check
 
 jobs:
   build:
-    name: single-image
-    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: amd64
+            runner: ubuntu-24.04
+          - arch: arm64
+            runner: ubuntu-24.04-arm
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@v4
-
-      - uses: docker/setup-buildx-action@v3
-
-      - name: Log in to GHCR
-        if: github.event_name != 'pull_request'
-        uses: docker/login-action@v3
         with:
-          registry: ${{ env.REGISTRY }}
+          ref: 12d73701e4f7017474468b6e3d0ea16f1d695be8
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
-
-      - name: Compute tags
-        id: tags
-        run: |
-          set -euo pipefail
-          image="${REGISTRY}/${IMAGE_NAME}"
-          sha="sha-${GITHUB_SHA::12}"
-          tags="$image:$sha"
-          if [[ "${GITHUB_REF}" == refs/tags/v* ]]; then
-            version="${GITHUB_REF_NAME#v}"
-            tags="$tags,$image:${version}"
-            if [[ "$version" == *.*.* ]]; then tags="$tags,$image:${version%.*}"; fi
-          fi
-          if [[ "${GITHUB_REF}" == refs/heads/main ]]; then tags="$tags,$image:latest"; fi
-          echo "image=$image" >> "$GITHUB_OUTPUT"
-          echo "tags=$tags" >> "$GITHUB_OUTPUT"
-          echo "publishing: $tags"
-
-      - name: Set up QEMU
-        uses: docker/setup-qemu-action@v3
-        with:
-          platforms: linux/arm64
-
-      - name: Build and push
-        uses: docker/build-push-action@v6
+      - uses: docker/build-push-action@v6
+        id: build
         with:
           context: .
           file: Dockerfile.single
-          push: ${{ github.event_name != 'pull_request' }}
-          tags: ${{ steps.tags.outputs.tags }}
-          platforms: linux/amd64,linux/arm64
+          platforms: linux/${{ matrix.arch }}
+          outputs: type=image,name=ghcr.io/morphicai/mosaic,push-by-digest=true,name-canonical=true,push=true
           cache-from: type=gha
-          cache-to: type=gha,mode=max
-
-  smoke:
-    name: smoke
-    needs: build
-    if: github.event_name != 'pull_request'
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-
-      - name: Log in to GHCR
-        uses: docker/login-action@v3
-        with:
-          registry: ${{ env.REGISTRY }}
-          username: ${{ github.actor }}
-          password: ${{ secrets.GITHUB_TOKEN }}
-
-      - name: Pull and run single image
+      - name: Save image digest
+        env:
+          DIGEST: ${{ steps.build.outputs.digest }}
+          ARCH: ${{ matrix.arch }}
         run: |
           set -euo pipefail
-          sha="sha-${GITHUB_SHA::12}"
-          docker pull "${REGISTRY}/${IMAGE_NAME}:${sha}"
+          [[ "$DIGEST" =~ ^sha256:[a-f0-9]{64}$ ]]
+          printf '%s\n' "$DIGEST" > "$ARCH.digest"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: digest-${{ matrix.arch }}
+          path: '${{ matrix.arch }}.digest'
+          if-no-files-found: error
+
+  smoke:
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: digest-*
+          merge-multiple: true
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Assemble native candidate
+        run: |
+          set -euo pipefail
+          amd64=$(cat amd64.digest)
+          arm64=$(cat arm64.digest)
+          [[ "$amd64" =~ ^sha256:[a-f0-9]{64}$ ]]
+          [[ "$arm64" =~ ^sha256:[a-f0-9]{64}$ ]]
+          docker buildx imagetools create --tag "$IMAGE:$CANDIDATE" "$IMAGE@$amd64" "$IMAGE@$arm64"
           docker run -d --name mosaic-smoke \
             -p 127.0.0.1:18086:8086 -p 127.0.0.1:18090:8090 \
             -v mosaic-smoke-data:/data \
             -e SITE_PUBLIC_URL=http://127.0.0.1:18086 \
+            -e MOSAIC_ADMIN_PUBLIC_URL=http://127.0.0.1:18090 \
             -e MOSAIC_OAUTH_ISSUER=http://127.0.0.1:18086 \
             -e MOSAIC_MCP_RESOURCE_URL=http://127.0.0.1:18086/mcp \
-            --stop-timeout 120 \
-            "${REGISTRY}/${IMAGE_NAME}:${sha}"
+            --stop-timeout 120 "$IMAGE:$CANDIDATE"
 
       - name: Wait for Core ready
         run: |
