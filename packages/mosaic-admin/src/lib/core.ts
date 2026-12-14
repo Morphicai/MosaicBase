@@ -5,6 +5,7 @@ import { isEditableContentText, type EditableContentText } from "./content-refer
 export const SESSION_COOKIE = "mosaic_admin_session";
 export const OAUTH_RETURN_COOKIE = "mosaic_oauth_return";
 export const LOCALE_COOKIE = "mosaic_admin_locale";
+export const ADMIN_THEME_KEY = "mosaic-admin-theme";
 export type LoginProtection = { challengeRequired: boolean; retryAfterSeconds: number };
 export type CoreFailure = "unavailable" | "unauthenticated" | "recoveryRequired" | "forbidden" | "validation" | "invalidLogin" | "challengeRequired" | "loginRateLimited" | "disabledAccount" | "alreadyInstalled" | "notFound";
 export class CoreError extends Error {
@@ -24,6 +25,13 @@ export function readToken(headers: Headers) {
   if (!value) return undefined;
   try { const token = decodeURIComponent(value.slice(SESSION_COOKIE.length + 1)); return /^[A-Za-z0-9_.-]{1,8192}$/.test(token) ? token : undefined; } catch { return undefined; }
 }
+const githubRepositoryFailures = new Set([
+  "GITHUB_APP_FLOW_CANCELLED", "GITHUB_APP_FLOW_EXPIRED", "GITHUB_APP_FLOW_NOT_FOUND", "GITHUB_APP_FLOW_STATE_INVALID", "GITHUB_APP_CALLBACK_ADDRESS_CHANGED",
+  "GITHUB_APP_FLOW_IN_PROGRESS", "GITHUB_APP_FLOW_UNCONFIRMED", "GITHUB_APP_INSTALLATION_INVALID", "GITHUB_APP_INSTALLATION_CHANGED",
+  "GITHUB_APP_INSTALLATION_SCOPE_MISMATCH", "GITHUB_APP_PERMISSIONS_INSUFFICIENT", "GITHUB_APP_REVOKED",
+  "GITHUB_APP_CREDENTIAL_SAVE_FAILED", "GITHUB_APP_CONNECTION_CONFLICT", "GITHUB_APP_INSTALLATION_FAILED",
+  "GITHUB_APP_NOT_CREATED", "GITHUB_APP_CONVERSION_FAILED", "REPO_CONNECTION_NAME_TAKEN", "SETUP_CAPABILITY_UNSUPPORTED", "SETUP_RATE_LIMITED",
+]);
 export async function core<T>(path: string, token?: string, method = "GET", body?: unknown, timeoutMs = 15000): Promise<T> {
   const base = (process.env.MOSAIC_API_URL || "http://localhost:8084/api").replace(/\/$/, "");
   let response: Response;
@@ -35,6 +43,14 @@ export async function core<T>(path: string, token?: string, method = "GET", body
   let value: { code?: number | string; data?: T; statusCode?: number; msg?: string | string[]; message?: string | string[] };
   try { value = await response.json(); } catch { throw new CoreError("unavailable"); }
   if (response.status === 401 || value.code === 401 || value.statusCode === 401) throw new CoreError("unauthenticated", 401);
+  if (!response.ok && /^system\/deploy\/repositories\/(?:github\/flows(?:\/|$)|connections\/)/.test(path)) {
+    const failure = [value.code, value.msg, value.message].find((code): code is string => typeof code === "string" && githubRepositoryFailures.has(code));
+    if (failure) {
+      const error = new CoreError(response.status === 403 ? "forbidden" : "validation", response.status);
+      error.failureCode = failure;
+      throw error;
+    }
+  }
   if (response.status === 403 || value.code === 403 || value.statusCode === 403) throw new CoreError("forbidden", 403);
   if (!response.ok || value.code !== 200) {
     // 200006 限流在 begin/discover 路径也携带 protection(含 retryAfterSeconds),通用解析。
@@ -575,7 +591,7 @@ export function verifyPreviewToken(token: string): { actorId: string; articleId:
   } catch { return null; }
 }
 export function tokenAge(token: string) {
-  try { const payload = JSON.parse(Buffer.from(token.split(".")[1], "base64url").toString()); if (!Number.isFinite(payload.exp)) throw new Error(); return Math.max(0, Math.min(86400, Math.floor(payload.exp - Date.now() / 1000))); }
+  try { const payload = JSON.parse(Buffer.from(token.split(".")[1], "base64url").toString()); if (!Number.isSafeInteger(payload.exp)) throw new Error(); return Math.max(0, Math.floor(payload.exp - Date.now() / 1000)); }
   catch { throw new CoreError("unavailable"); }
 }
 

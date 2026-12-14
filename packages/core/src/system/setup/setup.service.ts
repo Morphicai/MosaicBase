@@ -55,7 +55,13 @@ export class SetupService implements OnApplicationBootstrap {
 
     async onApplicationBootstrap(): Promise<void> {
         if (this.contentInstallation?.enabled) {
-            await this.contentInstallation.verify(Boolean(await this.checkInitializationStatus()));
+            const installed = await this.checkInitializationStatus();
+            if (installed) await this.contentInstallation.seedExistingPortableInstallation(async () => {
+                const site = await this.connection.getRepository(SiteEntity).findOne({ key: 'main' });
+                const copy = site?.config.copy[site.config.defaultLanguage];
+                return { siteName: copy?.name, siteDescription: copy?.description };
+            });
+            await this.contentInstallation.verify(Boolean(installed));
         }
     }
 

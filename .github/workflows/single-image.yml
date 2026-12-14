@@ -143,6 +143,18 @@ jobs:
           curl -sf -X POST http://127.0.0.1:18086/api/setup/initialize \
             -H 'Content-Type: application/json' \
             -d '{"account":"admin","password":"Smoke@Test123456","name":"Smoke Admin"}' > /dev/null
+          # Next can start successfully while a runtime external is missing from the page bundle.
+          curl -fsSL --max-time 15 http://127.0.0.1:18086/ -o /dev/null
+          docker exec mosaic-smoke node -e '
+            fetch("http://127.0.0.1:8184/_next/image?url=%2Flogo-512.png&w=128&q=75", { signal: AbortSignal.timeout(15000) })
+              .then(response => {
+                if (!response.ok || !response.headers.get("content-type")?.startsWith("image/")) process.exit(1);
+                return response.arrayBuffer();
+              });
+          '
+          # Verify the bundled Blog and the assets actually referenced by its HTML.
+          BLOG_CSS=$(curl -sf http://127.0.0.1:18086/blog | python3 -c 'import re,sys; print(re.search(r"(/content-static/[^\"\s]+\.css)\"", sys.stdin.read()).group(1))')
+          curl -sfI "http://127.0.0.1:18086${BLOG_CSS}" > /dev/null
           # Login
           TOKEN=$(curl -sf -X POST http://127.0.0.1:18086/api/login \
             -H 'Content-Type: application/json' \

@@ -1,17 +1,21 @@
 import { BadRequestException, ConflictException, Injectable, NotFoundException, Optional } from "@nestjs/common";
 import { InjectRepository } from "@nestjs/typeorm";
 import { createHash, randomUUID } from "crypto";
-import { EntityManager, IsNull, Not, Repository } from "typeorm";
+import { EntityManager, IsNull, MoreThan, Not, Repository } from "typeorm";
+import { ApplicationSecretEnrollmentEntity } from "../entities/application-secret-enrollment.entity";
 import { DeployableAppEntity } from "../entities/deployable-app.entity";
 import { CodeSourceEntity } from "../entities/code-source.entity";
 import { releaseAddress, releaseImageRepository } from "../codesource/release-source";
-import { AppManifest, parseAppManifest } from "../manifest/manifest";
+import { AppManifest, parseAppManifest, safeManifestIssueField } from "../manifest/manifest";
+import { effectiveDisplayName, normalizeDisplayName } from "./application-display-name";
 import { OperationLogService } from "../../../shared/services/operation-log.service";
 import { UserType } from "../../../shared/enums/user.enum";
 import { ManagedRepositoriesService } from "../repositories/managed-repositories.service";
 import { DeployIntegrationService } from "../orchestration/integration-gate.service";
 import { DeploymentEntity } from "../entities/deployment.entity";
 import { serviceRegistrationTransaction } from "../../service-ops/service-registration";
+import { PermService } from "../../perm/perm.service";
+import { applicationDeployPermissions, requireApplicationDeployPermission } from "./application-deploy-permissions";
 import { deploymentWriteLock, lockDeployableApp } from "./deployable-app-lock";
 
 /**
@@ -50,6 +54,7 @@ export class AppRegistrationService {
         @InjectRepository(CodeSourceEntity)
         private readonly sources: Repository<CodeSourceEntity>,
         private readonly integration: DeployIntegrationService,
+        private readonly permissions: PermService,
         @Optional() private readonly managedRepositories?: ManagedRepositoriesService,
     ) {}
 
@@ -72,7 +77,12 @@ export class AppRegistrationService {
     parseAndValidate(manifestYaml: string): AppManifest {
         const result = parseAppManifest(manifestYaml);
         if (result.ok === false) {
-            throw new BadRequestException({ message: "MANIFEST_INVALID", code: "MANIFEST_INVALID", errors: result.errors });
+            throw new BadRequestException({
+                message: "MANIFEST_INVALID",
+                code: "MANIFEST_INVALID",
+                errors: result.errors,
+                details: { issues: result.errors.map(issue => ({ field: safeManifestIssueField(issue.field), code: "INVALID_MANIFEST_FIELD" })) },
+            });
         }
         return result.manifest;
     }
@@ -91,6 +101,12 @@ export class AppRegistrationService {
         }
         const rows = await apps.find();
         for (const row of rows) {
+            const bindings = JSON.parse(row.privateOriginBindingsJson ?? "{}") as Record<string, { hostname: string }>;
+            for (const [env, binding] of Object.entries(bindings)) {
+                const owner = seen.get(binding.hostname);
+                if (owner && (row.name !== excludeAppName || owner !== `${row.name}/${env}`))
+                    conflicts.push("DEPLOYMENT_DOMAIN_ALREADY_BOUND");
+            }
             if (row.name === excludeAppName) continue;
             const stored = JSON.parse(row.manifestJson) as AppManifest;
             for (const [env, domains] of Object.entries(stored.domains ?? {})) {
@@ -104,7 +120,10 @@ export class AppRegistrationService {
 
     async previewFromRepository(actor: AppActor, repositoryId: string, branch: string) {
         const prepared = await this.prepareRepository(actor, repositoryId, branch);
-        return { commitSha: prepared.commitSha, manifest: prepared.manifest, manifestYaml: prepared.manifestYaml,
+        const can = prepared.manifest.origins && await applicationDeployPermissions(this.permissions, actor);
+        const visible = !can || Object.keys(prepared.manifest.origins!).every(env => can(`deploy:${env}:${prepared.manifest.name}`));
+        return { commitSha: prepared.commitSha, manifestDigest: digestManifest(prepared.manifest), manifest: prepared.manifest,
+            manifestYaml: visible ? prepared.manifestYaml : undefined,
             domainConflicts: await this.domainConflicts(prepared.manifest) };
     }
 
@@ -143,8 +162,7 @@ export class AppRegistrationService {
         if (!this.managedRepositories) throw new NotFoundException("MANAGED_REPOSITORY_NOT_FOUND");
         const { current, manifestYaml, commitSha } = await this.managedRepositories.releaseManifest(actor, repositoryId, branch, expectedCommitSha);
         const manifest = this.parseAndValidate(manifestYaml);
-        const address = this.managedAddress(manifest, current.remote.sshUrl);
-        this.keepManagedBranch(manifest, branch, "REPO_BRANCH_MISMATCH");
+        const address = normalizeManagedManifest(manifest, current.remote.sshUrl, branch);
         return { current, manifest, manifestYaml, commitSha, address };
     }
 
@@ -206,50 +224,91 @@ export class AppRegistrationService {
     async syncManifest(actor: AppActor, appId: string, manifestYaml: string) {
         const observed = await this.get(appId);
         const manifest = this.parseAndValidate(manifestYaml);
-        if (manifest.name !== observed.name) throw new BadRequestException("MANIFEST_NAME_MISMATCH");
         const source = await this.sources.findOne({ where: { codeSourceId: observed.codeSourceId } });
+        let managed: Awaited<ReturnType<ManagedRepositoriesService["current"]>> | undefined;
         if (source?.managedRepositoryId) {
             if (!this.managedRepositories) throw new NotFoundException("MANAGED_REPOSITORY_NOT_FOUND");
-            const { remote } = await this.managedRepositories.current(actor, source.managedRepositoryId);
-            this.managedAddress(manifest, remote.sshUrl);
+            managed = await this.managedRepositories.current(actor, source.managedRepositoryId);
+            if (managedAddress(manifest, managed.remote.sshUrl) !== observed.repoRef)
+                throw new ConflictException("RELEASE_SOURCE_MISMATCH");
             const previous = (JSON.parse(observed.manifestJson) as AppManifest).services[0].source;
             if (previous.type === "git-deploykey" && previous.branch)
-                this.keepManagedBranch(manifest, previous.branch, "REPO_BRANCH_CHANGE_UNSUPPORTED");
+                keepManagedBranch(manifest, previous.branch, "REPO_BRANCH_CHANGE_UNSUPPORTED");
         } else if (source) this.checkManualReleaseSource(source, manifest);
-        const row = await serviceRegistrationTransaction(this.apps.manager, async manager => {
+        return this.persistManifest(actor, observed, manifest, observed.manifestDigest, managed);
+    }
+
+    async syncFromRepository(actor: AppActor, appId: string, expectedCommitSha: string, expectedManifestDigest: string) {
+        const observed = await this.get(appId);
+        const { manifest, current, commitSha } = await this.confirmManagedManifest(actor, observed, expectedCommitSha);
+        const result = await this.persistManifest(actor, observed, manifest, expectedManifestDigest, current);
+        return { appId: String(result.appId), name: result.name, manifestDigest: result.manifestDigest, commitSha };
+    }
+
+    async confirmManagedManifest(actor: AppActor, observed: DeployableAppEntity, expectedCommitSha: string) {
+        if (!/^[0-9a-f]{40}$/i.test(expectedCommitSha)) throw new BadRequestException("INVALID_INPUT");
+        const source = await this.sources.findOne({ where: { codeSourceId: observed.codeSourceId } });
+        const previous = (JSON.parse(observed.manifestJson) as AppManifest).services[0].source;
+        if (!source?.managedRepositoryId || previous.type !== "git-deploykey" || !previous.branch)
+            throw new BadRequestException("MANAGED_REPOSITORY_NOT_RELEASABLE");
+        const prepared = await this.prepareRepository(actor, source.managedRepositoryId, previous.branch, expectedCommitSha.toLowerCase());
+        if (prepared.address !== observed.repoRef) throw new ConflictException("RELEASE_SOURCE_MISMATCH");
+        return prepared;
+    }
+
+    private async persistManifest(actor: AppActor, observed: DeployableAppEntity, manifest: AppManifest,
+        expectedDigest: string, managed?: Awaited<ReturnType<ManagedRepositoriesService["current"]>>) {
+        if (manifest.name !== observed.name) throw new BadRequestException("MANIFEST_NAME_MISMATCH");
+        const digest = digestManifest(manifest);
+        const { row, changed } = await serviceRegistrationTransaction(this.apps.manager, async manager => {
+            const appId = observed.appId;
             const current = await lockDeployableApp(manager, appId);
-            if (current.manifestDigest !== observed.manifestDigest) throw new ConflictException("DEPLOY_CONFIGURATION_CHANGED");
+            if (current.codeSourceId !== observed.codeSourceId || current.repoRef !== observed.repoRef)
+                throw new ConflictException("DEPLOY_CONFIGURATION_CHANGED");
+            if (managed) {
+                const binding = await manager.getRepository(CodeSourceEntity).findOne(current.codeSourceId);
+                if (binding?.managedRepositoryId !== managed.row.id) throw new ConflictException("DEPLOY_CONFIGURATION_CHANGED");
+                await this.managedRepositories!.lockBinding(manager, actor, managed.row.id, {
+                    connectionId: managed.connection.id, namespaceId: managed.remote.namespace.id,
+                });
+            }
+            const can = await applicationDeployPermissions(this.permissions, actor, manager);
+            requireApplicationDeployPermission(can, "platform:deploy:write");
+            const previous = JSON.parse(current.manifestJson) as AppManifest;
+            const observedManifest = JSON.parse(observed.manifestJson) as AppManifest;
+            const environments = new Set([...Object.keys(previous.domains), ...Object.keys(observedManifest.domains), ...Object.keys(manifest.domains)]);
+            for (const env of environments) requireApplicationDeployPermission(can, `deploy:${env}:${current.name}`);
+            if (current.manifestDigest === digest) return { row: current, changed: false };
+            if (current.manifestDigest !== expectedDigest || current.manifestDigest !== observed.manifestDigest)
+                throw new ConflictException("DEPLOY_CONFIGURATION_CHANGED");
             const apps = manager.getRepository(DeployableAppEntity);
             await this.assertDomains(manifest, apps, current.name);
+            const overrides = current.envOverridesJson ? JSON.parse(current.envOverridesJson) as Record<string, Record<string, string>> : {};
+            const applicable = Object.fromEntries(Object.entries(overrides)
+                .filter(([env]) => Object.hasOwn(manifest.domains, env) && Object.hasOwn(previous.domains, env))
+                .map(([env, entries]) => [env, Object.fromEntries(Object.entries(entries)
+                    .filter(([key]) => manifest.env[key]?.kind === "value" && previous.env[key]?.kind === "value"))])
+                .filter(([, entries]) => Object.keys(entries).length));
             current.manifestJson = JSON.stringify(manifest);
-            current.manifestDigest = digestManifest(manifest);
-            await apps.update(appId, { manifestJson: current.manifestJson, manifestDigest: current.manifestDigest });
-            return current;
+            current.manifestDigest = digest;
+            current.envOverridesJson = Object.keys(applicable).length ? JSON.stringify(applicable) : null;
+            await apps.update(appId, {
+                manifestJson: current.manifestJson, manifestDigest: digest, envOverridesJson: current.envOverridesJson,
+            });
+            // Issuance and submission take the same app lock. Expire pending tickets even if a later sync restores this digest.
+            const now = Date.now();
+            await manager.getRepository(ApplicationSecretEnrollmentEntity).update(
+                { appId, completedAt: IsNull(), expiresAt: MoreThan(now) }, { expiresAt: now },
+            );
+            return { row: current, changed: true };
         });
+        if (!changed) return this.sanitize(row);
         await this.operationLogs.createLog({
             module: "deploy-app", action: "app-sync-manifest",
             description: `DeployableApp ${row.name} manifest synced`,
             userId: actor.id, afterData: { target: row.name, digest: row.manifestDigest }, status: "success",
         });
         return this.sanitize(row);
-    }
-
-    private keepManagedBranch(manifest: AppManifest, branch: string, code: string) {
-        const declared = manifest.services[0].source;
-        if (declared.type !== "git-deploykey") throw new BadRequestException("RELEASE_SOURCE_MISMATCH");
-        if (declared.branch && declared.branch !== branch) {
-            throw new BadRequestException({ message: code, code, errors: [{ field: "services[0].source.branch", message: branch }] });
-        }
-        declared.branch = branch;
-    }
-
-    private managedAddress(manifest: AppManifest, sshUrl: string) {
-        const address = releaseAddress("git-deploykey", sshUrl);
-        const declared = manifest.services[0].source;
-        if (declared.type !== "git-deploykey" || (declared.url && declared.url !== address))
-            throw new BadRequestException("RELEASE_SOURCE_MISMATCH");
-        if (address.length > 255) throw new BadRequestException("REPOSITORY_REQUIRED");
-        return address;
     }
 
     private checkManualReleaseSource(source: CodeSourceEntity, manifest: AppManifest) {
@@ -267,24 +326,55 @@ export class AppRegistrationService {
         return { repoRef: address, deployKeyRef: config.deployKeyRef ?? null, deployKeyPublic: config.deployKeyPublic ?? null };
     }
 
-    async setEnvOverrides(actor: AppActor, appId: string, env: string, overrides: Record<string, string>) {
-        const row = await this.get(appId);
-        const manifest = JSON.parse(row.manifestJson) as AppManifest;
-        // 只接受 kind=value 的键(秘密与引用不经此通道)。
-        for (const key of Object.keys(overrides)) {
-            const entry = manifest.env?.[key];
-            if (!entry || entry.kind !== "value") throw new BadRequestException(`ENV_OVERRIDE_NOT_ALLOWED:${key}`);
-        }
-        const current = row.envOverridesJson ? JSON.parse(row.envOverridesJson) as Record<string, Record<string, string>> : {};
-        current[env] = { ...(current[env] ?? {}), ...overrides };
-        const updated = await this.apps.update(row.appId, { envOverridesJson: JSON.stringify(current) });
-        if (updated.affected !== 1) throw new NotFoundException("APP_NOT_FOUND");
+    async environmentConfiguration(actor: AppActor, appId: string, env: string) {
+        return this.authorizedConfiguration(actor, await this.get(appId), env, "read");
+    }
+
+    private async authorizedConfiguration(actor: AppActor, app: DeployableAppEntity, env: string, action: "read" | "write", manager?: EntityManager) {
+        const can = await applicationDeployPermissions(this.permissions, actor, manager);
+        requireApplicationDeployPermission(can, `platform:deploy:${action}`);
+        requireApplicationDeployPermission(can, `deploy:${env}:${app.name}`);
+        return this.configurationView(app, env);
+    }
+
+    private configurationView(app: DeployableAppEntity, env: string) {
+        const manifest = JSON.parse(app.manifestJson) as AppManifest;
+        if (!Object.hasOwn(manifest.domains, env)) throw new BadRequestException("DEPLOY_ENV_NOT_DECLARED");
+        const overrides = environmentOverrides(app, env);
+        return {
+            appId: String(app.appId), envName: env, manifestDigest: app.manifestDigest,
+            configRevision: environmentConfigRevision(app, env),
+            values: Object.entries(manifest.env).filter(([, entry]) => entry.kind === "value").map(([key, entry]) => ({
+                key, value: overrides[key] ?? entry.default ?? null,
+                source: Object.hasOwn(overrides, key) ? "override" : entry.default !== undefined ? "default" : "unset",
+            })),
+        };
+    }
+
+    async setEnvOverrides(actor: AppActor, appId: string, env: string, overrides: Record<string, string>,
+        expected?: { manifestDigest: string; configRevision: string }) {
+        const result = await serviceRegistrationTransaction(this.apps.manager, async manager => {
+            const row = await lockDeployableApp(manager, appId);
+            const current = await this.authorizedConfiguration(actor, row, env, "write", manager);
+            if (expected && (expected.manifestDigest !== current.manifestDigest || expected.configRevision !== current.configRevision))
+                throw new ConflictException("DEPLOY_CONFIGURATION_CHANGED");
+            const allowed = new Set(current.values.map(entry => entry.key));
+            for (const [key, value] of Object.entries(overrides)) {
+                if (!allowed.has(key) || typeof value !== "string" || value.length > 8192 || value.includes("\0"))
+                    throw new BadRequestException("ENV_OVERRIDE_NOT_ALLOWED");
+            }
+            const environments = JSON.parse(row.envOverridesJson ?? "{}") as Record<string, Record<string, string>>;
+            Object.defineProperty(environments, env, { value: { ...environmentOverrides(row, env), ...overrides }, enumerable: true, configurable: true });
+            row.envOverridesJson = JSON.stringify(environments);
+            await manager.getRepository(DeployableAppEntity).update(row.appId, { envOverridesJson: row.envOverridesJson });
+            return this.configurationView(row, env);
+        });
         await this.operationLogs.createLog({
             module: "deploy-app", action: "app-env-overrides",
-            description: `DeployableApp ${row.name} env overrides (${env})`,
-            userId: actor.id, afterData: { target: row.name, env, keys: Object.keys(overrides) }, status: "success",
+            description: "Application environment configuration updated",
+            userId: actor.id, afterData: { appId, env, keys: Object.keys(overrides) }, status: "success",
         });
-        return { updated: true };
+        return expected ? result : { updated: true };
     }
 
     async remove(actor: AppActor, appId: string) {
@@ -305,13 +395,36 @@ export class AppRegistrationService {
         return { removed: true, removedDirectoryCount };
     }
 
+    /** 显示名称覆盖只影响后台部署视图和 MCP 摘要,不改声明快照、稳定标识与 Portal 展示;传 null 恢复跟随声明。 */
+    async updateDisplayName(actor: AppActor, appId: string, displayName: string | null) {
+        const label = displayName === null ? null : normalizeDisplayName(displayName);
+        if (displayName !== null && !label) throw new BadRequestException("DISPLAY_NAME_INVALID");
+        const row = await serviceRegistrationTransaction(this.apps.manager, async manager => {
+            const current = await lockDeployableApp(manager, appId);
+            const can = await applicationDeployPermissions(this.permissions, actor, manager);
+            requireApplicationDeployPermission(can, "platform:deploy:write");
+            await manager.getRepository(DeployableAppEntity).update(appId, { displayNameOverride: label });
+            current.displayNameOverride = label;
+            return current;
+        });
+        await this.operationLogs.createLog({
+            module: "deploy-app", action: "app-display-name",
+            description: "Application display name updated",
+            userId: actor.id, afterData: { appId, source: label ? "override" : null }, status: "success",
+        });
+        return this.sanitize(row);
+    }
+
     sanitize(row: DeployableAppEntity) {
+        const manifest = JSON.parse(row.manifestJson) as AppManifest;
+        delete manifest.origins;
         return {
             appId: row.appId,
             name: row.name,
+            ...effectiveDisplayName(row, manifest),
             codeSourceId: row.codeSourceId,
             repoRef: row.repoRef,
-            manifest: JSON.parse(row.manifestJson),
+            manifest,
             manifestDigest: row.manifestDigest,
             serviceScope: row.serviceScope,
             hasDeployKey: !!row.deployKeyRef,
@@ -325,4 +438,44 @@ export class AppRegistrationService {
 /** manifest 规范化摘要(sha256):diff 与再审批的比对基准。 */
 export function digestManifest(manifest: AppManifest): string {
     return createHash("sha256").update(JSON.stringify(manifest)).digest("hex");
+}
+
+
+export function environmentOverrides(app: DeployableAppEntity, env: string): Record<string, string> {
+    const configs = JSON.parse(app.envOverridesJson ?? "{}");
+    if (!Object.hasOwn(configs, env)) return Object.create(null);
+    const manifest = JSON.parse(app.manifestJson) as AppManifest;
+    return Object.assign(Object.create(null), Object.fromEntries(Object.entries(configs[env] ?? {})
+        .filter(([key, value]) => typeof value === "string" && manifest.env[key]?.kind === "value")));
+}
+
+export function environmentConfigRevision(app: DeployableAppEntity, env: string): string {
+    const overrides = environmentOverrides(app, env);
+    const snapshot = Object.keys(overrides).sort().map(key => [key, overrides[key]]);
+    return createHash("sha256").update(JSON.stringify(snapshot)).digest("hex");
+}
+
+
+export function normalizeManagedManifest(manifest: AppManifest, sshUrl: string, branch: string) {
+    const address = managedAddress(manifest, sshUrl);
+    keepManagedBranch(manifest, branch, "REPO_BRANCH_MISMATCH");
+    return address;
+}
+
+function keepManagedBranch(manifest: AppManifest, branch: string, code: string) {
+    const declared = manifest.services[0].source;
+    if (declared.type !== "git-deploykey") throw new BadRequestException("RELEASE_SOURCE_MISMATCH");
+    if (declared.branch && declared.branch !== branch) {
+        throw new BadRequestException({ message: code, code, errors: [{ field: "services[0].source.branch", message: branch }] });
+    }
+    declared.branch = branch;
+}
+
+function managedAddress(manifest: AppManifest, sshUrl: string) {
+    const address = releaseAddress("git-deploykey", sshUrl);
+    const declared = manifest.services[0].source;
+    if (declared.type !== "git-deploykey" || (declared.url && declared.url !== address))
+        throw new BadRequestException("RELEASE_SOURCE_MISMATCH");
+    if (address.length > 255) throw new BadRequestException("REPOSITORY_REQUIRED");
+    return address;
 }

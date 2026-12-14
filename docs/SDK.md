@@ -5,33 +5,33 @@ The product is Mosaic Base (short: Mosaic) and owned packages are published unde
 ## From zero to first call
 
 Prerequisites: a running Mosaic Base instance (see [Quick start](../README.md#quick-start--run-it))
-and a completed `/setup` (create an administrator). Replace `<YOUR_PASSWORD>` and
-`<YOUR_ACCOUNT>` with your own credentials — the docs never ship default passwords.
+and a completed `/setup`. The examples use the quick-start Portal address. Use the configured Portal origin for other installs, and replace account and password placeholders with your Setup credentials.
 
 ### Tier 1 — public read (no authentication)
 
 ```sh
-curl -s http://localhost:8086/api/public/site | jq '.data.siteName'
+curl -fsS http://127.0.0.1:8086/api/public/site | jq -r '.data.name'
 ```
 
 ```js
 // Node.js — public read
-const res = await fetch('http://localhost:8086/api/public/site');
+const res = await fetch('http://127.0.0.1:8086/api/public/site');
+if (!res.ok) throw new Error(`Site request failed with HTTP ${res.status}`);
 const { data } = await res.json();
-console.log(data.siteName);
+console.log(data.name);
 ```
 
 ### Tier 2 — admin session read/write (Setup account)
 
 ```sh
 # Login
-TOKEN=$(curl -s -X POST http://localhost:8086/api/login \
+TOKEN=$(curl -s -X POST http://127.0.0.1:8086/api/login \
   -H 'Content-Type: application/json' \
   -d '{"account":"<YOUR_ACCOUNT>","password":"<YOUR_PASSWORD>"}' \
   | jq -r '.data.accessToken' | sed 's/Bearer //')
 
 # Create a content model
-curl -s -X POST http://localhost:8086/api/manage/content/site/models \
+curl -s -X POST http://127.0.0.1:8086/api/manage/content/site/models \
   -H "Authorization: Bearer $TOKEN" \
   -H 'Content-Type: application/json' \
   -d '{"kind":"multiple","modelKey":"posts","label":{"zh-CN":"文章","en-US":"Posts"},"fields":[{"key":"title","type":"text","label":{"zh-CN":"标题","en-US":"Title"},"localized":true,"required":true}]}'
@@ -39,14 +39,14 @@ curl -s -X POST http://localhost:8086/api/manage/content/site/models \
 
 ```js
 // Node.js — admin session
-const login = await fetch('http://localhost:8086/api/login', {
+const login = await fetch('http://127.0.0.1:8086/api/login', {
   method: 'POST',
   headers: { 'Content-Type': 'application/json' },
   body: JSON.stringify({ account: '<YOUR_ACCOUNT>', password: '<YOUR_PASSWORD>' }),
 });
 const { data: { accessToken } } = await login.json();
 
-const models = await fetch('http://localhost:8086/api/manage/content/site/models', {
+const models = await fetch('http://127.0.0.1:8086/api/manage/content/site/models', {
   headers: { Authorization: accessToken },
 });
 console.log(await models.json());
@@ -62,7 +62,7 @@ Server SDK requires a service identity secret delivered out-of-band (see
 import { MosaicServerSdk } from '@mosaic-base/server-sdk';
 
 const sdk = new MosaicServerSdk({
-  baseUrl: 'http://localhost:8086/api',
+  baseUrl: 'http://127.0.0.1:8086/api',
   serviceKey: '<YOUR_SERVICE_KEY>',
   serviceIdentitySecret: '<YOUR_SERVICE_IDENTITY_SECRET>',
 });
@@ -211,9 +211,9 @@ Default resolution is saved preference, then the browser's first supported match
 
 Administrator login/recovery differs from the customer AuthSDK realm session. The admin's primary identity has its own server-side `sid`; an embed's short-lived delegation is bound to the parent session, and Core introspection rejects a stale delegation after the parent signs out or the credential version changes. Business SDKs never receive the admin's primary cookie or token, and a restricted recovery identity cannot obtain a delegation either. Third-party SDK introspection caches honor their TTL when revoking — see the [admin session guide](ADMIN_LOGIN.md).
 
-## MCP + OAuth: let an Agent manage site content
+## MCP + OAuth: let an Agent manage content and applications
 
-Mosaic Base exposes a standard Streamable HTTP MCP endpoint at `/mcp` for Pi, Claude Code and other MCP clients. Use OAuth Authorization Code + PKCE instead of putting an administrator password or long-lived Admin JWT in an Agent configuration.
+Mosaic Base exposes a standard Streamable HTTP MCP endpoint at `/mcp` for Pi, Claude Code and other MCP clients. Use OAuth Authorization Code + PKCE instead of putting an administrator password or long-lived Admin JWT in an Agent configuration. The same endpoint serves content, site configuration and governed application deployment without sharing one domain's scopes with another.
 
 ### Public configuration
 
@@ -239,7 +239,110 @@ Production startup fails when issuer/resource is missing. Metadata, authorizatio
 5. Exchange the authorization code at `/oauth/token` using `application/x-www-form-urlencoded` and the matching verifier.
 6. Call `/mcp` with the OAuth access token. Refresh at the same token endpoint when it expires.
 
-Scopes are `platform:content:read`, `platform:content:write`, `platform:content-model:define`, `platform:content-model:activate`, `platform:site:read` and `platform:site:write`. Scope checks and current business permissions are both required: built-in blog calls use current `platform:content:*`, while site configuration also requires current `platform:document:*`. Existing tokens do not gain site scopes automatically; repeat browser Consent when upgrading access. A super administrator can revoke a compromised dynamic client and all of its grants at `POST /oauth/clients/{clientId}/revoke`.
+The ten MCP scopes are `platform:content:read`, `platform:content:write`, `platform:content-model:define`, `platform:content-model:activate`, `platform:site:read`, `platform:site:write`, `platform:deploy:read`, `platform:deploy:write`, `platform:deploy:approve` and `platform:deploy:bootstrap`; `openid` is the separate identity scope. DCR and discovery advertise only this allowlist. Consent explains deployment reads separately from registration, repository-target grants, deployment submission and runtime control. Bootstrap has a separate high-risk Consent item for infrastructure credential enrollment, connection configuration and Target creation/probe/enable. It does not imply deployment read or write. Request every scope the workflow uses. The deployment approval consent covers explicit integration and Portal approvals.
+
+An OAuth scope is the client capability ceiling, not proof of a business permission. Every call separately loads the current user and checks current server-side permissions. Built-in blog calls use current `platform:content:*`, while site configuration also requires current `platform:document:*`. Deployment reads require current `platform:deploy:read`; preview, registration and repository-target grants require current `platform:deploy:write` plus repository operator scope. Triggering or controlling `appId` in `envName` requires the dynamic `deploy:{env}:{app}` permission, even when the token and user have `platform:deploy:write`. Repository, target and integration checks remain additional gates.
+
+| Deployment tools | OAuth scope | Current business authorization |
+| --- | --- | --- |
+| `deploy_list_repositories`, `deploy_list_branches` | `platform:deploy:read` | `platform:deploy:read` and current repository operator/namespace visibility |
+| `deploy_list_targets`, `deploy_list_applications`, `deploy_list_deployments`, `deploy_get_deployment`, `deploy_get_application_status` | `platform:deploy:read` | `platform:deploy:read`; command recovery is also restricted to the submitting user |
+| `deploy_preview_application`, `deploy_register_application`, `deploy_grant_repository_target` | `platform:deploy:write` | `platform:deploy:write`, repository operator/namespace scope and domain/source/branch or active-Target rules |
+| `deploy_sync_application` | `platform:deploy:write` | Current deploy write, repository operator/namespace scope and deploy permission for every environment in the old and new declarations |
+| `deploy_get_environment_configuration`, `deploy_get_origin_preview`, `deploy_get_approval_candidate` | `platform:deploy:read` | Current deploy read and `deploy:{env}:{app}` |
+| `deploy_update_environment_configuration` | `platform:deploy:write` | Current deploy write and `deploy:{env}:{app}` |
+| `deploy_start_application_secret_enrollment` | `platform:deploy:write` | Current deploy write and `deploy:{env}:{app}`. The original Admin user submits the one-time form |
+| `deploy_get_application_secret_enrollment` | `platform:deploy:read` | Current deploy read, `deploy:{env}:{app}` and original initiator |
+| `deploy_trigger_deployment`, `deploy_start_application`, `deploy_stop_application`, `deploy_restart_application` | `platform:deploy:write` | Current `deploy:{env}:{app}` plus target, grant and active-release checks. A new managed Git deployment requires the confirmed full `expectedCommitSha` |
+| `deploy_approve_integration` | `platform:deploy:approve` | Current `platform:deploy:approve` and `deploy:{env}:{app}` |
+| `deploy_approve_application` | `platform:deploy:approve` | Current `platform:service:write` and `deploy:{env}:{app}` on the deployment-owned application declaration |
+| Repository/Target setup writes | `platform:deploy:bootstrap` | Current bootstrap business permission and current super administrator; never inferred from deploy write |
+| Repository bind exception | `platform:deploy:write` or `platform:deploy:bootstrap` | Deploy write additionally requires current connection operator and explicit namespace authorization; bootstrap requires current super administrator |
+
+Existing tokens gain neither site, deployment nor bootstrap scopes automatically. Repeat browser Consent and request only the additional scopes needed when upgrading access; a content-only token cannot discover or directly call `deploy_*` tools, and a deployment-only token cannot discover or call `cms_*` tools. A super administrator can revoke a compromised dynamic client and all of its grants at `POST /oauth/clients/{clientId}/revoke`.
+
+Deployment tools return new per-tool DTOs rather than domain entities or Admin responses. Repositories expose only repository identity/state and connection id/name/provider; Targets expose identity, driver/capabilities, probe state; applications and previews expose identity, digest, domains, service build/source-type summaries and environment entries containing only `key`, `kind` and `required`. Grants expose only ids, version, state, verification time and the last stable operation code. Deployment and application-status DTOs expose deployment/application/target/environment ids, `commandId`, attempt/runtime state, timestamps, stale/deploying flags, digest, source revision, safe URLs and integration status. URLs must be HTTP(S), contain no userinfo and match a declared application domain, the configured Target host or the deployment’s persisted runtime origin. The last is visible only with the corresponding app/environment deploy permission; query strings and fragments are removed even on an allowed host.
+
+Application summaries returned by `deploy_list_applications`, registration and sync tools expose `displayName` together with `displayNameSource` (`override`, `manifest` or `name`). An Admin override set in the application detail takes precedence over the manifest `displayName` and is not changed by `deploy_sync_application`.
+
+`deploy_get_origin_preview` returns the selected environment's explicit `origin` (or null) and its planned Coolify `domains`. It reads the registered manifest without making a network probe. Use the current manifest digest when deploying an explicit origin.
+
+Raw YAML, environment defaults/overrides/ref targets, `repoRef`, `credentialRef`, `driverConfig`, key material, tokens, supplier refs/raw responses, raw runtime state and failure-log tails are not MCP result fields. The same boundary applies to error details and MCP OperationLog metadata; do not infer that an omitted Admin field is available through another deployment tool.
+
+### Approving a delivery
+
+After the supplier build has settled, call `deploy_get_approval_candidate` with
+`appId`, `envName` and `targetId`. Its integration and Portal stages have
+separate `approval` argument objects, or null while no approval is available.
+The Portal stage shows candidate paths, route planes, the allowed requested `grantCodes`,
+and any previously approved paths for the environment.
+
+- For integration approval, pass `integration.approval` to
+  `deploy_approve_integration`. It contains `appId`, `envName`, `targetId`,
+  `deploymentId` and `expectedManifestDigest`.
+- For Portal approval, pass `portal.approval` to `deploy_approve_application`
+  and add the reviewed `grants` array. Use `[]` if approving no grants. The
+  reference contains `appId`, `envName`, `targetId`, `deploymentId`,
+  `serviceId`, `expectedServiceRevision`, `expectedSourceRevision` and
+  `expectedFingerprint`. Both tools check live permissions and the current
+  healthy release. Portal approval also checks fresh deployment identity.
+
+After a timeout or stale-reference conflict, read the candidate again to see
+whether the approval took effect. Reconfirm any changed candidate or grants
+before submitting another approval. Verify the resulting paths and running
+release with `deploy_get_application_status`.
+
+### Repository and Target onboarding
+
+Setup tools are published alongside the deployment lifecycle tools. Read the current catalog before choosing a Provider or Driver. The catalog stays populated on an empty installation and describes supported strategies, closed options schemas and instance constraints. Use the connection list for configured repository access and `deploy_list_targets` for configured Targets.
+
+| Tool | Accepted arguments | OAuth scope and current authorization |
+| --- | --- | --- |
+| `deploy_get_setup_catalog` | `{}` | Deploy read or bootstrap, with the corresponding business permission |
+| `deploy_start_setup` | `commandId`, `flowVersion`, `catalogRevision`, `resource` | Bootstrap permission and super administrator |
+| `deploy_get_setup` | Exactly one of `flowId` and `commandId` | Bootstrap permission and super administrator, plus the original actor and OAuth client |
+| `deploy_advance_setup` | `flowId`, `commandId`, `expectedRevision`, `action` and the action's `input` when required | Bootstrap permission and super administrator, plus the original actor and OAuth client |
+| `deploy_list_repository_connections` | `{}` | Deploy read with the corresponding permission and connection operator or super administrator, or bootstrap with the corresponding permission and super administrator |
+| `deploy_list_repository_namespaces` | `connectionId`, optional `page` | Same as connection listing, with an enabled connection and live namespace access |
+| `deploy_discover_repositories` | `connectionId`, `namespaceId`, optional `page` | Same as namespace listing, with the explicit namespace and live repository access |
+| `deploy_bind_repository` | `commandId`, `connectionId`, `remoteId`, `expectedNamespaceId` | Deploy write with the corresponding permission, current connection operator and explicit namespace, or bootstrap with the corresponding permission, super administrator and explicit namespace |
+| `deploy_get_repository_connection` | `connectionId` | Deploy read or bootstrap with the corresponding permission, and connection operator or super administrator |
+| `deploy_manage_repository_connection` | `commandId`, `connectionId`, `action`, `input` for `update` | Bootstrap with the corresponding permission and a live super administrator |
+| `deploy_manage_repository` | `commandId`, `repositoryId`, `action`, `input` for `update` and `revoke-grant` | Deploy write or bootstrap with the corresponding permission, and current connection operator |
+
+Deploy read, deploy write and bootstrap refer to the independent `platform:deploy:read`, `platform:deploy:write` and `platform:deploy:bootstrap` scopes and business permissions. Write-only tokens get `deploy_bind_repository` and `deploy_manage_repository` as their setup tools. Bootstrap-only tokens can set up repositories and Targets and bind repositories. Viewing deployment history, registering applications, triggering deployments and runtime control each require the corresponding lifecycle scopes and permissions.
+
+For example, pass the returned `flowVersion` and `catalogRevision` with a fresh UUID as `commandId`. A Gitea resource can be selected as follows.
+
+```json
+{
+  "provider": "gitea",
+  "strategy": "access-token",
+  "options": {
+    "name": "example-forge",
+    "baseUrl": "https://forge.example.com",
+    "operatorIds": []
+  }
+}
+```
+
+GitLab uses the same option keys with `provider: "gitlab"`. For GitHub choose `provider: "github"`, `strategy: "github-app-manifest"` and options `name`, `baseUrl: "https://github.com"`, `organization`, `webhookEnabled` and `operatorIds`. The Target resource uses `driverKey: "coolify-api"`, `strategy: "access-token"` and options `name`, `baseUrl`, `projectUuid`, `serverUuid` and `cloudConfirmed`. After Target credential enrollment, advance through `verify`, `configure`, `finalize`, `probe` and `enable`. Target `configure` uses the start options and takes no additional input. Finalize creates a disabled Target owned by the flow. Enable requires a successful probe of that Target within 60 seconds and moves the flow to `READY`.
+
+1. Advance a new flow with `action: "external-authorization"` and its current `expectedRevision`. Open the returned `browserAction` as the authorized operator. For access-token enrollment, sign in to Admin as the flow owner and submit the credential through the protected form. For a GitHub Manifest action, open the returned GET link: Admin hosts a page that submits the manifest to GitHub, so the Agent never builds the form itself; the returned `manifest` is informational and expires with the link. Follow the installation link after conversion. Core processes the GitHub callbacks and holds the resulting credentials. Keep action URLs and Manifest state out of logs and conversations.
+2. Poll `deploy_get_setup` with the `flowId`. For a token Provider, submit `verify`, then `configure` with `input.namespaces` containing explicit remote namespace selections, then `complete`. Use `{ "id": "42", "kind": "group" }` or `{ "path": "acme/tools", "kind": "subgroup" }` with the matching Provider kind. Select each subgroup explicitly. Use a fresh command UUID and the returned revision for each new action.
+3. Retrieve configured connections, list the connection's explicit live namespaces, then discover repositories in the selected namespace. Pages are one-based and continue only through the numeric `nextPage` returned by the tool. Bind with the discovered `remoteId` and repeat the selected namespace as `expectedNamespaceId`. Binding returns a `repositoryId` for the existing lifecycle tools and leaves release grants and applications to those tools.
+
+A READY repository connection records verified instance, identity, version and readable discovery in the explicit namespaces. It grants no supplier write authority. To deploy, call `deploy_grant_repository_target` for the intended repository and active Target with the existing deploy-write and repository permissions. Core registers and reads back that repository's read-only Deploy Key. `registered` permits the first deployment, and `verified` records a successful build on that Target. A supplier denial leaves the grant unusable and does not remove readable discovery.
+
+Without a webhook, a suspended GitHub installation surfaces on the next remote call: that call returns `INSTALLATION_SUSPENDED`, the connection becomes `REVOKED`, later calls return `GITHUB_APP_REVOKED`, and the repository disappears from the repository list. Only the governed Admin recovery applies; it re-inspects the original installation and refuses a still-suspended one with `GITHUB_APP_INSTALLATION_SCOPE_MISMATCH` and reduced App permissions with `GITHUB_APP_PERMISSIONS_INSUFFICIENT`. A reinstallation that produces a new installation ID requires a new setup flow. A connection probe, whether it succeeds or fails, never lifts a recorded revocation.
+
+Ready connections and bound repositories are managed after setup through three tools that share the setup command recovery. `deploy_get_repository_connection` returns the safe status, authorized namespaces, operators and linked repository count. `deploy_manage_repository_connection` accepts `update` (`input.namespaces`, `input.operatorIds`), `probe`, `disable`, `enable`, `reauthorize` and `archive` with `commandId`; the same command and arguments return the recorded result, different arguments return `SETUP_COMMAND_REUSED`, and a command with no recorded outcome is reported as `SETUP_OUTCOME_UNCONFIRMED` rather than replayed. Failed commands are not executed again; inspect the supplier and local state before deciding whether a new command is safe. Repository result recovery checks current operator and namespace access, including after unbinding. `reauthorize` only applies to token connections and returns a one-time `browserAction` GET link whose credential form is submitted in Admin; the command result stores that time-limited link for recovery, so protect database backups accordingly. `archive` only applies to GitHub App connections. Other combinations return `REPOSITORY_ACTION_NOT_APPLICABLE`. `deploy_manage_repository` accepts `refresh`, `update` (`input.description`), `unbind` and `revoke-grant` (`input.targetId`) and follows the bind exception, so an operator needs no bootstrap scope. Connecting and archiving never delete anything on the Provider.
+
+Discovery and bind return the Provider, instance, namespace and repository identity, paths and default branch for handoff to the external repository client. The existing `deploy_list_repositories` tool labels its stored handoff as a snapshot. It omits the whole repository entry for a known revoked connection and omits the handoff for other known unavailable connections. Repository creation, push and PRs belong in that client. The setup tools have no application sync or generic configuration endpoint. Credential values go only through protected browser and provider callback channels. A setup flow may return `credentials` entries with an opaque `secretRef`, kind, state and timestamp. The repository handoff contains no credentials or secret references.
+
+For a lost start or advance response, retry with identical arguments and the original `commandId`, or use `deploy_get_setup` with that command ID from the same actor and OAuth client. An unrelated catalog change leaves existing command recovery available. Use the current catalog for a new start, and use the flow ID to refresh current state or obtain a fresh browser action when waiting. A reused command ID with changed inputs returns `SETUP_COMMAND_REUSED`. `SETUP_ADAPTER_INCOMPATIBLE` requires Admin reconciliation.
+
+For a lost bind response, repeat the same bind command and arguments, or retrieve its receipt by command ID if the caller also has bootstrap access. The current identity, connection, operator, namespace and remote repository are checked again. Missing and invisible resources share `SETUP_RESOURCE_NOT_FOUND`. If the repository moved, rediscover it under an explicitly allowed namespace. After `SETUP_COMMAND_IN_PROGRESS`, query or retry the existing command. `SETUP_BIND_CLAIM_EXPIRED` means an expired local-only bind had no committed binding and a fresh command can be authorized and verified again. An unconfirmed outcome requires reconciliation before attempting another write.
 
 ### Tools and errors
 
@@ -250,5 +353,29 @@ Generic record tools preserve the custom `values + expectedDefinitionRevision` b
 The read-only, versioned Skill is exposed through standard MCP Resources at `mosaic://skills/mosaic-cms/SKILL.md`. Use resources/list and resources/read to obtain the current Markdown and revision. Skill updates ship as reviewed Core assets; no remote Skill write tool exists.
 
 Invalid token responses use HTTP 401 and `WWW-Authenticate`. Tool failures use MCP/JSON-RPC errors or `isError:true` results with stable codes such as `INSUFFICIENT_SCOPE`, `CONTENT_ACCESS_DENIED`, `CONTENT_INPUT_INVALID`, `CONTENT_CAPABILITY_UNSUPPORTED`, `CONTENT_REVISION_CONFLICT` and `SITE_REVISION_CONFLICT`.
+
+Deployment failures stay in a separate domain: malformed tool input uses `DEPLOYMENT_INPUT_INVALID`, scope-valid but currently unauthorized calls use `DEPLOYMENT_ACCESS_DENIED`, and allowlisted domain outcomes return `isError:true` with a stable `failureCode`. A provider-side 403 such as `GITHUB_APP_REVOKED` retains that business code instead of becoming a user-permission error. Missing required values use `ENV_VALUE_MISSING` or `SECRET_VALUE_MISSING` with a format-checked `details.envKey`. `MANIFEST_INVALID` exposes only `details.issues[{field,code}]`; untrusted YAML mapping keys are replaced by safe parent paths, and neither rejected values nor raw YAML are returned. Deployment recovery rules are:
+
+| Condition | Client/operator recovery |
+| --- | --- |
+| Anonymous, invalid, expired or revoked token (HTTP 401) | Repeat OAuth discovery/PKCE/Consent; do not reuse an Admin cookie or print the token |
+| `INSUFFICIENT_SCOPE` | Request the missing deployment read/write scope in a new Consent; write does not imply read |
+| `DEPLOYMENT_ACCESS_DENIED` | Restore current `platform:deploy:*` or `deploy:{env}:{app}` permission; Consent cannot replace it |
+| `MANAGED_REPOSITORY_NOT_FOUND` | Check the binding, current operator and namespace; the same code intentionally covers missing and other-operator repositories |
+| `REPO_CONNECTION_DISABLED` | A repository administrator must enable the connection before preview, registration or grant |
+| `INSTALLATION_SUSPENDED`, `GITHUB_APP_REVOKED` | An organization owner lifts the suspension of the same installation, or restores and approves the required App permissions; a super administrator then recovers the connection through Admin re-verification |
+| `TARGET_DISABLED`, `TARGET_UNREACHABLE` | Restore/probe the Target; status reads remain available and no runtime action is replayed |
+| `MANAGED_REPOSITORY_GRANT_REQUIRED` | Run `deploy_grant_repository_target` as a repository operator, then submit once with a new command only when no prior command exists |
+| `MANIFEST_INVALID`, `REPO_PREVIEW_STALE` | Fix the field-level issues or preview the moved branch again; no application/source is written on failure |
+| Long call, `unknown`, lost submission response | Query `deploy_get_deployment` by the original lowercase UUID `commandId`; never blindly issue another deployment |
+| `RUNTIME_ACTION_UNCONFIRMED` | Query application/deployment status using the returned deployment id; do not automatically repeat start/stop/restart |
+| MCP audit storage degradation | Treat the completed business operation as authoritative; operations investigates the logging alert without replaying the call |
+
+These cases correspond to `mcp-transport.integration.spec.ts`, `application-lifecycle-mcp.service.spec.ts`, `managed-repositories.spec.ts`, `deployment-orchestration.spec.ts`, `application-runtime-control.spec.ts`, `mcp-errors.spec.ts` and `mcp-audit.service.spec.ts`. Arguments, results, stable error details and OperationLog metadata are independently checked with secret canaries; audit records only sub/client/grant/request and repository/target/app/environment/deployment/command identifiers, never parameter or result bodies.
+
+For a later, isolated real deployment acceptance, use `node scripts/verify-application-lifecycle-mcp.mjs`. It uses the official SDK for discovery, DCR, PKCE and Consent and covers the applicable deployment tools, negative scope checks, command recovery and safe-output checks. Protected `MOSAIC_TEST_*` inputs select the GitHub repository, active Target and optional isolated registration/runtime fixture. The script is not run by local unit/build checks and must not print tokens, secrets or raw results.
+
+The setup verifier is `node scripts/verify-repository-provider-onboarding-mcp.mjs`.
+Its empty-instance and prepared Provider modes use the [onboarding acceptance fixture and evidence contract](DEPLOY_DELIVERY.md#repository-provider-onboarding-acceptance).
 
 For a complete official-SDK example covering discovery, DCR, browser Consent, custom tools, built-in content, guidance, Skill Resources, scope rejection, client revocation and refresh replay, run `node scripts/verify-cms-mcp-oauth.mjs` against a disposable instance. Its `MOSAIC_TEST_*` variables are only for local test accounts and must never be production credentials.

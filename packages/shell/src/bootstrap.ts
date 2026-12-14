@@ -1,4 +1,4 @@
-import { createInstance } from '@module-federation/enhanced/runtime';
+import { createInstance } from '@module-federation/runtime';
 import type { Bootstrap, LoadModule, RegistryPair, RegistrySnapshot, Shell, ShellOptions, Target } from './contracts';
 export { createBrowserLocaleHost, fallbackLocale, readRequestLocale } from './locale';
 

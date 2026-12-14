@@ -1,11 +1,12 @@
 import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException } from "@nestjs/common";
 import { InjectRepository } from "@nestjs/typeorm";
 import { randomUUID } from "crypto";
-import { EntityManager, Repository } from "typeorm";
+import { DefaultNamingStrategy, EntityManager, Repository } from "typeorm";
 import { matches } from "@mosaic-base/permission";
 import { AuthSecretCipher, readAuthSecretEncryptionKey } from "../client-auth/auth-secret-cipher";
 import { createHash } from "crypto";
 import { SensitiveString } from "../../shared/utils/sensitive-string";
+import { classifyUniqueConflict, UniqueIndexSpec } from "../../shared/utils/unique-conflict";
 import { OperationLogService } from "../../shared/services/operation-log.service";
 import type { UserType } from "../../shared/enums/user.enum";
 import { PermService } from "../perm/perm.service";
@@ -21,7 +22,39 @@ export const SECRET_KEY_PATTERN = /^[A-Za-z][A-Za-z0-9_]{0,63}$/;
 export const SECRET_GROUP_PATTERN = /^[a-z][a-z0-9-]{0,62}$/;
 /** 环境名:自由命名,小写 slug 形态。 */
 export const SECRET_ENV_PATTERN = /^[a-z][a-z0-9-]{0,62}$/;
+const APPLICATION_GROUP = /^app-env-([1-9][0-9]{0,19})$/;
 const DEFAULT_ENVIRONMENT = "default";
+/** 部署 SPI 自开事务时,并发建组冲突的有界重试次数。 */
+const WRITE_INTERNAL_MAX_ATTEMPTS = 3;
+
+/**
+ * 只有「分组名首次并发创建」被视为可安全重试的冲突:分组行是平台自建的空壳,创建失败的一方
+ * 回滚后重新读到已存在的分组即可推进。secret 键 (group_id,key_name) 与 value 版本
+ * (secret_id,env,version) 的唯一冲突各自代表真实的写入竞争(两个调用方同时写同一键/同版本),
+ * 重试会改变版本语义或掩盖不相关的主键/数据完整性故障,因此原样传播,不在此处重放。
+ * 索引名与实体 @Index 由同一 DefaultNamingStrategy 公式生成,按推导名精确比对而非从消息猜列。
+ */
+const naming = new DefaultNamingStrategy();
+export const SECRET_GROUP_TABLE = "op_secret_group";
+export const SECRET_GROUP_NAME_INDEX = naming.indexName(SECRET_GROUP_TABLE, ["name"]);
+const SECRET_GROUP_NAME_SPEC: UniqueIndexSpec = { name: SECRET_GROUP_NAME_INDEX, columns: ["name"] };
+
+/**
+ * 仅识别 op_secret_group.name 的唯一冲突;其余 unique 一律返回 false,调用方原样传播。
+ * PostgreSQL 按哈希索引名、MySQL(mysql2)按 for key 的表名与索引名、SQLite 按失败列集合精确匹配;无法精确归因即判否。
+ */
+export function isSecretGroupNameConflict(error: unknown): boolean {
+    return classifyUniqueConflict(error, SECRET_GROUP_TABLE, [SECRET_GROUP_NAME_SPEC]) !== null;
+}
+
+/** 加入外部事务时无法在已中止的事务内重试;抛出本错误让调用方整体回滚后在外层重试。 */
+export class SecretWriteConflictError extends Error {
+    constructor(readonly ref: string, readonly cause: unknown) {
+        // message 不含 ref:该错误可能进入日志,引用名也不必回显。
+        super("SECRET_WRITE_CONFLICT");
+        this.name = "SecretWriteConflictError";
+    }
+}
 
 /** 通用绑定：资源类型 / 资源 ID / 字段 / 环境的形态约束。 */
 const OWNER_TYPE_PATTERN = /^[a-z][a-z0-9-]{0,62}$/;
@@ -185,7 +218,7 @@ export class SecretsService {
     async listGroups(actor: SecretActor) {
         await this.assertPerm(actor, "platform:secrets:read");
         const rows = await this.groups.find({ order: { name: "ASC" } });
-        return rows.map((g) => ({ groupId: g.groupId, name: g.name, description: g.description, createdAt: g.createdAt }));
+        return rows.filter(group => !APPLICATION_GROUP.test(group.name)).map((g) => ({ groupId: g.groupId, name: g.name, description: g.description, createdAt: g.createdAt }));
     }
 
     async createGroup(actor: SecretActor, name: string, description?: string) {
@@ -324,6 +357,26 @@ export class SecretsService {
         return this.resolveValue(secret, ref, env, caller);
     }
 
+    /** A versioned read identifies the same encrypted row that supplied the value. */
+    async internalActiveValue(ref: string, env: string, caller: string, manager: EntityManager = this.values.manager) {
+        const [groupName, keyName] = ref.split("/");
+        this.assertGroupAccess(groupName, caller);
+        const secret = await manager.getRepository(SecretEntity).createQueryBuilder("s")
+            .innerJoin(SecretGroupEntity, "g", "g.group_id = s.group_id AND g.name = :groupName", { groupName })
+            .where("s.key_name = :keyName", { keyName }).getOne();
+        if (!secret) return null;
+        if (APPLICATION_GROUP.test(groupName) && !secret.ownerType) return null;
+        this.assertOwnedBy(secret, caller);
+        return manager.getRepository(SecretValueEntity).findOne({ secretId: secret.secretId, env, isActive: true });
+    }
+
+    async readVersionedInternal(ref: string, env: string, caller: string) {
+        const active = await this.internalActiveValue(ref, env, caller);
+        if (!active) return null;
+        const payload = this.getCipher().decrypt({ encryptedPayload: active.encryptedPayload, iv: active.iv, authTag: active.authTag });
+        return { value: payload[ref.split("/")[1]], revision: String(active.valueId) };
+    }
+
     /**
      * 服务端内部写入:与 resolve 对偶的 SPI,仅站内消费方(Target 凭据写入/
      * 轮换)调用,不经任何 HTTP 路由。分组/键不存在时自动建立(write-only
@@ -336,7 +389,8 @@ export class SecretsService {
             throw new BadRequestException("INVALID_REF");
         }
         this.assertGroupAccess(groupName, caller);
-        if (!SECRET_ENV_PATTERN.test(env)) throw new BadRequestException("INVALID_ENV_NAME");
+        const application = APPLICATION_GROUP.test(groupName);
+        if (!(application ? /^[a-z0-9][a-z0-9-]{0,63}$/ : SECRET_ENV_PATTERN).test(env)) throw new BadRequestException("INVALID_ENV_NAME");
         if (typeof value !== "string" || !value.length || value.length > 8192 || /[\0]/.test(value)) {
             await this.log(null, "write-internal", ref, { caller, env }, "INVALID_SECRET_VALUE");
             throw new BadRequestException("INVALID_SECRET_VALUE");
@@ -345,8 +399,14 @@ export class SecretsService {
             const groupRepo = m.getRepository(SecretGroupEntity);
             const secretRepo = m.getRepository(SecretEntity);
             let group = await groupRepo.findOne({ where: { name: groupName } });
-            if (!group) group = await groupRepo.save(groupRepo.create({ name: groupName, description: "auto-created by platform SPI" }));
+            if (application && group && group.createdBy !== caller) throw new ConflictException("APPLICATION_SECRET_LOCATION_CONFLICT");
+            if (!group) group = await groupRepo.save(groupRepo.create({
+                name: groupName, description: "auto-created by platform SPI", createdBy: application ? caller : null,
+            }));
             let secret = await secretRepo.findOne({ where: { groupId: group.groupId, keyName } });
+            if (application && (owner?.type !== "application-env" || ownerCaller(owner) !== caller
+                || (secret && (!secret.ownerType || secret.ownerId !== owner.id || secret.ownerType !== owner.type))))
+                throw new ConflictException("APPLICATION_SECRET_LOCATION_CONFLICT");
             if (!secret) {
                 secret = await secretRepo.save(secretRepo.create({
                     groupId: group.groupId, keyName, note: "auto-created by platform SPI",
@@ -389,10 +449,33 @@ export class SecretsService {
             }));
             return next.version;
         };
-        const version = transaction ? await write(transaction) : await this.values.manager.transaction(write);
+        // 加入外部事务:分组首次并发创建冲突时该事务已中止,不能在此重试;抛出可识别错误,由调用方回滚后在外层决定是否重试。
+        // 其余 unique(键/版本/主键/数据完整性)不是可重试冲突,原样传播,不得被包装掩盖。
+        // 自开事务:只含数据库读写、无外部副作用,分组冲突回滚后重新读取已存在的组即可安全推进,做有界重试。
+        const version = transaction
+            ? await write(transaction).catch(error => { throw this.toWriteConflict(ref, error); })
+            : await this.withWriteRetry(ref, write);
         // A caller joining its transaction audits the aggregate operation after commit.
         if (!transaction) await this.log(null, "write-internal", ref, { caller, env, version });
         return { version };
+    }
+
+    private async withWriteRetry(ref: string, write: (manager: EntityManager) => Promise<number>): Promise<number> {
+        let lastConflict: unknown;
+        for (let attempt = 1; attempt <= WRITE_INTERNAL_MAX_ATTEMPTS; attempt += 1) {
+            try {
+                return await this.values.manager.transaction(write);
+            } catch (error) {
+                // 只重试分组首次并发创建;其余错误(含其他 unique)立即原样抛出,不重放。
+                if (!isSecretGroupNameConflict(error)) throw error;
+                lastConflict = error;
+            }
+        }
+        throw this.toWriteConflict(ref, lastConflict);
+    }
+
+    private toWriteConflict(ref: string, error: unknown): unknown {
+        return isSecretGroupNameConflict(error) ? new SecretWriteConflictError(ref, error) : error;
     }
 
     // ── 内部 ──────────────────────────────────────────────────
@@ -408,6 +491,8 @@ export class SecretsService {
 
     private assertGroupAccess(groupName: string, caller?: string) {
         if (!SECRET_GROUP_PATTERN.test(groupName)) throw new BadRequestException("INVALID_GROUP_NAME");
+        const app = APPLICATION_GROUP.exec(groupName);
+        if (app && caller !== `application-env:${app[1]}`) throw new ForbiddenException("SECRET_GROUP_RESTRICTED");
     }
 
     /** 资源专用密钥只能由其归属资源按 `分组/键` 解析；通用绑定解析另有入口。 */
@@ -613,7 +698,7 @@ export class SecretsService {
      * 已存在的共享键或他人专用键不可被覆盖，返回 SECRET_KEY_EXISTS 且不写入值版本。
      */
     private async writeNamedValue(m: EntityManager, target: { group: string; key: string; label?: string; autoName?: boolean }, env: string, value: string, owner: SecretOwner, createdBy: string) {
-        if (!SECRET_GROUP_PATTERN.test(target.group)) throw new BadRequestException("INVALID_GROUP_NAME");
+        this.assertGroupAccess(target.group);
         if (!SECRET_KEY_PATTERN.test(target.key)) throw new BadRequestException("INVALID_KEY_NAME");
         this.assertValue(value);
         if (!(await this.environmentExists(env, m.getRepository(SecretEnvironmentEntity), m.getRepository(SecretValueEntity)))) throw new NotFoundException("ENVIRONMENT_NOT_FOUND");

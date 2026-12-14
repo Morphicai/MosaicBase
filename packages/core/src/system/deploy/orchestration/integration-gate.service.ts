@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { ConflictException, Injectable } from "@nestjs/common";
 import { InjectRepository } from "@nestjs/typeorm";
 import { EntityManager, IsNull, Not, Repository } from "typeorm";
@@ -12,10 +13,13 @@ import { ApplicationDiscoveryService } from "../../service-ops/manifest/applicat
 import { ApplicationDeclarationEntity } from "../../service-ops/manifest/application-declaration.entity";
 import { serviceRegistrationTransaction } from "../../service-ops/service-registration";
 import { ServiceRegistryEntity } from "../../service-ops/service-registry.entity";
+import { applicationDeclarationWithProof, applicationRuntimeEvidence } from "./application-runtime-evidence";
 import { deploymentWriteLock, lockDeployableApp } from "../apps/deployable-app-lock";
 
 /** Supplier domain approval and application declaration approval have independent lifecycles. */
 export interface GateActor { id: string; }
+
+type ApprovalGuard = (manager: EntityManager, row: DeployIntegrationEntity, attempt: DeploymentEntity) => Promise<void>;
 
 /** 裸主机名 → 目录 URL 形态(已带 http(s) scheme 的原样透传)。 */
 function toCatalogUrl(raw: string | null): string | null {
@@ -70,10 +74,10 @@ export class DeployIntegrationService {
         const rows = await integrations.find({ where: { appId: app.appId }, order: { envName: "ASC" } });
         let removedDirectoryCount = 0;
         for (const row of rows) {
-            if (row.deployedAttemptId == null) continue;
-            const key = catalogKey(app.name, row.envName);
-            const service = await services.findOne({ where: { key }, ...deploymentWriteLock(manager) });
+            if (row.directoryServiceId == null) continue;
+            const service = await services.findOne({ where: { id: row.directoryServiceId }, ...deploymentWriteLock(manager) });
             if (!service) continue;
+            const key = service.key;
             const source = await sources.findOne(service.id);
             if (source?.deploymentAttempt == null) continue; // A manual or independently registered service.
             if (source.deploymentAttempt !== String(row.deployedAttemptId))
@@ -99,7 +103,8 @@ export class DeployIntegrationService {
 
     /** Resolve the supplier domains allowed for the next deployment. */
     planDelivery(row: DeployIntegrationEntity, manifest: AppManifest): DeliveryPlan {
-        const approvedDomains = this.parseDomains(row)[row.envName] ?? [];
+        const domains = this.parseDomains(row);
+        const approvedDomains = Object.hasOwn(domains, row.envName) ? domains[row.envName] : [];
 
         const declaredDomains = this.domainsForEnv(row, manifest);
         // 首次部署:登记声明即下发(部署即暴露),域名基线记为已批准集合。
@@ -115,14 +120,14 @@ export class DeployIntegrationService {
 
     async afterDeploy(app: DeployableAppEntity, prior: DeployIntegrationEntity, manifest: AppManifest,
         deployedDigest: string, resolvedUrl: string | null, by: string, deploymentId: string, runtimeProof?: string | null) {
-        const outcome = await this.withGate(app.appId, prior.envName, async (row, manager) => {
+        const result = await this.withGate(app.appId, prior.envName, async (row, manager) => {
             if (row.deployedAttemptId != null && BigInt(row.deployedAttemptId) >= BigInt(deploymentId))
-                return this.view(row, manifest);
+                return { view: this.view(row, manifest), observeServiceId: null };
             const plan = this.planDelivery(row, manifest);
             const approvedDomains = this.parseDomains(row);
             const declaredDomains = this.domainsForEnv(row, manifest);
             approvedDomains[row.envName] = row.deployedDigest === null ? declaredDomains
-                : (approvedDomains[row.envName] ?? []).filter(d => declaredDomains.includes(d));
+                : (Object.hasOwn(approvedDomains, row.envName) ? approvedDomains[row.envName] : []).filter(d => declaredDomains.includes(d));
             const hasLiveApproval = row.approvedAt != null || row.state === "approved";
             const needsApproval = !hasLiveApproval || plan.pendingDomains.length > 0;
             row.state = needsApproval ? "pending" : "approved";
@@ -131,45 +136,90 @@ export class DeployIntegrationService {
             row.deployedDigest = deployedDigest;
             row.deployedManifestJson = JSON.stringify(manifest);
             row.deployedAttemptId = deploymentId;
+            let observeServiceId: number | null = null;
             if (resolvedUrl) {
                 const origin = toCatalogUrl(resolvedUrl)!;
-                const key = catalogKey(app.name, row.envName);
-                let service = await this.services.getRawByKey(key, manager);
-                if (service) {
-                    const attached = await manager.getRepository(ApplicationDeclarationEntity).findOne(service.id);
-                    if (!attached?.deploymentAttempt) throw new ConflictException("APPLICATION_DEPLOYMENT_REGISTRATION_CONFLICT");
-                }
+                const services = manager.getRepository(ServiceRegistryEntity);
+                const sources = manager.getRepository(ApplicationDeclarationEntity);
+                let service = row.directoryServiceId == null ? null : await services.findOne(row.directoryServiceId);
+                if (row.directoryServiceId != null && (!service || !(await sources.findOne(service.id))?.deploymentAttempt))
+                    throw new ConflictException("DEPLOYMENT_DIRECTORY_OWNERSHIP_CONFLICT");
                 if (!service) {
+                    const key = catalogKey(app.appId, row.envName);
+                    if (await this.services.getRawByKey(key, manager))
+                        throw new ConflictException("APPLICATION_DEPLOYMENT_REGISTRATION_CONFLICT");
                     await this.services.upsert(key, {
                         name: `${app.name} (${row.envName})`, baseUrl: origin,
                         enabled: true, entryType: "none", trustLevel: "third-party", grants: [],
                     }, by, { expectedRevision: 0 }, manager);
-                    service = await this.services.getRawByKey(key, manager);
+                    service = await this.services.getRawByKey(key, manager) ?? null;
+                    if (!service) throw new ConflictException("DEPLOYMENT_DIRECTORY_OWNERSHIP_CONFLICT");
+                    row.directoryServiceId = service.id;
                 }
-                await this.discovery.configure(manager, service!.id, origin, {
-                    deploymentAttempt: String(deploymentId),
-                    runtimeProof: runtimeProof ?? null,
+                const attached = await sources.findOne(service.id);
+                if (attached?.deploymentAttempt) {
+                    const owner = await manager.getRepository(DeploymentEntity).findOne(attached.deploymentAttempt);
+                    if (owner && (String(owner.appId) !== String(app.appId) || owner.envName !== row.envName))
+                        throw new ConflictException("DEPLOYMENT_DIRECTORY_OWNERSHIP_CONFLICT");
+                }
+                await this.discovery.configure(manager, service.id, origin, {
+                    deploymentAttempt: String(deploymentId), runtimeProof: runtimeProof ?? null,
                 });
+                if (service.enabled) observeServiceId = service.id;
             }
             await manager.getRepository(DeployIntegrationEntity).save(row);
-            return this.view(row, manifest);
+            return { view: this.view(row, manifest), observeServiceId };
         }, true);
-        if (resolvedUrl) {
-            const entry = await this.services.getRawByKey(catalogKey(app.name, prior.envName));
-            if (entry?.enabled) void this.discovery.observe(entry.id).catch(() => undefined);
-        }
-        return outcome;
+        if (result.observeServiceId != null) void this.discovery.observe(result.observeServiceId).catch(() => undefined);
+        return result.view;
     }
 
-    approve(actor: GateActor, app: DeployableAppEntity, envName: string, deploymentId: string) {
-        return this.decide(actor, app, envName, deploymentId, true);
+    async portalRoutes(row: DeployIntegrationEntity, attempts: DeploymentEntity[]) {
+        const scope = "environment" as const;
+        if (row.directoryServiceId == null) return { scope, state: "waiting", checkedAt: null, candidate: null, approved: null, runtime: null };
+        const manager = this.integrations.manager;
+        const [service, source, routes] = await Promise.all([
+            manager.getRepository(ServiceRegistryEntity).findOne(row.directoryServiceId),
+            applicationDeclarationWithProof(manager, row.directoryServiceId),
+            manager.getRepository(ServiceRegistryEntity).find({ declarationOwnerId: row.directoryServiceId }),
+        ]);
+        if (!service || !source) return { scope, state: "unknown", checkedAt: null, candidate: null, approved: null, runtime: null };
+        const owned = (id: string | null) => id == null ? null : attempts.find(attempt =>
+            String(attempt.deploymentId) === id && attempt.attemptPhase === "healthy" && String(attempt.appId) === String(row.appId) && attempt.envName === row.envName) ?? null;
+        const candidateAttempt = source.candidate?.deploymentAttempt === source.deploymentAttempt ? owned(source.deploymentAttempt) : null;
+        const approvedAttempt = owned(source.activeDeploymentAttempt);
+        const evidence = candidateAttempt ? await applicationRuntimeEvidence(manager, service, source) : null;
+        const runtime = evidence?.requiresVerification && evidence.deploymentId && evidence.targetId ? {
+            deploymentId: evidence.deploymentId, targetId: evidence.targetId, checkedAt: evidence.checkedAt,
+            verified: evidence.verified, sourceRevision: evidence.sourceRevision,
+        } : null;
+        const same = source.candidate?.integrationFingerprint === source.activeFingerprint && service.baseUrl === source.origin;
+        const state = !service.enabled ? "stopped" : source.error && (source.checkedAt || source.error !== "APPLICATION_SOURCE_UNVERIFIED") ? "failed"
+            : !candidateAttempt || (evidence?.requiresVerification && !evidence.verified) ? "waiting" : same ? "active" : "pending";
+        return {
+            scope, state, checkedAt: source.checkedAt,
+            candidate: candidateAttempt ? {
+                deploymentId: String(candidateAttempt.deploymentId), targetId: String(candidateAttempt.targetId),
+                paths: source.candidate!.declaration.entries.flatMap(entry => entry.type === "page" ? [entry.pathPattern] : []).filter(portalPath).sort(),
+            } : null,
+            approved: source.activeFingerprint ? {
+                deploymentId: approvedAttempt ? String(approvedAttempt.deploymentId) : null, targetId: approvedAttempt ? String(approvedAttempt.targetId) : null,
+                paths: routes.flatMap(route => route.entryType === "zone" && route.pathPattern ? [route.pathPattern] : []).filter(portalPath).sort(),
+            } : null,
+            runtime: service.enabled ? runtime : null,
+            runtimeMatchesApproval: same,
+        };
+    }
+
+    approve(actor: GateActor, app: DeployableAppEntity, envName: string, deploymentId: string, authorize?: ApprovalGuard) {
+        return this.decide(actor, app, envName, deploymentId, true, authorize);
     }
 
     reject(actor: GateActor, app: DeployableAppEntity, envName: string, deploymentId: string) {
         return this.decide(actor, app, envName, deploymentId, false);
     }
 
-    private async decide(actor: GateActor, app: DeployableAppEntity, envName: string, deploymentId: string, approve: boolean) {
+    private async decide(actor: GateActor, app: DeployableAppEntity, envName: string, deploymentId: string, approve: boolean, authorize?: ApprovalGuard) {
         const result = await this.withGate(app.appId, envName, async (row, manager) => {
             if (row.state !== "pending" || String(row.deployedAttemptId) !== deploymentId)
                 throw new ConflictException("STALE_DEPLOYMENT_APPROVAL");
@@ -178,6 +228,7 @@ export class DeployIntegrationService {
             });
             if (!attempt?.manifestSnapshotJson || attempt.manifestDigest !== row.deployedDigest)
                 throw new ConflictException("DEPLOYMENT_NOT_READY_FOR_APPROVAL");
+            await authorize?.(manager, row, attempt);
             const manifest = JSON.parse(attempt.manifestSnapshotJson) as AppManifest;
             if (approve) {
                 row.domainsApproved = JSON.stringify({ ...this.parseDomains(row), [envName]: this.domainsForEnv(row, manifest) });
@@ -243,6 +294,12 @@ export class DeployIntegrationService {
     }
 }
 
-export function catalogKey(appName: string, envName: string): string {
-    return `deploy-${appName}-${envName}`;
+export function catalogKey(appId: string, envName: string): string {
+    const identity = createHash("sha256").update(JSON.stringify([String(appId), envName])).digest("hex").slice(0, 40);
+    return `deploy-${identity}`;
+}
+
+
+export function portalPath(path: string) {
+    return path.startsWith("/") && !path.startsWith("//") && !/[?#\\\x00-\x20\x7f]/.test(path);
 }

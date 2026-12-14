@@ -2,6 +2,9 @@ import { FakeDeployDriver } from "../fake-driver";
 import { runConsistencySuite } from "../consistency-suite";
 import { DeployDriverRegistry } from "../driver-registry";
 import { DeployInput, DeploySupplierDriver, SupplierTargetConfig } from "../supplier-contract";
+import { CoolifyApiDriver } from "../../drivers/coolify-driver";
+import { fakeCoolifyApi } from "../../drivers/testing/fake-coolify-transport";
+import { COOLIFY_TARGET_DRIVER_DESCRIPTOR } from "../../drivers/coolify-descriptor";
 
 const target: SupplierTargetConfig = { baseUrl: "fake://local", token: "test-token" };
 
@@ -32,7 +35,9 @@ describe("deploy supplier contract consistency suite", () => {
             ...broken.capabilities, failureSummary: false,
         };
         const registry = new DeployDriverRegistry();
-        const { registered, result } = await registry.register(broken, { target, failingDeployment });
+        const { registered, result } = await registry.register(broken, { target, failingDeployment }, {
+            ...COOLIFY_TARGET_DRIVER_DESCRIPTOR, driverKey: "fake", capabilities: broken.capabilities,
+        });
         expect(registered).toBe(false);
         expect(result.passed).toBe(false);
     });
@@ -41,7 +46,41 @@ describe("deploy supplier contract consistency suite", () => {
         const registry = new DeployDriverRegistry();
         expect(registry.list()).toContain("fake");
         expect(registry.get("fake")?.driverKey).toBe("fake");
+        expect(registry.listProductionDescriptors()).toEqual([]);
+        expect(registry.describe("fake")?.exposure).toBe("test-only");
         // 直接注册不经套件的路径不存在——register 是唯一入口且强制跑套件。
+    });
+
+
+    it("gates the production catalog against the same Coolify adapter over controlled egress", async () => {
+        const transport = fakeCoolifyApi();
+        const paths: string[] = [];
+        const fetcher: typeof fetch = async (input, init) => {
+            const url = new URL(String(input));
+            paths.push(url.pathname);
+            const reply = await transport(url.origin, { method: init?.method as "GET", path: url.pathname + url.search,
+                token: new Headers(init?.headers).get("authorization")!.replace(/^Bearer /, ""),
+                body: init?.body ? JSON.parse(String(init.body)) : undefined });
+            return new Response(reply.status === 204 ? null : JSON.stringify(reply.body), { status: reply.status });
+        };
+        const instance = { baseUrl: "https://coolify.example.test", token: "tok-123", fetch: fetcher,
+            config: { projectUuid: "project-1", serverUuid: "server-1" } };
+        const driver = new CoolifyApiDriver();
+        const registry = new DeployDriverRegistry();
+        const { registered, result } = await registry.register(driver, {
+            target: instance, unreachableTarget: { ...instance, baseUrl: "https://unreachable.test" },
+            failingDeployment: async adapter => {
+                const input: DeployInput = { appName: "contract-broken", envName: "default", domains: [], envs: {}, volumes: [],
+                    source: { type: "git", url: "https://forge.example.test/broken.git" }, build: { pack: "dockerfile" } };
+                const handle = await adapter.ensureApp(instance, input);
+                const { deploymentRef } = await adapter.deploy(instance, handle, input);
+                return { handle, deploymentRef };
+            },
+        }, COOLIFY_TARGET_DRIVER_DESCRIPTOR);
+        expect(result.cases.filter(row => !row.passed)).toEqual([]);
+        expect(registered).toBe(true);
+        expect(registry.listProductionDescriptors()).toEqual([COOLIFY_TARGET_DRIVER_DESCRIPTOR]);
+        expect(paths).toEqual(expect.arrayContaining(["/api/v1/teams/current", "/api/v1/projects/project-1", "/api/v1/servers/server-1"]));
     });
 
     it("S3 语义:停止不等于失败;fake 无 scale-to-zero 永不 sleeping", async () => {

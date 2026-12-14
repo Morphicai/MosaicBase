@@ -94,10 +94,26 @@ export class FakeDeployDriver implements DeploySupplierDriver {
         return Promise.resolve();
     }
 
+    start(target: SupplierTargetConfig, handle: DeployHandle): Promise<void> {
+        this.assertLive(target);
+        const app = this.apps.get(handle.supplierAppId);
+        if (!app) throw new Error("APP_NOT_FOUND");
+        app.stopped = false;
+        return Promise.resolve();
+    }
+
     stop(target: SupplierTargetConfig, handle: DeployHandle): Promise<void> {
         this.assertLive(target);
         const app = this.apps.get(handle.supplierAppId);
         if (app) app.stopped = true;
+        return Promise.resolve();
+    }
+
+    restart(target: SupplierTargetConfig, handle: DeployHandle): Promise<void> {
+        this.assertLive(target);
+        const app = this.apps.get(handle.supplierAppId);
+        if (!app) throw new Error("APP_NOT_FOUND");
+        app.stopped = false;
         return Promise.resolve();
     }
 

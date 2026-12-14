@@ -1,3 +1,5 @@
+import { contentAssets, contentBlog, contentPage, contentServiceKey } from './content-blog-routes.mjs';
+
 /** Deployment defaults are data. Core uses the same generic registry/MF validation as management. */
 
 /** Grants for the retained legacy Content image, never assigned to the new Blog identity. */
@@ -42,6 +44,7 @@ export function zoneRows(contentBase, marketingBase) {
 export function defaultComposition(env) {
     const services = [];
     const identities = [];
+    const optionalRouteGroups = [];
     function identity(key, name, baseUrl, config = {}) {
         if (!baseUrl) return;
         services.push({
@@ -55,12 +58,16 @@ export function defaultComposition(env) {
     // The optional Compose example receives its dedicated identity. Its runtime
     // origin is registered and approved through application discovery.
     if (env.MOSAIC_NOTES_BASE_URL) identities.push("mosaic-notes");
-    if (!env.MOSAIC_ZONE_CONTENT_BASE_URL)
-        identity("zone-content", "Mosaic Blog", env.MOSAIC_CONTENT_BLOG_BASE_URL);
+    if (!env.MOSAIC_ZONE_CONTENT_BASE_URL) {
+        const baseUrl = env.MOSAIC_CONTENT_BLOG_BASE_URL;
+        identity(contentServiceKey, "Mosaic Blog", baseUrl);
+        if (baseUrl && env.MOSAIC_CONTENT_BLOG_BUNDLED === 'true')
+            optionalRouteGroups.push([contentAssets, contentBlog].map(route => contentPage(baseUrl, route)));
+    }
     for (const row of zoneRows(env.MOSAIC_ZONE_CONTENT_BASE_URL, env.MOSAIC_ZONE_MARKETING_BASE_URL)) {
         if (!row.baseUrl) continue;
         services.push(row);
         if (row.key === row.gatewayTargets.page.serviceKey) identities.push(row.key);
     }
-    return { services, identities };
+    return { services, identities, ...(optionalRouteGroups.length && { optionalRouteGroups }) };
 }

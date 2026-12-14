@@ -1,28 +1,24 @@
-# Mosaic 应用部署使用说明
+# 部署应用
 
-应用部署支持 **四类来源、两个注册入口、一套发布流程**。首次注册时选代码或镜像；之后从同一个应用选择环境和目标发布，不需要重新登记来源。当前实际的部署供应商是 Coolify，运行方式有两种：从 Git 拉取代码后构建，或直接拉取预构建镜像。
-
-![从仓库、Git 地址或镜像注册并部署应用](../diagram/application-deployment-flow/application-deployment-flow.light.svg)
+从仓库到上线，只需连接仓库、注册应用、选择 Coolify 目标并发布。已有镜像可以直接注册。代码仍用 Git 和原托管平台管理。
 
 ## 选哪种来源
 
-| 手上有什么 | 从哪里开始 | Coolify 怎么获取 |
-| --- | --- | --- |
-| **Mosaic 托管的 Git 仓库**，来自 Gitea 或 GitLab | 在「交付 → 仓库」连接代码平台并绑定仓库；在「应用部署」直接选仓库和分支 | 由 Mosaic 按「仓库 × 部署目标」管理只读 Deploy Key，Coolify 通过 SSH 拉取并构建 |
-| **公开 Git 仓库**，如公开的 GitHub、GitLab 或 Gitea 仓库 | 在「发布来源」登记公开 Git 地址，再在「应用部署」选已登记来源 | 通过 HTTP/HTTPS 无凭据拉取并构建 |
-| **私有 Git 仓库**，托管在支持只读 Deploy Key 的 Git 平台 | 在「发布来源」登记 SSH 地址，签发 Deploy Key，将公钥添加到代码平台，再注册应用 | 通过 SSH 用对应私钥拉取并构建 |
-| **已构建的容器镜像**，如 Docker Hub 或 GHCR 镜像 | 在「发布来源」登记镜像地址，再在部署声明中指定镜像标签 | 直接拉镜像；私有镜像须由目标具备拉取权限，当前登记表单不配置镜像仓库账号 |
+| 来源 | 从哪里开始 |
+| --- | --- |
+| 托管的 GitHub、Gitea 或 GitLab 仓库 | 在「交付 → 仓库」连接平台并绑定仓库，再到「应用管理 → 从仓库注册」 |
+| 公开 Git 地址、私有 SSH 地址或容器镜像 | 在「应用管理 → 注册应用 → 使用 Git 地址或镜像」添加发布来源 |
 
-Gitea 和 GitLab 的连接统一在「仓库」管理，通过 Access Token 授权，并受管理员配置的组织或群组范围限制。内置 `forge` 仍是可选的 Gitea 服务，已有 Forge API 和脚本可以继续使用。GitHub 通过通用 Git 地址或 Deploy Key 使用；镜像在「发布来源」管理。
+GitHub 用 GitHub App 安装授权，安装时可只选需要的仓库。组织须允许 Deploy Key，App 须有注册只读 Deploy Key 所需权限。Gitea 和 GitLab 在受保护页面填写 Access Token，并选定组织或群组。GitHub 和 Gitea 已完成真实交付验收，GitLab 的真机验收单独跟踪。见[供应商验收记录](../openspec/changes/archive/2026-12-14-add-repository-provider-onboarding-mcp/verification.md)。
+
+「仓库连接」管理代码平台账号、凭据和授权范围。「托管仓库」管理绑定及按部署目标授予的只读拉取权限。托管仓库注册时会自动创建或复用发布来源，日常只需操作前两处。
 
 ## 从托管仓库注册
 
-1. 进入「交付 → 仓库」。由超级管理员连接 Gitea 或 GitLab，填写平台地址、Access Token 和授权组织或群组，分配仓库操作员。绑定一个已有仓库，或创建私有空仓库后用 Git 推送代码。
-2. 在待发布分支的根目录提交 `mosaic.app.yaml`。托管仓库使用 `source: { type: git-deploykey }`；省略 `url` 和 `branch` 时，Mosaic 使用绑定仓库的 SSH 地址和表单选中的分支。显式填写则应一致。
-3. 到「交付 → 应用部署 → 注册应用」，选「从仓库注册」，或在仓库详情点「注册应用」预选当前仓库。空仓库推送初始提交后，先刷新仓库信息。选好分支后点「读取部署声明」，核对连接名、仓库路径、环境和域名；可展开查看原始声明和提交 SHA。若分支已推进，重新读取声明；若仓库或分支失效，请从刷新后的选项重新选择。
-4. 同一仓库最多有一条由 Mosaic 管理的发布来源，多个应用可以复用，各自的注册分支保留在应用声明中。有权限的用户能在应用页看到仓库路径和注册分支。绑定仓库只建立仓库管理记录；没有部署目标也可以完成应用注册。
+1. 在仓库根目录提交 `mosaic.app.yaml`。使用 `git-deploykey` 时，Mosaic 从绑定仓库和所选分支补齐地址。
+2. 到「应用管理 → 注册应用」，选择仓库和分支，读取声明并核对提交 SHA。再确认注册。
 
-下面是一份单服务声明。把域名改为指向部署目标入口的实际域名，并使端口和健康检查路径与应用一致。
+下面的示例假定仓库根目录有 `Dockerfile`，应用在容器内监听 3000 端口并提供 `/healthz`。把域名指向 Coolify 入口。完整字段见[声明规范](DEPLOY_MANIFEST.md)。
 
 ```yaml
 name: sample-app
@@ -38,32 +34,54 @@ services:
 
 ## 从 Git 地址或镜像注册
 
-1. 打开「交付 → 发布来源 → 添加发布来源」。公开 Git 填 HTTP/HTTPS 克隆地址；私有 Git 填 SSH 克隆地址，点「签发 Deploy Key」，将公钥添加为仓库的只读部署密钥，再勾选已安装并保存；镜像填写镜像地址。
-2. 回到「应用部署 → 注册应用 → 使用 Git 地址或镜像」，选择已登记的来源，上传或粘贴 `mosaic.app.yaml`，点「确认注册」。需要其它来源时，可直接点选择器旁的「添加发布来源」。公开仓使用 `source: { type: git, branch: main }`，手动私有仓用 `source: { type: git-deploykey, branch: main }`，Git URL 可由已登记来源提供。
-3. 使用镜像时改为 `source: { type: image, image: docker.io/library/nginx:alpine }`，使用登记时选择的同一个镜像仓库，标签可以不同。声明仍须包含 `build` 字段以通过当前校验；目标按镜像部署，不会因此尝试从 Git 构建。以 Nginx 镜像为例，端口和健康检查分别用 `80` 和 `/`。
+选好发布来源后，上传或粘贴声明并确认。公开 Git 使用 `type: git`。私有 SSH 仓库使用 `type: git-deploykey`，先把签发的公钥加为仓库的只读 Deploy Key。镜像使用 `type: image`，填写带标签的镜像地址，保留声明所需的 `build` 字段，并让目标具备私有镜像的拉取权限。
 
 ## 发布与查看结果
 
-1. 在「部署目标 → 连接部署目标」登记可用的 Coolify 实例：填写 API 地址、令牌、项目 UUID 和服务器 UUID，确认连接正常。**环境**决定使用该应用哪套域名和配置；**目标**决定由哪套 Coolify、在哪个项目和服务器上运行。它们可以独立准备。
-2. 注册成功后进入应用详情。按环境填写所需密钥或环境覆盖，主动点该环境的「部署」；没有可用目标时可从详情进入目标配置。选择目标，核对来源、分支或镜像、域名和配置。托管私有仓缺授权时，有权限的操作员点「授予只读访问」；显示「已登记，可以发布」后就可以点「触发部署」。构建成功并收到提交 SHA 后，授权才显示「构建已验证」。
-3. 看「最新发布」「最近一次验证健康」和「发布历史」。健康时核对运行地址以及供应商回报的实际提交；失败时查看失败摘要和供应商详情，确认上次健康版本是否仍可用。更换目标不会搬迁原目标的资源或数据。
+1. 在「部署目标」连接 Coolify，填写 API 地址、令牌、项目和服务器 UUID。
+2. 在应用详情选环境和目标，配置必要的变量和密钥。环境决定使用哪套配置，目标决定在哪里运行。
+3. 托管私有仓缺少拉取权限时，点「授予只读访问」。核对 SHA 或镜像标签后，点「触发部署」。若分支更新，重新预检；声明有变化时，使用「同步声明并部署」。
+4. 发布健康后核对运行地址和实际构建版本。要让新应用经 Portal 提供服务，核对域名和运行声明，按需完成集成及 Portal 路径审批。见[审批规则](DEPLOY_MANIFEST.md#deployment-and-application-approval)。
 
-从「部署目标 → 部署过的应用和环境」点应用，会打开该应用在这个环境和目标上的发布历史；从应用列表进历史也会保留已选环境和目标。当前范围在筛选上方可见，刷新或复制链接会保留范围；选择「全部目标」可扩大范围。应用列表的「最新发布」显示范围内最近一次尝试；「待处理」逐环境汇总失败和未确认的发布。
+Git push 只更新仓库。每次发布由 Admin 或 MCP 显式提交。发布失败时，从历史查看失败摘要及 Coolify 的详细日志，并核对最近一次健康版本。
 
-部署用的是 Mosaic 保存的声明快照。推送代码不会触发自动发布，也不会更新已保存的声明。需要修改部署配置时用「重同步 Manifest」；托管应用更新声明时保留注册分支。预检显示的是读取声明时的提交，实际发布仍按分支拉取，两者的 SHA 可能不同。后台按钮和[交付 API](DEPLOY_DELIVERY.md#set-up-the-delivery-workspace)都可以发起同一流程。
+## 修改显示名称与仓库连接
 
-注册需要部署管理写权限；托管仓库还需要仓库连接的操作权限。触发发布需要该应用和环境的部署权限（`deploy:{env}:{app}`）。只有发布权限的操作员可以用已有授权发布，缺授权时请仓库操作员处理。
+| 想改什么 | 到哪里操作 |
+| --- | --- |
+| 应用显示名称 | 应用详情。后台覆盖可恢复为跟随声明 |
+| 域名、端口、健康检查等部署声明 | 修改声明并同步。环境变量和密钥在对应环境配置 |
+| 部署目标显示名称 | 目标详情。更换 API 地址、项目或服务器时新建目标 |
+| 仓库连接 | 仓库连接详情。调整操作员、授权范围或更新 Token。GitHub App 的仓库范围在 GitHub 安装设置中修改 |
 
-运行地址是由供应商提供的服务地址。已部署环境新增域名时，在应用详情的「部署域名审批」核对该环境的声明、已批和待审域名。要承接 Gateway API 或嵌入管理后台，请另外在「服务管理」核对和批准运行时声明；要显示在 Portal，可再配置 Page Zone 或导航。参见[部署声明与接入审批](DEPLOY_MANIFEST.md#deployment-and-application-approval)。
+应用 `name` 是注册后的稳定标识。后台和 Portal 的展示名称分别维护。更改现有 Coolify 实例的来源、构建方式、端口或健康检查时，先核对[供应商配置限制](DEPLOY_MANIFEST.md#top-level)。
 
-## 本地体验
+## 声明运行源站
 
-本次独立预览：[应用部署](http://127.0.0.1:18092/deployments) · [仓库](http://127.0.0.1:18092/repositories) · [发布来源](http://127.0.0.1:18092/deploy-sources) · [部署目标](http://127.0.0.1:18092/deploy-targets)。用现有本地体验账号登录。
+在声明中填 `origins` 时，按环境填写 Core 能直接访问的地址，例如 `origins: { default: "http://sample-app:3000" }`。它用于健康检查和读取运行声明。`domains` 单独控制 Coolify 的代理域名。发布前可在 Admin 或用 `deploy_get_origin_preview` 查看已保存的地址。见[声明字段](DEPLOY_MANIFEST.md#top-level)。
 
-- 看结果：打开 [sample-blog](http://127.0.0.1:18092/deployments?app=1)，查看 `default` 环境的健康记录和构建 SHA。
-- 走仓库流程：选 `mosaic-fixtures/sample-notes` 的 `preview` 分支，读取声明后注册 `sample-notes-preview`，打开「部署」，选择 `default` 和 `local-coolify-simulator`，授权后发布。
-- 走镜像流程：从「使用 Git 地址或镜像」选择 `sample-container-image`，导入自己的镜像部署声明。
+## 通过 MCP 接入仓库与部署目标
 
-这里用的是本地模拟供应商，适合验证操作、权限和状态记录，不会真实拉仓构建。真实 Gitea 与 GitLab.com 此前均有经 Coolify 的发布实测；当前直接选仓库的版本已用真实 GitLab.com 验证注册，真实供应商的构建发布仍待复验。见[历史供应商记录](../openspec/changes/archive/2026-11-21-managed-repository-provider/verification.md)和[当前验收记录](../openspec/changes/register-deployment-app-from-repository/verification.md)。
+先用 OAuth 授权客户端，再调用 `deploy_get_setup_catalog` 选择仓库连接和 Coolify 接入方式。用户在返回的受保护链接中完成供应商授权。Target 完成登记后还要探活并启用。已有可用连接和目标可以直接复用。见[接入工具及权限](SDK.md#repository-and-target-onboarding)。
 
-相关文档：[应用声明规范](DEPLOY_MANIFEST.md) · [部署 API 与排错](DEPLOY_DELIVERY.md) · [数据模型图](../diagram/deployment-data-model/deployment-data-model.light.svg)。
+## 通过 MCP 配置应用环境
+
+用 `deploy_get_environment_configuration` 读取当前配置及版本，并用 `deploy_update_environment_configuration` 更新非秘密配置。版本冲突时先回读再提交。
+
+## 通过浏览器登记应用密钥
+
+用 `deploy_start_application_secret_enrollment` 取得限时链接，由发起人在浏览器填写。用 `deploy_get_application_secret_enrollment` 回读结果。密钥值留在受保护页面。
+
+## 通过 MCP 部署和控制既有实例
+
+首次交付依次调用 `deploy_preview_application`、`deploy_register_application`、`deploy_grant_repository_target`、`deploy_trigger_deployment`，然后查询状态。已有应用在声明变化后先用 `deploy_sync_application` 同步。提交时使用确认的 SHA、当前声明摘要和本次 `commandId`；没有收到响应时用原 `commandId` 查询。
+
+用 `deploy_get_application_status` 核对最新发布、健康版本和公开路径。启动、停止和重启操作只作用于选定的应用、环境及目标。参数及恢复方式见[SDK](SDK.md#mcp--oauth-let-an-agent-manage-content-and-applications)。
+
+### 通过 MCP 批准交付
+
+授权具备审批权限的客户端后，调用 `deploy_get_approval_candidate`。核对候选域名或 Portal 路径，再分别使用 `deploy_approve_integration` 和 `deploy_approve_application`。见[审批工具](SDK.md#approving-a-delivery)。
+
+## 本地验证
+
+想试跑独立应用，使用[部署示例](../examples/deploy-demo/README.md)。API、发布错误和排查步骤见[交付参考](DEPLOY_DELIVERY.md)。

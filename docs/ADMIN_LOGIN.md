@@ -66,11 +66,16 @@ same second are still two sessions. A JWT must pass signature, account credentia
 persisted session check; if the state store is unavailable the API returns `503` rather than
 degrading to signature-only validation.
 
-The absolute session lifetime comes from `JWT_REFRESH_EXPIRES_IN`, while the access token lifetime
-comes from `JWT_EXPIRES_IN` and is bounded by the absolute deadline. A valid access token can be
-renewed from the personal page; renewal keeps the same session id, does not extend the absolute
-deadline, and requires signing in again after expiry. Administrators no longer receive an unused
-standalone refresh token — the customer-facing Realm/Auth SDK refresh protocol stays separate.
+Both the access token (`JWT_EXPIRES_IN`) and the absolute session lifetime
+(`JWT_REFRESH_EXPIRES_IN`) default to seven days. The access token is bounded by the absolute
+deadline, and the Admin browser cookie follows the access token's expiry. This gives new password
+and SSO logins up to seven days from sign-in with the default settings. Sessions issued before a
+configuration change keep their original deadline. Recovery sessions remain limited to 15 minutes
+or the remaining lifetime of the recovery credential, whichever is shorter.
+
+A valid access token can be renewed from the personal page. Renewal keeps the same session id and
+absolute deadline. Administrators sign in again once the token expires. The customer-facing
+Realm/Auth SDK has its own lifetime settings and refresh protocol.
 
 | Action | Admin same-origin BFF | Core |
 | --- | --- | --- |

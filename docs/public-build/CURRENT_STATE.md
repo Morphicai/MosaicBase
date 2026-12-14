@@ -1,6 +1,6 @@
-# Public Build 现状总览
+# Public Build 阶段记录
 
-本页描述当前main实现。`public-build/v2-baseline`只作历史回退点，见[v2快照](../history/public-build/BASELINE_V2_2026-10-05.md)。整体进度见[主需求§9](../PUBLIC_BUILD_REQUIREMENTS.md#9-整体任务进度)，逐功能验证与缺口见[后台清单](ADMIN_FUNCTION_VERIFICATION.md)。历史验收只证明其日期、代码与环境；模块通过不等于候选版本或公开发布通过。
+本页记录截至 2026-11-29 的阶段进展。当前使用方法见[文档目录](../README.md)，发布进度见[发布状态](../PUBLIC_BUILD_REQUIREMENTS.md#9-整体任务进度)。`public-build/v2-baseline` 的早期状态见 [v2 快照](../history/public-build/BASELINE_V2_2026-10-05.md)。
 
 ## 项目状态结论
 

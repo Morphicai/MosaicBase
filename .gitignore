@@ -116,6 +116,8 @@ Thumbs.db
 # Temporary folders
 tmp/
 temp/
+# OAuth protocol integration-test signing fixtures when TMPDIR points into the repo.
+/.tmp/mosaic-oauth-test-*.json
 
 # Optional npm cache directory
 .npm

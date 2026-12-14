@@ -3,7 +3,7 @@ import {
     StatusRead, SupplierCapabilities, SupplierDeploymentRead, SupplierTargetConfig,
 } from "../contract/supplier-contract";
 import { HttpTransport, SupplierHttpRequest, SupplierHttpResponse } from "./http-transport";
-import { fetchTransport } from "./http-transport";
+import { fetchTransport, supplierFetch } from "./http-transport";
 import { createHash } from "node:crypto";
 import { DEPLOYMENT_IDENTITY_ENV } from "../../service-ops/manifest/deployment-identity";
 import { authorizedKeyBlob } from "../codesource/ssh-public-key";
@@ -73,10 +73,28 @@ export class CoolifyApiDriver implements DeploySupplierDriver {
 
     constructor(private readonly transport: HttpTransport = fetchTransport) {}
 
+    onboardingConfig(options: Readonly<Record<string, unknown>>) {
+        const { projectUuid, serverUuid } = options;
+        if (typeof projectUuid !== "string" || typeof serverUuid !== "string"
+            || !/^[A-Za-z0-9_-]{1,64}$/.test(projectUuid) || !/^[A-Za-z0-9_-]{1,64}$/.test(serverUuid))
+            throw new Error("INVALID_TARGET_LAYOUT");
+        return { projectUuid, serverUuid };
+    }
+
     async handshake(target: SupplierTargetConfig): Promise<HandshakeReport> {
         try {
             const res = await this.call(target, "GET", "/api/v1/teams/current");
+            if (res.status === 429) return { ok: false, reason: "RATE_LIMITED", retryAfter: res.retryAfter, capabilities: this.capabilities };
             if (res.status >= 200 && res.status < 300) {
+                if (target.fetch) {
+                    const { projectUuid, serverUuid } = this.layout(target);
+                    for (const [kind, uuid] of [["projects", projectUuid], ["servers", serverUuid]]) {
+                        const layout = await this.call(target, "GET", `/api/v1/${kind}/${encodeURIComponent(uuid)}`);
+                        if (layout.status === 429) return { ok: false, reason: "RATE_LIMITED", retryAfter: layout.retryAfter, capabilities: this.capabilities };
+                        if (layout.status < 200 || layout.status >= 300 || asRecord(layout.body).uuid !== uuid)
+                            return { ok: false, reason: "LAYOUT_UNAVAILABLE", capabilities: this.capabilities };
+                    }
+                }
                 return { ok: true, capabilities: { ...this.capabilities } };
             }
             return {
@@ -90,8 +108,9 @@ export class CoolifyApiDriver implements DeploySupplierDriver {
     }
 
     async ensureApp(target: SupplierTargetConfig, input: DeployInput, knownHandle?: DeployHandle): Promise<DeployHandle> {
+        if (input.protectedProxyDomain && !knownHandle) throw new Error("DEPLOYMENT_APPROVED_PROXY_DOMAIN_MISSING");
         const existing = knownHandle ? await this.getApp(target, knownHandle)
-            : await this.findByName(target, this.resourceName(target, input));
+            : await this.findInEnvironment(target, input);
         const app = existing ?? await this.createApp(target, input);
         const handle = this.toHandle(app);
         if (input.source.type === "git-deploykey" && input.source.managedKeyId) {
@@ -104,14 +123,15 @@ export class CoolifyApiDriver implements DeploySupplierDriver {
         return handle;
     }
 
-    async deploy(target: SupplierTargetConfig, handle: DeployHandle, input: DeployInput): Promise<{ deploymentRef: string }> {
+    async deploy(target: SupplierTargetConfig, handle: DeployHandle, input: DeployInput): Promise<{ deploymentRef: string; applicationBound: boolean }> {
         // 部署前把 env/域名/卷对齐到声明(updateConfig 同源),保证「部署即声明」。
         await this.updateConfig(target, handle, input);
         const res = await this.call(target, "POST", `/api/v1/deploy?uuid=${encodeURIComponent(handle.supplierAppId)}`);
         this.assertOk(res, "DEPLOY_FAILED");
         const ref = this.deploymentRefFromResponse(res.body, handle.supplierAppId);
         if (!ref) throw new Error("DEPLOY_REF_MISSING");
-        return { deploymentRef: ref };
+        const body = asRecord(res.body);
+        return { deploymentRef: ref, applicationBound: Array.isArray(body.deployments) || body.resource_uuid === handle.supplierAppId };
     }
 
     /**
@@ -123,8 +143,8 @@ export class CoolifyApiDriver implements DeploySupplierDriver {
     private deploymentRefFromResponse(body: unknown, appUuid: string): string | null {
         const rec = asRecord(body);
         if (Array.isArray(rec.deployments)) {
-            const matched = rec.deployments.map(asRecord).find(d => d.resource_uuid === appUuid);
-            return typeof matched?.deployment_uuid === "string" ? matched.deployment_uuid : null;
+            const matched = rec.deployments.map(asRecord).filter(d => d.resource_uuid === appUuid && typeof d.deployment_uuid === "string");
+            return matched.length === 1 ? matched[0].deployment_uuid as string : null;
         }
         if (rec.resource_uuid != null && rec.resource_uuid !== appUuid) return null;
         return typeof rec.deployment_uuid === "string" ? rec.deployment_uuid : typeof rec.uuid === "string" ? rec.uuid : null;
@@ -142,7 +162,7 @@ export class CoolifyApiDriver implements DeploySupplierDriver {
         return { state: normalizeCoolifyStatus(raw), rawState: raw ?? undefined, checkedAt: new Date() };
     }
 
-    async readDeployment(target: SupplierTargetConfig, _handle: DeployHandle, deploymentRef: string): Promise<SupplierDeploymentRead> {
+    async readDeployment(target: SupplierTargetConfig, handle: DeployHandle, deploymentRef: string): Promise<SupplierDeploymentRead> {
         const row = await this.getDeployment(target, deploymentRef);
         const states = new Map<string, SupplierDeploymentRead["state"]>([
             ["queued", "queued"], ["in_progress", "building"], ["finished", "succeeded"],
@@ -155,8 +175,20 @@ export class CoolifyApiDriver implements DeploySupplierDriver {
             if (url.origin === base.origin && !url.username && !url.password && url.pathname !== "/" &&
                 url.pathname.split("/").includes(deploymentRef)) consoleUrl = url.origin + url.pathname;
         } catch { /* A malformed supplier URL is never sent to the browser. */ }
+        let applicationMatch: SupplierDeploymentRead["applicationMatch"] = "unconfirmed";
+        const resourceIds = [row.resource_uuid, row.application_uuid].filter(value => value != null);
+        if (resourceIds.length) applicationMatch = resourceIds.every(value => value === handle.supplierAppId) ? "matched" : "mismatched";
+        if (row.application_id != null && applicationMatch !== "mismatched") {
+            try {
+                const app = await this.getApp(target, handle);
+                const numericId = asRecord(app).id;
+                if (app.uuid !== handle.supplierAppId) applicationMatch = "mismatched";
+                else if (numericId != null) applicationMatch = String(numericId) === String(row.application_id) ? "matched" : "mismatched";
+            } catch { /* The durable application-bound acceptance can still correlate this receipt. */ }
+        }
         return {
             state: states.get(String(row.status)) ?? "unknown",
+            applicationMatch,
             ...(typeof row.commit === "string" && /^[a-f0-9]{7,64}$/i.test(row.commit) ? { sourceRevision: row.commit } : {}),
             ...(consoleUrl ? { consoleUrl } : {}),
         };
@@ -189,9 +221,21 @@ export class CoolifyApiDriver implements DeploySupplierDriver {
     }
 
     async updateConfig(target: SupplierTargetConfig, handle: DeployHandle, input: DeployInput): Promise<void> {
-        // 域名(已批准集合)——只下发声明的域名。
+        const domains = input.domains.filter(domain => domain !== input.protectedProxyDomain).map(toCoolifyFqdn);
+        if (input.protectedProxyDomain) {
+            const app = await this.getApp(target, handle);
+            const existing = typeof app.fqdn === "string" && app.fqdn.trim()
+                ? app.fqdn.split(",").map(item => item.trim()) : this.domainList(app);
+            const protectedUrls = existing.filter(value => {
+                try { return new URL(toCoolifyFqdn(value)).hostname === input.protectedProxyDomain; }
+                catch { return false; }
+            });
+            if (String(app.uuid) !== handle.supplierAppId || !protectedUrls.length)
+                throw new Error("DEPLOYMENT_APPROVED_PROXY_DOMAIN_MISSING");
+            domains.push(...protectedUrls.map(toCoolifyFqdn));
+        }
         const res = await this.call(target, "PATCH", `/api/v1/applications/${encodeURIComponent(handle.supplierAppId)}`, {
-            domains: input.domains.map(toCoolifyFqdn).join(","),
+            domains: domains.join(","),
         });
         this.assertOk(res, "UPDATE_CONFIG_FAILED");
 
@@ -224,9 +268,19 @@ export class CoolifyApiDriver implements DeploySupplierDriver {
         }
     }
 
+    async start(target: SupplierTargetConfig, handle: DeployHandle): Promise<void> {
+        const res = await this.call(target, "POST", `/api/v1/applications/${encodeURIComponent(handle.supplierAppId)}/start`);
+        this.assertOk(res, "START_FAILED");
+    }
+
     async stop(target: SupplierTargetConfig, handle: DeployHandle): Promise<void> {
         const res = await this.call(target, "POST", `/api/v1/applications/${encodeURIComponent(handle.supplierAppId)}/stop`);
         this.assertOk(res, "STOP_FAILED");
+    }
+
+    async restart(target: SupplierTargetConfig, handle: DeployHandle): Promise<void> {
+        const res = await this.call(target, "POST", `/api/v1/applications/${encodeURIComponent(handle.supplierAppId)}/restart`);
+        this.assertOk(res, "RESTART_FAILED");
     }
 
     async remove(target: SupplierTargetConfig, handle: DeployHandle): Promise<void> {
@@ -286,7 +340,7 @@ export class CoolifyApiDriver implements DeploySupplierDriver {
         if (res.status >= 200 && res.status < 300) return asRecord(res.body) as CoolifyApplication;
         if (res.status === 422) {
             // 并发创建幂等兜底。
-            const again = await this.findByName(target, this.resourceName(target, input));
+            const again = await this.findInEnvironment(target, input);
             if (again) return again;
         }
         this.assertOk(res, "CREATE_APP_FAILED");
@@ -348,15 +402,26 @@ export class CoolifyApiDriver implements DeploySupplierDriver {
         return envName;
     }
 
-    private async findByName(target: SupplierTargetConfig, name: string): Promise<CoolifyApplication | null> {
-        const res = await this.call(target, "GET", "/api/v1/applications");
-        if (res.status < 200 || res.status >= 300) return null;
-        const list = Array.isArray(res.body) ? res.body : [];
-        for (const item of list) {
-            const rec = asRecord(item);
-            if (rec.name === name && typeof rec.uuid === "string") return rec as CoolifyApplication;
-        }
-        return null;
+    /**
+     * 真实实例没有按名过滤应用的端点（2026-12-11 对 4.7.10 实测仅支持 tag），而
+     * GET /applications 返回整个团队的应用：14 个应用约 833 KB，慢链路上超过 GET 的 15 秒上限，
+     * 部署因此落为 unknown。环境详情只含该环境的资源（4.7.3 与 4.7.10 同形）。
+     * 环境不存在时应用必然不存在，由 createApp 按需补建环境；读取失败则不得继续创建。
+     */
+    private async findInEnvironment(target: SupplierTargetConfig, input: DeployInput): Promise<CoolifyApplication | null> {
+        const { projectUuid } = this.layout(target);
+        const name = this.resourceName(target, input);
+        const res = await this.call(target, "GET", `/api/v1/projects/${encodeURIComponent(projectUuid)}/${encodeURIComponent(input.envName)}`);
+        if (res.status === 404) return null;
+        this.assertOk(res, "LOOKUP_APP_FAILED");
+        // Only a trusted empty list may lead to a create: an unexpected shape proves nothing about the application.
+        const listed = asRecord(res.body).applications;
+        if (!Array.isArray(listed)) throw new Error("LOOKUP_APP_FAILED");
+        const sameName = listed.map(asRecord).filter(row => row.name === name);
+        // A same-name entry that cannot be identified, or more than one, must not be mistaken for an absent application.
+        const identified = (value: unknown) => typeof value === "string" && value.trim().length > 0;
+        if (sameName.length > 1 || sameName.length === 1 && !identified(sameName[0]!.uuid)) throw new Error("LOOKUP_APP_FAILED");
+        return sameName.length ? this.getApp(target, { supplierAppId: String(sameName[0]!.uuid), url: null }) : null;
     }
 
     private async getApp(target: SupplierTargetConfig, handle: DeployHandle): Promise<CoolifyApplication> {
@@ -402,6 +467,8 @@ export class CoolifyApiDriver implements DeploySupplierDriver {
     }
 
     private call(target: SupplierTargetConfig, method: SupplierHttpRequest["method"], path: string, body?: unknown): Promise<SupplierHttpResponse> {
-        return this.transport(target.baseUrl, { method, path, token: target.token, body });
+        const request = { method, path, token: target.token, body };
+        return target.fetch && this.transport === fetchTransport ? supplierFetch(target.fetch, target.baseUrl, request)
+            : this.transport(target.baseUrl, request);
     }
 }

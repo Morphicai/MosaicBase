@@ -2,19 +2,34 @@ import { createRequire } from "node:module";
 import {
     cpSync,
     existsSync,
+    lstatSync,
     mkdirSync,
     readFileSync,
     realpathSync,
     readdirSync,
     symlinkSync,
+    unlinkSync,
     writeFileSync,
 } from "node:fs";
 import { resolve, join, relative, dirname } from "node:path";
 import { pathToFileURL } from "node:url";
 import { packageDependencyNotices } from "./package-cms-notices.mjs";
 
+function findDependency(require, name) {
+    return require.resolve.paths(name + "/package.json")
+        ?.map(search => join(search, name))
+        .find(path => existsSync(join(path, "package.json")));
+}
+
+function linkDependency(target, link) {
+    if (link === target || existsSync(link)) return;
+    if (lstatSync(link, { throwIfNoEntry: false })?.isSymbolicLink()) unlinkSync(link);
+    mkdirSync(dirname(link), { recursive: true });
+    symlinkSync(relative(dirname(link), target), link, "dir");
+}
+
 /** Copy installed production dependency edges, including present optional/peer edges, without orphan build packages. */
-export function packageRuntime(root, appDirectory, destination) {
+export function packageRuntime(root, appDirectory, destination, { externals } = {}) {
     // Synthetic sentinels used by the isolated image acceptance must be rejected by .dockerignore.
     for (const path of [
         ".env.context-private",
@@ -74,10 +89,7 @@ export function packageRuntime(root, appDirectory, destination) {
             ...pkg.peerDependencies,
         };
         for (const name of Object.keys(dependencies)) {
-            const found = require.resolve
-                .paths(name + "/package.json")
-                ?.map((search) => join(search, name))
-                .find((path) => existsSync(join(path, "package.json")));
+            const found = findDependency(require, name);
             if (!found) {
                 if (
                     pkg.dependencies?.[name] &&
@@ -92,16 +104,24 @@ export function packageRuntime(root, appDirectory, destination) {
                 continue;
             }
             const target = copyPackage(found);
-            const locations = new Set([join(output,"node_modules",name),join(destination,relative(root,found))]);
-            for(const link of locations){
-                if(link===target)continue;
-                mkdirSync(dirname(link),{recursive:true});
-                if(!existsSync(link))symlinkSync(relative(dirname(link),target),link,'dir');
-            }
+            linkDependency(target, join(output, "node_modules", name));
+            linkDependency(target, join(destination, relative(root, found)));
         }
         return output;
     }
-    copyPackage(resolve(root, appDirectory));
+
+    const app = resolve(root, appDirectory);
+    if (externals) {
+        const require = createRequire(join(app, "package.json"));
+        for (const name of externals) {
+            const found = findDependency(require, name);
+            if (!found) throw Error("Missing standalone runtime dependency " + name + " for " + appDirectory);
+            // The generated server and Next itself both resolve through this node_modules.
+            linkDependency(copyPackage(found), join(destination, "node_modules", name));
+        }
+    } else {
+        copyPackage(app);
+    }
     const inventory = [...visited.keys()].map((path) => ({
         name: JSON.parse(readFileSync(join(path, "package.json"), "utf8")).name,
         path: relative(root, path),
@@ -111,6 +131,37 @@ export function packageRuntime(root, appDirectory, destination) {
         JSON.stringify(inventory, null, 2),
     );
     return inventory;
+}
+
+function packageNextStandalone(root, app, destination, externals) {
+    const build = join(root, app, ".next");
+    const standalone = join(build, "standalone");
+    if (!existsSync(join(standalone, app, "server.js"))) {
+        throw Error("Next standalone server missing for " + app);
+    }
+    cpSync(standalone, destination, { recursive: true, verbatimSymlinks: true });
+    cpSync(join(build, "static"), join(destination, app, ".next/static"), { recursive: true });
+    cpSync(join(root, app, "public"), join(destination, app, "public"), { recursive: true });
+    if (externals) packageRuntime(root, app, destination, { externals });
+
+    const inventory = [];
+    function collect(directory) {
+        for (const entry of readdirSync(directory, { withFileTypes: true })) {
+            const path = join(directory, entry.name);
+            if (entry.isDirectory()) collect(path);
+            else if (entry.isFile() && entry.name === "package.json") {
+                const pkg = JSON.parse(readFileSync(path, "utf8"));
+                if (pkg.name) inventory.push({ name: pkg.name, path: relative(destination, directory) });
+            }
+        }
+    }
+    collect(destination);
+    writeFileSync(join(destination, "runtime-packages.json"), JSON.stringify(inventory, null, 2));
+}
+
+export function packageStandaloneSite(root, app, destination, additionalExternals = []) {
+    // Webpack server externals and the native image optimizer can escape Next's file trace.
+    packageNextStandalone(root, app, destination, ["react", "react-dom", "sharp", ...additionalExternals]);
 }
 
 export function packageNotices(root, destination) {
@@ -137,19 +188,15 @@ if (import.meta.url === pathToFileURL(process.argv[1] || "").href) {
         ["notes", "examples/mosaic-notes"],
     ]) {
         const destination = '/out/'+target;
-        if (target !== 'admin') {
-            const inventory=packageRuntime(process.cwd(),app,destination);
-            console.log('Packaged '+target+': '+inventory.length+' installed production packages');
+        if (target === "admin") {
+            packageNextStandalone(process.cwd(), app, destination);
+            console.log("Packaged " + target + ": Next standalone output");
+        } else if (target === "default-site" && process.env.MOSAIC_NEXT_STANDALONE === "1") {
+            packageStandaloneSite(process.cwd(), app, destination);
+            console.log("Packaged " + target + ": Next standalone output");
         } else {
-            const standalone=join(process.cwd(),app,'.next/standalone');
-            if(!existsSync(standalone))throw Error('Next standalone output missing for '+target);
-            cpSync(standalone,destination,{recursive:true,verbatimSymlinks:true});
-            cpSync(join(process.cwd(),app,'.next/static'),join(destination,app,'.next/static'),{recursive:true});
-            cpSync(join(process.cwd(),app,'public'),join(destination,app,'public'),{recursive:true});
-            const inventory=[];
-            function collect(directory){for(const entry of readdirSync(directory,{withFileTypes:true})){if(entry.isSymbolicLink())continue;const path=join(directory,entry.name);if(entry.isDirectory())collect(path);else if(entry.name==='package.json'){const pkg=JSON.parse(readFileSync(path,'utf8'));if(pkg.name)inventory.push({name:pkg.name,path:relative(destination,directory)});}}}
-            collect(destination);writeFileSync(join(destination,'runtime-packages.json'),JSON.stringify(inventory,null,2));
-            console.log('Packaged '+target+': official Next standalone output');
+            const inventory = packageRuntime(process.cwd(), app, destination);
+            console.log("Packaged " + target + ": " + inventory.length + " installed production packages");
         }
         if (target === 'core') {
             cpSync(join(process.cwd(), 'deploy/runtime'), join(destination, 'deploy/runtime'), { recursive: true });

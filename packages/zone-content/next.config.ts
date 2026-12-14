@@ -1,4 +1,5 @@
 import type { NextConfig } from "next";
+import { resolve } from "node:path";
 
 /**
  * Portal 转发完整博客和预览路径，所以不设 basePath。
@@ -10,10 +11,13 @@ import type { NextConfig } from "next";
  */
 const nextConfig: NextConfig = {
   reactStrictMode: true,
+  ...(process.env.MOSAIC_NEXT_STANDALONE === "1"
+    ? { output: "standalone", outputFileTracingRoot: resolve(process.cwd(), "../..") }
+    : {}),
   distDir: process.env.MOSAIC_ZONE_CONTENT_OUTPUT_DIR || '.next',
   skipProxyUrlNormalize: true,
   assetPrefix: '/content-static',
-  serverExternalPackages: ['@mosaic-base/shell', '@module-federation/enhanced', '@module-federation/node'],
+  serverExternalPackages: ['@mosaic-base/shell'],
   async rewrites() {
     return [
       {

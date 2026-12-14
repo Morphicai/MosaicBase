@@ -6,6 +6,10 @@ import { createHash } from "node:crypto";
 import { EntityManager, IsNull, Not, Repository } from "typeorm";
 import { ApplicationDeclaration, applicationFingerprints, MANIFEST_PATH, parseApplicationDeclaration } from "@mosaic-base/app-runtime/protocol";
 import { parseRoutePattern } from "@mosaic-base/common";
+import { deploymentWriteLock } from "../../deploy/apps/deployable-app-lock";
+import { DeployIntegrationEntity } from "../../deploy/entities/deploy-integration.entity";
+import { DeployableAppEntity } from "../../deploy/entities/deployable-app.entity";
+import { APPLICATION_OBSERVATION_INTERVAL_MS, applicationDeclarationWithProof, applicationRuntimeEvidence } from "../../deploy/orchestration/application-runtime-evidence";
 import { databaseTransaction } from "../../../shared/database/transaction";
 import { ServiceRegistryEntity } from "../service-registry.entity";
 import { ServiceEntry, ServiceRegistryService } from "../service-registry.service";
@@ -122,7 +126,7 @@ export class ApplicationDiscoveryService {
             throw new ConflictException("APPLICATION_DISCOVERY_SOURCE_CONFLICT");
         await assertOriginAvailableForDeclaration(manager, origin, serviceId);
         const fields = { origin, deploymentAttempt, runtimeProof: managed?.runtimeProof ?? null, candidate: null,
-            checkedAt: null, error: deploymentAttempt === null ? null : UNVERIFIED };
+            checkedAt: null, runtimeVerifiedAt: null, error: deploymentAttempt === null ? null : UNVERIFIED };
         try {
             if (existing) {
                 const result = await sources.update({ serviceId, revision: existing.revision }, { ...fields, revision: existing.revision + 1 });
@@ -141,23 +145,25 @@ export class ApplicationDiscoveryService {
 
     async status(key: string) {
         const service = await this.registry.getRawByKey(key);
-        const source = service && await this.sources.findOne({ where: { serviceId: service.id } });
+        const source = service && await applicationDeclarationWithProof(this.sources.manager, service.id);
         if (!service || !source) throw new NotFoundException("APPLICATION_DISCOVERY_NOT_REGISTERED");
         return this.describe(service, source);
     }
 
     async list() {
-        const sources = await this.sources.find({ order: { serviceId: "ASC" } });
+        const sources = await this.sources.createQueryBuilder("source").addSelect("source.runtimeProof").orderBy("source.serviceId", "ASC").getMany();
         const services = await this.sources.manager.getRepository(ServiceRegistryEntity).findByIds(sources.map(source => source.serviceId));
         const owners = new Map(services.map(service => [service.id, service]));
-        return sources.flatMap(source => owners.has(source.serviceId) ? [this.describe(owners.get(source.serviceId)!, source)] : []);
+        return Promise.all(sources.flatMap(source => owners.has(source.serviceId) ? [this.describe(owners.get(source.serviceId)!, source)] : []));
     }
 
-    private describe(service: ServiceRegistryEntity, source: ApplicationDeclarationEntity) {
+    private async describe(service: ServiceRegistryEntity, source: ApplicationDeclarationEntity) {
         const key = service.key;
         const candidate = source.candidate;
+        const evidence = service.enabled && !source.error && candidate && source.deploymentAttempt != null
+            ? await applicationRuntimeEvidence(this.sources.manager, service, source) : null;
         const state = !service.enabled ? "stopped"
-            : source.error === UNVERIFIED ? "unverified"
+            : source.error === UNVERIFIED || (evidence?.requiresVerification && !evidence.verified) ? "unverified"
             : source.error ? "failed"
             : !candidate ? "waiting"
             : candidate.integrationFingerprint !== source.activeFingerprint || service.baseUrl !== source.origin ? "pending"
@@ -173,7 +179,7 @@ export class ApplicationDiscoveryService {
         };
     }
 
-    @Interval(60_000)
+    @Interval(APPLICATION_OBSERVATION_INTERVAL_MS)
     async sweep(): Promise<void> {
         if (this.sweeping) return;
         this.sweeping = true;
@@ -241,6 +247,7 @@ export class ApplicationDiscoveryService {
             }
             await manager.createQueryBuilder().update(ApplicationDeclarationEntity).set({
                 checkedAt: started,
+                runtimeVerifiedAt: nextCandidate && source.deploymentAttempt !== null ? started : null,
                 error: failure,
                 ...(nextCandidate || failure === UNVERIFIED || failure === "APPLICATION_KEY_IN_USE" ? { candidate: nextCandidate } : {}),
             }).where("service_id = :serviceId AND revision = :revision AND (checked_at IS NULL OR checked_at < :started)",
@@ -248,22 +255,29 @@ export class ApplicationDiscoveryService {
         });
     }
 
-    async approve(key: string, approval: Approval, actor: string) {
+    async approve(key: string, approval: Approval, actor: string, delivery?: {
+        authorize: (manager: EntityManager, service: ServiceRegistryEntity, source: ApplicationDeclarationEntity) => Promise<void>;
+    }) {
         await databaseTransaction(this.sources.manager, async manager => {
             const services = manager.getRepository(ServiceRegistryEntity);
             const sources = manager.getRepository(ApplicationDeclarationEntity);
-            const service = await services.findOne({
-                where: { key },
-                ...(["mysql", "postgres"].includes(manager.connection.options.type) ? { lock: { mode: "pessimistic_write" as const } } : {}),
-            });
+            // Serialize new release reservations with approval. Keep the same app → directory lock order as deployment.
+            const registered = approval.expectedDeploymentAttempt == null ? null : await services.findOne({ key });
+            const owner = registered && await manager.getRepository(DeployIntegrationEntity).findOne({ directoryServiceId: registered.id });
+            if (owner) await manager.getRepository(DeployableAppEntity).findOne({ where: { appId: owner.appId }, ...deploymentWriteLock(manager) });
+            const service = await services.findOne({ where: { key }, ...deploymentWriteLock(manager) });
             assertServiceBaseline(service ?? null, approval);
             if (!service?.enabled || service.manifestVersion !== 2) throw new ConflictException("APPLICATION_DISCOVERY_NOT_ACTIVE");
-            const source = await sources.findOne({ where: { serviceId: service.id } });
+            const source = await applicationDeclarationWithProof(manager, service.id, true);
             const candidate = source?.candidate;
             if (!candidate || source?.error || source.revision !== approval.expectedSourceRevision ||
                 candidate.serviceRevision !== service.configurationRevision || source.deploymentAttempt !== approval.expectedDeploymentAttempt ||
                 candidate.integrationFingerprint !== approval.expectedFingerprint)
                 throw new ConflictException("APPLICATION_CANDIDATE_CHANGED");
+            await delivery?.authorize(manager, service, source);
+            const runtime = await applicationRuntimeEvidence(manager, service, source, true, !!delivery);
+            if (runtime.requiresVerification && !runtime.verified)
+                throw new ConflictException(delivery ? "DEPLOYMENT_APPROVAL_RUNTIME_UNVERIFIED" : "APPLICATION_CANDIDATE_CHANGED");
             const app = candidate.declaration;
             const { mfReleases, ...activeDeclaration } = app;
             await reserveMfNamespace(manager, service.id, app.appKey);
@@ -329,6 +343,7 @@ export class ApplicationDiscoveryService {
             if (applied.affected !== 1) throw new ConflictException("APPLICATION_CANDIDATE_CHANGED");
             const activated = await sources.update({ serviceId: service.id, revision: source.revision }, {
                 activeFingerprint: candidate.integrationFingerprint,
+                activeDeploymentAttempt: candidate.deploymentAttempt,
                 activeDeclaration,
                 candidate: { ...candidate, serviceRevision: service.configurationRevision + 1 },
             });

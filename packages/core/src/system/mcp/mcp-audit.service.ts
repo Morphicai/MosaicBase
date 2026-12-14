@@ -1,3 +1,4 @@
+import { safeRequestId, safeSetupAudit, SetupAuditMetadata } from "../deploy/onboarding/onboarding-audit";
 import { Injectable } from "@nestjs/common";
 import { ConfigService } from "@nestjs/config";
 import { OperationLogService } from "../../shared/services/operation-log.service";
@@ -28,6 +29,13 @@ export class McpAuditService {
         modelKey?: string;
         recordKey?: string;
         requestId?: string;
+        repositoryId?: string;
+        targetId?: string;
+        appId?: string;
+        envName?: string;
+        deploymentId?: string;
+        commandId?: string;
+        setup?: SetupAuditMetadata;
     }): Promise<void> {
         try {
             // 字段白名单（脱敏：不记录完整 values/result）
@@ -42,7 +50,14 @@ export class McpAuditService {
                     grant_id: params.grantId,
                     model_key: params.modelKey,
                     record_key: params.recordKey,
-                    request_id: params.requestId,
+                    request_id: safeRequestId(params.requestId),
+                    repository_id: params.repositoryId,
+                    target_id: params.targetId,
+                    app_id: params.appId,
+                    env_name: params.envName,
+                    deployment_id: params.deploymentId,
+                    command_id: params.commandId,
+                    ...(params.setup ? safeSetupAudit(params.setup) : {}),
                 },
                 status: params.status,
                 errorMessage: params.failureCode,
@@ -52,10 +67,11 @@ export class McpAuditService {
             };
 
             // 写入审计日志（复用 operation-log 体系）
-            await this.operationLog.createLog(logEntry);
-        } catch (error) {
+            if (params.setup) await this.operationLog.createLog(logEntry, { redactFailure: true });
+            else await this.operationLog.createLog(logEntry);
+        } catch {
             // 告警降级：不阻塞写操作，但记录失败
-            console.error("[MCP AUDIT] Failed to write audit log:", error);
+            console.error("[MCP AUDIT] Failed to write audit log");
         }
     }
 }

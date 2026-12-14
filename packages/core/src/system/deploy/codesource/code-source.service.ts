@@ -79,6 +79,37 @@ export class CodeSourceService {
         });
     }
 
+    // 手动来源的名称与地址可在后台维护。托管来源由仓库绑定决定地址,不走此入口。
+    async update(actor: CodeSourceActor, codeSourceId: string, input: { name?: string; address?: string }) {
+        const row = await this.get(codeSourceId);
+        if (row.managedRepositoryId) throw new BadRequestException("CODE_SOURCE_MANAGED");
+        const fields: Partial<CodeSourceEntity> = {};
+        if (input.name !== undefined && input.name !== row.name) {
+            if (!NAME_RE.test(input.name)) throw new BadRequestException("INVALID_CODE_SOURCE_NAME");
+            if (await this.sources.findOne({ where: { name: input.name } })) throw new ConflictException("CODE_SOURCE_NAME_TAKEN");
+            fields.name = input.name;
+        }
+        if (input.address !== undefined) {
+            const address = releaseAddress(row.kind, input.address);
+            const sameAddress = (value: string) => row.kind === "image"
+                ? releaseImageRepository(value) === releaseImageRepository(address) : value === address;
+            const others = await this.sources.find({ where: { kind: row.kind } });
+            if (others.some(other => other.codeSourceId !== row.codeSourceId
+                && sameAddress(String(JSON.parse(other.configJson).releaseAddress ?? ""))))
+                throw new ConflictException("RELEASE_SOURCE_EXISTS");
+            fields.configJson = JSON.stringify({ ...JSON.parse(row.configJson), releaseAddress: address });
+        }
+        if (!Object.keys(fields).length) return this.sanitize(row);
+        await this.sources.update({ codeSourceId: row.codeSourceId }, fields);
+        const name = fields.name ?? row.name;
+        await this.operationLogs.createLog({
+            module: "deploy-code-source", action: "code-source-update",
+            description: `CodeSource ${name} (${row.kind}) updated`,
+            userId: actor.id, afterData: { target: name, kind: row.kind, addressChanged: "configJson" in fields }, status: "success",
+        });
+        return this.sanitize(await this.get(codeSourceId));
+    }
+
     async get(codeSourceId: string): Promise<CodeSourceEntity> {
         const row = await this.sources.findOne({ where: { codeSourceId } });
         if (!row) throw new NotFoundException("CODE_SOURCE_NOT_FOUND");

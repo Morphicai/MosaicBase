@@ -3,7 +3,7 @@ import { HttpService } from "@nestjs/axios";
 import { ConfigService } from "@nestjs/config";
 import { lastValueFrom } from "rxjs";
 import { Request, Router } from "express";
-import { getConnection } from "typeorm";
+import { EntityManager, getConnection } from "typeorm";
 
 import { ResultData } from "../../shared/utils/result";
 import { UserType } from "../../shared/enums/user.enum";
@@ -68,14 +68,14 @@ export class PermService {
      * @param userType 用户类型
      * @returns 权限编码数组
      */
-    async findUserPermissionCodes(userId: string, userType: UserType): Promise<string[]> {
+    async findUserPermissionCodes(userId: string, userType: UserType, manager?: EntityManager): Promise<string[]> {
         // 超级管理员拥有所有权限
         if (userType === UserType.SUPER_ADMIN) {
             return ["*"]; // 特殊标识，前端需要特殊处理
         }
 
         // 查询用户权限编码
-        const permissionCodes = await this.queryUserPermissionCodes(userId);
+        const permissionCodes = await this.queryUserPermissionCodes(userId, manager);
 
         return permissionCodes;
     }
@@ -85,9 +85,9 @@ export class PermService {
      * @param userId 用户ID
      * @returns 权限编码数组
      */
-    private async queryUserPermissionCodes(userId: string): Promise<string[]> {
+    private async queryUserPermissionCodes(userId: string, manager = getConnection().manager): Promise<string[]> {
         // 直接从角色菜单表查询权限编码
-        const permissionResults = await getConnection()
+        const permissionResults = await manager
             .createQueryBuilder()
             .select(["rm.permission_code"])
             .from("op_sys_user_role", "ur")

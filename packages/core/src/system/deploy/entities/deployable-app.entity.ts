@@ -49,6 +49,13 @@ export class DeployableAppEntity {
     @Column({ type: "varchar", length: 64, nullable: true, name: "created_by" })
     createdBy: string | null;
 
+    @Column({ type: "text", nullable: true, name: "private_origin_bindings_json" })
+    privateOriginBindingsJson: string | null;
+
+    /** 后台显示名称覆盖(null = 跟随声明的 displayName,再退回 name)。不参与声明摘要。 */
+    @Column({ type: "varchar", length: 128, nullable: true, name: "display_name_override" })
+    displayNameOverride: string | null;
+
     @CreateDateColumn({ type: "datetime", name: "created_at" })
     createdAt: Date;
 

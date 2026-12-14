@@ -33,6 +33,13 @@ describe("sanitizeLogUrl", () => {
         expect(sanitizeLogUrl("/api/auth/config")).toBe("/api/auth/config");
     });
 
+    it("redacts enrollment tickets on both the Core and Admin paths", () => {
+        const ticket = "a".repeat(43);
+        for (const prefix of ["/api/system/deploy", "/api/deploy"]) {
+            expect(sanitizeLogUrl(`${prefix}/onboarding/enrollments/${ticket}`)).toBe(`${prefix}/onboarding/enrollments/[redacted]`);
+        }
+    });
+
     it("redacts invitation credentials in the path", () => {
         const token = "a".repeat(43);
         expect(sanitizeLogUrl(`/api/auth/invitations/${token}/begin-verify`)).toBe("/api/auth/invitations/[redacted]/begin-verify");

@@ -1,0 +1,70 @@
+# Run one release image in the existing CMS plus Blog Compose topology.
+# Apply after docker-compose.cms.yml and docker-compose.content.yml or their installed equivalents.
+x-application: &application
+  image: ${MOSAIC_APPLICATION_IMAGE:?Set MOSAIC_APPLICATION_IMAGE to the single release image}
+  entrypoint: [node]
+  tmpfs: [/data]
+
+x-public-site: &public-site
+  <<: *application
+  entrypoint: [/bin/sh, -c]
+  command:
+    - |
+      if [ -f server.js ]; then
+        exec node server.js
+      fi
+      exec node node_modules/next/dist/bin/next start --hostname "$$HOSTNAME" --port "$$PORT"
+
+services:
+  core:
+    <<: *application
+    build: !reset null
+    working_dir: /app/packages/core
+    command: [/app/deploy/runtime/core.mjs]
+    environment:
+      APP_LISTEN_HOST: 0.0.0.0
+      LOG_DIR: /app/logs
+      LOG4JS_LOG_DIR: /app/logs
+      MOSAIC_MF_STORE: /data/sqlite/mf-artifacts
+      MOSAIC_CONTENT_BLOG_BUNDLED: 'true'
+  portal:
+    <<: *application
+    build: !reset null
+    user: '1000:1000'
+    working_dir: /app/packages/portal/packages/portal
+    command: [dist/main.js]
+    environment:
+      MOSAIC_ADMIN_BASE_URL: http://admin:8090
+      MOSAIC_PORTAL_BASE_URL: http://portal:8086
+  admin:
+    <<: *application
+    build: !reset null
+    user: '1003:1003'
+    working_dir: /app/packages/mosaic-admin/packages/mosaic-admin
+    command: [server.js]
+    environment:
+      HOSTNAME: 0.0.0.0
+      PORT: '8090'
+      MOSAIC_PORTAL_BASE_URL: http://portal:8086
+  default-site:
+    <<: *public-site
+    build: !reset null
+    user: '1000:1000'
+    working_dir: /app/packages/default-site/packages/default-site
+    environment:
+      HOSTNAME: 0.0.0.0
+      PORT: '8184'
+    tmpfs:
+      - /data
+      - /app/packages/default-site/packages/default-site/.next/cache:uid=1000,gid=1000,mode=0700
+  zone-content:
+    <<: *public-site
+    build: !reset null
+    user: '1000:1000'
+    working_dir: /app/packages/zone-content/packages/zone-content
+    environment:
+      HOSTNAME: 0.0.0.0
+      PORT: '8108'
+    tmpfs:
+      - /data
+      - /app/packages/zone-content/packages/zone-content/.next/cache:uid=1000,gid=1000,mode=0700

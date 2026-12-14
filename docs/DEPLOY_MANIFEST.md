@@ -16,10 +16,11 @@ untrusted input: validation is strict, and an invalid declaration is rejected wi
 ```yaml
 # mosaic.app.yaml
 name: store-survey
+displayName: Store Survey
 domains:                       # per-environment domains; uniqueness is pre-checked per instance
   prod: survey.example.com     # an unapproved domain change is never sent to the provider
   staging: [staging.survey.example.com, preview.survey.example.com]
-services:                      # array (exactly 1 element in the MVP; web + worker later)
+services:                      # exactly one service
   - key: web
     source: { type: git, branch: main }
     build: { pack: dockerfile }
@@ -40,12 +41,15 @@ env:
 
 | Field | Required | Meaning |
 | --- | --- | --- |
-| `name` | yes | Application identifier: lowercase letters/digits/hyphen slug, ≤ 64 chars |
-| `domains` | yes | Environment → domain map. One domain or an array of domains per environment. The first deployment uses the registered domains; later additions wait for approval, and removals take effect on deployment |
-| `services` | yes | Service array. **The MVP validates exactly 1 element**; two or more are rejected with "single service only" |
+| `name` | yes | Stable application identifier used for permissions and provider resource lookup. Use a lowercase slug of at most 64 characters |
+| `displayName` | no | Label for deployment views and MCP summaries, up to 128 characters. Defaults to `name`. An authorized Admin override takes precedence and persists across syncs. Portal reads its display name from the running declaration. |
+| `domains` | when using Coolify proxy domains | Environment → one hostname or a list of hostnames for the supplier proxy |
+| `origins` | when supplying a runtime origin | Environment → absolute HTTP(S) origin URL used by Core. Supports a Docker hostname, IPv4, bracketed IPv6, or FQDN, with an optional port and trailing slash |
+| `environments` | no | Additional environment names for configuration ownership. A deployment needs an origin or at least one proxy domain |
+| `services` | yes | Array containing exactly one service |
 | `env` | no | Variable name → entry map; the four `env` kinds are below |
 
-For a Git repository registered in **Release sources**, omit `source.url` to use
+For a Git address registered in the registration form, omit `source.url` to use
 the selected address, or declare the same URL explicitly. Use `git-deploykey` for
 a private repository. For a registered image, declare the same image repository
 with the tag to deploy. Coolify's existing resources cannot be reconfigured by a
@@ -79,6 +83,12 @@ environment in the platform's secret management; a plaintext value field in the 
 by strict validation. After changing a value, manually redeploy its consumers to apply the change.
 
 ## Deployment and application approval
+
+An explicit origin supplies the address for the Core health check and application
+declaration. It is independent of supplier proxy domains. Core checks it after
+submission and does not follow redirects. Changing the origin of an approved
+application requires a new runtime declaration approval before Portal traffic
+moves. See the [deployment guide](DEPLOY_APPLICATION_GUIDE.md#声明运行源站).
 
 The deployment control plane reviews domain changes per application and
 environment. New domains after the first deployment are held until approval;

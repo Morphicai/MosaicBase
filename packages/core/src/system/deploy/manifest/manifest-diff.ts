@@ -25,6 +25,7 @@ function flattenDomains(manifest: AppManifest): Set<string> {
 function nonApprovalView(manifest: AppManifest): string {
     return JSON.stringify({
         name: manifest.name,
+        displayName: manifest.displayName,
         services: manifest.services,
         env: manifest.env,
     });

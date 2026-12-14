@@ -1,15 +1,16 @@
-import { DeployKey, ProviderConnection, ProviderNamespace, Repository, RepositoryProvider, RepositoryProviderError } from "./contracts";
+import { DeployKey, ProviderConnection, ProviderNamespaceRef, Repository, RepositoryProvider, RepositoryProviderError } from "./contracts";
 import { bool, contentBytes, fileSegments, id, inputId, inputPage, inputSha, mapPage, object, PAGE_SIZE, ProviderHttp, repositoryName, responseSha, segment, string } from "./transport";
 
-function namespace(value: unknown): ProviderNamespace {
-    const org = object(value);
-    return { id: id(org.id), path: string(org.name || org.username) };
+function namespace(value: unknown, kind: "user" | "organization") {
+    const row = object(value);
+    return { id: id(row.id), path: string(row.name || row.username || row.login), kind, parentId: null, depth: 0 };
 }
 
-function repository(value: unknown): Repository {
+function repository(value: unknown, namespaceKind?: "user" | "organization"): Repository {
     const r = object(value);
     const owner = object(r.owner);
-    const ns = { id: id(owner.id), path: string(owner.login) };
+    const kind = namespaceKind ?? (owner.type === "User" ? "user" : "organization");
+    const ns = { id: id(owner.id), path: string(owner.login), kind, parentId: null, depth: 0 };
     const name = string(r.name);
     if (r.full_name !== `${ns.path}/${name}`) throw new RepositoryProviderError("INVALID_RESPONSE");
     return { id: id(r.id), namespace: ns, name, path: string(r.full_name), description: string(r.description ?? ""),
@@ -34,48 +35,80 @@ export class GiteaRepositoryProvider implements RepositoryProvider {
         return { id: id(u.id), username: string(u.login) };
     }
 
-    async getNamespace(ref: { id: string } | { path: string }) {
-        if ("path" in ref) return namespace((await this.http.call(`/orgs/${segment(ref.path)}`)).body);
+    async negotiateVersion() {
+        const version = string(object((await this.http.call("/version")).body).version);
+        if (!/^\d+\.\d+\.\d+(?:[-+][\w.]+)?$/.test(version)) throw new RepositoryProviderError("INVALID_RESPONSE");
+        return { version, apiVersion: "v1" };
+    }
+
+    async getNamespace(ref: { id: string; kind?: string } | { path: string; kind?: string }) {
+        if ("path" in ref) {
+            // Personal namespaces are limited to the authenticated user.
+            if (ref.kind === "user") {
+                const own = namespace((await this.http.call("/user")).body, "user");
+                if (own.path.toLowerCase() !== ref.path.toLowerCase()) throw new RepositoryProviderError("NOT_ACCESSIBLE");
+                return own;
+            }
+            if (ref.kind && ref.kind !== "organization") throw new RepositoryProviderError("INVALID_INPUT");
+            return namespace((await this.http.call(`/orgs/${segment(ref.path)}`)).body, "organization");
+        }
+        if (ref.kind && ref.kind !== "user" && ref.kind !== "organization") throw new RepositoryProviderError("INVALID_INPUT");
         const orgId = inputId(ref.id);
+        // An explicit user kind reads the authenticated user; an ID without a kind keeps its
+        // established organization semantics and only falls back to the user when no org matches.
+        if (ref.kind === "user") {
+            const own = namespace((await this.http.call("/user")).body, "user");
+            if (own.id !== orgId) throw new RepositoryProviderError("NOT_ACCESSIBLE");
+            return own;
+        }
         for (let page = 1; page <= 100; page++) {
-            const listed = mapPage(await this.http.call("/user/orgs", { query: pageQuery(page) }), page, namespace);
+            const listed = mapPage(await this.http.call("/user/orgs", { query: pageQuery(page) }), page,
+                value => namespace(value, "organization"));
             const match = listed.items.find(item => item.id === orgId);
             if (match) return match;
-            if (!listed.nextPage) throw new RepositoryProviderError("NOT_ACCESSIBLE");
+            if (!listed.nextPage) break;
         }
+        if (ref.kind) throw new RepositoryProviderError("NOT_ACCESSIBLE");
+        const user = await this.http.call("/user").then(result => namespace(result.body, "user")).catch(() => null);
+        if (user?.id === orgId) return user;
         throw new RepositoryProviderError("REMOTE_REJECTED");
     }
 
-    async listRepositories(namespaceId: string, page = 1) {
+    async listRepositories(namespaceId: string, page = 1, namespaceRef?: ProviderNamespaceRef) {
         const query = pageQuery(page);
-        const ns = await this.getNamespace({ id: namespaceId });
-        const listed = mapPage(await this.http.call(`/orgs/${segment(ns.path)}/repos`, { query }), page, repository);
-        return { ...listed, items: listed.items.filter(item => item.namespace.id === ns.id) };
+        const ns = await this.getNamespace({ id: namespaceId, kind: namespaceRef?.kind });
+        const path = ns.kind === "user" ? `/users/${segment(ns.path)}/repos` : `/orgs/${segment(ns.path)}/repos`;
+        // Gitea 1.22 serializes the same owner shape for personal and organization repositories.
+        const listed = mapPage(await this.http.call(path, { query }), page, value => repository(value, ns.kind));
+        return { ...listed, items: listed.items.filter(item => item.namespace.id === ns.id && item.namespace.path.toLowerCase() === ns.path.toLowerCase()) };
     }
 
     async getRepository(repositoryId: string) {
-        const r = repository((await this.http.call(`/repositories/${inputId(repositoryId)}`)).body);
+        const r = await this.identifyRepository((await this.http.call(`/repositories/${inputId(repositoryId)}`)).body);
         if (r.id !== repositoryId) throw new RepositoryProviderError("INVALID_RESPONSE");
-        this.connection.assertRepositoryScope?.(r);
+        await this.connection.assertRepositoryScope?.(r);
         return r;
     }
 
     async createRepository(input: { namespaceId: string; name: string; description?: string }) {
         const name = repositoryName(input.name);
         const ns = await this.getNamespace({ id: input.namespaceId });
-        const result = await this.http.call(`/orgs/${segment(ns.path)}/repos`, { method: "POST",
+        const path = ns.kind === "user" ? `/user/repos` : `/orgs/${segment(ns.path)}/repos`;
+        const result = await this.http.call(path, { method: "POST",
             body: { name, description: input.description ?? "", private: true, auto_init: false },
             conflict: (_status, body) => !!body && typeof body === "object" &&
                 /repository .*already exist|repository already exist/i.test(String((body as { message?: unknown }).message ?? "")) });
-        const r = repository(result.body);
+        const r = repository(result.body, ns.kind);
         if (r.namespace.id !== ns.id || r.visibility !== "private") throw new RepositoryProviderError("INVALID_RESPONSE");
         return r;
     }
 
     async updateDescription(repositoryId: string, description: string) {
-        const path = await this.repositoryPath(repositoryId);
-        const r = repository((await this.http.call(path, { method: "PATCH", body: { description } })).body);
-        if (r.id !== repositoryId) throw new RepositoryProviderError("INVALID_RESPONSE");
+        // The identity is confirmed before the write; a successful PATCH must not depend on a second identity read.
+        const known = await this.getRepository(repositoryId);
+        const path = `/repos/${segment(known.namespace.path)}/${segment(known.name)}`;
+        const r = repository((await this.http.call(path, { method: "PATCH", body: { description } })).body, known.namespace.kind as "user" | "organization" | undefined);
+        if (r.id !== repositoryId || r.namespace.id !== known.namespace.id) throw new RepositoryProviderError("INVALID_RESPONSE");
         return r;
     }
 
@@ -132,6 +165,14 @@ export class GiteaRepositoryProvider implements RepositoryProvider {
     async removeDeployKey(repositoryId: string, keyId: string) {
         const path = await this.repositoryPath(repositoryId);
         await this.http.call(`${path}/keys/${inputId(keyId)}`, { method: "DELETE" });
+    }
+
+    private async identifyRepository(value: unknown): Promise<Repository> {
+        const owner = object(object(value).owner);
+        if (owner.type === "User" || owner.type === "Organization") return repository(value);
+        const own = await this.inspectConnection();
+        const personal = id(owner.id) === own.id && string(owner.login).toLowerCase() === own.username.toLowerCase();
+        return repository(value, personal ? "user" : "organization");
     }
 
     private async repositoryPath(repositoryId: string) {

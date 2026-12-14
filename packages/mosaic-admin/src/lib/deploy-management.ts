@@ -38,6 +38,8 @@ export interface RepositoryPullAccess {
 export interface DeployAppItem {
   appId: string;
   name: string;
+  displayName: string;
+  displayNameSource: "override" | "manifest" | "name";
   codeSourceId: string;
   repoRef: string;
   manifest: Record<string, unknown>;
@@ -62,6 +64,8 @@ export interface DeploymentRow {
   supplierConsoleUrl: string | null;
   failureSummary: FailureSummary | null;
   resolvedUrl: string | null;
+  privateOriginUrl?: string | null;
+  originFailureCode?: string | null;
   state: DeployState;
   stateRaw: string | null;
   checkedAt: string | null;
@@ -144,6 +148,8 @@ const routes: [string, string][] = [
   ["POST", `deploy/targets/${id}/disable`],
   ["POST", `deploy/targets/${id}/enable`],
   ["DELETE", `deploy/targets/${id}`],
+  ["PATCH", `deploy/targets/${id}`],
+  ["PATCH", `deploy/code-sources/${id}`],
   ["GET", "deploy/code-sources"],
   ["POST", "deploy/code-sources"],
   ["POST", "deploy/code-sources/deploy-keys"],
@@ -155,9 +161,12 @@ const routes: [string, string][] = [
   ["POST", "deploy/apps/from-repository/preview"],
   ["GET", `deploy/apps/${id}/pull-access`],
   ["PUT", `deploy/apps/${id}/manifest`],
+  ["POST", `deploy/apps/${id}/manifest/sync`],
+  ["PATCH", `deploy/apps/${id}/display-name`],
   ["POST", `deploy/apps/${id}/env-overrides`],
   ["POST", `deploy/apps/${id}/secret-env`],
   ["DELETE", `deploy/apps/${id}`],
+  ["POST", `deploy/apps/${id}/origin-preview`],
   ["POST", `deploy/apps/${id}/deploy`],
   ["GET", "deploy/deployments"],
   ["POST", `deploy/deployments/${id}/refresh`],
@@ -188,6 +197,11 @@ function nameField(value: unknown) {
   const name = stringField(value, 64);
   if (!nameRe.test(name)) throw new CoreError("validation", 400);
   return name;
+}
+function environmentField(value: unknown) {
+  const env = stringField(value, 64);
+  if (!/^[a-z0-9][a-z0-9-]{0,63}$/.test(env)) throw new CoreError("validation", 400);
+  return env;
 }
 function boolField(value: unknown) {
   if (typeof value !== "boolean") throw new CoreError("validation", 400);
@@ -259,9 +273,12 @@ function codeSourceView(value: unknown): CodeSourceItem {
 }
 function appView(value: unknown): DeployAppItem {
   const row = record(value);
+  const name = typeof row.name === "string" ? row.name : "";
   return {
     appId: String(row.appId ?? ""),
-    name: typeof row.name === "string" ? row.name : "",
+    name,
+    displayName: typeof row.displayName === "string" ? row.displayName : name,
+    displayNameSource: row.displayNameSource === "override" || row.displayNameSource === "manifest" ? row.displayNameSource : "name",
     codeSourceId: String(row.codeSourceId ?? ""),
     repoRef: typeof row.repoRef === "string" ? row.repoRef : "",
     manifest: row.manifest && typeof row.manifest === "object" && !Array.isArray(row.manifest) ? (row.manifest as Record<string, unknown>) : {},
@@ -289,6 +306,8 @@ function deploymentView(value: unknown): DeploymentRow {
     manifestDigest: typeof row.manifestDigest === "string" ? row.manifestDigest : null,
     supplierConsoleUrl: deployHttpUrl(row.supplierConsoleUrl),
     failureSummary: failureSummaryView(row.failureSummary),
+    privateOriginUrl: deployHttpUrl(row.privateOriginUrl),
+    originFailureCode: typeof row.originFailureCode === "string" && /^DEPLOYMENT_ORIGIN_[A-Z_]+$/.test(row.originFailureCode) ? row.originFailureCode : null,
     resolvedUrl: deployHttpUrl(row.resolvedUrl, true),
     state,
     stateRaw: typeof row.stateRaw === "string" ? row.stateRaw : null,
@@ -435,7 +454,7 @@ export async function deployManagement(request: Request, route: string, user: { 
   const read = request.method === "GET";
   const decision = /\/integration\/(?:approve|reject)$/.test(route);
   // Core resolves the application slug and enforces deploy:{env}:{app} for the trigger.
-  const permission = read || route.endsWith("/deploy") ? "platform:deploy:read" : decision ? "platform:deploy:approve" : "platform:deploy:write";
+  const permission = read || route.endsWith("/deploy") || route.endsWith("/origin-preview") ? "platform:deploy:read" : decision ? "platform:deploy:approve" : "platform:deploy:write";
   if (!user.perms.some((held) => matches(held, permission)))
     throw new CoreError("forbidden", 403);
   if (!read && request.headers.get("origin") !== origin) throw new CoreError("forbidden", 403);
@@ -460,6 +479,18 @@ export async function deployManagement(request: Request, route: string, user: { 
         ...(input.cloudConfirmed === undefined ? {} : { cloudConfirmed: boolField(input.cloudConfirmed) }),
       };
     else if (route.endsWith("/rotate-token")) body = { credentialToken: stringField(input.credentialToken, 4096) };
+    else if (request.method === "PATCH" && route.startsWith("deploy/targets/")) body = { name: nameField(input.name) };
+    else if (request.method === "PATCH" && route.startsWith("deploy/code-sources/"))
+      body = { ...(input.name === undefined ? {} : { name: nameField(input.name) }), ...(input.address === undefined ? {} : { address: stringField(input.address, 255) }) };
+    else if (route.endsWith("/display-name"))
+      body = { displayName: input.displayName === null ? null : stringField(input.displayName, 1024) };
+    else if (route.endsWith("/manifest/sync")) {
+      const expectedCommitSha = stringField(input.expectedCommitSha, 64);
+      const expectedManifestDigest = stringField(input.expectedManifestDigest, 64);
+      if (!/^(?:[a-f0-9]{40}|[a-f0-9]{64})$/.test(expectedCommitSha) || !/^[a-f0-9]{64}$/.test(expectedManifestDigest))
+        throw new CoreError("validation", 400);
+      body = { expectedCommitSha, expectedManifestDigest };
+    }
     else if (route === "deploy/code-sources") {
       const kind = stringField(input.kind, 32);
       if (!codeSourceKinds.includes(kind as CodeSourceKind) || kind === "managed-git") throw new CoreError("validation", 400);
@@ -494,26 +525,46 @@ export async function deployManagement(request: Request, route: string, user: { 
         ...(input.deployKeyPublic === undefined || input.deployKeyPublic === "" ? {} : { deployKeyPublic: stringField(input.deployKeyPublic, 8192) }),
       };
     else if (route.endsWith("/env-overrides"))
-      body = { env: nameField(input.env), overrides: stringRecord(input.overrides, 100) };
+      body = { env: environmentField(input.env), overrides: stringRecord(input.overrides, 100) };
     else if (route.endsWith("/secret-env"))
       body = {
-        envName: nameField(input.envName),
+        envName: environmentField(input.envName),
         key: stringField(input.key, 64),
         value: stringField(input.value, 8192),
       };
+    else if (route.endsWith("/origin-preview")) {
+      body = { envName: environmentField(input.envName), targetId: stringField(input.targetId, 32) };
+      // Bind the preview to the declaration the Admin dialog is showing. Core refuses another digest and echoes the
+      // one it computed the preview for; the BFF forwards both sides unchanged.
+      if (input.expectedManifestDigest !== undefined) {
+        const digest = stringField(input.expectedManifestDigest, 64);
+        if (!/^[a-f0-9]{64}$/.test(digest)) throw new CoreError("validation", 400);
+        body.manifestDigest = digest;
+      }
+    }
     else if (route.endsWith("/deploy")) {
-      const payload: Record<string, unknown> = { envName: nameField(input.envName), targetId: stringField(input.targetId, 32) };
+      const payload: Record<string, unknown> = { envName: environmentField(input.envName), targetId: stringField(input.targetId, 32) };
       if (input.confirmVolumesRemoved !== undefined) payload.confirmVolumesRemoved = boolField(input.confirmVolumesRemoved);
       if (input.manifestDigest !== undefined) {
         const digest = stringField(input.manifestDigest, 64);
         if (!/^[a-f0-9]{64}$/.test(digest)) throw new CoreError("validation", 400);
         payload.manifestDigest = digest;
       }
+      if (input.expectedCommitSha !== undefined) {
+        const sha = stringField(input.expectedCommitSha, 40);
+        if (!/^[a-f0-9]{40}$/.test(sha)) throw new CoreError("validation", 400);
+        payload.expectedCommitSha = sha;
+      }
+      if (input.clientCommandId !== undefined) {
+        const commandId = stringField(input.clientCommandId, 36);
+        if (!/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/.test(commandId)) throw new CoreError("validation", 400);
+        payload.clientCommandId = commandId;
+      }
       body = payload;
     } else if (decision) {
       const deploymentId = stringField(input.deploymentId, 19);
       if (!new RegExp(`^${id}$`).test(deploymentId)) throw new CoreError("validation", 400);
-      body = { envName: nameField(input.envName), deploymentId };
+      body = { envName: environmentField(input.envName), deploymentId };
     }
     else body = {};
   }
@@ -539,13 +590,15 @@ export async function deployManagement(request: Request, route: string, user: { 
   };
   if (request.method === "GET" && route === "deploy/targets") output = asList(targetView);
   else if (request.method === "POST" && route === "deploy/targets") output = targetView(result);
+  else if (request.method === "PATCH" && route.startsWith("deploy/targets/")) output = targetView(result);
   else if (route.endsWith("/rotate-token")) output = { rotated: true };
   else if (request.method === "POST" && route.endsWith("/probe") && route !== "deploy/health/probe") {
     const row = record(result);
     output = { ok: row.ok === true, ...(typeof row.reason === "string" ? { reason: row.reason } : {}) };
   } else if (route.endsWith("/disable") || route.endsWith("/enable")) output = targetView(result);
   else if (request.method === "GET" && route === "deploy/code-sources") output = asList(codeSourceView);
-  else if (request.method === "POST" && route === "deploy/code-sources") output = codeSourceView(result);
+  else if ((request.method === "POST" && route === "deploy/code-sources") || (request.method === "PATCH" && route.startsWith("deploy/code-sources/")))
+    output = codeSourceView(result);
   else if (route === "deploy/code-sources/deploy-keys") {
     const row = record(result);
     if (typeof row.publicKey !== "string") throw new CoreError("unavailable");
@@ -560,15 +613,27 @@ export async function deployManagement(request: Request, route: string, user: { 
       manifest: row.manifest && typeof row.manifest === "object" ? row.manifest : {},
       domainConflicts: stringArray(row.domainConflicts ?? [], 200),
       ...(typeof row.commitSha === "string" ? { commitSha: row.commitSha } : {}),
+      ...(typeof row.manifestDigest === "string" ? { manifestDigest: row.manifestDigest } : {}),
       ...(route === "deploy/apps/from-repository/preview" && typeof row.manifestYaml === "string" ? { manifestYaml: row.manifestYaml } : {}),
     };
   } else if ((request.method === "POST" && (route === "deploy/apps" || route === "deploy/apps/from-repository")) || route.endsWith("/manifest")) output = appView(result);
-  else if (route.endsWith("/pull-access")) {
+  else if (route.endsWith("/display-name")) output = appView(result);
+  else if (route.endsWith("/manifest/sync")) {
+    const row = record(result);
+    output = { appId: String(row.appId ?? ""), name: typeof row.name === "string" ? row.name : "",
+      manifestDigest: typeof row.manifestDigest === "string" ? row.manifestDigest : "",
+      commitSha: typeof row.commitSha === "string" ? row.commitSha : "" };
+  } else if (route.endsWith("/pull-access")) {
     const row = record(result);
     output = { state: row.state, ...(typeof row.repositoryId === "string" ? { repositoryId: row.repositoryId } : {}) };
   }
   else if (route.endsWith("/env-overrides")) output = { updated: true };
   else if (route.endsWith("/secret-env")) output = { filled: true };
+  else if (route.endsWith("/origin-preview")) {
+    const row = record(result);
+    output = { domains: stringArray(row.domains, 200), origin: deployHttpUrl(row.origin),
+      ...(typeof row.manifestDigest === "string" ? { manifestDigest: row.manifestDigest } : {}) };
+  }
   else if (route.endsWith("/deploy")) {
     const row = record(result);
     output = {

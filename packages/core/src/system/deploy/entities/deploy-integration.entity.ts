@@ -43,6 +43,10 @@ export class DeployIntegrationEntity {
     @Column({ type: "bigint", nullable: true, name: "deployed_attempt_id" })
     deployedAttemptId: string | null;
 
+    @Index({ unique: true })
+    @Column({ type: "int", nullable: true, name: "directory_service_id" })
+    directoryServiceId: number | null;
+
     @Column({ type: "text", nullable: true, name: "approved_grant_reasons_json" })
     approvedGrantReasonsJson: string | null;
 

@@ -1,0 +1,89 @@
+{
+  "fixture": {
+    "mosaic": "current source in isolated loopback Core/Admin/Portal; fresh SQLite",
+    "gitea": "1.22.6 over loopback HTTPS and private Docker SSH",
+    "coolify": "4.7.3 with dedicated nested Docker 28.5.2",
+    "certificate": "local CA added only to fixture Core",
+    "cpuShares": 0
+  },
+  "stages": [
+    {
+      "step": "isolated Mosaic setup and real OAuth/MCP",
+      "catalogVersion": 1
+    },
+    {
+      "step": "Coolify Target finalize, probe and enable",
+      "targetId": "1",
+      "flowId": "5415e1b3-2dbc-4411-98d4-635475b4c508",
+      "version": "4.7.3",
+      "server": "klcq7cw1w4mxrehzilslule5",
+      "project": "l1kiswcvfvxbbgw0oqgdmkpl",
+      "earlyEnable": "SETUP_STATE_CONFLICT"
+    },
+    {
+      "step": "real HTTPS Gitea enrollment, discovery and idempotent bind",
+      "giteaVersion": "1.22.6",
+      "connectionId": "2393fb82-5936-4c12-a17c-672a626f9999",
+      "flowId": "6e86a489-0552-4542-82f1-cfcc24ec0eff",
+      "namespace": "mosaic-e2e",
+      "remoteId": "1",
+      "repositoryId": "2a5874fb-4e73-44b4-92f1-be4c3b2b2df7",
+      "receipt": "88c74419-8ea0-45c7-82b5-4e5b6864f9f7"
+    },
+    {
+      "step": "Mosaic-signed Gitea read-only Deploy Key",
+      "grantId": "b7b7a075-c982-40f1-8d8d-9ad143702723",
+      "giteaKeyId": "3",
+      "appId": "1"
+    },
+    {
+      "step": "Coolify accepted manual deployment",
+      "appId": "1",
+      "envName": "default",
+      "targetId": "1",
+      "commandId": "2e65a0d9-2f19-4cc9-82d1-9b5c6fe3465b",
+      "deploymentId": "1",
+      "expectedSha": "499f5162a7630ac4d44272cf0b032033178ea2d8"
+    },
+    {
+      "step": "patched CPU shares only on the isolated fixture",
+      "failedDeploymentId": "1",
+      "supplierAppId": "rhhso4au14dmgryumyeylgfd",
+      "supplierJobId": "y5cx5sxar5jp2tca5tkcebmh",
+      "cpuShares": 0
+    },
+    {
+      "step": "Coolify accepted manual deployment",
+      "appId": "1",
+      "envName": "default",
+      "targetId": "1",
+      "commandId": "30b39958-fb7d-4b5a-b141-dfdf0833a5ca",
+      "deploymentId": "2",
+      "expectedSha": "499f5162a7630ac4d44272cf0b032033178ea2d8"
+    },
+    {
+      "step": "Coolify built and Core verified the actual Gitea commit",
+      "deploymentId": "2",
+      "supplierAppId": "rhhso4au14dmgryumyeylgfd",
+      "supplierDeploymentId": "zgmsrdporst2icjpregd6bva",
+      "sha": "499f5162a7630ac4d44272cf0b032033178ea2d8",
+      "originStatus": 200,
+      "committedMarker": "4c88ee6c-60d1-43ae-83e3-6424704878a5",
+      "originReportedSha": null
+    },
+    {
+      "step": "Portal route approval and running proof",
+      "before": 404,
+      "after": 200,
+      "route": "/gitea-acceptance/*",
+      "runningSha": "499f5162a7630ac4d44272cf0b032033178ea2d8"
+    },
+    {
+      "step": "Gitea key revoked, new release refused and approved Portal route retained",
+      "grantId": "b7b7a075-c982-40f1-8d8d-9ad143702723",
+      "code": "MANAGED_REPOSITORY_GRANT_REQUIRED",
+      "deployments": 2,
+      "retainedPortalStatus": 200
+    }
+  ]
+}

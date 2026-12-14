@@ -53,7 +53,7 @@ export class OperationLogService {
     /**
      * 创建操作日志
      */
-    async createLog(data: CreateOperationLogDto): Promise<OperationLogEntity | null> {
+    async createLog(data: CreateOperationLogDto, options?: { redactFailure?: boolean }): Promise<OperationLogEntity | null> {
         try {
             const log = this.operationLogRepository.create({
                 module: data.module,
@@ -73,7 +73,8 @@ export class OperationLogService {
 
             return await this.operationLogRepository.save(log);
         } catch (error) {
-            this.logger.error(`Failed to create operation log: ${error.message}`, error.stack);
+            if (options?.redactFailure) this.logger.warn("Failed to create operation log");
+            else this.logger.error(`Failed to create operation log: ${error.message}`, error.stack);
             // 不抛出错误，避免影响主业务流程
             return null;
         }

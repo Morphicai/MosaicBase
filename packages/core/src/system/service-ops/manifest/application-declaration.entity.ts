@@ -50,6 +50,12 @@ export class ApplicationDeclarationEntity {
     @Column({ name: "checked_at", type: "datetime", nullable: true })
     checkedAt: Date | null;
 
+    @Column({ name: "active_deployment_attempt", length: 64, nullable: true })
+    activeDeploymentAttempt: string | null;
+
+    @Column({ name: "runtime_verified_at", type: "datetime", nullable: true })
+    runtimeVerifiedAt: Date | null;
+
     @CreateDateColumn({ name: "created_at" })
     createdAt: Date;
 }

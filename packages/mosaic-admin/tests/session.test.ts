@@ -25,8 +25,10 @@ let serviceWritePath="";
 let operationCalls = 0;
 let upstream: ReturnType<typeof createServer>, bff: ReturnType<typeof createServer>, url: string;
 let initialized = true, state = "ready", permissions = ["platform:content:read"], adminType = 1, loginCalls = 0, articleCalls = 0, lastAuthorization = "", lastQuery = "";
-const token = "eyJhbGciOiJIUzI1NiJ9." + Buffer.from(JSON.stringify({ exp: Math.floor(Date.now()/1000)+3600 })).toString("base64url") + ".fixtureSignature";
-const delegation="eyJhbGciOiJIUzI1NiJ9."+Buffer.from(JSON.stringify({mosaicEmbed:{ownerKey:"audit-demo",serviceKey:"audit-demo",scope:"audit-demo"}})).toString("base64url")+".fixtureDelegation";
+const tokenExpiresAt = Math.floor(Date.now() / 1000) + 7 * 24 * 60 * 60;
+const fixtureJwtHeader = Buffer.from(JSON.stringify({ alg: "HS256" })).toString("base64url");
+const token = fixtureJwtHeader + "." + Buffer.from(JSON.stringify({ exp: tokenExpiresAt })).toString("base64url") + ".fixtureSignature";
+const delegation=fixtureJwtHeader+"."+Buffer.from(JSON.stringify({mosaicEmbed:{ownerKey:"audit-demo",serviceKey:"audit-demo",scope:"audit-demo"}})).toString("base64url")+".fixtureDelegation";
 let gatewayCookie="", gatewayAuthorization="";
 let embedTrust = "third-party";
 let setupPayload: Record<string, unknown> = {};
@@ -301,10 +303,14 @@ test("service management accepts the canonical fifty-character key and rejects l
   assert.equal((await update("a".repeat(50))).status,200);assert.equal(serviceWritePath,"/api/system/services/"+"a".repeat(50));serviceWritePath="";
   assert.equal((await update("a".repeat(51))).status,404);assert.equal(serviceWritePath,"");
 });
-test("login sets a host-only HttpOnly session without returning token JSON",async()=>{
+test("login sets a host-only HttpOnly session for the issued token lifetime without returning token JSON",async()=>{
+  const startedAt = Math.floor(Date.now() / 1000);
   const r=await post("/api/session",{account:"fixture-account",password:"fixture-password",});
   assert.equal(r.status,200);assert.deepEqual(await r.json(),{ok:true,state:"ready"});
   const cookie=r.headers.get("set-cookie")!;assert.match(cookie,/HttpOnly/);assert.match(cookie,/SameSite=Lax/);assert.match(cookie,/Path=\//);assert(!cookie.includes("Domain="));
+  const maxAge = Number(/(?:^|; )Max-Age=(\d+)/.exec(cookie)?.[1]);
+  assert.ok(maxAge >= tokenExpiresAt - Math.floor(Date.now() / 1000) - 1);
+  assert.ok(maxAge <= tokenExpiresAt - startedAt);
 });
 test("HTTPS configuration produces a Secure cookie",async()=>{
   process.env.MOSAIC_ADMIN_PUBLIC_URL="https://admin.example.test";
@@ -513,6 +519,13 @@ test("private thumbnail reads constrain the variant and preserve the authenticat
   assert.equal((await fetch(url+"/api/media/51/content?variant=other",{headers:auth})).status,400);
 });
 
+
+test("GitHub App handoff rejects requests without an Admin session before contacting Core", async () => {
+  const before = upstreamCalls;
+  const response = await fetch(url + "/api/deploy/onboarding/github-manifest/" + "a".repeat(43));
+  assert.equal(response.status, 401);
+  assert.equal(upstreamCalls, before);
+});
 
 test("application operations and diagnostics reach the actual BFF dispatcher with read permission and origin checks", async () => {
   const route = "/api/service-applications/related-app/", coreRoute = "/api/system/service-applications/related-app/";

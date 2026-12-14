@@ -1,3 +1,7 @@
+import { DeployIntegrationEntity } from "../../../deploy/entities/deploy-integration.entity";
+import { DeployTargetEntity } from "../../../deploy/entities/deploy-target.entity";
+import { DeployableAppEntity } from "../../../deploy/entities/deployable-app.entity";
+import { DeploymentEntity } from "../../../deploy/entities/deployment.entity";
 import { MfNamespace } from "../../../federation/capability-discovery.entity";
 import { randomUUID } from "node:crypto";
 import { createServer, Server } from "node:http";
@@ -34,7 +38,7 @@ describe("application declaration discovery over HTTP", () => {
         await new Promise<void>(resolve => server.listen(0, "127.0.0.1", resolve));
         origin = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
         db = await createConnection({ name: randomUUID(), type: "better-sqlite3", database: ":memory:",
-            entities: [ServiceRegistryEntity, ApplicationDeclarationEntity, MfNamespace], synchronize: true });
+            entities: [ServiceRegistryEntity, ApplicationDeclarationEntity, MfNamespace, DeployIntegrationEntity, DeployTargetEntity, DeployableAppEntity, DeploymentEntity], synchronize: true });
         registry = new ServiceRegistryService(db.getRepository(ServiceRegistryEntity), {} as any);
         read = new ApplicationDiscoveryService(db.getRepository(ApplicationDeclarationEntity), registry);
     });
@@ -131,6 +135,7 @@ describe("application declaration discovery over HTTP", () => {
         const managedKey = "deploy-notes-prod";
         const registered = await registry.upsert(managedKey, { name: "Managed Notes", baseUrl: origin }, "admin", { expectedRevision: 0 });
         const expected = "a".repeat(64);
+        await db.getRepository(DeploymentEntity).insert({ deploymentId: "8", appId: "1", targetId: "1", envName: "prod" });
         await db.transaction(manager => read.configure(manager, registered.id, origin, {
             deploymentAttempt: "8", runtimeProof: digestDeploymentIdentity(expected),
         }));
@@ -144,6 +149,89 @@ describe("application declaration discovery over HTTP", () => {
         expect(await read.status(managedKey)).toMatchObject({ state: "pending", candidate: { deploymentAttempt: "8" } });
         expect(await read.register(origin, "admin")).toMatchObject({ key: managedKey, serviceId: registered.id, created: false });
         expect(await db.getRepository(ServiceRegistryEntity).count()).toBe(1);
+        const historical = await read.status(managedKey);
+        await db.getRepository(ApplicationDeclarationEntity).update(registered.id, { runtimeVerifiedAt: new Date(1) });
+        await expect(read.approve(managedKey, {
+            expectedServiceId: registered.id, expectedRevision: historical.serviceRevision,
+            expectedSourceRevision: historical.sourceRevision, expectedDeploymentAttempt: historical.deploymentAttempt,
+            expectedFingerprint: historical.candidate!.integrationFingerprint, grants: [],
+        }, "admin")).resolves.toMatchObject({ state: "active" });
+    });
+
+    it("locks approval to the matching release and the latest fresh proof, preserving the approved route", async () => {
+        const key = "managed-notes";
+        const service = await registry.upsert(key, { name: "Managed Notes", baseUrl: origin }, "admin", { expectedRevision: 0 });
+        const apps = db.getRepository(DeployableAppEntity);
+        const app = await apps.save({ name: "managed-notes", codeSourceId: "1", repoRef: "fixture", manifestJson: "{}", manifestDigest: "a".repeat(64) });
+        const targets = db.getRepository(DeployTargetEntity);
+        const target = await targets.save({ name: "one", baseUrl: "https://supplier.test", driverKey: "fake",
+            credentialRef: "fixture", state: "active", lastProbeOk: true });
+        const other = await targets.save({ name: "two", baseUrl: "https://other.test", driverKey: "fake",
+            credentialRef: "fixture-other", state: "active", lastProbeOk: true });
+        const deployments = db.getRepository(DeploymentEntity);
+        const sha = "a".repeat(40);
+        const identity = "b".repeat(64);
+        const digest = digestDeploymentIdentity(identity);
+        const release = await deployments.save({ appId: app.appId, targetId: target.targetId, envName: "prod",
+            attemptPhase: "healthy", expectedCommitSha: sha, sourceRevision: sha, runtimeIdentityDigest: digest,
+            runtimeInvalidatedAt: new Date(Date.now() - 1000) });
+        const owner = await db.getRepository(DeployIntegrationEntity).save({ appId: app.appId, envName: "prod",
+            directoryServiceId: service.id, deployedAttemptId: release.deploymentId });
+        const releaseId = String(release.deploymentId);
+        await db.transaction(manager => read.configure(manager, service.id, origin, { deploymentAttempt: releaseId, runtimeProof: digest }));
+        proof = identity;
+        await read.observe(service.id);
+        const approve = (status: Awaited<ReturnType<ApplicationDiscoveryService["status"]>>) => read.approve(key, {
+            expectedRevision: status.serviceRevision, expectedServiceId: service.id, expectedSourceRevision: status.sourceRevision,
+            expectedDeploymentAttempt: releaseId, expectedFingerprint: status.candidate!.integrationFingerprint, grants: [],
+        }, "admin");
+        const pending = await read.status(key);
+        expect(pending.state).toBe("pending");
+        await expect(approve(pending)).resolves.toMatchObject({ state: "active" });
+
+        manifest = { ...declaration, entries: [{ id: "notes", type: "page", pathPattern: "/new-notes/*" }] };
+        const sources = db.getRepository(ApplicationDeclarationEntity);
+        const observe = async () => {
+            await new Promise(resolve => setTimeout(resolve, 10));
+            await read.observe(service.id);
+            return read.status(key);
+        };
+        const next = await observe();
+        await deployments.save({ appId: app.appId, targetId: other.targetId, envName: "prod", attemptPhase: "failed" });
+        expect((await read.status(key)).state).toBe("pending");
+
+        await sources.update(service.id, { runtimeVerifiedAt: new Date(Date.now() - 121_000) });
+        expect((await read.status(key)).state).toBe("unverified");
+        await expect(approve(next)).rejects.toThrow("APPLICATION_CANDIDATE_CHANGED");
+        await observe();
+
+        const now = new Date();
+        await deployments.save({ appId: app.appId, targetId: target.targetId, envName: "prod", attemptPhase: "failed", runtimeInvalidatedAt: now });
+        await expect(approve(next)).rejects.toThrow("APPLICATION_CANDIDATE_CHANGED");
+        await observe();
+        await deployments.update(release.deploymentId, { runtimeInvalidatedAt: new Date() });
+        expect((await read.status(key)).state).toBe("unverified");
+        await expect(approve(next)).rejects.toThrow("APPLICATION_CANDIDATE_CHANGED");
+        await observe();
+        await targets.update(target.targetId, { state: "disabled", runtimeInvalidatedAt: new Date() });
+        await expect(approve(next)).rejects.toThrow("APPLICATION_CANDIDATE_CHANGED");
+        await targets.update(target.targetId, { state: "active" });
+        await expect(approve(next)).rejects.toThrow("APPLICATION_CANDIDATE_CHANGED");
+
+        await observe();
+        await deployments.update(release.deploymentId, { runtimeIdentityDigest: "c".repeat(64) });
+        await expect(approve(next)).rejects.toThrow("APPLICATION_CANDIDATE_CHANGED");
+        await deployments.update(release.deploymentId, { runtimeIdentityDigest: digest });
+        const owners = db.getRepository(DeployIntegrationEntity);
+        await owners.update(owner.integrationId, { envName: "stage" });
+        await expect(approve(next)).rejects.toThrow("APPLICATION_CANDIDATE_CHANGED");
+        await owners.update(owner.integrationId, { envName: "prod" });
+        expect(await registry.matchZonePage("/notes/1")).toMatchObject({ basePath: "/notes" });
+        expect(await registry.matchZonePage("/new-notes/1")).toBeNull();
+
+        const fresh = await observe();
+        await expect(approve(fresh)).resolves.toMatchObject({ state: "active" });
+        expect(await registry.matchZonePage("/new-notes/1")).toMatchObject({ basePath: "/new-notes" });
     });
 
     it("applies only approved routes and grants, without forwarding absent planes", async () => {

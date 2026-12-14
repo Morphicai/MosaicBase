@@ -1,4 +1,4 @@
-import { BadRequestException, Body, Controller, Delete, Get, Param, Post, Put, Query, Req } from "@nestjs/common";
+import { BadRequestException, Body, Controller, Delete, Get, Param, Patch, Post, Put, Query, Req } from "@nestjs/common";
 import { IsArray, IsBoolean, IsObject, IsOptional, IsString, IsUUID, Matches, MaxLength } from "class-validator";
 import { AllowNoPerm, Perm, PermResource } from "../../shared/decorators/perm.decorator";
 import { ResultData } from "../../shared/utils/result";
@@ -22,11 +22,22 @@ class CreateTargetDto {
 class RotateTokenDto {
     @IsString() credentialToken: string;
 }
+class RenameTargetDto {
+    @IsString() @Matches(/^[a-z0-9][a-z0-9-]{0,62}$/) name: string;
+}
+class DisplayNameDto {
+    /** 传 null 恢复跟随声明。 */
+    @IsOptional() @IsString() @MaxLength(1024) displayName?: string | null;
+}
 class CreateCodeSourceDto {
     @IsString() @Matches(/^[a-z0-9][a-z0-9-]{0,62}$/) name: string;
     @IsString() kind: string;
     @IsOptional() @IsObject() config?: Record<string, unknown>;
     @IsOptional() @IsObject() credential?: Record<string, string>;
+}
+class UpdateCodeSourceDto {
+    @IsOptional() @IsString() @Matches(/^[a-z0-9][a-z0-9-]{0,62}$/) name?: string;
+    @IsOptional() @IsString() @MaxLength(255) address?: string;
 }
 class IssueDeployKeyDto {
     @IsString() @Matches(/^[a-z0-9][a-z0-9-]{0,62}$/) label: string;
@@ -50,6 +61,10 @@ class RegisterAppDto extends ManifestDto {
     @IsOptional() @IsString() deployKeyRef?: string;
     @IsOptional() @IsString() deployKeyPublic?: string;
 }
+class ManifestSyncDto {
+    @IsString() @Matches(/^(?:[a-f0-9]{40}|[a-f0-9]{64})$/) expectedCommitSha: string;
+    @IsString() @Matches(/^[a-f0-9]{64}$/) expectedManifestDigest: string;
+}
 class RepositoryPreviewDto {
     @IsUUID() repositoryId: string;
     @IsString() @Matches(/^[^\s\x00-\x1f\x7f]{1,255}$/) branch: string;
@@ -58,22 +73,24 @@ class RegisterFromRepositoryDto extends RepositoryPreviewDto {
     @IsString() @Matches(/^(?:[a-f0-9]{40}|[a-f0-9]{64})$/) expectedCommitSha: string;
 }
 class EnvOverridesDto {
-    @IsString() @Matches(/^[a-z][a-z0-9-]{0,62}$/) env: string;
+    @IsString() @Matches(/^[a-z0-9][a-z0-9-]{0,63}$/) env: string;
     @IsObject() overrides: Record<string, string>;
 }
 class SecretEnvDto {
-    @IsString() @Matches(/^[a-z][a-z0-9-]{0,62}$/) envName: string;
+    @IsString() @Matches(/^[a-z0-9][a-z0-9-]{0,63}$/) envName: string;
     @IsString() @Matches(/^[A-Za-z_][A-Za-z0-9_]{0,63}$/) key: string;
     @IsString() value: string;
 }
 class TriggerDeployDto {
-    @IsString() @Matches(/^[a-z][a-z0-9-]{0,62}$/) envName: string;
+    @IsString() @Matches(/^[a-z0-9][a-z0-9-]{0,63}$/) envName: string;
     @IsString() targetId: string;
     @IsOptional() @IsBoolean() confirmVolumesRemoved?: boolean;
     @IsOptional() @IsString() @Matches(/^[a-f0-9]{64}$/) manifestDigest?: string;
+    @IsOptional() @IsString() @Matches(/^[a-f0-9]{40}$/) expectedCommitSha?: string;
+    @IsOptional() @IsUUID() clientCommandId?: string;
 }
 class IntegrationDecisionDto {
-    @IsString() @Matches(/^[a-z][a-z0-9-]{0,62}$/) envName: string;
+    @IsString() @Matches(/^[a-z0-9][a-z0-9-]{0,63}$/) envName: string;
     @IsString() @Matches(/^[1-9][0-9]{0,19}$/) deploymentId: string;
 }
 
@@ -121,6 +138,12 @@ export class DeployController {
     @Post("targets/:id/rotate-token")
     async rotateToken(@Req() req: any, @Param("id") id: string, @Body() dto: RotateTokenDto) {
         return ResultData.ok(await this.targets.rotateToken(req.user, id, dto.credentialToken));
+    }
+
+    /** 改名:驱动、地址、项目和服务器属于目标身份,不提供原地修改。 */
+    @Patch("targets/:id")
+    async renameTarget(@Req() req: any, @Param("id") id: string, @Body() dto: RenameTargetDto) {
+        return ResultData.ok(await this.targets.rename(req.user, id, dto.name));
     }
 
     @Post("targets/:id/probe")
@@ -178,6 +201,11 @@ export class DeployController {
         }));
     }
 
+    @Patch("code-sources/:id")
+    async updateCodeSource(@Req() req: any, @Param("id") id: string, @Body() dto: UpdateCodeSourceDto) {
+        return ResultData.ok(await this.codeSources.update(req.user, id, { name: dto.name, address: dto.address }));
+    }
+
     @Delete("code-sources/:id")
     async removeCodeSource(@Req() req: any, @Param("id") id: string) {
         return ResultData.ok(await this.codeSources.remove(req.user, id));
@@ -195,6 +223,7 @@ export class DeployController {
     async previewManifest(@Body() dto: ManifestDto) {
         const manifest = this.apps.parseAndValidate(dto.manifestYaml);
         const conflicts = await this.apps.domainConflicts(manifest);
+        delete manifest.origins;
         return ResultData.ok({ manifest, domainConflicts: conflicts });
     }
 
@@ -212,7 +241,9 @@ export class DeployController {
 
     @Post("apps/from-repository/preview")
     async previewFromRepository(@Req() req: any, @Body() dto: RepositoryPreviewDto) {
-        return ResultData.ok(await this.apps.previewFromRepository(req.user, dto.repositoryId, dto.branch));
+        const preview = await this.apps.previewFromRepository(req.user, dto.repositoryId, dto.branch);
+        delete preview.manifest.origins;
+        return ResultData.ok(preview);
     }
 
     @Post("apps/from-repository")
@@ -231,6 +262,17 @@ export class DeployController {
     @Put("apps/:id/manifest")
     async syncManifest(@Req() req: any, @Param("id") id: string, @Body() dto: ManifestDto) {
         return ResultData.ok(await this.apps.syncManifest(req.user, id, dto.manifestYaml));
+    }
+
+    // 托管仓库应用按已确认的分支提交同步声明,与 MCP deploy_sync_application 使用同一服务方法。
+    @Post("apps/:id/manifest/sync")
+    async syncFromRepository(@Req() req: any, @Param("id") id: string, @Body() dto: ManifestSyncDto) {
+        return ResultData.ok(await this.apps.syncFromRepository(req.user, id, dto.expectedCommitSha, dto.expectedManifestDigest));
+    }
+
+    @Patch("apps/:id/display-name")
+    async updateDisplayName(@Req() req: any, @Param("id") id: string, @Body() dto: DisplayNameDto) {
+        return ResultData.ok(await this.apps.updateDisplayName(req.user, id, dto.displayName ?? null));
     }
 
     @Post("apps/:id/env-overrides")
@@ -255,6 +297,14 @@ export class DeployController {
      * 触发部署:授权码 `deploy:{env}:{app}` 动态判定(编排服务,fail-closed)。
      * grant 减少 / volumes 删减需显式确认。
      */
+    @Post("apps/:id/origin-preview")
+    @Perm("platform:deploy:read")
+    async previewOrigins(@Req() req: any, @Param("id") appId: string, @Body() dto: TriggerDeployDto) {
+        return ResultData.ok(await this.orchestration.previewOrigins(req.user, {
+            appId, envName: dto.envName, targetId: dto.targetId, manifestDigest: dto.manifestDigest,
+        }));
+    }
+
     @Post("apps/:id/deploy")
     @AllowNoPerm()
     async triggerDeploy(@Req() req: any, @Param("id") id: string, @Body() dto: TriggerDeployDto) {
@@ -264,40 +314,46 @@ export class DeployController {
             targetId: dto.targetId,
             confirmVolumesRemoved: dto.confirmVolumesRemoved,
             manifestDigest: dto.manifestDigest,
+            expectedCommitSha: dto.expectedCommitSha,
+            clientCommandId: dto.clientCommandId,
         }));
     }
 
     @Get("deployments")
-    async listDeployments(@Query("appId") appId?: string) {
-        return ResultData.ok(await this.orchestration.history(appId));
+    async listDeployments(@Req() req: any, @Query("appId") appId?: string) {
+        return ResultData.ok(await this.orchestration.history(appId, req.user));
     }
 
     @Post("deployments/:id/refresh")
     async refreshDeployment(@Req() req: any, @Param("id") id: string) {
-        return ResultData.ok(await this.orchestration.refreshProjection(req.user, id));
+        return ResultData.ok(await this.orchestration.refreshForAdmin(req.user, id));
     }
 
     // ── 集成闸 ─────────────────────────────────────────────────
 
     @Get("apps/:id/integration")
-    async listIntegration(@Param("id") id: string) {
+    async listIntegration(@Req() req: any, @Param("id") id: string) {
         const app = await this.apps.get(id);
         const rows = await this.gate.listForApp(app.appId);
-        return ResultData.ok(rows.map((r) => this.gate.view(r, JSON.parse(app.manifestJson))));
+        return ResultData.ok(await this.orchestration.integrationViewsForAdmin(req.user, app, rows.map(row => this.gate.view(row, JSON.parse(app.manifestJson)))));
     }
 
     @Post("apps/:id/integration/approve")
     @Perm("platform:deploy:approve")
     async approveIntegration(@Req() req: any, @Param("id") id: string, @Body() dto: IntegrationDecisionDto) {
         const app = await this.apps.get(id);
-        return ResultData.ok(await this.gate.approve(req.user, app, dto.envName, dto.deploymentId));
+        const view = await this.gate.approve(req.user, app, dto.envName, dto.deploymentId);
+        const [visible] = await this.orchestration.integrationViewsForAdmin(req.user, app, [view]);
+        return ResultData.ok(visible);
     }
 
     @Post("apps/:id/integration/reject")
     @Perm("platform:deploy:approve")
     async rejectIntegration(@Req() req: any, @Param("id") id: string, @Body() dto: IntegrationDecisionDto) {
         const app = await this.apps.get(id);
-        return ResultData.ok(await this.gate.reject(req.user, app, dto.envName, dto.deploymentId));
+        const view = await this.gate.reject(req.user, app, dto.envName, dto.deploymentId);
+        const [visible] = await this.orchestration.integrationViewsForAdmin(req.user, app, [view]);
+        return ResultData.ok(visible);
     }
 
     // ── 健康 ───────────────────────────────────────────────────

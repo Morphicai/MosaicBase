@@ -1,76 +1,43 @@
-# Deployment control plane: delivering a client repository
+# Application delivery reference
 
-For outsourcing teams handing over to a client: business applications are delivered as
-repositories, while deployment capability is driven by the Mosaic Base control plane on the
-client's infrastructure. Repository collaboration (PRs, issues, review) happens in the code
-host's native UI — it is not implemented inside the platform.
-
-For the four release source types and click-by-click instructions, see the
-[application deployment guide and flowchart](DEPLOY_APPLICATION_GUIDE.md).
-
-## Prerequisites on the client's side (what makes this delivery possible)
-
-1. **Development and deployment use the client's infrastructure from day one.** Instance-level
-   export is out of scope; developing on the contractor's own server and migrating afterwards is
-   not a supported path.
-2. The client provides Mosaic Base, a Coolify target, a code repository and a deployment
-   environment (for example `prod`). Point the application domain at the provider's ingress.
-   Private repositories on Gitea (the optional `forge` profile) and GitLab.com are verified.
-   Public Git URLs and private repositories with manually registered Deploy Keys are also supported.
-   GitHub App and GitLab OAuth onboarding are separate work. See the
-   [app deployment walkthrough](../deploy/README.md#app-deployment-optional).
-3. A client contact with deployment rights triggers the deploy (there is no push-to-deploy yet —
-   it is planned for the second phase). **The contractor needs no Mosaic account at any point.**
-4. Schedule and retain off-host snapshots if the platform owns the data. The
-   [snapshot script](../scripts/platform-backup.sh) can capture the Mosaic SQLite database and
-   forge data directory when configured. It does not schedule itself or verify restoration.
+The client provides a Mosaic Base instance and a Coolify target. The developer pushes the application to the client's Git host. The client operates deployment permissions and approvals in Mosaic.
 
 ## Set up the delivery workspace
 
-1. In **Delivery → Repositories**, connect Gitea or GitLab and bind a repository.
-   In **Application deployment → Configure application**, select the repository
-   and branch, preview `mosaic.app.yaml`, then confirm. Mosaic creates or reuses
-   the release source automatically. No deployment target is needed to register.
-2. For a direct Git address or container image, use **Release sources** instead.
-   For a private Git address, register the public Deploy Key on the repository
-   before saving the source. In the registration form, choose **Saved release
-   source** and import or paste `mosaic.app.yaml`.
-3. Connect a deployment target. For Coolify, enter the API address, project UUID,
-   server UUID, and token. Select an environment and target in the deployment
-   dialog. An authorized operator can grant a managed repository read-only pull
-   access to that target. An operator with deployment-only permissions can publish
-   apps and environments for which they have an explicit deployment grant.
+1. Connect a code host under **Delivery → Repositories** and bind the repository. GitHub uses a GitHub App. Gitea and GitLab use access tokens in the protected setup page.
+2. Commit [`mosaic.app.yaml`](DEPLOY_MANIFEST.md) at the repository root. In **Applications → Register application**, pick the branch and confirm the preview. Use the Git address or image path for an application delivered outside managed repositories.
+3. Connect Coolify with its API URL, token, project UUID and server UUID. Grant the managed repository read-only pull access for this target. Populate environment values and secrets in Mosaic.
+4. Submit the deployment from Admin or MCP. Check the actual build revision and health, then approve integration and Portal routes if the app uses them. An external Git push updates the branch. Deploy it explicitly, syncing a changed manifest first.
 
-Open an application to see its most recent release attempt, the last verified healthy
-version and corresponding runtime observation, and the Mosaic integration status
-(if you can view applications). The latest attempt can fail while the previous
-deployment remains available. Release history can be filtered by app, environment,
-target, and result. Redeploying suggests the last target if it is still usable;
-selecting a new target does not move the old target's resources or data.
+For the Chinese operator steps, see [application deployment](DEPLOY_APPLICATION_GUIDE.md). A self-hosted repository or target on a non-standard port needs an exact `host:port` grant in `REMOTE_ENDPOINT_ALLOWED_PORTS` and a Core restart. See [endpoint policy](SECURITY_MODEL.md#deployment-control-plane).
 
-Removing a deployment configuration also clears its directory entries that have never
-been integrated. An active deployment or an approved or referenced service registration
-blocks removal. Deployment history and the provider's running resources are retained;
-teardown of those resources is a separate action.
-
-For a managed Git source, start at **Delivery → Repositories**. A super administrator
-registers the Gitea or GitLab connection, allowed organizations or groups, and assigned
-operators. An operator creates a private empty repository or binds an existing one; initial
-code is pushed with normal Git. In `mosaic.app.yaml`, declare
-`source: { type: git-deploykey }` to use the selected branch and the bound repository's SSH address.
-An explicit branch must match the selection. Updating the declaration keeps the registered branch;
-deployments pull the branch and record the commit reported by the deployment target, which can differ
-from the declaration preview commit. A registered key becomes verified
-only when the intended target reports a successful build with a source revision. The
-[managed repository verification log](../openspec/changes/archive/2026-11-21-managed-repository-provider/verification.md)
-tracks which supplier and deployment combinations have been verified.
-
-For automation, preview via `POST /system/deploy/apps/from-repository/preview`
+HTTP paths below are relative to Core's `/api`. Preview via `POST /system/deploy/apps/from-repository/preview`
 with `repositoryId` (the Mosaic binding ID) and `branch`. Confirm at
 `POST /system/deploy/apps/from-repository` with those fields and `expectedCommitSha`
 from the preview. If the branch moves, preview again before confirming. Use
 `GET /system/deploy/apps/{appId}/pull-access?targetId={targetId}` to inspect the
 recorded grant state for that target; Core verifies the key when publishing.
+
+The same governed workflow is available through the unified `/mcp` deployment tools after OAuth
+discovery, DCR, PKCE and explicit deployment Consent. Prepare the repository connection/operator
+namespace, active Target, required secrets and `deploy:{env}:{app}` role first. A submission
+requires a lowercase UUID `commandId` plus the current `manifestDigest`; Core persists the attempt
+before supplier submission and returns without waiting for the build. If the supplier response or
+MCP connection is interrupted, call `deploy_get_deployment` with the original `commandId` (or the
+returned deployment id). Do **not** blindly retry with a new command: `queued`, `submitting` and
+`unknown` do not prove that the supplier rejected the action. Reusing the same command with the
+same fingerprint rereads the original attempt; changed parameters return
+`DEPLOYMENT_COMMAND_REUSED`, while a different command cannot bypass an active release.
+
+Application status separates target-scoped latest attempts and last healthy deployments from the
+environment-scoped integration summary. Runtime controls never approve integration or create a
+release. See the [MCP guide](SDK.md#mcp--oauth-let-an-agent-manage-content-and-applications) for tool details and approvals.
+
+## Repository Provider onboarding acceptance
+
+Private GitHub delivery was verified in Morphix dev. Private Gitea delivery through Coolify and Portal was verified in an isolated local environment. GitLab live acceptance is tracked separately. See the [supplier verification record](../openspec/changes/archive/2026-12-14-add-repository-provider-onboarding-mcp/verification.md) and [remaining acceptance](../openspec/changes/archive/2026-12-14-add-repository-provider-onboarding-mcp/remaining-acceptance.md).
+
+For maintainer checks, run the [onboarding verifier](../scripts/verify-repository-provider-onboarding-mcp.mjs) against an isolated environment or use the [lifecycle verifier](../scripts/verify-application-lifecycle-mcp.mjs) for deployment. Use a separate repository, target and domain, and keep test credentials in the protected test environment. Inspect each script for input variables and fixture modes.
 
 ## What the contractor delivers
 
@@ -95,6 +62,7 @@ log). Typical debugging paths:
 | Build command exits non-zero | The build pack does not match the project shape | Check the declared `build.pack` (dockerfile / nixpacks / static …) |
 | Health check fails after startup | Wrong `healthCheck` path or `port` declaration | Verify service reachability, then redeploy |
 | Source checkout fails | The deploy key is not registered on the code host, or the repository URL/branch is wrong | A client administrator adds the public key on the code host; check the `source` declaration |
+| `deploy_grant_repository_target` returns `REMOTE_REJECTED` on GitHub.com | The organization disables Deploy keys, so GitHub rejects the registration with 422 | An organization owner enables Deploy keys under Organization settings, then repeat the grant |
 
 Each deployment has its own record. Its failed build summary remains available after reload
 when the provider returns build logs. Use the provider console link in the record for full build

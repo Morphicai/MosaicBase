@@ -60,7 +60,7 @@ RUN apk add --no-cache netcat-openbsd
 WORKDIR /app
 COPY --from=builder /out/zone-content ./
 WORKDIR /app/packages/zone-content
-COPY --from=builder /app/deploy/runtime/content-blog.mjs ./content-blog.mjs
+COPY --from=builder /app/deploy/runtime/content-blog.mjs /app/deploy/runtime/content-blog-routes.mjs ./
 
 EXPOSE 8108
 

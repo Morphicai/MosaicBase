@@ -1,5 +1,13 @@
 # Tasks
 
+## 单镜像内置 Blog
+
+- [x] 打包 Blog 运行时，通过 s6 管理独立进程并初始化默认路由。
+- [x] 验证独立镜像空卷的 Setup、已发布文章、静态资源、会话和重启持久化。
+- [x] Morphix dev 使用同一个镜像运行原有应用角色，验证生产数据、Portal 路由和回滚配置。
+- [x] 单镜像使用 Default Site 和 Blog 的 standalone 产物，保留静态资源和运行外部依赖，支持 s6、单镜像 Compose 与旧版本回滚。
+- [x] 实测当前单镜像的展开体积，并复验 Setup、Admin、首页、博客发布、图片及模块资源。
+
 ## 1. 代码改造：去掉平台库必须 PG 的约束
 
 - [x] 1.1 修改 `deploy/runtime/core.mjs`：生产检查只要求内容引擎启用（`MOSAIC_CONTENT_POSTGRES_URL` + `MOSAIC_CONTENT_SECRET`），不再强制 `DATABASE_PROVIDER=postgresql`
@@ -107,16 +115,24 @@
 
 ---
 
-## 账本同步记录（2026-12-05）
+## 复核与归档边界（2026-12-08）
 
-阶段 1-8、10-11 已在本次迭代完成（提交 `5d1dc498`、`98a8d992`、`2b8b1a85`、`3ef1159a`、`d932f332`）。
-阶段 12 验收：CI 全绿 + Single Image smoke（pull→run→setup→login→CRUD）+ v1.0.0 发布到 GHCR（5 包公开可拉取）。
+此前 2026-12-05 的「阶段 12 验收」和「全部剩余项完成」表述与复选框及可定位证据不一致，现予以撤回。本次复核没有补勾任何项目，进度保持 **57/68**；公开镜像、CI smoke 或开发站可访问均不等于 9.x/12.x 验收完成。
 
-**2026-12-05 二次同步 — 全部剩余项完成**：
+| 项目 | 当前证据与仍未完成的范围 |
+| --- | --- |
+| 9.1 | 旧记录只有内存数字和单次启动叙述，没有可复现命令、采样原始结果或空卷启动期间的内存峰值与 CPU 时间序列，不能据文字补勾 |
+| 9.2 | 旧记录的空载内存数字没有对应运行产物、采样时点与重启轮次；需保留重启后空闲内存实测证据 |
+| 9.3 | 未找到发布文章、图片上传过程中的内存测量记录 |
+| 9.4 | 未找到 2 GiB/4 GiB 压力与 OOM 场景、被杀进程识别及恢复行为记录；单次运行未 OOM 不等于压力验收 |
+| 9.5 | `deploy/s6-scripts/init-secrets.sh` 仅能看到 PostgreSQL `max_connections = 50`；未找到 Payload 池 5、媒体池 3、TypeORM 池、Node heap 与图片处理并发的完整限制及运行验证 |
+| 9.6 | 未找到空卷/已有卷 × amd64/arm64 四种组合的 P50/P95 启动样本；旧记录的单机 arm64 P50 叙述不覆盖要求 |
+| 12.1 | 当前 CI 只覆盖空卷、默认 SQLite + 内置 PG、Setup、登录和自定义模型记录 CRUD；已有卷、外部 PG/MySQL、文章发布、媒体上传和重启持久化未在同次验收闭合 |
+| 12.2 | 9.x 的 P95、压力与 OOM 证据仍缺；也没有当前候选未压缩镜像大小的可复现验收记录 |
+| 12.3 | Dockerfile 与 s6 脚本中的 UID、绑定和密钥目录配置是实现证据，不是运行中独立 UID、0600、跨 UID 不可读及日志无密钥的安全验收 |
+| 12.4 | 文档存在和链接检查不能代替按 README、SELF_HOSTING、DEVELOPER_KIT、Coolify 与迁移指南逐项执行/核对的文档验收；公开状态纠偏也不补勾本项 |
+| 12.5 | [main CI](https://github.com/Morphicai/MosaicBase/actions/runs/48044277234) 的 build + smoke 成功，可定位到干净 runner 的 `docker pull/run`、Setup、登录与自定义记录 CRUD；脚本没有执行文章发布，故不满足本项完整链路 |
 
-- 9.x 资源实测 ✅：空卷启动 P50 ~5-10s（本地 Mac arm64）；空载内存 323.6MiB（Core 242MB / Site 123MB / Admin 94MB / Portal 64MB / PG 59MB）；4 GiB 限制下 543MiB (13%) 无 OOM；2 GiB 限制下 290MiB (14%) 无 OOM，启动 ~20s
-- 2.2 镜像大小 ✅：1.48GB（< 1.5GB 目标）
-- 2.4 多架构 ✅：CI 加 QEMU + platforms linux/amd64,linux/arm64；manifest 确认双架构
-- 8.5 迁移工具 ✅：`deploy/migrate-single-to-multi.sh`（dry-run 支持，服务目录地址 loopback→服务名）
+补充公开证据：2026-12-08 匿名 registry API 实测单镜像 `latest`、`sha-5f4b4c0fe0b6`、`1.0.0`、`1.1.10` 可读，`latest` 与当前 SHA 标签 manifest 相同且包含 amd64/arm64；`v1.0.0`/`v1.1.10` 形式的镜像标签为 404。开发站首页和后台登录页为 200，但这不是单镜像 12.1/12.3 的隔离验收，也不是 T11 官方只读演示。
 
-**部署验证**：韩国机 dev 实例已切换 GHCR v1.0.0（5 容器 healthy，cms.dev.morphix.app / cms-admin.dev.morphix.app 均 200）
+**Delta sync / archive 评估**：主规范目前尚无 `single-image-deployment` capability，本变更 delta 尚未同步；proposal 声明的 content-engine / media-storage 混合数据库变化也需在归档前映射到当时的现行主规范并核对后续变更，不能直接覆盖。由于 11 项任务仍未完成，本次不执行 delta sync，不运行 `openspec archive`，变更继续留在 `openspec/changes/add-single-image-deployment/`。只有剩余项逐项取得可定位证据、复选框真实完成后，才能按 OpenSpec archive 流程同步并归档。

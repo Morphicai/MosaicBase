@@ -2,12 +2,12 @@
 
 ## Purpose
 
-让开发者一条 `docker run` 命令（或 Coolify 一键部署）启动完整可用的 Mosaic Base CMS，同时保留多容器作为生产集群选项。单镜像包含全部 4 个应用进程 + 内置 PostgreSQL（仅供内容引擎），平台库默认 SQLite（零配置评估），用户可切换 PostgreSQL/MySQL。
+让开发者一条 `docker run` 命令（或 Coolify 一键部署）启动完整可用的 Mosaic Base CMS，同时保留多容器作为生产集群选项。单镜像包含 Core、Portal、Admin、Default Site、Blog 和内置 PostgreSQL（仅供内容引擎），平台库默认 SQLite（零配置评估），用户可切换 PostgreSQL/MySQL。
 
 ## ADDED Requirements
 
 ### Requirement: 单镜像包含全部应用进程
-单镜像 SHALL 包含 Core、Portal、Admin、Default Site 和内置 PostgreSQL 共 5 个进程。Portal SHALL 作为公网入口（8086），Admin SHALL 作为管理后台（8090），Core、Default Site、PostgreSQL SHALL 强制绑定 127.0.0.1。
+单镜像 SHALL 包含 Core、Portal、Admin、Default Site、Blog 和内置 PostgreSQL 共 6 个进程。Portal SHALL 作为公网入口（8086），Admin SHALL 作为管理后台（8090），Core、Default Site、Blog、PostgreSQL SHALL 强制绑定 127.0.0.1。
 
 #### Scenario: 一条命令启动完整 CMS
 - **WHEN** 开发者运行 `docker run -d -p 8086:8086 -p 8090:8090 -v mosaic-data:/data ghcr.io/morphicai/mosaic:latest`
@@ -15,10 +15,35 @@
 
 #### Scenario: 只暴露必要端口
 - **WHEN** 单镜像运行中
-- **THEN** 只有 Portal（8086）和 Admin（8090）绑定 0.0.0.0，Core（8084）、Default Site（8184）、PostgreSQL（5432）绑定 127.0.0.1
+- **THEN** 只有 Portal（8086）和 Admin（8090）绑定 0.0.0.0，Core（8084）、Default Site（8184）、Blog（8108）、PostgreSQL（5432）绑定 127.0.0.1
+
+### Requirement: 单镜像内置博客入口
+
+单镜像 SHALL 同时包含 Blog 服务、页面和静态资源路由，默认读取 Setup 初始化的 `blog` 分类。部署默认配置 SHALL 保留已有的服务配置和占用相同路径或 scope 的自定义入口。Blog SHALL 以独立 UID 启动，只读取本服务身份和业务所需密钥。
+
+#### Scenario: 安装后访问博客
+- **WHEN** 单镜像在空数据卷启动且管理员完成 Setup
+- **THEN** Portal 可访问 `/blog` 和博客页面引用的 `/content-static/*` 资源，管理员在 `blog` 分类发布的公开文章可由 `/blog` 访问
+
+#### Scenario: 升级已有目录
+- **WHEN** 现有服务已经占用博客或静态资源入口，或管理员编辑过同 key 的配置
+- **THEN** Core 保持现有配置并继续启动
+
+#### Scenario: 补齐早期单镜像的博客内容初始化
+- **WHEN** SQLite 平台库已有安装记录，且同一部署的内容库还没有站点设置
+- **THEN** 启动补齐站点、默认分类与文案，保留原后台会话和已保存的站点名称与描述
+
+#### Scenario: 现有 Compose 消费同一镜像
+- **WHEN** 部署者选择由一个镜像提供各应用的现有 Compose 工作负载
+- **THEN** 各应用使用同一镜像和各自的入口，保留 PostgreSQL、卷及路由地址
+
+#### Scenario: 单镜像运行 standalone 的首页和博客
+- **WHEN** 使用单镜像构建运行 Default Site 和 Blog
+- **THEN** 两个应用使用 Next.js standalone 入口，首页、博客、公开静态资源、图片优化及动态运行依赖均可用
 
 ### Requirement: 使用 s6-overlay 管理进程生命周期
-单镜像 SHALL 使用 s6-overlay 作为 PID 1，管理 5 个进程的启动、运行、重启和停机。启动顺序 SHALL 为 PostgreSQL → Core → Portal/Admin/Site，停机顺序 SHALL 为 Portal/Admin/Site → Core → PostgreSQL（最后）。
+
+单镜像 SHALL 使用 s6-overlay 作为 PID 1，管理 6 个进程的启动、运行、重启和停机。启动顺序 SHALL 为 PostgreSQL → Core → Portal/Admin/Site/Blog，停机顺序 SHALL 为 Portal/Admin/Site/Blog → Core → PostgreSQL（最后）。
 
 #### Scenario: 进程崩溃自动重启
 - **WHEN** 任意应用进程崩溃
@@ -26,7 +51,7 @@
 
 #### Scenario: 优雅停机
 - **WHEN** 执行 `docker stop --stop-timeout 120`
-- **THEN** 先停 Portal/Admin/Site，再停 Core（完成当前迁移或安全中止），最后停 PostgreSQL
+- **THEN** 先停 Portal/Admin/Site/Blog，再停 Core（完成当前迁移或安全中止），最后停 PostgreSQL
 
 ### Requirement: 内置 PostgreSQL 仅供内容引擎
 内置 PostgreSQL SHALL 只创建 `mosaic_content` 库供 Payload 使用。平台库（TypeORM）SHALL 默认 SQLite（`/data/sqlite/platform.sqlite`），用户可通过 `DATABASE_PROVIDER` 环境变量切换为 PostgreSQL 或 MySQL。

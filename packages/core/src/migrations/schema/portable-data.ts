@@ -7,7 +7,7 @@ export async function insertIgnore(queryRunner: QueryRunner, table: string, valu
     const placeholders = columns.map((_, index) => placeholder(queryRunner, index + 1)).join(", ");
     const mysql = queryRunner.connection.options.type === "mysql";
     const sql = `INSERT ${mysql ? "IGNORE " : ""}INTO ${escape(queryRunner, table)} (${quoted}) VALUES (${placeholders})${mysql ? "" : " ON CONFLICT DO NOTHING"}`;
-    await queryRunner.query(sql, columns.map((column) => parameter(values[column])));
+    await queryRunner.query(sql, columns.map((column) => parameter(queryRunner, values[column])));
 }
 
 export async function findBy(queryRunner: QueryRunner, table: string, column: string, value: unknown): Promise<Record<string, any> | undefined> {
@@ -33,7 +33,7 @@ export async function updateBy(queryRunner: QueryRunner, table: string, keyColum
     const entries = Object.entries(values);
     const assignments = entries.map(([column], index) => `${escape(queryRunner, column)} = ${placeholder(queryRunner, index + 1)}`).join(", ");
     const sql = `UPDATE ${escape(queryRunner, table)} SET ${assignments} WHERE ${escape(queryRunner, keyColumn)} = ${placeholder(queryRunner, entries.length + 1)}`;
-    await queryRunner.query(sql, [...entries.map(([, value]) => parameter(value)), parameter(keyValue)]);
+    await queryRunner.query(sql, [...entries.map(([, value]) => parameter(queryRunner, value)), parameter(queryRunner, keyValue)]);
 }
 
 /** TypeORM 0.2 rebuilds SQLite tables for addColumn, invalidating incoming FKs. */
@@ -69,6 +69,10 @@ function placeholder(queryRunner: QueryRunner, index: number): string {
     return queryRunner.connection.options.type === "postgres" ? `$${index}` : "?";
 }
 
-function parameter(value: unknown): unknown {
-    return typeof value === "boolean" ? Number(value) : value;
+function parameter(queryRunner: QueryRunner, value: unknown): unknown {
+    // Raw migration queries have no column metadata, so preserve Date for mysql2's
+    // own conversion and use ISO timestamps where SQLite/PostgreSQL accept them.
+    if (value instanceof Date) return queryRunner.connection.options.type === "mysql" ? value : value.toISOString();
+    if (typeof value === "boolean") return queryRunner.connection.options.type === "postgres" ? value : Number(value);
+    return value;
 }

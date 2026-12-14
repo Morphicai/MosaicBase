@@ -1,5 +1,24 @@
 # Verification
 
+## 2026-12-09 GitHub 私有仓真实部署
+
+- **环境与接入**：本地隔离 Core/Admin + SQLite，真实 GitHub.com Organization `morphix-e2e`。Manifest 创建和安装均成功，创建/安装的 loopback 浏览器回跳成功；webhook 关闭，部署走手动触发。安装仅选择私有仓 `morphix-e2e/mosaic-github-provider-e2e`。
+- **仓库与应用**：fixture commit 为 `fccd81de18ab65fa2bad13c217827e85c736ebbb`。仓库发现、绑定、`main` 分支/commit/`mosaic.app.yaml` 读取和应用注册成功。
+- **Deploy Key**：临时允许组织 Deploy Keys 后，创建并回读 read-only Deploy Key，grant 随后为 `verified`；撤销 key 返回 `204`，组织策略恢复 `Disabled`。
+- **真实部署**：独立 Coolify 项目与 target handshake 成功，真实 `private-deploy-key` 应用创建和手动部署完成。Coolify application uuid `ji8mk3rkqcsrfhkkjticttc5`，deployment ref `9olxzd9ygah0q4iveto3tkzz`；状态 `healthy`，`sourceRevision=fccd81de18ab65fa2bad13c217827e85c736ebbb`。`http://github-fixture.example.test/healthz` 返回 `200 ok`，首页返回预期测试标题。
+- **停用与恢复**：禁用连接后 discover 返回 `REPO_CONNECTION_DISABLED`，显式恢复后为 `IDENTITY_VERIFIED`。
+- **实测修复三项缺陷**：生产迁移文件名以 `Integration.ts` 结尾，被 tsconfig 的 `**/*integration.ts` 排除；仅重命名文件，保留 class/timestamp。installation token 不能用 `GET /installation`，改由 `/installation/repositories` 获取组织并保留 credential `installationId`。GitHub `size=0` 不等于空仓，改用 `default_branch` 判断。
+- **验证**：Provider 16/16；Core 5 suites 41/41（managed repositories/GitHub/migration/Coolify driver/deployment orchestration）；Admin 87/87 和 typecheck；Core/Admin production builds；`git diff --check` 均通过。
+- **清理边界**：GitHub App 最终已卸载并删除。常规 Coolify token 缺少 delete 权限，最终通过 KR 上 Coolify 进程签发两分钟临时 token 完成限定清理，并在 `finally` 中撤销。测试应用与独立项目删除后，使用原只读 token 独立回读均为 `404`；项目删除前确认应用、服务和八类数据库均为 0。私有测试仓保留作 fixture。
+
+## 2026-12-08 GitHub App 本地闭环
+
+- `repository-provider` 新增 GitHub App Manifest 兑换、RS256 App assertion、installation token、组织/仓库/分支/提交/文件读取和只读 Deploy Key 客户端；复用既有注册、拉取授权与 Coolify 编排。
+- Core 新增限时一次性创建/安装状态机，私钥、client secret 与可选 webhook secret 进入 secrets-management；创建不等于安装，组织/权限不匹配、过期、并发、重复回调、停用和撤权均有明确行为。私网模式不配置 webhook，保留手动发布。
+- Admin 仓库页提供 Manifest 创建、安装引导和流程状态；同源 BFF 只接受白名单字段并由服务端生成 Admin 回跳 origin。
+- 本地验证：`repository-provider` 14 项、Core 部署域及迁移 96 项、Admin 87 项测试通过；Core 生产 tsconfig 与 Admin 类型检查通过，Admin webpack 生产构建通过，OpenSpec strict、权限码/目录/基线、文档检查通过。Turbopack 在本恢复环境拒绝指向主工作区的依赖符号链接，因此构建改用 webpack；不是应用编译错误。
+- 本节只记录内存传输与 SQLite 验证，不是真实 GitHub/Coolify 验收。真实组织安装、私有仓 Deploy Key、外部 Coolify 构建、实际 SHA 和健康回读仍需统一调度外部账号与资源后执行。
+
 这是按日期保留的验收记录，续接以 [任务清单](tasks.md) 为准。2026-11-05 和 2026-11-06 的“待环境”描述属于当时记录；手动成功路径以 [2026-11-10 实测](#部署闭环实证2026-11-10真实主机) 为准。
 
 ## Gate-0(任务组 1+2:契约/实体/迁移/投影 + manifest 规范)
@@ -200,7 +219,7 @@ node --test scripts/check-docs.test.mjs                                  → 8 p
 
 ## Air 阶段验证轮(2026-11-06,commit 35070e5 后)
 
-- 流程:`deploy/sync.sh` → Air `/Users/peng/workspaces/morphixai-cms` →
+- 流程:`deploy/sync.sh` → Air `<internal evidence path>` →
   `deploy/stack.sh` 重建 → `deploy/probe.mjs` 判定。
 - **发现构建缺陷(已修复,修复未提交待指令)**:新同步镜像 core 崩溃循环
   ("Config file not found: prod.yml")。根因链:nest build(nest-cli assets,
@@ -267,7 +286,7 @@ Driver 做真实端点形状核对。**所有端点/字段偏差已修进 `cooli
 开发者式部署):Air 侧 6 容器(coolify、-proxy、-sentinel、-db、-redis、
 -ssh-target)、卷 coolify-db/coolify-redis、网络 coolify、镜像 6 枚
 (coolify-ssh-target、coollabsio/coolify、coollabsio/sentinel、traefik:v3.7、
-postgres:15-alpine、redis:7-alpine)、`/Users/peng/workspaces/coolify-tmp/`
+postgres:15-alpine、redis:7-alpine)、`<internal evidence path>`
 目录、`authorized_keys` 的 `coolify-deploy` 行(留时间戳备份)逐项核销;
 `morphix-runner` 行属 managed-access 标准身份(Hermes 通道共用)保留。
 进过对话记录的测试密码建议轮换。

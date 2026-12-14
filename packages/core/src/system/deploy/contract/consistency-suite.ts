@@ -126,6 +126,20 @@ export async function runConsistencySuite(
         }, settleTimeoutMs, "Provider did not report stopped or sleeping");
     });
 
+    await runCase(result, "S6:start/restart 操作既有实例", async () => {
+        assert(handle, "previous case failed");
+        await driver.start(target, handle!);
+        await requireEventually(async () => {
+            const status = await driver.readStatus(target, handle!);
+            return status.state !== "stopped" && status.state !== "sleeping" && status.state !== "unknown";
+        }, settleTimeoutMs, "Provider did not report a started runtime");
+        await driver.restart(target, handle!);
+        await requireEventually(async () => {
+            const status = await driver.readStatus(target, handle!);
+            return status.state !== "stopped" && status.state !== "sleeping" && status.state !== "unknown";
+        }, settleTimeoutMs, "Provider did not report a restarted runtime");
+    });
+
     await runCase(result, "S18:失败摘要拉取(MUST)", async () => {
         const { handle: failHandle, deploymentRef } = await opts.failingDeployment(driver);
         const attempt = await driver.readDeployment(target, failHandle, deploymentRef);

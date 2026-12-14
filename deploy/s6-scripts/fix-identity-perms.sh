@@ -25,6 +25,7 @@ fix_owner() {
 
 fix_owner mosaic-portal 1002
 fix_owner mosaic-default-site 1004
+fix_owner zone-content 1005
 # admin 当前不使用服务身份文件（仅用 MOSAIC_PREVIEW_SECRET），但保留扩展点
 if [ -d "$IDENTITIES/mosaic-admin" ]; then
     fix_owner mosaic-admin 1003

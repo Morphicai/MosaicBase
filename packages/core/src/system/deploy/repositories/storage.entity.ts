@@ -1,5 +1,19 @@
 import { Column, CreateDateColumn, Entity, Index, JoinColumn, ManyToOne, PrimaryColumn, UpdateDateColumn } from "typeorm";
-import type { ProviderNamespace, RepositoryProviderKind } from "@mosaic-base/repository-provider";
+import type { RepositoryProviderKind } from "@mosaic-base/repository-provider";
+import { GitHubAppFlowEntity } from "./github-app.entity";
+
+export interface RepositoryNamespaceIdentity {
+    id: string;
+    instanceId: string;
+    kind: string;
+    path: string;
+    parentId: string | null;
+    depth: number;
+}
+
+export function isRepositoryConnectionRevoked(code: string | null): boolean {
+    return code === "AUTHENTICATION_FAILED" || code === "GITHUB_APP_REVOKED";
+}
 
 export type RepositoryGrantState = "pending" | "registered" | "verified" | "revoke-pending" | "revoked";
 
@@ -11,14 +25,16 @@ abstract class RepositoryRecord {
 
 @Entity("op_repo_connection")
 @Index("uq_repo_connection_name", ["name"], { unique: true })
+@Index("uq_repo_connection_instance", ["provider", "instanceKey"], { unique: true })
 export class RepositoryConnectionEntity extends RepositoryRecord {
     @Column({ type: "varchar", length: 64 }) name: string;
     @Column({ type: "varchar", length: 16 }) provider: RepositoryProviderKind;
     @Column({ name: "base_url", type: "varchar", length: 255 }) baseUrl: string;
     @Column({ name: "instance_key", type: "varchar", length: 64 }) instanceKey: string;
-    @Column({ name: "auth_mode", type: "varchar", length: 24 }) authMode: "access-token";
+    @Column({ name: "instance_id", type: "varchar", length: 36 }) instanceId: string;
+    @Column({ name: "auth_mode", type: "varchar", length: 24 }) authMode: "access-token" | "github-app";
     @Column({ name: "credential_ref", type: "varchar", length: 128 }) credentialRef: string;
-    @Column({ name: "namespaces_json", type: "simple-json" }) namespaces: ProviderNamespace[];
+    @Column({ name: "namespaces_json", type: "simple-json" }) namespaces: RepositoryNamespaceIdentity[];
     @Column({ name: "operators_json", type: "simple-json" }) operators: string[];
     @Column({ name: "identity_id", type: "varchar", length: 32 }) identityId: string;
     @Column({ name: "identity_name", type: "varchar", length: 128 }) identityName: string;
@@ -39,6 +55,9 @@ export class ManagedRepositoryEntity extends RepositoryRecord {
     @Column({ name: "remote_id", type: "varchar", length: 32 }) remoteId: string;
     @Column({ name: "namespace_id", type: "varchar", length: 32 }) namespaceId: string;
     @Column({ name: "namespace_path", type: "varchar", length: 255 }) namespacePath: string;
+    @Column({ name: "namespace_kind", type: "varchar", length: 32 }) namespaceKind: string;
+    @Column({ name: "namespace_parent_id", type: "varchar", length: 64, nullable: true }) namespaceParentId: string | null;
+    @Column({ name: "namespace_depth", type: "int" }) namespaceDepth: number;
     @Column({ type: "varchar", length: 128 }) name: string;
     @Column({ type: "varchar", length: 512 }) path: string;
     @Column({ type: "text" }) description: string;
@@ -102,5 +121,15 @@ export class RepositoryCreateReceiptEntity extends RepositoryRecord {
     @Column({ name: "failure_code", type: "varchar", length: 40, nullable: true }) failureCode: string | null;
 }
 
+@Entity("op_repo_identity_reconciliation")
+export class RepositoryIdentityReconciliationEntity {
+    @PrimaryColumn({ type: "varchar", length: 36 }) id: string;
+    @CreateDateColumn({ name: "created_at", type: "datetime" }) createdAt: Date;
+    @Column({ name: "resource_type", type: "varchar", length: 16 }) resourceType: "connection" | "repository";
+    @Column({ name: "resource_id", type: "varchar", length: 36 }) resourceId: string;
+    @Column({ type: "varchar", length: 64 }) code: string;
+    @Column({ type: "varchar", length: 16, default: "open" }) state: "open" | "resolved";
+}
+
 export const REPOSITORY_ENTITIES = [RepositoryConnectionEntity, ManagedRepositoryEntity, RepositoryGrantEntity,
-    RepositoryGrantKeyEntity, RepositoryCreateReceiptEntity];
+    RepositoryGrantKeyEntity, RepositoryCreateReceiptEntity, GitHubAppFlowEntity, RepositoryIdentityReconciliationEntity];

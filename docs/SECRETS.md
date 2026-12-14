@@ -89,3 +89,11 @@ await driver.send({ apiKey: apiKey.reveal() }, message);   // 只有 reveal() �
 消息中心的连接凭据、回执签名密钥和 Supabase Hook 签名密钥已迁入绑定表，旧的 `credential_ref` / `secret_ref` 列已删除。早期自动生成的 `message-connection-<uuid>/...` 名称会在升级时改为可读的 `messaging/<驱动>_<字段>`，绑定同步更新，值按新键名重新加密。迁移需要能解密旧值；缺少 `AUTH_SECRET_ENCRYPTION_KEY` 时实例会以明确错误中止启动，恢复安装时的密钥后重新启动即可。代码源、部署目标、对象存储和认证连接的凭据引用保留原有写法，将在后续批次迁入绑定表。
 
 相关规范：[secrets-management](../openspec/specs/secrets-management/spec.md)、[secret-field-bindings](../openspec/specs/secret-field-bindings/spec.md)、[权限说明](PERMISSIONS.md)。
+
+## 7. GitHub App 凭据边界
+
+GitHub Manifest 创建回传只经 Core 的匿名回调处理，回调由一次性、限时的随机 `state` 定位；浏览器和 Admin BFF 不接收私钥。Core 在 `github-apps` 分组保存 App 私钥、OAuth client secret，以及启用 webhook 时的 webhook secret，三者归属对应的 `github-app:<flowId>` 资源。流程表和连接只保存引用，不保存明文。
+
+仓库 API 使用 Core 服务端按 App 私钥签发的短期 installation token；该 token 不持久化，也不进入部署供应商配置。Coolify 仅接收「仓库 × 部署目标」授权生成的只读 Deploy Key 私钥。停用连接会阻断读取和发布；GitHub 删除或暂停安装的已验签 webhook 会将流程标为撤权并禁用连接，恢复安装后仍需管理员显式重新启用。
+
+创建回传或安装回放的重复请求只有在身份一致时才幂等返回，过期、并发占用、组织不匹配和权限不足均拒绝。GitHub 已兑换凭据但本地安全保存失败时流程进入 `unconfirmed`，不得再次消费兑换码，应核对远端 App 后重新接入。

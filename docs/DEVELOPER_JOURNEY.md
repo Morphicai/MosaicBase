@@ -1,57 +1,16 @@
 # Developer journey
 
-From evaluation to production in five scenes. Each scene points to the detailed guide —
-this page is navigation, not a replacement.
+Start with a running instance. Choose an area to explore once you can sign in.
 
-## Scene 1 — Evaluate (5 minutes)
+| Step | What to do | Check it worked |
+| --- | --- | --- |
+| 1. Run Mosaic Base | Follow the [quick start](../README.md#quick-start--run-it) and complete Setup. | Sign in to Admin, then open the public site. |
+| 2. Use a capability | Try the public read in [SDK from zero to first call](SDK.md#from-zero-to-first-call). | Your app receives published site or article data. |
+| 3. Connect an app | Use the [Developer Kit](DEVELOPER_KIT.md) or [Notes example](../examples/mosaic-notes/README.md). | Open the app through Portal. |
+| 4. Ship | [Self-host Mosaic Base](SELF_HOSTING.md), then [deploy your app](DEPLOY_DELIVERY.md) if needed. | Check the running revision and your live HTTPS route. |
 
-Run the CMS locally and see it work.
+## Manage Mosaic Base through MCP
 
-→ **[Quick start](../README.md#quick-start--run-it)**: build the single image, `docker run`,
-open `/setup`, create an administrator, browse the admin console and default site.
+Set the public issuer and MCP URL as described in the [MCP guide](SDK.md#mcp--oauth-let-an-agent-manage-content-and-applications). Connect a standard client, complete browser consent, and call `cms_get_guidance` before using a content tool. Manage and revoke access through OAuth. See the [Mosaic CMS skill](../.agents/skills/mosaic-cms/SKILL.md) for publishing and site operations.
 
-**Done when**: you can log in to the admin console and see the content workspace.
-
-## Scene 2 — Integrate with SDKs (30 minutes)
-
-Call platform APIs from your own code.
-
-→ **[SDK guide](SDK.md#from-zero-to-first-call)**: three tiers — public read (no auth),
-admin session read/write (Setup account), service identity (standalone apps).
-
-**Done when**: you can create a content model and CRUD records via API.
-
-## Scene 3 — Extend with a standalone app (2 hours)
-
-Build a business application that owns its data and pages, integrated through the Gateway.
-
-→ **[Application integration](APPLICATIONS.md)**: what an application owns, service catalog,
-MF capabilities. → **[Developer kit](DEVELOPER_KIT.md)**: build outside the repository.
-→ **[Notes example](../examples/mosaic-notes/README.md)**: a working reference app.
-
-**Done when**: your app registers in the service catalog and is reachable through Portal.
-
-## Scene 4 — Deploy (production)
-
-Ship your instance and your app.
-
-→ **[Self-hosting](SELF_HOSTING.md)**: Coolify deployment (single image or multi-container),
-environment configuration, persistence, backup. → **[Deployment manifest](DEPLOY_MANIFEST.md)**:
-declare your app's deployment contract.
-
-**Done when**: your instance runs on a public domain with HTTPS.
-
-## Scene 5 — Manage content with an Agent
-
-Authorize Pi, Claude Code or a standard MCP client without sharing the administrator password.
-
-→ **[MCP + OAuth guide](SDK.md#mcp--oauth-let-an-agent-manage-site-content)**: configure the public issuer/resource,
-complete DCR and browser Consent, call `cms_get_guidance`, and read the versioned Skill through MCP Resources. Discover custom models and built-in providers, then use generic record tools and model-declared actions. → **[mosaic-cms Skill](../.agents/skills/mosaic-cms/SKILL.md)**: custom modeling, built-in blog publishing, site configuration, pagination and error recovery.
-
-**Done when**: the Agent completes browser OAuth, reads current guidance/Skill, and performs real custom model → activation → record → visibility → archive plus built-in category → bilingual article → publish and site configuration workflows through Portal.
-
-## Naming
-
-Product: **Mosaic Base** · Repository: **MosaicBase** · Packages: **@mosaic-base/*** ·
-Images: **ghcr.io/morphicai/mosaic-*** · Single image: **ghcr.io/morphicai/mosaic**
-Full table: [NAMING](NAMING.md).
+Technical identifiers are listed in [Naming](NAMING.md).

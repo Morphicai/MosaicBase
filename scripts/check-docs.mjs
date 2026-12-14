@@ -17,7 +17,11 @@ export function isMaintained(file) {
 }
 const stripCode = value => value.replace(/^```[^\n]*\n[\s\S]*?^```[^\n]*$/gm, '');
 export function checkDocumentation(root) {
-  const files = [...new Set(execFileSync('git', ['ls-files', '--cached', '--others', '--exclude-standard', '-z'], { cwd: root, encoding: 'utf8' }).split('\0').filter(Boolean))];
+  // Only enumerate paths isMaintained can inspect. Temporary evidence elsewhere in
+  // the worktree can be much larger than execFileSync's default output buffer.
+  const paths = [...roots, 'docs/', 'openspec/', 'packages/', 'examples/', 'content/', '.agents/skills/mosaic-app-development/'];
+  const files = [...new Set(execFileSync('git', ['ls-files', '--cached', '--others', '--exclude-standard', '-z', '--', ...paths],
+    { cwd: root, encoding: 'utf8', maxBuffer: 16 * 1024 * 1024 }).split('\0').filter(Boolean))];
   const issues = [], anchors = new Map();
   let documents = 0, links = 0;
   function anchorIds(path) {

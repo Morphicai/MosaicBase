@@ -5,6 +5,8 @@ import { runConsistencySuite } from "../../contract/consistency-suite";
 import { DeployInput, SupplierTargetConfig } from "../../contract/supplier-contract";
 import { generateKeyPairSync } from "node:crypto";
 import { toAuthorizedKeyLine } from "../../codesource/ssh-public-key";
+import { COOLIFY_TARGET_DRIVER_DESCRIPTOR } from "../coolify-descriptor";
+import { DeployDriverRegistry } from "../../contract/driver-registry";
 
 const TARGET: SupplierTargetConfig = {
     baseUrl: "http://coolify.test",
@@ -23,6 +25,18 @@ function brokenInput(): DeployInput {
 }
 
 describe("CoolifyApiDriver", () => {
+    it("publishes complete production onboarding metadata only after the consistency registration gate", () => {
+        const registry = new DeployDriverRegistry();
+        const driver = new CoolifyApiDriver();
+        expect(registry.listProductionDescriptors()).toEqual([]);
+        expect(() => registry.registerVerified(driver, { driverKey: driver.driverKey, cases: [], passed: false }, COOLIFY_TARGET_DRIVER_DESCRIPTOR))
+            .toThrow("consistency suite not passed");
+        expect(registry.listProductionDescriptors()).toEqual([]);
+        registry.registerVerified(driver, { driverKey: driver.driverKey, cases: [], passed: true }, COOLIFY_TARGET_DRIVER_DESCRIPTOR);
+        expect(registry.listProductionDescriptors()).toEqual([COOLIFY_TARGET_DRIVER_DESCRIPTOR]);
+        expect(registry.describe("coolify-api")?.optionsSchema).toEqual(COOLIFY_TARGET_DRIVER_DESCRIPTOR.optionsSchema);
+        expect(registry.describe("fake")?.exposure).toBe("test-only");
+    });
     it("一致性套件对内存传输全绿(契约全集)", async () => {
         const driver = new CoolifyApiDriver(fakeCoolifyApi());
         const result = await runConsistencySuite(driver, {
@@ -99,6 +113,51 @@ describe("CoolifyApiDriver", () => {
         expect(calls.filter(x => x.method === "POST" && x.path.endsWith("/storages"))).toHaveLength(1);
     });
 
+    it("leaves an origin-only resource without proxy domains and retains the approved proxy host on an existing resource", async () => {
+        const calls: SupplierHttpRequest[] = [];
+        const wire = fakeCoolifyApi();
+        const driver = new CoolifyApiDriver(async (base, req) => {
+            calls.push(req);
+            if (req.path === "/api/v1/applications/old" && req.method === "GET")
+                return { status: 200, body: { uuid: "old", fqdn: "https://old.example.com:8443,http://unused.example.com" } };
+            if (req.path === "/api/v1/applications/old" && req.method === "PATCH") return { status: 200, body: {} };
+            return wire(base, req);
+        });
+        const input = { ...brokenInput(), domains: [] };
+        const handle = await driver.ensureApp(TARGET, input);
+        const create = calls.find(req => req.method === "POST" && req.path === "/api/v1/applications/public");
+        expect(create?.body).toMatchObject({ domains: "", autogenerate_domain: false });
+        await driver.updateConfig(TARGET, handle, input);
+        expect(calls.at(-1)?.body).toMatchObject({ domains: "" });
+        await driver.updateConfig(TARGET, { supplierAppId: "old", url: null }, { ...input, protectedProxyDomain: "old.example.com" });
+        expect(calls.at(-1)?.body).toMatchObject({ domains: "https://old.example.com:8443" });
+    });
+
+    it("uses exact start/stop/restart endpoints without substituting a deployment", async () => {
+        const calls: SupplierHttpRequest[] = [];
+        const wire = fakeCoolifyApi();
+        const driver = new CoolifyApiDriver(async (base, request) => { calls.push(request); return wire(base, request); });
+        const handle = await driver.ensureApp(TARGET, brokenInput());
+        await driver.deploy(TARGET, handle, brokenInput());
+        calls.length = 0;
+        await driver.start(TARGET, handle);
+        await driver.stop(TARGET, handle);
+        await driver.restart(TARGET, handle);
+        expect(calls.map(call => [call.method, call.path])).toEqual([
+            ["POST", `/api/v1/applications/${handle.supplierAppId}/start`],
+            ["POST", `/api/v1/applications/${handle.supplierAppId}/stop`],
+            ["POST", `/api/v1/applications/${handle.supplierAppId}/restart`],
+        ]);
+        expect(calls.some(call => call.path.startsWith("/api/v1/deploy"))).toBe(false);
+
+        const unavailable = new CoolifyApiDriver(async () => ({ status: 503, body: { secret: "not-returned" } }));
+        await expect(unavailable.start(TARGET, handle)).rejects.toThrow("START_FAILED");
+        await expect(unavailable.stop(TARGET, handle)).rejects.toThrow("STOP_FAILED");
+        await expect(unavailable.restart(TARGET, handle)).rejects.toThrow("RESTART_FAILED");
+        const lost = new CoolifyApiDriver(async () => { throw new Error("response lost"); });
+        await expect(lost.restart(TARGET, handle)).rejects.toThrow("response lost");
+    });
+
     it("供应商原始状态归一化:停止/休眠 ≠ 失败", async () => {
         expect(normalizeCoolifyStatus("running:healthy")).toBe("healthy");
         expect(normalizeCoolifyStatus("running:unhealthy")).toBe("unhealthy");
@@ -108,6 +167,20 @@ describe("CoolifyApiDriver", () => {
         expect(normalizeCoolifyStatus("error")).toBe("failed");
         expect(normalizeCoolifyStatus("sleeping")).toBe("sleeping");
         expect(normalizeCoolifyStatus("weird")).toBe("unknown");
+    });
+
+    it("binds an attempt's numeric application ID through a read-only application lookup", async () => {
+        const sha = "a".repeat(40);
+        const response = { deployment_uuid: "ref-1", status: "finished", application_id: 123, commit: sha };
+        const wire: HttpTransport = async (_, request) => request.path.includes("/deployments/")
+            ? { status: 200, body: response }
+            : { status: 200, body: { uuid: "app-1", id: 123 } };
+        const driver = new CoolifyApiDriver(wire);
+        const handle = { supplierAppId: "app-1", url: null };
+        await expect(driver.readDeployment(TARGET, handle, "ref-1")).resolves.toMatchObject({ applicationMatch: "matched", sourceRevision: sha });
+        response.application_id = 456;
+        await expect(driver.readDeployment(TARGET, handle, "ref-1")).resolves.toMatchObject({ applicationMatch: "mismatched" });
+        await expect(driver.readDeployment(TARGET, handle, "ref-2")).rejects.toThrow("DEPLOYMENT_REF_MISMATCH");
     });
 
     it("reads diagnostics from the matching attempt and strips credentials from its console link and summary", async () => {
@@ -137,6 +210,89 @@ describe("CoolifyApiDriver", () => {
         const staging = await driver.ensureApp(TARGET, { ...brokenInput(), envName: "staging" });
         expect(staging.supplierAppId).not.toBe(prod.supplierAppId);
         await expect(driver.ensureApp(TARGET, brokenInput(), prod)).resolves.toEqual(prod);
+    });
+
+    it("按名查找应用只读取目标项目与环境的详情，不下载团队级应用列表", async () => {
+        const seen: SupplierHttpRequest[] = [];
+        const inner = fakeCoolifyApi();
+        const driver = new CoolifyApiDriver(async (base, request) => { seen.push(request); return inner(base, request); });
+        const first = await driver.ensureApp(TARGET, brokenInput());
+        seen.length = 0;
+        expect(await driver.ensureApp(TARGET, brokenInput())).toEqual(first);
+        // 2026-12-11 实测：团队级列表在慢链路上超过 GET 上限，部署落为 unknown。
+        expect(seen.some((r) => r.path === "/api/v1/applications")).toBe(false);
+        expect(seen.map((r) => `${r.method} ${r.path}`)).toEqual(["GET /api/v1/projects/proj-1/prod", `GET /api/v1/applications/${first.supplierAppId}`]);
+    });
+
+    it("应用查找以环境详情为准：环境不存在则创建，名称不符不复用，读取失败不创建", async () => {
+        const calls: SupplierHttpRequest[] = [];
+        let environmentStatus = 404;
+        let listed: { uuid: string; name: string }[] = [];
+        let duplicate = false;
+        const wire: HttpTransport = async (_base, req) => {
+            calls.push(req);
+            if (req.method === "GET" && req.path === "/api/v1/projects/proj-1/prod")
+                return environmentStatus === 200 ? { status: 200, body: { name: "prod", applications: listed } }
+                    : { status: environmentStatus, body: { message: "Environment not found." } };
+            if (req.method === "GET" && req.path === "/api/v1/projects/proj-1/environments") return { status: 200, body: [{ name: "prod" }] };
+            if (req.method === "POST" && req.path === "/api/v1/applications/public")
+                return duplicate ? { status: 422, body: { message: "Validation failed." } } : { status: 201, body: { uuid: "app-created" } };
+            if (req.method === "GET" && req.path.startsWith("/api/v1/applications/"))
+                return { status: 200, body: listed.find((row) => req.path.endsWith(`/${row.uuid}`)) ?? {} };
+            return { status: 404, body: {} };
+        };
+        const driver = new CoolifyApiDriver(wire);
+        const creates = () => calls.filter((r) => r.method === "POST").length;
+
+        expect(await driver.ensureApp(TARGET, brokenInput())).toEqual({ supplierAppId: "app-created", url: null });
+        const createdName = String((calls.find((r) => r.method === "POST")!.body as { name: string }).name);
+
+        environmentStatus = 200;
+        listed = [{ uuid: "app-other", name: `${createdName}-elsewhere` }];
+        expect(await driver.ensureApp(TARGET, brokenInput())).toEqual({ supplierAppId: "app-created", url: null });
+        expect(creates()).toBe(2);
+
+        listed = [{ uuid: "app-existing", name: createdName }];
+        expect(await driver.ensureApp(TARGET, brokenInput())).toEqual({ supplierAppId: "app-existing", url: null });
+        expect(creates()).toBe(2);
+
+        environmentStatus = 500;
+        await expect(driver.ensureApp(TARGET, brokenInput())).rejects.toThrow("LOOKUP_APP_FAILED");
+        expect(creates()).toBe(2);
+
+        environmentStatus = 200;
+        duplicate = true;
+        listed = [];
+        const before = creates();
+        const adopted = driver.ensureApp(TARGET, brokenInput());
+        listed = [{ uuid: "app-winner", name: createdName }];
+        expect(await adopted).toEqual({ supplierAppId: "app-winner", url: null });
+        expect(creates()).toBe(before + 1);
+    });
+
+    it("环境详情形状异常或同名条目无法识别时中止查找，不创建应用", async () => {
+        let applications: unknown;
+        let status = 404;
+        const calls: SupplierHttpRequest[] = [];
+        const driver = new CoolifyApiDriver(async (_base, req) => {
+            calls.push(req);
+            if (req.method === "GET" && req.path === "/api/v1/projects/proj-1/prod")
+                return status === 404 ? { status: 404, body: {} } : { status, body: { name: "prod", applications } };
+            if (req.method === "GET" && req.path === "/api/v1/projects/proj-1/environments") return { status: 200, body: [{ name: "prod" }] };
+            if (req.method === "POST") return { status: 201, body: { uuid: "app-1" } };
+            return { status: 404, body: {} };
+        });
+        await driver.ensureApp(TARGET, brokenInput());
+        const name = String((calls.find(r => r.method === "POST")!.body as { name: string }).name);
+        status = 200;
+        // Only a trusted empty or clearly unmatched list may lead to a create.
+        for (const shape of [undefined, { name: "prod" }, [{ name }], [{ name, uuid: 12 }], [{ name, uuid: "" }], [{ name, uuid: "  " }],
+            [{ name, uuid: "app-a" }, { name, uuid: "app-b" }]]) {
+            applications = shape;
+            calls.length = 0;
+            await expect(driver.ensureApp(TARGET, brokenInput())).rejects.toThrow("LOOKUP_APP_FAILED");
+            expect(calls.some((r) => r.method === "POST")).toBe(false);
+        }
     });
 
     it("deploy ref 解析:真实形态 deployments[] 按 resource_uuid 匹配,顶层字段兜底", async () => {

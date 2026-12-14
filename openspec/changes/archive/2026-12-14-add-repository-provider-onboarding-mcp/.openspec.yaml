@@ -1,0 +1,5 @@
+schema: spec-driven
+created: 2026-12-10
+goal: Provide versioned capability discovery, durable provider onboarding,
+  protected secret enrollment, repository binding, and target setup while
+  preserving the existing deployment lifecycle.

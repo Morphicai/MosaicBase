@@ -22,12 +22,13 @@ describe("administrator sessions on isolated SQLite and real HTTP", () => {
     let app: any, connection: Connection, users: UserService, member: UserEntity, ownerToken: string, directory: string, atomic: any, jwt: JwtService;
     const original = { ...process.env };
     const password = randomBytes(24).toString("base64url");
+    const sessionLifetime = 7 * 24 * 60 * 60;
     const api = () => request(app.getHttpServer());
     const login = () => api().post("/api/login").send({ account: member.account, password });
     beforeAll(async () => {
         directory = realpathSync(mkdtempSync(join(tmpdir(), "mosaic-admin-session-")));
         mkdirSync(join(directory, "media"));
-        Object.assign(process.env, { NODE_ENV: "e2e", TEST_MODE: "true", DATABASE_PROVIDER: "sqlite", SQLITE_DATABASE_PATH: join(directory, "db.sqlite"), CACHE_PROVIDER: "memory", STORAGE_PROVIDER: "local", STORAGE_DATA_DIR: join(directory, "media"), JWT_SECRET: randomBytes(32).toString("hex"), AUTH_SECRET_ENCRYPTION_KEY: randomBytes(32).toString("base64") });
+        Object.assign(process.env, { NODE_ENV: "e2e", TEST_MODE: "true", DATABASE_PROVIDER: "sqlite", SQLITE_DATABASE_PATH: join(directory, "db.sqlite"), CACHE_PROVIDER: "memory", STORAGE_PROVIDER: "local", STORAGE_DATA_DIR: join(directory, "media"), JWT_SECRET: randomBytes(32).toString("hex"), JWT_EXPIRES_IN: "7d", JWT_REFRESH_EXPIRES_IN: "7d", AUTH_SECRET_ENCRYPTION_KEY: randomBytes(32).toString("base64") });
         const { AppModule } = require("../../../app.module");
         const module = await Test.createTestingModule({ imports: [AppModule] }).compile();
         connection = module.get(Connection); users = module.get(UserService);
@@ -47,6 +48,24 @@ describe("administrator sessions on isolated SQLite and real HTTP", () => {
         for (const key of Object.keys(process.env)) if (!(key in original)) delete process.env[key];
         Object.assign(process.env, original);
         if (directory) rmSync(directory, { recursive: true, force: true });
+    });
+
+    it("keeps a normal login usable until the seven-day deadline", async () => {
+        const issuedAt = Math.floor(Date.now() / 1000) * 1000;
+        const time = jest.spyOn(Date, "now").mockReturnValue(issuedAt);
+        try {
+            const signedIn = await login();
+            expect(signedIn.body.code).toBe(200);
+            const { accessToken, session } = signedIn.body.data;
+            const expiresAt = issuedAt + sessionLifetime * 1000;
+            expect(session.expiresAt).toBe(expiresAt);
+            expect(jwt.decode(accessToken.slice("Bearer ".length))).toMatchObject({ exp: expiresAt / 1000 });
+            time.mockReturnValue(expiresAt - 1000);
+            const status = () => api().get("/api/auth/admin/session").set("Authorization", accessToken);
+            expect((await status()).status).toBe(200);
+            time.mockReturnValue(expiresAt);
+            expect((await status()).status).toBe(401);
+        } finally { time.mockRestore(); }
     });
 
     it("two logins in one second have independent sessions; logout revokes only one and all its renewed tokens", async () => {

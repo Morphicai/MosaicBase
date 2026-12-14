@@ -1,4 +1,5 @@
 import { McpService } from "./mcp.service";
+import { McpToolsRegistry } from "./mcp-tools.registry";
 
 function response() {
     const headers: Record<string, string> = {};
@@ -20,7 +21,7 @@ describe("MCP bearer middleware", () => {
         issuer: "https://cms.example.com",
         verifyAccessToken: jest.fn(),
     };
-    const service = new McpService({} as any, {} as any, oauth as any, {} as any, {} as any, {} as any, {} as any);
+    const service = new McpService({} as any, {} as any, oauth as any, {} as any, {} as any, {} as any, {} as any, {} as any, {} as any);
 
     beforeEach(() => { oauth.verifyAccessToken.mockReset(); });
 
@@ -44,5 +45,48 @@ describe("MCP bearer middleware", () => {
         await service.bearerMiddleware()(req, res, next);
         expect(next).toHaveBeenCalled();
         expect(req.auth.extra.oauth.clientId).toBe("client");
+    });
+});
+
+describe("MCP deployment audit extraction", () => {
+    it("keeps setup calls out of the existing deployment handler", async () => {
+        const lifecycle = { execute: jest.fn() };
+        const setup = { execute: jest.fn(async () => ({ state: 'CREDENTIAL_STORED' })) };
+        const service = new McpService(new McpToolsRegistry(), { log: jest.fn() } as any, {
+            verifyAccessToken: async () => ({ userId: "user-1", credentialVersion: 0, clientId: "client-1", grantId: "grant-1", scopes: ["platform:deploy:bootstrap"] }),
+        } as any, {} as any, {} as any, {} as any, { validateUser: async () => ({ id: "user-1", credentialVersion: 0 }) } as any, lifecycle as any, setup as any);
+        await expect(service.callTool("valid", "deploy_advance_setup", {
+            flowId: "123e4567-e89b-42d3-a456-426614174000",
+            commandId: "123e4567-e89b-42d3-a456-426614174001",
+            expectedRevision: 0,
+            action: "verify",
+        })).resolves.toEqual({ state: "CREDENTIAL_STORED" });
+        expect(setup.execute).toHaveBeenCalledWith("deploy_advance_setup", expect.objectContaining({ action: "verify" }),
+            expect.objectContaining({ id: "user-1" }), "client-1", ["platform:deploy:bootstrap"], expect.objectContaining({ requestId: expect.any(String) }));
+        await expect(service.callTool("valid", "deploy_advance_setup", { action: "verify", token: "canary" }))
+            .rejects.toThrow("SETUP_INPUT_INVALID");
+        expect(setup.execute).toHaveBeenCalledTimes(1);
+        expect(lifecycle.execute).not.toHaveBeenCalled();
+    });
+    it("logs validated ids and safe result ids without secret inputs or results", async () => {
+        const secret = "audit-secret-canary";
+        const audit = { log: jest.fn(async () => undefined) };
+        const lifecycle = { execute: jest.fn(async () => ({ deploymentId: "9", appId: "1", secret })) };
+        const service = new McpService(new McpToolsRegistry(), audit as any, {
+            verifyAccessToken: async () => ({ userId: "user-1", credentialVersion: 0, clientId: "client-1", grantId: "grant-1", scopes: ["platform:deploy:write"] }),
+        } as any, {} as any, {} as any, {} as any, { validateUser: async () => ({ id: "user-1", credentialVersion: 0 }) } as any, lifecycle as any, {} as any);
+        await service.callTool("valid", "deploy_trigger_deployment", {
+            commandId: "123e4567-e89b-42d3-a456-426614174001", appId: "1", envName: "prod", targetId: "2", manifestDigest: "a".repeat(64),
+        });
+        const entry = (audit.log.mock.calls as any)[0][0];
+        expect(entry).toMatchObject({ sub: "user-1", clientId: "client-1", grantId: "grant-1", appId: "1", targetId: "2", envName: "prod", deploymentId: "9",
+            commandId: "123e4567-e89b-42d3-a456-426614174001" });
+        expect(JSON.stringify(entry)).not.toContain(secret);
+
+        await expect(service.callTool("valid", "deploy_trigger_deployment", {
+            commandId: "123e4567-e89b-42d3-a456-426614174002", appId: "1", envName: "prod", targetId: "2", manifestDigest: "a".repeat(64), secret,
+        })).rejects.toThrow();
+        expect(JSON.stringify((audit.log.mock.calls as any)[1][0])).not.toContain(secret);
+        expect(lifecycle.execute).toHaveBeenCalledTimes(1);
     });
 });

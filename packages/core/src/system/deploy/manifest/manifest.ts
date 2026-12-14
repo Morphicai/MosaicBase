@@ -1,5 +1,7 @@
+import { isIP } from "node:net";
 import { load as parseYaml, YAMLException } from "js-yaml";
 import { DEPLOYMENT_IDENTITY_ENV } from "../../service-ops/manifest/deployment-identity";
+import { normalizeDisplayName } from "../apps/application-display-name";
 
 /**
  * `mosaic.app.yaml` 声明契约(方案 v7 §9,openspec app-deploy-manifest)。
@@ -45,8 +47,10 @@ export interface ManifestService {
 
 export interface AppManifest {
     name: string;
+    displayName?: string;
     /** 按环境声明域名(每环境一个或多个)。 */
     domains: Record<string, string[]>;
+    origins?: Record<string, string>;
     /** MVP 恰好 1 个服务。 */
     services: ManifestService[];
     env: Record<string, EnvEntry>;
@@ -61,6 +65,29 @@ export interface ManifestFieldError {
 export type ManifestParseResult =
     | { ok: true; manifest: AppManifest }
     | { ok: false; errors: ManifestFieldError[] };
+
+const SAFE_MANIFEST_ROOT_FIELDS = new Set(["(root)", "mosaic.app.yaml", "name", "displayName", "domains", "origins", "environments", "services", "env"]);
+
+/** Keep MCP issue paths useful without copying untrusted YAML mapping keys into the response. */
+export function safeManifestIssueField(field: string): string {
+    if (SAFE_MANIFEST_ROOT_FIELDS.has(field)) return field;
+    if (field.startsWith("domains.")) return "domains";
+    if (field.startsWith("origins.")) return "origins";
+    if (field.startsWith("env.")) return "env";
+    const service = /^services\[(\d+)\](.*)$/.exec(field);
+    if (!service) return field === "services" ? "services" : "(root)";
+    const base = `services[${service[1]}]`;
+    const suffix = service[2];
+    if (["", ".key", ".source", ".build", ".port", ".healthCheck", ".volumes"].includes(suffix)) return `${base}${suffix}`;
+    if ([".source.type", ".source.url", ".source.branch", ".source.image"].includes(suffix)) return `${base}${suffix}`;
+    if (suffix.startsWith(".source.")) return `${base}.source`;
+    if (suffix === ".build.pack") return `${base}.build.pack`;
+    if (suffix.startsWith(".build.")) return `${base}.build`;
+    const volume = /^\.volumes\[(\d+)\](?:\.(name|mount))?$/.exec(suffix);
+    if (volume) return `${base}.volumes[${volume[1]}]${volume[2] ? `.${volume[2]}` : ""}`;
+    if (suffix.startsWith(".volumes")) return `${base}.volumes`;
+    return base;
+}
 
 const NAME_RE = /^[a-z0-9][a-z0-9-]{0,63}$/;
 const ENV_NAME_RE = /^[A-Za-z_][A-Za-z0-9_]{0,63}$/;
@@ -243,20 +270,23 @@ export function parseAppManifest(yamlText: string): ManifestParseResult {
     if (!isPlainObject(doc)) {
         return { ok: false, errors: [{ field: "(root)", message: "声明必须是 YAML 对象" }] };
     }
-    checkUnknownKeys(doc, ["name", "domains", "services", "env"], "", ec);
+    checkUnknownKeys(doc, ["name", "displayName", "domains", "origins", "environments", "services", "env"], "", ec);
 
     if (typeof doc.name !== "string" || !NAME_RE.test(doc.name)) {
         ec.add("name", "name 必须是小写字母/数字/连字符 slug");
     }
+    const displayName = normalizeDisplayName(doc.displayName) ?? "";
+    if (doc.displayName !== undefined && !displayName) {
+        ec.add("displayName", "displayName 必须是 1–128 字符的单行文本");
+    }
 
     const domains: Record<string, string[]> = {};
-    if (!isPlainObject(doc.domains)) {
+    if (doc.domains !== undefined && !isPlainObject(doc.domains)) {
         ec.add("domains", "domains 必须是「环境 → 域名」映射");
     } else {
-        for (const [envKey, value] of Object.entries(doc.domains)) {
+        for (const [envKey, value] of Object.entries(doc.domains ?? {})) {
             if (!ENV_KEY_RE.test(envKey)) { ec.add(`domains.${envKey}`, "环境名必须是小写字母/数字/连字符"); continue; }
             const list = Array.isArray(value) ? value : [value];
-            if (list.length === 0) { ec.add(`domains.${envKey}`, "至少声明一个域名"); continue; }
             const clean: string[] = [];
             for (const d of list) {
                 if (typeof d !== "string" || d.length > 255 || !DOMAIN_RE.test(d)) {
@@ -265,9 +295,31 @@ export function parseAppManifest(yamlText: string): ManifestParseResult {
                     clean.push(d.toLowerCase());
                 }
             }
-            if (clean.length > 0) domains[envKey] = clean;
+            domains[envKey] = clean;
         }
     }
+
+    const origins: Record<string, string> = {};
+    if (doc.origins !== undefined) {
+        if (!isPlainObject(doc.origins)) ec.add("origins", "origins 必须是「环境 → HTTP(S) 源站」映射");
+        else for (const [env, value] of Object.entries(doc.origins)) {
+            const origin = normalizeDeploymentOrigin(value);
+            if (!ENV_KEY_RE.test(env) || !origin) ec.add("origins", "源站须为环境对应的绝对 HTTP(S) 源站 URL");
+            else {
+                origins[env] = origin;
+                if (!Object.hasOwn(domains, env)) domains[env] = [];
+            }
+        }
+    }
+    if (doc.environments !== undefined) {
+        if (!Array.isArray(doc.environments)) ec.add("environments", "environments 必须是环境名数组");
+        else for (const env of doc.environments) {
+            if (typeof env !== "string" || !ENV_KEY_RE.test(env)) ec.add("environments", "非法环境名");
+            else if (!Object.hasOwn(domains, env)) domains[env] = [];
+        }
+    }
+    if (doc.domains === undefined && Object.keys(domains).length === 0)
+        ec.add("domains", "须声明部署环境");
 
     const services: ManifestService[] = [];
     if (!Array.isArray(doc.services)) {
@@ -282,7 +334,7 @@ export function parseAppManifest(yamlText: string): ManifestParseResult {
         if (service) services.push(service);
     }
 
-    const env: Record<string, EnvEntry> = {};
+    const env: Record<string, EnvEntry> = Object.create(null);
     if (doc.env !== undefined) {
         if (!isPlainObject(doc.env)) {
             ec.add("env", "env 必须是「变量名 → 条目」映射");
@@ -301,9 +353,34 @@ export function parseAppManifest(yamlText: string): ManifestParseResult {
         ok: true,
         manifest: {
             name: doc.name as string,
+            ...(displayName ? { displayName } : {}),
             domains,
             services,
             env,
+            ...(Object.keys(origins).length ? { origins } : {}),
         },
     };
+}
+
+
+export function normalizeDeploymentOrigin(value: unknown): string | null {
+    if (typeof value !== "string" || value.length > 255) return null;
+    const match = /^https?:\/\/(\[[0-9a-f:.]+\]|[a-z0-9.-]+)(?::([0-9]{1,5}))?\/?$/i.exec(value);
+    if (!match || match[0] !== value || (match[2] && Number(match[2]) < 1)) return null;
+    const host = match[1];
+    if (host.startsWith("[")) {
+        if (isIP(host.slice(1, -1)) !== 6) return null;
+    } else if (!host.replace(/\.$/, "").split(".").every(label => /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/i.test(label))) {
+        return null;
+    }
+    try {
+        const url = new URL(value);
+        // WHATWG accepts alternate numeric encodings of IPv4. Only accept the literal address.
+        if (isIP(url.hostname) === 4 && host !== url.hostname) return null;
+        return url.origin.length <= 255 ? url.origin : null;
+    } catch { return null; }
+}
+
+export function manifestOrigin(manifest: AppManifest, envName: string): string | undefined {
+    return manifest.origins && Object.hasOwn(manifest.origins, envName) ? manifest.origins[envName] : undefined;
 }

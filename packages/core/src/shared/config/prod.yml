@@ -35,8 +35,8 @@ db:
 # jwt 配置
 jwt:
     secretkey: ${JWT_SECRET:your_production_jwt_secret_key_must_be_strong}
-    expiresin: ${JWT_EXPIRES_IN:1h}
-    refreshExpiresIn: ${JWT_REFRESH_EXPIRES_IN:2h}
+    expiresin: ${JWT_EXPIRES_IN:7d}
+    refreshExpiresIn: ${JWT_REFRESH_EXPIRES_IN:7d}
 # 权限 白名单配置
 perm:
     router:

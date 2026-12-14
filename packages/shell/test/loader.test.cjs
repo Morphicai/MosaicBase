@@ -11,9 +11,10 @@ test('hung manifest is bounded; immediate retry does not reuse the abandoned req
   });
   await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
   try {
-    const { load } = createModuleLoader({ target: 'node', timeoutMs: 30 });
+    const { load } = createModuleLoader({ target: 'node', timeoutMs: 500 });
     const definition = { key: 'timed-out-provider', target: 'node', enabled: true, entry: `http://127.0.0.1:${server.address().port}/mf-manifest.json`, expose: './sdk' };
     await assert.rejects(load(definition), /timed out|aborted/i);
+    assert.equal(calls, 1);
     await assert.rejects(load(definition), /no producer name/);
     assert.equal(calls, 2);
   } finally { server.closeAllConnections(); await new Promise(resolve => server.close(resolve)); }

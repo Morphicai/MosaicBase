@@ -98,6 +98,7 @@ async function bootstrap() {
     // 设置 api 访问前缀（排除 OAuth/MCP 端点）
     const prefix = config.get("app.prefix") as string;
     const messagingPath = `/${prefix.replace(/^\/+|\/+$/g, "")}/messaging`;
+    const githubWebhookPath = `/${prefix.replace(/^\/+|\/+$/g, "")}/system/deploy/repositories/github/webhook`;
     app.setGlobalPrefix(prefix, {
         exclude: [
             "/.well-known/oauth-protected-resource",
@@ -156,6 +157,8 @@ async function bootstrap() {
     // 日志
     app.use(`${messagingPath}/receipts`, rateLimit({ windowMs: 60_000, max: 600 }),
         express.raw({ limit: "32kb", type: "application/json", inflate: false }));
+    app.use(githubWebhookPath, rateLimit({ windowMs: 60_000, max: 600 }),
+        express.raw({ limit: "64kb", type: "application/json", inflate: false }));
     app.use(`${messagingPath}/hooks`, rateLimit({ windowMs: 60_000, max: 600,
         message: { error: { http_code: 429, message: "SMS hook rate limit reached" } },
     }), parseMessagingHook);

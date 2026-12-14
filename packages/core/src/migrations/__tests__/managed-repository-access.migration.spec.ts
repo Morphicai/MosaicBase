@@ -2,6 +2,7 @@ import "reflect-metadata";
 import { randomUUID } from "node:crypto";
 import { createConnection } from "typeorm";
 import { ManagedRepositoryAccess1795300000000 } from "../1795300000000-ManagedRepositoryAccess";
+import { RepositoryIdentityMigration1797400000000 } from "../1797400000000-RepositoryIdentityMigration";
 import { DeployControlPlane1793300000000 } from "../1793300000000-DeployControlPlane";
 import { UniqueManagedReleaseSource1795400000000 } from "../1795400000000-UniqueManagedReleaseSource";
 import {
@@ -19,19 +20,24 @@ it("enforces repository identity, grant version and receipt uniqueness in the ph
         await runner.query("INSERT INTO op_deploy_code_source (name, kind, config_json) VALUES ('legacy', 'git-url', '{}')");
         await migration.up(runner);
         await migration.up(runner);
+        const identity = new RepositoryIdentityMigration1797400000000(async () => { throw new Error("no existing rows expected"); });
+        await identity.up(runner);
         expect(await runner.query("SELECT managed_repository_id FROM op_deploy_code_source")).toEqual([{ managed_repository_id: null }]);
         const connections = db.getRepository(RepositoryConnectionEntity);
         const connection = { id: randomUUID(), name: "gitea-test", provider: "gitea" as const, baseUrl: "https://git.invalid",
-            instanceKey: "forge-instance", authMode: "access-token" as const, credentialRef: "connections/TOKEN", namespaces: [{ id: "7", path: "demo" }],
+            instanceKey: "forge-instance", instanceId: randomUUID(), authMode: "access-token" as const, credentialRef: "connections/TOKEN",
+            namespaces: [{ id: "7", instanceId: "placeholder", kind: "organization", path: "demo", parentId: null, depth: 0 }],
             operators: ["1"], identityId: "19", identityName: "example", createdBy: "1" };
+        connection.namespaces[0].instanceId = connection.instanceId;
         await connections.insert(connection);
-        const other = { ...connection, id: randomUUID(), name: "another-connection" };
+        const other = { ...connection, id: randomUUID(), name: "another-connection", instanceKey: "other-forge-instance", instanceId: randomUUID() };
+        other.namespaces = [{ ...connection.namespaces[0], instanceId: other.instanceId }];
         await connections.insert(other);
         expect((await connections.findOneOrFail(connection.id)).namespaces).toEqual(connection.namespaces);
 
         const repos = db.getRepository(ManagedRepositoryEntity);
         const repository = { id: randomUUID(), connectionId: connection.id, instanceKey: connection.instanceKey, remoteId: "22", namespaceId: "7",
-            namespacePath: "demo", name: "example", path: "demo/example", description: "", visibility: "private" as const,
+            namespacePath: "demo", namespaceKind: "organization", namespaceParentId: null, namespaceDepth: 0, name: "example", path: "demo/example", description: "", visibility: "private" as const,
             sshUrl: "git@git.invalid:demo/example.git", webUrl: "https://git.invalid/demo/example", defaultBranch: null, lastCheckedAt: new Date(), createdBy: "1" };
         await repos.insert(repository);
         await expect(repos.insert({ ...repository, id: randomUUID(), connectionId: other.id, path: "demo/renamed" })).rejects.toThrow();
@@ -65,6 +71,7 @@ it("enforces repository identity, grant version and receipt uniqueness in the ph
         await sources.down(runner);
         await runner.query("DELETE FROM op_deploy_code_source WHERE name IN ('managed', 'image')");
 
+        await identity.down(runner);
         await migration.down(runner);
         await migration.down(runner);
         expect(await runner.hasTable("op_repo_connection")).toBe(false);

@@ -94,6 +94,10 @@ const SCOPE_COPY: Record<string, { title: string; description: string }> = {
     "platform:content-model:activate": { title: "更改模型状态", description: "启用或停用已有内容模型" },
     "platform:site:read": { title: "读取站点配置", description: "查看站点名称、首页文案、SEO 和语言策略" },
     "platform:site:write": { title: "修改站点配置", description: "修改站点名称、首页文案、SEO，并在确认后调整语言策略" },
+    "platform:deploy:read": { title: "读取部署资源", description: "查看已授权仓库、部署目标、应用和部署运行状态及环境非秘密配置" },
+    "platform:deploy:write": { title: "管理应用部署", description: "注册和同步应用声明，配置环境非秘密值，发起应用密钥登记，授权应用来源，触发部署并启动、停止或重启已有应用实例；仅可按独立 bind 例外绑定已授权仓库" },
+    "platform:deploy:approve": { title: "批准应用交付", description: "在当前权限允许时显式批准部署集成和 Portal 应用声明候选，包括明确选择的服务授权" },
+    "platform:deploy:bootstrap": { title: "初始化仓库连接和部署目标（高风险）", description: "登记基础设施凭据、配置仓库连接，以及创建、探测和启用部署目标；不包含部署读取或应用部署写权限" },
 };
 
 function consentPage(input: ConsentPageInput): string {

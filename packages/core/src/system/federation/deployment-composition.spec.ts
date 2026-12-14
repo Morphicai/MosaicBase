@@ -33,6 +33,7 @@ describe('Fresh Default Site deployment', () => {
         const registry = {
             getRawByKey: jest.fn().mockResolvedValue(existing),
             getByKey: jest.fn().mockResolvedValue(existing),
+            list: jest.fn().mockResolvedValue([]),
             upsert: jest.fn((_key: string, _entry: unknown, _by: string, baseline: ServiceConfigurationBaseline) =>
                 assertServiceBaseline(existing as ServiceRegistryEntity | null, baseline)),
         };
@@ -52,4 +53,31 @@ describe('Fresh Default Site deployment', () => {
             expect(registry.upsert).not.toHaveBeenCalled();
         },
     );
+
+    const assets = { key: 'zone-content-blog-assets', pathPattern: '/content-static/:group/*', scope: 'zone-content-blog-assets' };
+    const blog = { key: 'zone-content-blog-plain', pathPattern: '/blog/*', scope: 'zone-content-blog-plain' };
+    function useBlogRoutes() {
+        writeFileSync(process.env.MOSAIC_COMPOSITION_FILE!, JSON.stringify({ services: [], optionalRouteGroups: [[assets, blog]] }));
+    }
+
+    it('installs only missing bundled blog routes and preserves disabled routes', async () => {
+        useBlogRoutes();
+        const { registry, service } = fixture(null);
+        registry.list.mockResolvedValue([{ ...blog, enabled: false }]);
+        await service.onApplicationBootstrap();
+        expect(registry.upsert).toHaveBeenCalledTimes(1);
+        expect(registry.upsert).toHaveBeenCalledWith(assets.key, assets, 'deployment', { expectedRevision: 0 });
+    });
+
+    it.each([
+        { key: 'other-blog', pathPattern: '/blog/*', scope: 'other-blog' },
+        { key: 'other-assets', pathPattern: '/other-assets/*', scope: assets.scope },
+        { ...blog, pathPattern: '/writing/*' },
+    ])('skips the optional route group when an existing service takes precedence: %j', async saved => {
+        useBlogRoutes();
+        const { registry, service } = fixture(null);
+        registry.list.mockResolvedValue([saved]);
+        await service.onApplicationBootstrap();
+        expect(registry.upsert).not.toHaveBeenCalled();
+    });
 });

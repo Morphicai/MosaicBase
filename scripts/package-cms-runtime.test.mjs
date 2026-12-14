@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
+    chmodSync,
     mkdtempSync,
     mkdirSync,
     writeFileSync,
@@ -8,12 +9,102 @@ import {
     existsSync,
     readFileSync,
     rmSync,
+    statSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createRequire } from "node:module";
-import { packageRuntime, packageNotices } from "./package-cms-runtime.mjs";
+import { packageRuntime, packageNotices, packageStandaloneSite } from "./package-cms-runtime.mjs";
 import { packageDependencyNotices } from "./package-cms-notices.mjs";
+import { deduplicateRuntimeBinaries } from "./deduplicate-cms-runtime.mjs";
+
+test("single-image packaging shares only identical native files with compatible modes", () => {
+    const root = mkdtempSync(join(tmpdir(), "mosaic-runtime-binaries-"));
+    const binary = Buffer.alloc(1024 * 1024, 42);
+    function dependency(role, name, contents, mode) {
+        const file = join(root, role, "node_modules/.pnpm/native@1/node_modules/native", name);
+        mkdirSync(join(file, ".."), { recursive: true });
+        writeFileSync(file, contents);
+        chmodSync(file, mode);
+        return file;
+    }
+    try {
+        const core = dependency("core", "libnative.so.1", binary, 0o755);
+        const portal = dependency("portal", "libnative.so.1", binary, 0o755);
+        const different = dependency("site", "libnative.so.1", Buffer.alloc(binary.length, 41), 0o755);
+        const differentMode = dependency("blog", "libnative.so.1", binary, 0o644);
+        const script = dependency("blog", "runtime.js", binary, 0o755);
+        symlinkSync(core, join(core, "../alias.so"));
+
+        assert.deepEqual(deduplicateRuntimeBinaries(root), { files: 1, bytes: binary.length });
+        const shared = statSync(core);
+        assert.equal(shared.ino, statSync(portal).ino);
+        assert.equal(shared.mode & 0o777, 0o555);
+        assert.deepEqual(readFileSync(portal), binary);
+        assert.notEqual(shared.ino, statSync(different).ino);
+        assert.notEqual(shared.ino, statSync(differentMode).ino);
+        assert.notEqual(shared.ino, statSync(script).ino);
+        assert.deepEqual(deduplicateRuntimeBinaries(root), { files: 0, bytes: 0 });
+    } finally {
+        rmSync(root, { recursive: true, force: true });
+    }
+});
+
+test("standalone sites retain static assets and runtime externals outside the Next trace", () => {
+    const root = mkdtempSync(join(tmpdir(), "mosaic-standalone-source-"));
+    const output = mkdtempSync(join(tmpdir(), "mosaic-standalone-output-"));
+    const app = "packages/default-site";
+    const virtualStore = join(root, "node_modules/.pnpm");
+    const packagePath = name => join(virtualStore, name.replace("/", "+"), "node_modules", name);
+    const file = (path, content) => {
+        mkdirSync(join(path, ".."), { recursive: true });
+        writeFileSync(path, content);
+    };
+    const link = (from, name, target) => {
+        const path = join(from, "node_modules", name);
+        mkdirSync(join(path, ".."), { recursive: true });
+        symlinkSync(target, path, "dir");
+    };
+    try {
+        for (const [name, manifest, code] of [
+            ["react", {}, "module.exports = 'react'"],
+            ["react-dom", { dependencies: { scheduler: "1" }, peerDependencies: { react: "1" } },
+                "module.exports = require('react') + ':' + require('scheduler')"],
+            ["scheduler", {}, "module.exports = 'scheduler'"],
+            ["sharp", { optionalDependencies: { "@img/native": "1", "@img/unavailable": "1" } },
+                "module.exports = require('@img/native')"],
+            ["@img/native", {}, "module.exports = 'native'"],
+            ["unused-build-tool", {}, "throw Error('must not ship')"],
+        ]) {
+            file(join(packagePath(name), "package.json"), JSON.stringify({ name, main: "index.js", ...manifest }));
+            file(join(packagePath(name), "index.js"), code);
+        }
+        const source = join(root, app);
+        for (const name of ["react", "react-dom", "sharp", "unused-build-tool"]) link(source, name, packagePath(name));
+        for (const [owner, dependency] of [["react-dom", "react"], ["react-dom", "scheduler"], ["sharp", "@img/native"]]) {
+            link(packagePath(owner), dependency, packagePath(dependency));
+        }
+        file(join(source, "package.json"), JSON.stringify({ name: "site" }));
+        file(join(source, ".next/standalone", app, "server.js"), "module.exports = require('react-dom')");
+        file(join(source, ".next/static/site.css"), "body{}");
+        file(join(source, "public/logo.svg"), "<svg/>");
+        link(join(source, ".next/standalone"), "react", "../missing-react");
+
+        packageStandaloneSite(root, app, output);
+
+        const require = createRequire(join(output, app, "server.js"));
+        assert.equal(require("./server.js"), "react:scheduler");
+        assert.equal(require("sharp"), "native");
+        assert.equal(readFileSync(join(output, app, ".next/static/site.css"), "utf8"), "body{}");
+        assert.equal(readFileSync(join(output, app, "public/logo.svg"), "utf8"), "<svg/>");
+        assert.equal(existsSync(join(output, "node_modules/.pnpm/unused-build-tool")), false);
+        const inventory = JSON.parse(readFileSync(join(output, "runtime-packages.json"), "utf8"));
+        assert.deepEqual(inventory.map(item => item.name).sort(), ["@img/native", "react", "react-dom", "scheduler", "sharp"]);
+    } finally {
+        rmSync(root, { recursive: true, force: true });
+        rmSync(output, { recursive: true, force: true });
+    }
+});
 
 test('standalone notice collection retains exact upstream texts and versionless Next vendored notices', () => {
     const root = mkdtempSync(join(tmpdir(), 'mosaic-original-notices-'));

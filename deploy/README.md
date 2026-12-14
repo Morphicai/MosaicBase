@@ -1,9 +1,6 @@
-# Mosaic CMS deploy toolkit
+# Mosaic Base deploy toolkit
 
-> For any operator — a developer laptop, a staging host, or a resident agent. Goal: start and stop
-> the whole CMS stack with one command, update it incrementally, and verify it automatically.
-> **You never start services one by one.** The toolkit is generic: it is not tied to one machine;
-> remote hosts are simply sync targets.
+Use these commands to start, update and check the Compose stack. For a first install, see [Self-hosting](../docs/SELF_HOSTING.md).
 
 ## 1. What is in the box
 
@@ -16,11 +13,10 @@
 Dependencies: Docker + Compose v2 and Node for first-run configuration (`stack.sh`), rsync + SSH
 (`sync.sh`), and Node ≥ 18 for the standalone probe (`probe.mjs`).
 
-## 2. Three-minute quick start (local host)
+## 2. Start Compose locally
 
 ```bash
-cd <repo root>
-deploy/stack.sh                        # ★ the only everyday entry: build + start + health wait + summary
+deploy/stack.sh
 ```
 
 The first run generates `.env` for you (mode 600, random secrets, **values never echoed**) and
@@ -35,19 +31,13 @@ Port policy: 8084 is the local/intranet API and probe entry; browsers use 8086 (
 (admin), and a public deployment proxies `/api` to Core through a reverse proxy — see the
 [port registry](../docs/PORT_ALLOCATION.md).
 
-> Build-time expectations: "three minutes" describes the warm path. While the dependency layers
-> (each `package.json` / `pnpm-lock.yaml`) are unchanged, builds stay within minutes. A cold build
-> (first run, or after a root `package.json`/lockfile change invalidates the dependency layer) can
-> reach ~25 minutes on a small-memory machine and ~40 seconds when every layer hits the cache.
-> Source changes rebuild only the application layer.
-
 ## 3. Everyday commands
 
 | Command | What it does |
 | --- | --- |
 | `deploy/stack.sh` (or `... up`) | Build (incremental) + start + wait for health + print summary |
 | `MOSAIC_STACK_IMAGES=1 deploy/stack.sh` | Pull published images + start (**no build**, for image-based deployments) |
-| `MOSAIC_STACK_IMAGES=1 MOSAIC_IMAGE_TAG=v0.1.0 deploy/stack.sh` | Pin a specific published release |
+| `MOSAIC_STACK_IMAGES=1 MOSAIC_IMAGE_TAG="$MOSAIC_RELEASE_TAG" deploy/stack.sh` | Pin a published image tag. Set `MOSAIC_RELEASE_TAG` without the Git tag's leading `v` |
 | `deploy/stack.sh status` | Container status and health of the four services |
 | `deploy/stack.sh logs core` | Follow logs of one service (`core` / `portal` / `default-site` / `admin`) |
 | `deploy/stack.sh restart admin` | Restart a single service |

@@ -42,11 +42,13 @@ describe("generic MCP tool contracts", () => {
     const custom = { modelKey: "articles", recordKey: "first", values: { shared: {}, localized: {} }, expectedDefinitionRevision: 1 };
     const native = { modelKey: "builtin.blog.article", input: { commandId: "0b0c6cf2-5f62-4d4b-a30d-6c4f26ee16d1", title: "Title", content: "<p>Body</p>", categoryId: 1 } };
 
-    it("registers fourteen tools with any-scope discovery and the guidance contract", () => {
-        expect(registry.tools).toHaveLength(14);
-        expect(new Set(registry.tools.map(tool => tool.name)).size).toBe(14);
+    it("registers fourteen CMS tools with any-scope discovery and the guidance contract", () => {
+        const cmsTools = registry.tools.filter(tool => tool.name.startsWith("cms_"));
+        expect(cmsTools).toHaveLength(14);
+        expect(new Set(cmsTools.map(tool => tool.name)).size).toBe(14);
+        expect(registry.filterByScopes([...CONTENT_SCOPES, ...SITE_SCOPES])).toHaveLength(14);
         expect(registry.findByName("cms_get_guidance")?.description).toBe("获取指导作为 Agent 的指导。");
-        expect(registry.filterByScopes([...MCP_SCOPES])).toHaveLength(14);
+        expect(registry.filterByScopes([...MCP_SCOPES]).filter(tool => tool.domain !== "setup")).toHaveLength(37);
         expect(registry.filterByScopes(["platform:content:read"]).map(tool => tool.name)).toEqual([
             "cms_list_models", "cms_get_model", "cms_list_records", "cms_get_record", "cms_get_guidance",
         ]);

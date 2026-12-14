@@ -25,12 +25,13 @@
   },
   "dependencies": {
     "@mosaic-base/site-contract": "workspace:*",
-    "@module-federation/enhanced": "2.9.2",
-    "@module-federation/node": "2.7.52"
+    "@module-federation/runtime": "2.9.2"
   },
   "peerDependencies": { "react": ">=19" },
   "peerDependenciesMeta": { "react": { "optional": true } },
   "devDependencies": {
+    "@module-federation/enhanced": "2.9.2",
+    "@module-federation/node": "2.7.52",
     "@types/node": "^22.0.0",
     "@types/react": "^19",
     "react": "19.2.3",

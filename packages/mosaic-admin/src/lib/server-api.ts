@@ -5,7 +5,7 @@ import { storageManagement } from "./storage-management";
 import { secretsManagement } from "./secrets-management";
 import { messagingManagement } from "./messaging-management";
 import { deployManagement } from "./deploy-management";
-import { repositoryManagement } from "./repository-management";
+import { repositoryManagement, repositoryOnboardingEnrollment, repositoryOnboardingHandoff } from "./repository-management";
 import { contentManagement } from "./content-management";
 import { parseExtensionInput } from "./content-models-contract";
 import { isEditableContentText, readMetadataReferences, type EditableContentText } from "./content-references";
@@ -168,6 +168,10 @@ export async function handleApi(request: Request, route: string): Promise<Respon
       }
       throw error;
     }
+    if (route.startsWith("deploy/onboarding/enrollments/") || route.startsWith("deploy/application-secret-enrollments/")
+        || route.startsWith("deploy/repository-credentials/"))
+      return await repositoryOnboardingEnrollment(request, route, user, token!, publicOrigin());
+    if (route.startsWith("deploy/onboarding/github-manifest/")) return await repositoryOnboardingHandoff(request, route, user, token!);
     if (route.startsWith("embed/")) return await embedApi(request, route, user, token!);
     if (route === "workbench/summary" && method === "GET") return json(await core("system/workbench/summary", token));
     if (route === "services" || route.startsWith("services/") || route.startsWith("service-applications/") ||

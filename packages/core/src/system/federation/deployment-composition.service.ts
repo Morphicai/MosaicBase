@@ -14,5 +14,16 @@ export class DeploymentCompositionService implements OnApplicationBootstrap {
             const existing = await this.registry.getRawByKey(service.key);
             if (!existing) await this.registry.upsert(service.key, service, 'deployment', { expectedRevision: 0 });
         }
+        for (const group of data.optionalRouteGroups ?? []) {
+            const saved = await this.registry.list();
+            const conflicts = group.some(route => saved.some(row => row.key === route.key
+                ? row.pathPattern !== route.pathPattern || row.scope !== route.scope
+                : row.pathPattern === route.pathPattern || row.scope === route.scope));
+            if (conflicts) continue;
+            for (const route of group) {
+                if (!saved.some(row => row.key === route.key))
+                    await this.registry.upsert(route.key, route, 'deployment', { expectedRevision: 0 });
+            }
+        }
     }
 }

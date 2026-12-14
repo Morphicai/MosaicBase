@@ -57,23 +57,28 @@ export class RepositoryGrantsService {
                 }
                 await renew();
                 const confirmed = await current.provider.getDeployKey(current.row.remoteId, remote.id);
+                if (confirmed.id !== remote.id) throw new ConflictException("REPO_GRANT_REMOTE_KEY_CHANGED");
                 this.requireOwnedKey(key, confirmed);
 
                 const retainedVerification = row.state === "verified" && key.remoteKeyId === confirmed.id;
+                await renew();
                 await databaseTransaction(this.grants.manager, async manager => {
-                    await manager.getRepository(RepositoryGrantKeyEntity).update(key.id, { remoteKeyId: confirmed.id, state: "registered" });
-                    await manager.getRepository(RepositoryGrantEntity).update(row.id, {
+                    const saved = await manager.getRepository(RepositoryGrantEntity).update({ id: row.id, operationToken: row.operationToken }, {
                         state: retainedVerification ? "verified" : "registered", lastOperationCode: null,
                         verifiedAt: retainedVerification ? row.verifiedAt : null,
                     });
+                    if (!saved.affected) throw new ConflictException("REPO_GRANT_OPERATION_IN_PROGRESS");
+                    await manager.getRepository(RepositoryGrantKeyEntity).update(key.id, { remoteKeyId: confirmed.id, state: "registered" });
                 });
-                await this.audit(actor, "repository-key-registered", row.id);
-                return this.view(await this.grants.findOneOrFail(row.id));
             } catch (e) {
                 await renew();
-                await this.grants.update(row.id, { lastOperationCode: this.failureCode(e) });
+                await this.grants.update({ id: row.id, operationToken: row.operationToken }, {
+                    state: "pending", verifiedAt: null, lastOperationCode: this.failureCode(e),
+                });
                 return mapRepositoryProviderError(e);
             }
+            await this.audit(actor, "repository-key-registered", row.id);
+            return this.view(await this.grants.findOneOrFail(row.id));
         });
     }
 
@@ -134,6 +139,12 @@ export class RepositoryGrantsService {
         const privateKey = await this.secrets.resolve(key.privateKeyRef, "default", "managed-repo-build:" + caller);
         return { type: "git-deploykey", url, branch: declared.branch ?? current.remote.defaultBranch,
             publicKey: key.publicKey, privateKey, managedKeyId: key.id };
+    }
+
+    async confirmedReleaseManifest(codeSourceId: string, branch: string, expectedSha?: string) {
+        const source = await this.grants.manager.getRepository(CodeSourceEntity).findOne({ codeSourceId });
+        if (!source?.managedRepositoryId) throw new ConflictException("DEPLOY_CONFIGURATION_CHANGED");
+        return this.repositories.releaseManifestForRelease(source.managedRepositoryId, branch, expectedSha);
     }
 
     async accessStatus(actor: RepositoryActor, codeSourceId: string, targetId: string) {

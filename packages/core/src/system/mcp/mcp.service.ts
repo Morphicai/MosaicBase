@@ -1,3 +1,5 @@
+import { onboardingRequest, SetupInvocation } from "../deploy/onboarding/onboarding-audit";
+import { setupFailureCode } from "./mcp-errors";
 import { Injectable } from "@nestjs/common";
 import { randomUUID } from "node:crypto";
 import { BadRequestException } from "@nestjs/common";
@@ -19,6 +21,8 @@ import { normalizeMcpFailure } from "./mcp-errors";
 import { BuiltInContentService } from "./built-in-content.service";
 import { builtInModel, unsupportedCapability } from "./content-provider.registry";
 import { CMS_SKILL_URI, McpSkillService } from "./mcp-skill.service";
+import { DeploymentOnboardingMcpService } from "./deployment-onboarding-mcp.service";
+import { ApplicationLifecycleMcpService } from "./application-lifecycle-mcp.service";
 
 /** SDK transport and bearer middleware own protocol concerns; this service owns CMS execution. */
 @Injectable()
@@ -31,6 +35,8 @@ export class McpService {
         private readonly builtIn: BuiltInContentService,
         private readonly skill: McpSkillService,
         private readonly auth: AuthService,
+        private readonly lifecycle: ApplicationLifecycleMcpService,
+        private readonly setup: DeploymentOnboardingMcpService,
     ) {}
 
     bearerMiddleware(): RequestHandler {
@@ -57,7 +63,8 @@ export class McpService {
             const requestId = this.requestId(req, res);
             res.on("finish", () => {
                 if (res.statusCode !== 401) return;
-                const tool = typeof req.headers["x-mcp-tool"] === "string" ? String(req.headers["x-mcp-tool"]) : "unresolved";
+                const header = req.headers["x-mcp-tool"];
+                const tool = typeof header === "string" ? this.tools.findByName?.(header)?.name ?? "unresolved" : "unresolved";
                 void this.audit.log({ tool, status: "failed", failureCode: "invalid_token", duration: Date.now() - start, requestId });
             });
             return bearer(req, res, next);
@@ -105,7 +112,7 @@ export class McpService {
                 const result = await this.invokeTool(context, request.params.name, request.params.arguments || {}, requestId);
                 return { content: [{ type: "text", text: JSON.stringify(result) }] };
             } catch (error) {
-                const failure = normalizeMcpFailure(error);
+                const failure = normalizeMcpFailure(error, this.tools.findByName(request.params.name)?.domain, requestId);
                 if (failure.kind === "business") {
                     return {
                         isError: true,
@@ -128,22 +135,42 @@ export class McpService {
         let status: "success" | "failed" = "success";
         let failureCode: string | undefined;
         let result: unknown;
+        let auditInput: Record<string, unknown> = {};
+        const tool = this.tools.findByName(name);
+        const setup: SetupInvocation | undefined = tool?.domain === "setup"
+            ? { requestId, grantId: payload.grantId, metadata: {} } : undefined;
         try {
-            const tool = this.tools.findByName(name);
-            if (!tool) throw new Error("tool_not_found");
+            if (!tool) {
+                const hasDeployScope = payload.scopes.some(scope => scope === "platform:deploy:read" || scope === "platform:deploy:write" || scope === "platform:deploy:approve" || scope === "platform:deploy:bootstrap");
+                if (name.startsWith("deploy_") && !hasDeployScope) throw new Error("insufficient_scope");
+                throw new Error("tool_not_found");
+            }
             if (!this.tools.allowsScopes(tool, payload.scopes)) throw new Error("insufficient_scope");
             this.tools.validateToolInput(tool, params);
+            auditInput = params;
+            if (setup) Object.assign(setup.metadata, { flowId: params.flowId, connectionId: params.connectionId,
+                repositoryId: params.repositoryId, action: params.action });
             const user = await this.loadUser(payload.userId, payload.credentialVersion);
             if (!user) throw new Error("invalid_token");
-            result = await this.executeTool(name, params, user, payload.scopes);
+            result = await this.executeTool(tool, params, user, payload.scopes, payload.clientId, setup);
+            if (setup && result && typeof result === "object") {
+                const value = result as Record<string, unknown>;
+                if (typeof value.failureCode === "string") {
+                    status = "failed";
+                    failureCode = setupFailureCode(value.failureCode) ?? "MCP_INTERNAL_ERROR";
+                }
+                const { flowId, resourceType, providerKind, driverKey, strategy, instanceId, connectionId, catalogRevision, flowVersion, revision, state } = value;
+                for (const [key, field] of Object.entries({ flowId, resourceType, providerKind, driverKey, strategy, instanceId, connectionId, catalogRevision, flowVersion, revision, toState: state }))
+                    if (field != null) Object.assign(setup.metadata, { [key]: field });
+            }
             return result;
         } catch (error) {
             status = "failed";
-            failureCode = normalizeMcpFailure(error).failureCode;
+            failureCode = normalizeMcpFailure(error, tool?.domain, requestId).failureCode;
             throw error;
         } finally {
             await this.audit.log({
-                tool: name,
+                tool: tool?.name ?? "unregistered",
                 status,
                 failureCode,
                 duration: Date.now() - startTime,
@@ -151,23 +178,28 @@ export class McpService {
                 sub: payload.userId,
                 clientId: payload.clientId,
                 grantId: payload.grantId,
-                modelKey: typeof params.modelKey === "string" ? params.modelKey : name === "cms_get_guidance" ? "agent-guidance" : undefined,
-                recordKey: typeof params.recordKey === "string" ? params.recordKey : name === "cms_create_record" && typeof (result as any)?.recordKey === "string" ? (result as any).recordKey : undefined,
+                modelKey: typeof auditInput.modelKey === "string" ? auditInput.modelKey : name === "cms_get_guidance" ? "agent-guidance" : undefined,
+                recordKey: typeof auditInput.recordKey === "string" ? auditInput.recordKey : name === "cms_create_record" && typeof (result as any)?.recordKey === "string" ? (result as any).recordKey : undefined,
+                repositoryId: typeof auditInput.repositoryId === "string" ? auditInput.repositoryId : undefined,
+                targetId: typeof auditInput.targetId === "string" ? auditInput.targetId : undefined,
+                appId: typeof (result as any)?.appId === "string" ? (result as any).appId : typeof auditInput.appId === "string" ? auditInput.appId : undefined,
+                envName: typeof auditInput.envName === "string" ? auditInput.envName : undefined,
+                deploymentId: typeof (result as any)?.deploymentId === "string" ? (result as any).deploymentId : undefined,
+                commandId: typeof auditInput.commandId === "string" ? auditInput.commandId : undefined,
+                ...(setup ? { setup: setup.metadata } : {}),
             });
         }
     }
 
     private requestId(req: Request, res: Response): string {
-        const existing = (req as any).mosaicRequestId;
-        if (existing) return existing;
-        const header = req.headers["x-request-id"];
-        const value = typeof header === "string" && /^[A-Za-z0-9._:-]{1,128}$/.test(header) ? header : randomUUID();
-        (req as any).mosaicRequestId = value;
-        res.setHeader("x-request-id", value);
-        return value;
+        return onboardingRequest(req, res).requestId;
     }
 
-    private async executeTool(name: string, params: Record<string, unknown>, user: any, scopes: string[]): Promise<unknown> {
+    private async executeTool(tool: McpTool, params: Record<string, unknown>, user: any, scopes: string[], clientId: string, setup?: SetupInvocation): Promise<unknown> {
+        const { name, domain } = tool;
+        if (domain === "setup") return this.setup.execute(name, params, user, clientId, scopes, setup);
+        if (domain === "deployment") return this.lifecycle.execute(name, params, user);
+        if (domain !== "cms") throw new Error("tool_not_found");
         const context = { scopes, user };
         const builtIn = builtInModel(params.modelKey);
         if (name === "cms_list_models") {

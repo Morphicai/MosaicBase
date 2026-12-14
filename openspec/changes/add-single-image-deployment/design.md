@@ -19,6 +19,14 @@
 - 不改变多容器现有架构
 - 不引入新的应用代码（仅修改数据库约束）
 
+## Blog 与镜像复用
+
+单镜像用 s6 启动监听 `127.0.0.1:8108` 的 `zone-content`。Core 通过部署默认配置登记服务身份和博客页面、静态资源入口。两个入口作为一组检查占用情况。已有服务配置优先，Setup 已负责初始化默认的 `blog` 分类。
+
+现有 Compose 可以覆盖镜像入口，分别启动同一制品中的应用角色。该配置使用现有服务名、PostgreSQL、挂载及密钥交付方式，使现有部署可以升级应用制品而无需迁移平台库或媒体。
+
+`Dockerfile.single` 为 Default Site 和 Blog 启用 Next.js standalone。打包沿用工作区锁文件和 Next 的追踪结果，同时保留 `public`、`.next/static` 以及服务器动态加载的 React、React DOM 和 Sharp。两个角色使用 `node server.js`，s6 模式仍监听 loopback，Compose 模式监听容器网络。独立角色镜像仍可使用 `next start`。同镜像 Compose 覆盖文件也兼容使用 `next start` 的旧发布镜像。
+
 ## Decisions
 
 ### 1. 使用 s6-overlay 管理进程

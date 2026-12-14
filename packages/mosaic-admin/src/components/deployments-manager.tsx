@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { deployRequest as request, DeployRequestFailure as RequestFailure } from "@/lib/deploy-workspace-client";
-import { applicationDeploymentHref, applicationEnvironments, applicationServiceHref, applicationSource, applicationSourceLabel, approvalDomains, configuredAddress, deploymentHistoryHref, environmentAttention, environmentDeployments, isManualReleaseSource, managedRepositoryLabel, summarizeApplication, usableTarget } from "@/lib/delivery-workspace";
+import { applicationDeploymentHref, applicationEnvironments, applicationServiceHref, applicationSource, applicationSourceLabel, approvalDomains, clearRegisterDraft, configuredAddress, deploymentHistoryHref, environmentAttention, environmentDeployments, isManualReleaseSource, managedRepositoryLabel, readRegisterDraft, resolveRegisterEntry, saveRegisterDraft, summarizeApplication, targetDeployments, targetHealthState, usableTarget } from "@/lib/delivery-workspace";
 import { declarationLabel, type ApplicationDeclaration } from "@/lib/service-workspace-contract";
 import { matches } from "@mosaic-base/permission";
 import { History, Loader2, Package, Plus, RefreshCw, Rocket, Trash2 } from "lucide-react";
@@ -15,6 +15,7 @@ import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Card, CardContent } from "@/components/ui/card";
 import { EmptyState } from "@/components/ui/empty-state";
 import { SkeletonRegion, SkeletonRows } from "@/components/ui/skeleton";
+import { ManualSourcesDialog } from "@/components/manual-sources-dialog";
 import { WorkspacePageHeading, WorkspaceSectionHeading } from "@/components/workspace-presentation";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -39,6 +40,8 @@ type DeployRequest = {
   targetId: string;
   confirmVolumesRemoved?: boolean;
   manifestDigest: string;
+  expectedCommitSha?: string;
+  clientCommandId?: string;
 };
 type Editor =
   | { kind: "register" }
@@ -47,11 +50,13 @@ type Editor =
   | { kind: "overrides"; app: DeployAppItem; env?: string }
   | { kind: "deploy"; app: DeployAppItem; env?: string }
   | { kind: "remove-app"; app: DeployAppItem }
+  | { kind: "display-name"; app: DeployAppItem }
   | { kind: "integration"; app: DeployAppItem }
-  | { kind: "confirm-volumes"; pending: DeployRequest; volumes: string[] | null }
+  | { kind: "confirm-volumes"; app: DeployAppItem; pending: DeployRequest; volumes: string[] | null }
   | null;
 type Preview = { ok: boolean; conflicts: string[]; errors: { field: string; message: string }[] };
-type RepositoryPreview = { commitSha: string; manifest: Record<string, unknown>; manifestYaml?: string; domainConflicts: string[] };
+type RepositoryPreview = { commitSha: string; manifestDigest?: string; manifest: Record<string, unknown>; manifestYaml?: string; domainConflicts: string[] };
+const browserDraftStorage = () => window.sessionStorage;
 type BranchPage = { items: { name: string; sha: string }[]; nextPage: number | null };
 const unavailableRepositoryCodes = new Set([
   "MANAGED_REPOSITORY_NOT_FOUND", "MANAGED_REPOSITORY_ARCHIVED", "REPO_CONNECTION_DISABLED",
@@ -59,7 +64,7 @@ const unavailableRepositoryCodes = new Set([
 ]);
 
 export function DeploymentsManager({
-  initial, permissions, locale, selectedId, selectedEnv, selectedTarget, selectedAttempt, showHistory, declarations, registerRepository,
+  initial, permissions, locale, selectedId, selectedEnv, selectedTarget, selectedAttempt, showHistory, declarations, portalLinks, registerRepository, registerMode, openRegister, manageSources, addSource, preferredSource,
 }: {
   initial: { apps: DeployAppItem[]; deployments: DeploymentRow[]; targets: DeployTargetItem[]; codeSources: CodeSourceItem[] };
   selectedId?: string;
@@ -68,7 +73,16 @@ export function DeploymentsManager({
   selectedAttempt?: string;
   showHistory: boolean;
   registerRepository?: string;
+  /** Opens registration directly in the manual Git or image mode. */
+  registerMode?: "manual";
+  /** Opens registration in repository mode, for example when returning from repository onboarding. */
+  openRegister?: boolean;
+  /** Opens the manual release source manager, optionally creating or focusing a source. */
+  manageSources?: boolean;
+  addSource?: boolean;
+  preferredSource?: string;
   declarations: ApplicationDeclaration[] | null;
+  portalLinks: Record<number, string[]>;
   permissions: string[];
   locale: string;
 }) {
@@ -98,7 +112,13 @@ export function DeploymentsManager({
   const [retryBranches, setRetryBranches] = useState(0);
   const unavailableRepositories = useRef(new Set<string>());
   const handledShortcut = useRef<string | undefined>(undefined);
-  const preferredRepository = useRef<string | undefined>(undefined);
+  /**
+   * The pending restore intent, kept as ONE pair: the branch is never applied to a repository other than
+   * the one it was saved with. `branch` is consumed only after `repositoryId` has actually been selected.
+   */
+  const preferredSelection = useRef<{ repositoryId: string; branch?: string } | undefined>(undefined);
+  /** Set once a restored repository + branch have both been confirmed in the dialog, to announce the restore. */
+  const [restoredSelection, setRestoredSelection] = useState<{ repositoryId: string; branch: string } | null>(null);
   const [access, setAccess] = useState<{ key: string; value: RepositoryPullAccess | null }>();
   const [retryAccess, setRetryAccess] = useState(0);
   const [integration, setIntegration] = useState<IntegrationRow[] | null>(null);
@@ -108,6 +128,28 @@ export function DeploymentsManager({
   const [filterResult, setFilterResult] = useState("all");
   const [query, setQuery] = useState("");
   const [newApp, setNewApp] = useState<string>();
+  const [sourcesDialog, setSourcesDialog] = useState<{ open: boolean; focus?: string; create?: boolean }>({ open: false });
+  const handledEntry = useRef(false);
+  const [precheck, setPrecheck] = useState<{ key: string; tip?: string; digest?: string; failed?: boolean }>();
+  const [retryPrecheck, setRetryPrecheck] = useState(0);
+  /** Set after REPO_PREVIEW_STALE so the dialog offers an explicit re-check instead of resubmitting the old SHA. */
+  const [stalePreview, setStalePreview] = useState(false);
+  /**
+   * Monotonic generation of the preview request. Bumped SYNCHRONOUSLY when a stale result arrives (before React
+   * re-runs the effect), so a pre-check that was already in flight cannot land after the stale gate and clear it.
+   * Only a response from the CURRENT generation may set the preview; the explicit re-check is what starts a new one.
+   */
+  const precheckGeneration = useRef(0);
+  const deploymentCommand = useRef<{ fingerprint: string; id: string } | undefined>(undefined);
+  const [syncedTip, setSyncedTip] = useState<string | null>(null);
+  /** The sync itself succeeded but the follow-up app list read failed; the confirmed digest is kept, only the row is stale. */
+  const [syncedReadFailed, setSyncedReadFailed] = useState(false);
+  /** The sync response and the follow-up app list disagreed on the digest (another session moved it): the deploy is stopped. */
+  const [syncedDigestMismatch, setSyncedDigestMismatch] = useState(false);
+  /** The synced declaration changed its domains / environments: the deploy is stopped until the new origin preview is confirmed. */
+  const [syncedDeclarationChanged, setSyncedDeclarationChanged] = useState(false);
+  /** A submit (sync / deploy / volume confirmation) was refused because the stored declaration moved: reload + re-check. */
+  const [declarationConflict, setDeclarationConflict] = useState(false);
   const resolvedAttempt = selectedAttempt ? deployments.find(row => row.deploymentId === selectedAttempt) : undefined;
   const detailId = selectedId ?? resolvedAttempt?.appId ?? newApp;
   const detailEnv = selectedEnv ?? resolvedAttempt?.envName;
@@ -120,7 +162,7 @@ export function DeploymentsManager({
   const errorRef = useRef<HTMLDivElement>(null);
   const [form, setForm] = useState({
     codeSourceId: "", manifestYaml: "",
-    manifestText: "", envName: "prod", key: "", value: "", overridesText: "", targetId: "",
+    manifestText: "", envName: "prod", key: "", value: "", overridesText: "", targetId: "", displayName: "",
   });
 
   useEffect(() => { if (error) errorRef.current?.focus(); }, [error]);
@@ -141,7 +183,8 @@ export function DeploymentsManager({
   const canPull = pull && ["not-managed", "registered", "verified"].includes(pull.state);
   useEffect(() => {
     if (canWrite && registerRepository && handledShortcut.current !== registerRepository) {
-      preferredRepository.current = registerRepository;
+      // An explicit `?register=<id>` entry replaces any pending restore, including a stale draft branch.
+      preferredSelection.current = { repositoryId: registerRepository };
       unavailableRepositories.current.clear();
       setEditor({ kind: "register" });
       setSourceMode("repository");
@@ -153,19 +196,48 @@ export function DeploymentsManager({
     handledShortcut.current = registerRepository;
   }, [canWrite, registerRepository]);
   useEffect(() => {
+    if (handledEntry.current) return;
+    handledEntry.current = true;
+    const draft = readRegisterDraft(browserDraftStorage());
+    // An explicit entry is a fresh navigation intent and wins over a stale draft for a different repository.
+    const resolved = resolveRegisterEntry({ explicitRepository: registerRepository, draft });
+    if (draft) clearRegisterDraft(browserDraftStorage());
+    if (!registerRepository) preferredSelection.current = resolved.repositoryId ? { repositoryId: resolved.repositoryId, branch: resolved.branch } : undefined;
+    // The restored notice is announced only after the repository AND branch have actually been matched in the dialog.
+    const register = canWrite && (registerMode === "manual" || openRegister || manageSources && !preferredSource);
+    if (register) {
+      open({ kind: "register" });
+      if (registerMode === "manual") setSourceMode("manual");
+    }
+    if (manageSources) setSourcesDialog({ open: true, create: addSource, focus: preferredSource });
+  // Entry parameters are consumed once; later navigation goes through links and buttons.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  useEffect(() => {
     if (!repositoryMode) return;
     let cancelled = false;
     request<RepositoryItem[]>("repositories?forRelease=1").then(items => {
       if (!cancelled) {
-        const candidate = preferredRepository.current;
+        const pending = preferredSelection.current;
+        const candidate = pending?.repositoryId;
         const available = items.filter(item => !unavailableRepositories.current.has(item.id));
-        preferredRepository.current = undefined;
         setRepositories(available); setRepoLoadError(null);
-        setRepoId(current => available.some(item => item.id === (candidate ?? current)) ? (candidate ?? current) : "");
+        setRepoId(current => {
+          const chosen = available.some(item => item.id === (candidate ?? current)) ? (candidate ?? current) : "";
+          // The pending branch belongs to the pending repository only. If that repository is not the one
+          // that ends up selected (removed, inaccessible, or a different explicit entry), drop the branch
+          // instead of letting the next repository inherit a same-named branch.
+          if (pending && pending.repositoryId !== chosen) preferredSelection.current = undefined;
+          return chosen;
+        });
       }
     }, (failure: RequestFailure) => { if (!cancelled) setRepoLoadError(failure.code); });
     return () => { cancelled = true; };
-  }, [repositoryMode, retryRepositories]);
+    // `registerRepository` is part of the key: an explicit entry A → B re-render keeps `repositoryMode` true and
+    // only resets the list to null in the shortcut effect. Without this dependency the effect never re-runs and the
+    // dialog stays on "loading" forever; with it, the effect re-runs, the cleanup cancels the in-flight A request so
+    // a late A response can never overwrite B, and the new request resolves with `preferredSelection` = B.
+  }, [repositoryMode, retryRepositories, registerRepository]);
   useEffect(() => {
     if (!repositoryMode || !selectedRepository) return;
     let cancelled = false;
@@ -181,7 +253,19 @@ export function DeploymentsManager({
       if (page !== null) throw new RequestFailure("REPO_BRANCH_LIST_INCOMPLETE");
       if (!cancelled) {
         setBranches([...names]); setBranchLoadError(null);
-        setBranch(current => names.has(current) ? current : defaultBranch && names.has(defaultBranch) ? defaultBranch : names.size === 1 ? [...names][0] : "");
+        const pending = preferredSelection.current;
+        // Only the branch saved for THIS repository may be restored; any other pending branch is discarded.
+        const preferred = pending?.repositoryId === repoId ? pending.branch : undefined;
+        setBranch(current => {
+          const chosen = names.has(current) ? current : preferred && names.has(preferred) ? preferred
+            : defaultBranch && names.has(defaultBranch) ? defaultBranch : names.size === 1 ? [...names][0] : "";
+          if (pending?.repositoryId === repoId) {
+            preferredSelection.current = undefined;
+            // Announce the restore only when the saved branch was actually found on this repository.
+            if (preferred && names.has(preferred) && chosen === preferred) setRestoredSelection({ repositoryId: repoId, branch: chosen });
+          }
+          return chosen;
+        });
       }
     }
     void load().catch((failure: RequestFailure) => { if (!cancelled) setBranchLoadError(failure.code); });
@@ -195,6 +279,53 @@ export function DeploymentsManager({
     }, () => { if (!cancelled) setAccess({ key: accessKey, value: null }); });
     return () => { cancelled = true; };
   }, [accessKey, deployAppId, targetId, retryAccess]);
+  // The origin preview is keyed by the app DECLARATION too (manifestDigest). After a sync the dialog adopts the
+  // refreshed row (D2): the old D1 preview no longer matches this key, so it is never shown as if it described D2,
+  // and the effect below fetches a fresh preview for the new declaration.
+  const declarationDigest = editor?.kind === "deploy" ? editor.app.manifestDigest : "";
+  const [retryOriginPreview, setRetryOriginPreview] = useState(0);
+  // The retry counter is part of the key: a reload that reads back the SAME digest must still invalidate the previous
+  // preview in the same render (no window where the old key matches while a new request is pending), and a late
+  // response from the previous generation can never be reused because it carries the old key.
+  const originKey = accessKey && form.envName && declarationDigest ? `${accessKey}:${form.envName}:${declarationDigest}:${retryOriginPreview}` : "";
+  const [originPreview, setOriginPreview] = useState<{ key: string; domains?: string[]; origin?: string | null; error?: string }>();
+  // A pending generation has no matching key, so currentOrigin is undefined immediately (never the previous preview).
+  const currentOrigin = originPreview?.key === originKey ? originPreview : undefined;
+  const envName = form.envName;
+  useEffect(() => {
+    if (!originKey) return;
+    let cancelled = false;
+    setOriginPreview(undefined);
+    // The request carries the declaration digest the dialog is showing; Core checks it against the row it reads and
+    // echoes the digest it computed the preview for. A response for ANY other digest is refused here (D2→D3→D2 can
+    // otherwise land a D3 preview on a D2 dialog), and the mismatch is surfaced as a recoverable preview error.
+    request<{ domains: string[]; origin: string | null; manifestDigest?: string }>(`apps/${deployAppId}/origin-preview`, "POST",
+      { envName, targetId, expectedManifestDigest: declarationDigest }).then(value => {
+      if (cancelled) return;
+      // Same code Core uses for a digest mismatch, so the existing recoverable "configuration changed" message
+      // and the manual refresh button apply without a new error surface.
+      if (value.manifestDigest !== declarationDigest) { setOriginPreview({ key: originKey, error: "DEPLOY_CONFIGURATION_CHANGED" }); return; }
+      setOriginPreview({ key: originKey, domains: value.domains, origin: value.origin });
+    }, failure => {
+      if (!cancelled) setOriginPreview({ key: originKey, error: failure instanceof RequestFailure ? failure.code : "FAILED" });
+    });
+    return () => { cancelled = true; };
+  }, [originKey, deployAppId, envName, targetId, retryOriginPreview]);
+  // A refreshed declaration (D2) may no longer declare the environment that was selected under D1. That selection is
+  // obsolete: drop it (and its Target) instead of letting a submit target an environment that D2 does not have. The
+  // submit guard below also refuses while no current environment / fresh origin preview is loaded.
+  const declarationEnvironments = editor?.kind === "deploy" ? deploymentEnvironments(editor.app) : [];
+  const environmentObsolete = editor?.kind === "deploy" && !!form.envName && !declarationEnvironments.includes(form.envName);
+  useEffect(() => {
+    if (!environmentObsolete) return;
+    const app = editor?.kind === "deploy" ? editor.app : undefined;
+    if (!app) return;
+    const envName = declarationEnvironments[0] ?? "";
+    setAccess(undefined);
+    setForm(previous => ({ ...previous, envName, targetId: envName ? previousTarget(app, envName) : "" }));
+    setRetryAccess(value => value + 1);
+    setRetryOriginPreview(value => value + 1);
+  }, [environmentObsolete]);
   const watching = deployments.some(row => row.isPending);
   useEffect(() => {
     if (!watching || refreshing) return;
@@ -218,9 +349,80 @@ export function DeploymentsManager({
     value ? new Intl.DateTimeFormat(locale, { dateStyle: "short", timeStyle: "short", timeZone: "UTC" }).format(new Date(value)) + " UTC" : t.common.notChecked;
   const message = (code: string) => (t.errors as Record<string, string>)[code] || (t.errors as Record<string, string>)[code.split(":")[0]] || t.errors.FAILED;
   const stateLabel = (state: string) => (t.states as Record<string, string>)[state] || state;
-  const appName = (appId: string) => apps.find((a) => a.appId === appId)?.name || appId;
+  const appName = (appId: string) => apps.find((app) => app.appId === appId)?.displayName || appId;
   const sourceFor = (app: DeployAppItem) => codeSources.find(row => row.codeSourceId === app.codeSourceId);
   const targetName = (targetId: string) => targets.find((target) => target.targetId === targetId)?.name || targetId;
+  // Deploy pre-check for managed repository applications: the branch head is compared with the saved declaration and the running revision.
+  const deployRepository = editor?.kind === "deploy" ? sourceFor(editor.app)?.repository : undefined;
+  const deployBranch = editor?.kind === "deploy" ? applicationSource(editor.app).branch : undefined;
+  const precheckKey = deployRepository && deployBranch ? deployRepository.id + "@" + deployBranch : "";
+  useEffect(() => {
+    if (!precheckKey) { setPrecheck(undefined); return; }
+    // After REPO_PREVIEW_STALE the preview is NOT refreshed automatically (not even when the editor switches back to
+    // "deploy" from the volume confirmation): the user must explicitly re-check, and only that click clears the gate.
+    if (stalePreview) return;
+    let cancelled = false;
+    setPrecheck(undefined);
+    const repositoryId = deployRepository!.id; const branch = deployBranch!;
+    const generation = ++precheckGeneration.current;
+    request<RepositoryPreview>("apps/from-repository/preview", "POST", { repositoryId, branch })
+      .then(value => {
+        // Both guards matter: `cancelled` covers ordinary effect cleanups, `generation` covers the window in which a
+        // stale result has arrived but React has not yet re-run this effect (so cleanup has not flipped `cancelled`).
+        if (!cancelled && generation === precheckGeneration.current) {
+          setPrecheck({ key: precheckKey, tip: value.commitSha, digest: value.manifestDigest });
+        }
+      }, () => { if (!cancelled && generation === precheckGeneration.current) setPrecheck({ key: precheckKey, failed: true }); });
+    return () => { cancelled = true; };
+  }, [precheckKey, deployRepository, deployBranch, retryPrecheck, stalePreview]);
+  const tip = precheck?.key === precheckKey ? precheck : undefined;
+  /** The ONLY way out of a stale preview: an explicit click that clears the gate and starts a NEW generation. */
+  function requestRecheck() {
+    // Invalidate any still-in-flight response immediately; the effect will start the next generation on re-render.
+    precheckGeneration.current += 1;
+    setSyncedDigestMismatch(false);
+    setDeclarationConflict(false);
+    setPrecheck(undefined); setStalePreview(false); setRetryPrecheck(value => value + 1);
+  }
+  /**
+   * The origin preview was refused because the declaration moved underneath the dialog (D1 shown, D2 stored). A plain
+   * retry would resend D1 forever. Instead: re-read the app row, adopt D2 in the editor (the environment effect then
+   * discards an environment D2 no longer has), invalidate the old pre-check / command so nothing stale can be
+   * submitted, and leave the user on the explicit re-check path. The origin effect refetches bound to D2 on its own.
+   */
+  async function recoverOriginConflict() {
+    if (editor?.kind !== "deploy") return;
+    const appId = editor.app.appId;
+    await run(async () => {
+      let refreshed: DeployAppItem | undefined;
+      try { refreshed = (await request<DeployAppItem[]>("apps")).find(row => row.appId === appId); }
+      catch { setSyncedReadFailed(true); return; }
+      if (!refreshed) { setSyncedReadFailed(true); return; }
+      setSyncedReadFailed(false);
+      setApps(previous => previous.map(row => row.appId === appId ? refreshed! : row));
+      invalidateStalePreview();
+      setEditor({ kind: "deploy", app: refreshed, env: form.envName });
+      // D1→D2→D1: the reloaded digest can equal the one the editor already shows, so the origin effect dependencies
+      // would NOT change and the old error would stick. Force a NEW digest-bound origin request explicitly.
+      setRetryOriginPreview(value => value + 1);
+      // A manual Git / image source has NO repository branch to pre-check: once the current declaration is adopted
+      // and its digest-bound origin preview has landed, there is nothing else to re-check, so the gate can open.
+      // The submit stays disabled until that origin preview is loaded (currentOrigin is part of the disabled guard).
+      if (!deployRepository) { setStalePreview(false); setDeclarationConflict(false); }
+    });
+  }
+  // Compare against the selected Target only. A healthy deployment on another Target says nothing about this one,
+  // and `lastHealthy` is a historical record, not an assertion about what is running right now.
+  const selectedTargetHistory = editor?.kind === "deploy" && form.targetId
+    ? targetDeployments(editor.app.appId, form.envName, form.targetId, deployments) : null;
+  const targetHealth = selectedTargetHistory ? targetHealthState(selectedTargetHistory.history, selectedTargetHistory.lastHealthy) : null;
+  const runningRevision = targetHealth?.kind === "healthy" ? targetHealth.sourceRevision : null;
+  const healthLabel = (kind: string | undefined) => kind === "unhealthy" ? d.noHealthyDeploymentOnTarget
+    : kind === "healthy-unrecorded" ? d.healthyRevisionUnrecorded : d.noDeploymentOnTarget;
+  const declarationChanged = editor?.kind === "deploy" && !!tip?.tip && !!tip.digest && tip.digest !== editor.app.manifestDigest;
+  const registrationHref = "/deployments?register=1";
+  const repositoriesHref = "/repositories?returnTo=" + encodeURIComponent(registrationHref);
+  function leaveForOnboarding() { if (repoId) saveRegisterDraft({ repositoryId: repoId, branch: branch || undefined }, browserDraftStorage()); }
   function previousTarget(app: DeployAppItem, env: string) {
     const lastId = environmentDeployments(app.appId, env, deployments).latest?.targetId;
     // Never substitute another target after an existing target stopped being usable.
@@ -230,23 +432,29 @@ export function DeploymentsManager({
   function open(kind: Editor) {
     setAccess(undefined);
     if (kind?.kind === "register") {
-      preferredRepository.current = undefined;
+      // Keep a pending restore (preferredSelection): the repository and branch effects consume it once and clear
+      // it themselves. Clearing it here would discard the selection the user just returned with.
       unavailableRepositories.current.clear();
       setSourceMode("repository"); setRepoId(""); setBranch(""); setBranches(null);
       setRepositories(null); setRepoPreview(null); setRepoLoadError(null); setBranchLoadError(null);
+      setRestoredSelection(null);
+      // The declaration is never restored from the draft: the preview is cleared so it must be read again.
     }
     const environments = kind?.kind === "deploy" ? deploymentEnvironments(kind.app) : [];
     const envName = kind && "env" in kind && kind.env ? kind.env : environments[0] ?? "";
     setForm({ codeSourceId: selectableSources.length === 1 ? selectableSources[0].codeSourceId : "", manifestYaml: "",
       manifestText: "", envName, key: "", value: "", overridesText: "",
-      targetId: kind?.kind === "deploy" ? previousTarget(kind.app, envName) : "" });
+      targetId: kind?.kind === "deploy" ? previousTarget(kind.app, envName) : "",
+      displayName: kind?.kind === "display-name" ? kind.app.displayName : "" });
     setError(null); setErrorItems(null); setNotice(null); setPreview(null); setIntegration(null);
+    // A stale pre-check belongs to the dialog that produced it; never carry it into a newly opened one.
+    setStalePreview(false);
     setEditor(kind);
   }
 
   function closeEditor() {
     setEditor(null);
-    if (registerRepository) router.replace("/deployments", { scroll: false });
+    if (registerRepository || registerMode || openRegister || manageSources) router.replace("/deployments", { scroll: false });
   }
 
   async function importManifest(file: File | undefined, field: "manifestYaml" | "manifestText") {
@@ -324,6 +532,10 @@ export function DeploymentsManager({
 
   async function submit() {
     if (!editor) return;
+    // A stale preview is a hard gate: no submit path (deploy, sync, volume confirmation) may proceed until the
+    // user has explicitly re-checked and a fresh preview has landed. This also covers a stale result that arrived
+    // after the disabled attribute was painted but before the click handler ran.
+    if (stalePreview) return;
     await run(async () => {
       if (editor.kind === "register") {
         let app: DeployAppItem;
@@ -365,35 +577,157 @@ export function DeploymentsManager({
         await request(`apps/${editor.app.appId}/env-overrides`, "POST", { env: form.envName, overrides });
         await reloadApps();
         setEditor(null); setNotice(t.confirm.done);
+      } else if (editor.kind === "display-name") {
+        await request("apps/" + editor.app.appId + "/display-name", "PATCH", { displayName: form.displayName.trim() });
+        await reloadApps();
+        setEditor(null); setNotice(t.confirm.done); router.refresh();
       } else if (editor.kind === "deploy") {
-        await submitDeploy({ appId: editor.app.appId, envName: form.envName, targetId: form.targetId, manifestDigest: editor.app.manifestDigest });
+        // Guard at the submit ENTRY, not only on the disabled attribute: the click may run after the declaration was
+        // refreshed but before React painted. Require an environment that the CURRENT declaration still has and an
+        // origin preview loaded for the CURRENT declaration (its key carries the digest).
+        if (environmentObsolete || !declarationEnvironments.includes(form.envName) || !currentOrigin?.domains || !!currentOrigin.error) return;
+        let app = editor.app;
+        setSyncedDeclarationChanged(false);
+        if (declarationChanged && tip?.tip) {
+            const digestBefore = editor.app.manifestDigest;
+          // Syncing is a separate persisted step: a rejected deployment leaves the synced declaration visible for a retry.
+          let synced: { manifestDigest: string };
+          try {
+            synced = await request<{ manifestDigest: string }>("apps/" + app.appId + "/manifest/sync", "POST",
+              { expectedCommitSha: tip.tip, expectedManifestDigest: app.manifestDigest });
+          } catch (failure) {
+            // The sync endpoint can itself report that the branch moved. It must go through the SAME stale handling
+            // as the deploy submit: drop the old SHA/digest/command so nothing can be resubmitted from this preview.
+            if (isStalePreview(failure)) invalidateStalePreview();
+            else if (isDeclarationConflict(failure)) invalidateForDeclarationConflict();
+            throw failure;
+          }
+          // The sync response is the CONFIRMED baseline from now on. Adopt it immediately, BEFORE any follow-up read,
+          // so a failing GET /apps can never throw the new digest away (a later stale retry would then resync against
+          // the OLD digest). The read below only enriches the app row; it never decides which baseline is authoritative.
+          app = { ...app, manifestDigest: synced.manifestDigest };
+          setSyncedReadFailed(false);
+          setSyncedDigestMismatch(false);
+          let readFailed = false;
+          try {
+            const refreshed = (await request<DeployAppItem[]>("apps")).find(row => row.appId === app.appId);
+            // Only a row that AGREES with the sync response may replace the app snapshot. If another session already moved
+            // the declaration again (D2 != D1), the refreshed row describes a different baseline than the one this preview
+            // was built on: merging it would submit a mixed payload (old pre-check SHA + D2). Stop this deployment instead,
+            // discard the old preview/command, and require an explicit re-check and a fresh sync.
+            if (refreshed && refreshed.manifestDigest !== synced.manifestDigest) {
+              invalidateStalePreview();
+              setSyncedDigestMismatch(true);
+              setApps(previous => previous.map(row => row.appId === refreshed.appId ? refreshed : row));
+              setEditor({ kind: "deploy", app: refreshed, env: form.envName });
+              return;
+            }
+            if (refreshed) app = refreshed;
+          } catch {
+            // Keep the confirmed baseline; the dialog stays usable and the user can refresh the list explicitly.
+            readFailed = true;
+            setSyncedReadFailed(true);
+          }
+          // ANY declaration change stops this submit. The origin preview, the pull-access check and the selected
+          // environment in this closure were all computed for the OLD declaration (origin URL / scheme / port may have
+          // changed even when the domain list did not, and a failed GET /apps says nothing about what changed). The
+          // dialog adopts the new digest, its effects refetch the origin preview bound to that digest and discard an
+          // environment the new declaration no longer has, and the user confirms the NEW preview before submitting.
+          if (app.manifestDigest !== digestBefore) {
+            setSyncedDeclarationChanged(true);
+            // Only a row that was actually re-read may update the list; after a failed GET the confirmed digest is
+            // kept for the dialog but the stale manifest must not be written back into the app list.
+            if (!readFailed) setApps(previous => previous.map(row => row.appId === app.appId ? app : row));
+            setSyncedTip(tip.tip ?? null);
+            setEditor({ kind: "deploy", app, env: form.envName });
+            return;
+          }
+          setApps(previous => previous.map(row => row.appId === app.appId ? app : row));
+          setSyncedTip(tip.tip ?? null);
+          setEditor({ kind: "deploy", app, env: form.envName });
+        }
+        if (deployRepository && (!tip?.tip || !tip.digest || tip.failed)) throw new Error("Repository preview unavailable");
+        const fingerprint = JSON.stringify([app.appId, form.envName, form.targetId, app.manifestDigest, tip?.tip ?? null]);
+        if (!deploymentCommand.current || deploymentCommand.current.fingerprint !== fingerprint)
+          deploymentCommand.current = { fingerprint, id: crypto.randomUUID() };
+        await submitDeploy({ appId: app.appId, envName: form.envName, targetId: form.targetId, manifestDigest: app.manifestDigest,
+          clientCommandId: deploymentCommand.current.id, ...(deployRepository && tip?.tip ? { expectedCommitSha: tip.tip } : {}) }, app);
       } else if (editor.kind === "remove-app") {
         await request(`apps/${editor.app.appId}`, "DELETE");
         await reloadApps(); await reloadDeployments();
         router.push("/deployments");
         setEditor(null); setNotice(t.confirm.done);
       } else if (editor.kind === "confirm-volumes") {
-        await submitDeploy({ ...editor.pending, confirmVolumesRemoved: true });
+        try {
+          await submitDeploy({ ...editor.pending, confirmVolumesRemoved: true }, editor.app);
+        } catch (failure) {
+          // A stale volume confirmation must not leave the OLD payload (old SHA/digest/command) sitting in the dialog,
+          // where a second click would resubmit it. Fall back to the deploy dialog; the shared stale handling below has
+          // already cleared the preview and the reusable command, so only a fresh pre-check can produce a new payload.
+          if (isStalePreview(failure) || isDeclarationConflict(failure)) {
+            if (isDeclarationConflict(failure)) invalidateForDeclarationConflict();
+            setForm(current => ({ ...current, envName: editor.pending.envName, targetId: editor.pending.targetId }));
+            setEditor({ kind: "deploy", app: editor.app, env: editor.pending.envName });
+          }
+          throw failure;
+        }
       }
     });
   }
 
-  async function submitDeploy(payload: DeployRequest) {
+  function isStalePreview(failure: unknown): boolean {
+    return failure instanceof RequestFailure && failure.code === "REPO_PREVIEW_STALE";
+  }
+  function isDeclarationConflict(failure: unknown): boolean {
+    return failure instanceof RequestFailure && failure.code === "DEPLOY_CONFIGURATION_CHANGED";
+  }
+  /** Shared handling for a submit refused by a moved declaration: drop every stale payload and require reload + re-check. */
+  function invalidateForDeclarationConflict() {
+    invalidateStalePreview();
+    setDeclarationConflict(true);
+  }
+
+  /**
+    * Single entry point for every REPO_PREVIEW_STALE path (deploy submit, volume confirmation, manifest sync).
+    * Discards the old tip/digest and the reusable client command, and holds the dialog on an explicit re-check:
+    * the submit button stays disabled until a fresh pre-check succeeds and yields a NEW SHA and digest.
+    */
+  function invalidateStalePreview() {
+    // Synchronously invalidate every in-flight pre-check: a response that lands before React re-runs the effect
+    // must not be able to clear the stale gate or re-populate the discarded tip.
+    precheckGeneration.current += 1;
+    deploymentCommand.current = undefined;
+    setPrecheck(current => current ? { ...current, tip: undefined, digest: undefined, failed: false } : current);
+    setSyncedTip(null);
+    setSyncedDigestMismatch(false);
+    setSyncedDeclarationChanged(false);
+    setDeclarationConflict(false);
+    setStalePreview(true);
+  }
+
+  async function submitDeploy(payload: DeployRequest, appSnapshot: DeployAppItem) {
     try {
       const result = await request<DeployTriggerResult>(`apps/${payload.appId}/deploy`, "POST", payload);
       setDeployments(previous => [result.deployment, ...previous.filter(row => row.deploymentId !== result.deployment.deploymentId)]);
-      setEditor(null);
+      setEditor(null); setSyncedTip(null);
+      if (result.deployment.attemptPhase !== "unknown") deploymentCommand.current = undefined;
       setNotice(result.deployment.attemptPhase === "unknown" ? t.attempts.unconfirmed : t.deployments.deployed);
       router.refresh();
     } catch (failure) {
       if (failure instanceof RequestFailure && failure.code === "CONFIRM_VOLUMES_REMOVAL") {
         const body = failure.body as { volumes?: string[] } | undefined;
-        setEditor({ kind: "confirm-volumes", pending: { ...payload, confirmVolumesRemoved: true }, volumes: Array.isArray(body?.volumes) ? body!.volumes! : null });
+        // Use the app snapshot that BUILT the request (it may be newer than the current render editor.app, e.g. right
+        // after a successful manifest sync). Falling back to the editor would carry the pre-sync digest into the
+        // confirmation and then into the next sync as a wrong expectedManifestDigest.
+        const app = appSnapshot ?? apps.find(row => row.appId === payload.appId);
+        if (app) setEditor({ kind: "confirm-volumes", app, pending: { ...payload, confirmVolumesRemoved: true }, volumes: Array.isArray(body?.volumes) ? body!.volumes! : null });
         return;
       }
       if (failure instanceof RequestFailure && failure.code === "MANAGED_REPOSITORY_GRANT_REQUIRED") {
         setAccess(undefined); setRetryAccess(value => value + 1);
       }
+      if (isStalePreview(failure)) invalidateStalePreview();
+      else if (isDeclarationConflict(failure)) invalidateForDeclarationConflict();
       throw failure;
     }
   }
@@ -424,7 +758,7 @@ export function DeploymentsManager({
   const allEnvs = [...new Set([...apps.flatMap(applicationEnvironments), ...deployments.map(row => row.envName)])].sort();
   const visibleApps = apps.flatMap(app => {
     const source = applicationSourceLabel(app, sourceFor(app));
-    if (query && ![app.name, source.location, source.name ?? "", source.address].some(value => value.toLowerCase().includes(query.toLowerCase().trim()))) return [];
+    if (query && ![app.displayName, app.name, source.location, source.name ?? "", source.address].some(value => value.toLowerCase().includes(query.toLowerCase().trim()))) return [];
     const summary = summarizeApplication(app, deployments, {
       env: filterEnv === "all" ? undefined : filterEnv, target: filterTarget === "all" ? undefined : filterTarget,
     }, resultMatches);
@@ -434,7 +768,7 @@ export function DeploymentsManager({
     ? row.attemptPhase === "legacy" ? stateLabel(row.state) : t.attempts[row.attemptPhase] : d.noRun;
   const sourceRow = codeSources.find(row => row.codeSourceId === form.codeSourceId);
   const releaseSummary = editor?.kind === "deploy" ? applicationSource(editor.app) : null;
-  const deployDomains = editor?.kind === "deploy" ? (editor.app.manifest.domains as Record<string, string[]> | undefined)?.[form.envName] ?? [] : [];
+  const deployDomains = currentOrigin?.domains ?? [];
   const envValues = editor?.kind === "deploy" ? Object.entries((editor.app.manifest.env ?? {}) as Record<string, { kind: string; required?: boolean }>) : [];
   const knownEnvironments = selectedApp ? [...new Set([...applicationEnvironments(selectedApp), ...deployments.filter(row => row.appId === selectedApp.appId).map(row => row.envName)])] : [];
   const historyLink = detailId ? deploymentHistoryHref(detailId, detailEnv) :
@@ -489,7 +823,8 @@ export function DeploymentsManager({
           <ol className="space-y-3 text-sm">
             <li className="flex flex-wrap items-center gap-2"><span>1.</span>
               <Link className="text-primary underline underline-offset-4" href="/repositories">{d.managedRepository}</Link>
-              <Link className="text-primary underline underline-offset-4" href="/deploy-sources">{d.manualSource}</Link>
+              <Button type="button" variant="link" size="sm" className="h-auto p-0 text-primary underline underline-offset-4"
+                onClick={() => { open({ kind: "register" }); setSourceMode("manual"); }}>{d.manualSource}</Button>
             </li>
             <li className="flex flex-wrap items-center gap-2"><span>2. {t.targets.title}</span>
               <Badge variant={readyTargets.length ? "secondary" : "outline"}>{readyTargets.length ? d.ready : d.noUsableTarget}</Badge>
@@ -529,7 +864,7 @@ export function DeploymentsManager({
                   return issues.length ? [{ env, issues }] : [];
                 });
                 return <TableRow key={app.appId}>
-                  <TableCell><Link className="font-medium text-primary hover:underline" href={applicationDeploymentHref(app.appId)}>{app.name}</Link></TableCell>
+                  <TableCell><Link className="font-medium text-primary hover:underline" href={applicationDeploymentHref(app.appId)}>{app.displayName}</Link></TableCell>
                   <TableCell className="max-w-60 whitespace-normal">
                     <span>{source?.repository ? d.managedRepository : label.name ?? (src.image ? d.image : d.repository)}</span>
                     <p className="break-all text-xs text-muted-foreground">{label.location}</p>
@@ -555,12 +890,17 @@ export function DeploymentsManager({
       </div>}
       {detailId && !selectedApp && !historyView && <EmptyState icon={<Package />} title={d.noMatch} />}
       {selectedApp && !historyView && <Card>
-        <WorkspaceSectionHeading title={selectedApp.name} description={applicationSourceLabel(selectedApp, sourceFor(selectedApp)).location} actions={<>
+        <WorkspaceSectionHeading title={selectedApp.displayName} description={applicationSourceLabel(selectedApp, sourceFor(selectedApp)).location} actions={<>
+          {canWrite && <Button variant="outline" size="sm" onClick={() => open({ kind: "display-name", app: selectedApp })}>{t.apps.displayName}</Button>}
+          {canWrite && (() => { const source = sourceFor(selectedApp); return !!source && isManualReleaseSource(source); })() &&
+            <Button variant="outline" size="sm" onClick={() => setSourcesDialog({ open: true, focus: sourceFor(selectedApp)?.codeSourceId })}>{d.manageSource}</Button>}
           {canWrite && <Button variant="outline" size="sm" onClick={() => open({ kind: "manifest", app: selectedApp })}>{t.apps.syncManifest}</Button>}
           <Button variant="outline" size="sm" onClick={() => void openIntegration(selectedApp)}>{t.integration.title}</Button>
           {canWrite && <Button variant="ghost" size="icon" aria-label={t.apps.remove} onClick={() => open({ kind: "remove-app", app: selectedApp })}><Trash2 /></Button>}
         </>} />
         <CardContent className="space-y-4">
+          {selectedApp.displayNameSource === "override" && <div className="flex flex-wrap items-center gap-2 text-sm"><Badge variant="outline">{t.apps.displayNameSourceOverride}</Badge>
+            <span className="text-muted-foreground">{selectedApp.displayName} · {selectedApp.name}</span></div>}
           {deploymentEnvironments(selectedApp).length > 0 && readyTargets.length === 0 && <Alert>
             <AlertDescription>{d.noUsableTarget} <Link className="text-primary underline underline-offset-4" href="/deploy-targets">{canWrite ? d.addTarget : t.targets.title}</Link></AlertDescription>
           </Alert>}
@@ -568,6 +908,7 @@ export function DeploymentsManager({
           {knownEnvironments.filter(env => !detailEnv || env === detailEnv).map(env => {
             const { latest, verified } = environmentDeployments(selectedApp.appId, env, deployments);
             const connection = declarations?.find(row => verified ? row.deploymentAttempt === verified.deploymentId : false);
+            const publicLinks = connection?.state === "active" ? portalLinks[connection.serviceId] ?? [] : [];
             const declared = applicationEnvironments(selectedApp).includes(env);
             const previous = latest && targets.find(row => row.targetId === latest.targetId);
             const verifiedTarget = verified && targets.find(row => row.targetId === verified.targetId);
@@ -591,6 +932,7 @@ export function DeploymentsManager({
               <dl className="grid gap-4 text-sm sm:grid-cols-3">
                 <div><dt className="mb-1 text-muted-foreground">{d.latest}</dt><dd><Badge variant={latest?.attemptPhase === "failed" ? "destructive" : "secondary"}>{phase(latest)}</Badge>
                   {latest && <p className="mt-1 text-xs text-muted-foreground">#{latest.deploymentId} · {date(latest.createdAt)}</p>}
+                  {latest?.originFailureCode && <p className="mt-2 text-xs text-destructive">{message(latest.originFailureCode)}</p>}
                   {latest?.failureSummary && <details className="mt-2"><summary className="cursor-pointer text-xs">{t.deployments.failureTail}</summary>
                     <pre className="mt-1 max-h-32 max-w-80 overflow-auto whitespace-pre-wrap break-all rounded-md bg-muted p-2 text-xs">{latest.failureSummary.tail.join("\n")}</pre>
                   </details>}
@@ -600,7 +942,10 @@ export function DeploymentsManager({
                   {verified ? <>
                     <p>#{verified.deploymentId}{verified.sourceRevision ? " · " + verified.sourceRevision.slice(0, 12) : ""} · {targetName(verified.targetId)}</p>
                     <p className="mt-1 text-xs text-muted-foreground">{d.runtime}: {stale ? t.deployments.staleLabel + " · " : ""}{stateLabel(verified.state)} · {date(verified.checkedAt)}</p>
-                    {verified.resolvedUrl && <a className="mt-1 block break-all text-xs text-primary underline" href={verified.resolvedUrl} target="_blank" rel="noreferrer">{verified.resolvedUrl}</a>}
+                    {publicLinks.length > 0 && <div className="mt-2 text-xs">
+                      <p className="text-muted-foreground">{d.portalAddress}</p>
+                      {publicLinks.map(href => <a key={href} className="mt-1 block break-all text-primary underline" href={href} target="_blank" rel="noreferrer">{href}</a>)}
+                    </div>}
                   </> : <span className="text-muted-foreground">{d.noVerified}</span>}
                 </dd></div>
                 <div><dt className="mb-1 text-muted-foreground">{d.integration}</dt><dd>
@@ -636,7 +981,7 @@ export function DeploymentsManager({
                 <TableRow>
                   <TableHead>{t.deployments.appName}</TableHead><TableHead>{t.deployments.envName}</TableHead>
                   <TableHead>{t.deployments.target}</TableHead><TableHead>{t.targets.state}</TableHead>
-                  <TableHead>{t.deployments.resolvedUrl}</TableHead><TableHead>{t.deployments.checkedAt}</TableHead>
+                  <TableHead>{d.runtimeOrigin}</TableHead><TableHead>{t.deployments.checkedAt}</TableHead>
                   <TableHead className="w-24">{t.common.actions}</TableHead>
                 </TableRow>
               </TableHeader>
@@ -660,7 +1005,7 @@ export function DeploymentsManager({
                           </Badge>
                         )}
                         {row.isDeploying && row.attemptPhase === "legacy" && <Badge variant="secondary">{t.deployments.isDeploying}</Badge>}
-                        {row.stateRaw && <span className="text-xs text-muted-foreground">{row.stateRaw}</span>}
+                        {row.stateRaw && <span className="text-xs text-muted-foreground">{row.originFailureCode ? message(row.originFailureCode) : row.stateRaw}</span>}
                       </div>
                       {row.failureSummary && <details className="mt-2 text-xs">
                         <summary className="cursor-pointer">{t.deployments.failureTail}</summary>
@@ -687,6 +1032,15 @@ export function DeploymentsManager({
         </CardContent>
       </Card>}
 
+      <ManualSourcesDialog open={sourcesDialog.open} onOpenChange={value => setSourcesDialog(previous => ({ ...previous, open: value }))}
+        sources={codeSources} apps={apps} canWrite={canWrite} locale={locale} focus={sourcesDialog.focus} startCreate={sourcesDialog.create === true}
+        onChanged={async () => {
+          const [nextSources, nextApps] = await Promise.all([request<CodeSourceItem[]>("code-sources"), request<DeployAppItem[]>("apps")]);
+          setCodeSources(nextSources); setApps(nextApps);
+          const selectable = nextSources.filter(source => isManualReleaseSource(source) && configuredAddress(source));
+          setForm(previous => previous.codeSourceId || !selectable.length ? previous : { ...previous, codeSourceId: selectable[selectable.length - 1].codeSourceId });
+          router.refresh();
+        }} />
       <Dialog open={editor !== null} onOpenChange={(v) => { if (!v && !busy) closeEditor(); }}>
         <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-2xl">
           <DialogHeader>
@@ -697,6 +1051,7 @@ export function DeploymentsManager({
                editor?.kind === "overrides" ? t.apps.envOverridesTitle :
                editor?.kind === "deploy" ? t.deployments.deployTitle :
                editor?.kind === "remove-app" ? t.apps.removeTitle :
+               editor?.kind === "display-name" ? t.apps.displayNameTitle :
                editor?.kind === "integration" ? t.integration.title :
                t.confirm.volumesTitle}
             </DialogTitle>
@@ -706,6 +1061,7 @@ export function DeploymentsManager({
                editor?.kind === "overrides" ? t.apps.envOverridesHint :
                editor?.kind === "deploy" ? d.chooseTargetHint :
                editor?.kind === "remove-app" ? t.apps.removeHint :
+               editor?.kind === "display-name" ? t.apps.displayNameHint :
                editor?.kind === "integration" ? t.integration.description :
                editor?.kind === "confirm-volumes" ? (editor.volumes?.length ? t.confirm.volumesDescription : t.confirm.volumesGeneric) :
                repositoryMode ? d.repositoryImportHint : d.importHint}
@@ -730,6 +1086,25 @@ export function DeploymentsManager({
                   || <li className="text-muted-foreground">—</li>}
               </ul>
             )}
+            {syncedTip && editor?.kind === "deploy" && <Alert><AlertDescription>{d.syncedDeployPending}</AlertDescription></Alert>}
+            {syncedReadFailed && editor?.kind === "deploy" && <Alert><AlertDescription>{d.syncedReadFailed}</AlertDescription></Alert>}
+            {syncedDigestMismatch && editor?.kind === "deploy" && <Alert variant="destructive"><AlertDescription role="alert">{d.syncedDigestMismatch}</AlertDescription></Alert>}
+            {environmentObsolete && <Alert><AlertDescription role="alert">{d.environmentObsolete}</AlertDescription></Alert>}
+            {syncedDeclarationChanged && !environmentObsolete && editor?.kind === "deploy" && <Alert><AlertDescription role="alert">{d.syncedDeclarationChanged}</AlertDescription></Alert>}
+            {editor?.kind === "display-name" && (<>
+              <p className="text-sm">{t.apps.displayName}: <strong>{editor.app.displayName}</strong> <span className="text-muted-foreground">· {
+                editor.app.displayNameSource === "override" ? t.apps.displayNameSourceOverride
+                  : editor.app.displayNameSource === "manifest" ? t.apps.displayNameSourceManifest : t.apps.displayNameSourceName}</span></p>
+              <div className="space-y-1"><Label htmlFor="dn-input">{t.apps.displayName}</Label>
+                <Input id="dn-input" value={form.displayName} maxLength={256} disabled={busy} onChange={e => setForm({ ...form, displayName: e.target.value })} /></div>
+              {editor.app.displayNameSource === "override" && <div className="space-y-2">
+                <p className="text-xs text-muted-foreground">{t.apps.displayNameResetHint}</p>
+                <Button type="button" variant="outline" size="sm" disabled={busy} onClick={() => run(async () => {
+                  await request("apps/" + editor.app.appId + "/display-name", "PATCH", { displayName: null });
+                  await reloadApps(); setEditor(null); setNotice(t.confirm.done); router.refresh();
+                })}>{t.apps.displayNameReset}</Button>
+              </div>}
+            </>)}
             {editor?.kind === "register" && (<>
               <div className="flex flex-wrap gap-2" role="group" aria-label={d.sourceTitle}>
                 <Button type="button" size="sm" disabled={busy} aria-pressed={repositoryMode} variant={repositoryMode ? "default" : "outline"} onClick={() => { setSourceMode("repository"); setError(null); setErrorItems(null); }}>{d.fromRepository}</Button>
@@ -739,8 +1114,16 @@ export function DeploymentsManager({
                 {repoLoadError ? <div className="space-y-2"><p role="alert">{message(repoLoadError)}</p>
                   <Button variant="outline" size="sm" onClick={() => { setRepoLoadError(null); setRetryRepositories(value => value + 1); }}>{t.common.refresh}</Button></div>
                 : !repositories ? <SkeletonRegion label={t.common.working}><SkeletonRows rows={2} /></SkeletonRegion>
-                : repositories.length === 0 ? <p className="text-sm text-muted-foreground">{d.noRepository}{" "}<Link className="text-primary underline" href="/repositories">{d.managedRepository}</Link></p>
-                : <div className="space-y-1"><Label htmlFor="a-repo">{d.managedRepository}</Label>
+                : repositories.length === 0 ? <div className="space-y-2 text-sm">
+                  <p>{d.connectGuidance}</p>
+                  <Button type="button" size="sm" variant="outline" asChild><Link href={repositoriesHref} onClick={leaveForOnboarding}>{d.connectAndReturn}</Link></Button>
+                </div>
+                : <div className="space-y-1"><div className="flex flex-wrap items-center justify-between gap-2">
+                    <Label htmlFor="a-repo">{d.managedRepository}</Label>
+                    <Button type="button" variant="link" size="sm" className="h-auto p-0" asChild>
+                      <Link href={repositoriesHref} onClick={leaveForOnboarding}>{d.manageRepositoriesAndReturn}</Link>
+                    </Button>
+                  </div>
                     <Select value={repoId} disabled={busy} onValueChange={value => { setRepoId(value); setBranch(""); setBranches(null); setBranchLoadError(null); setRepoPreview(null); setError(null); setErrorItems(null); }}>
                       <SelectTrigger id="a-repo" className="max-w-full"><SelectValue placeholder={d.managedRepository} /></SelectTrigger>
                       <SelectContent>{repositories.map(repository => <SelectItem key={repository.id} value={repository.id}>{managedRepositoryLabel(repository)}</SelectItem>)}</SelectContent>
@@ -753,9 +1136,11 @@ export function DeploymentsManager({
                     <SelectTrigger id="a-branch" className="max-w-full"><SelectValue placeholder={d.branch} /></SelectTrigger>
                     <SelectContent>{branches.map(name => <SelectItem key={name} value={name}>{name}</SelectItem>)}</SelectContent>
                   </Select></div>)}
+                {restoredSelection?.repositoryId === repoId && restoredSelection.branch === branch &&
+                  <p role="status" aria-live="polite" className="text-sm text-muted-foreground">{d.registerDraftRestored}</p>}
                 {repoPreview && <div className="space-y-2 rounded-md border p-3 text-sm">
                   <dl className="grid gap-3 sm:grid-cols-2">
-                    <div><dt className="text-xs text-muted-foreground">{t.deployments.appName}</dt><dd className="break-all font-medium">{String(repoPreview.manifest.name ?? "")}</dd></div>
+                    <div><dt className="text-xs text-muted-foreground">{t.deployments.appName}</dt><dd className="break-all font-medium">{String(repoPreview.manifest.displayName ?? repoPreview.manifest.name ?? "")}</dd></div>
                     <div><dt className="text-xs text-muted-foreground">{d.branch}</dt><dd className="break-all">{branch}</dd></div>
                     {selectedRepository && <div className="sm:col-span-2"><dt className="text-xs text-muted-foreground">{d.managedRepository}</dt><dd className="break-all">{managedRepositoryLabel(selectedRepository)}</dd></div>}
                     <div><dt className="text-xs text-muted-foreground">{d.domains}</dt><dd>
@@ -776,7 +1161,10 @@ export function DeploymentsManager({
               {!selectableSources.length && <Alert><AlertDescription>{d.sourceMissing}</AlertDescription></Alert>}
               <div className="space-y-1"><div className="flex flex-wrap items-center justify-between gap-2">
                 <Label htmlFor="a-source">{d.sourceTitle}</Label>
-                <Link className="text-sm text-primary underline underline-offset-4" href="/deploy-sources?add=1">{d.sourceNew}</Link>
+                <span className="flex gap-3 text-sm">
+                  <Button type="button" variant="link" size="sm" className="h-auto p-0" onClick={() => setSourcesDialog({ open: true })}>{d.manageSources}</Button>
+                  <Button type="button" variant="link" size="sm" className="h-auto p-0" onClick={() => setSourcesDialog({ open: true, create: true })}>{d.sourceNew}</Button>
+                </span>
               </div>
                 <Select value={form.codeSourceId} disabled={busy} onValueChange={codeSourceId => setForm({ ...form, codeSourceId })}>
                   <SelectTrigger id="a-source"><SelectValue placeholder={t.apps.selectCodeSource} /></SelectTrigger>
@@ -846,12 +1234,49 @@ export function DeploymentsManager({
                     {!canPull && <Button variant="ghost" size="icon" aria-label={t.common.refresh} title={t.common.refresh} onClick={() => { setAccess(undefined); setRetryAccess(value => value + 1); }}><RefreshCw /></Button>}
                   </>}
               </div>}
+              {/* Declaration conflicts are NOT repository-specific: a manual Git / image source has no branch pre-check
+                  block, so the reload entry must be rendered here for every source kind. */}
+              {declarationConflict && stalePreview && !deployRepository && <div role="alert" className="space-y-2 text-sm">
+                <p>{d.declarationConflictNeedsReload}</p>
+                <Button type="button" variant="outline" size="sm" disabled={busy} onClick={() => run(recoverOriginConflict)}>{d.reloadDeclaration}</Button>
+              </div>}
+              {deployRepository && (tip?.failed
+                ? <div role="alert" className="flex items-center gap-2 text-sm text-destructive">{t.errors.FAILED}
+                    <Button type="button" variant="ghost" size="icon" aria-label={t.common.refresh} onClick={() => setRetryPrecheck(value => value + 1)}><RefreshCw /></Button></div>
+                : stalePreview && !tip?.tip
+                ? <div role="alert" className="space-y-2 text-sm">
+                    <p>{declarationConflict ? d.declarationConflictNeedsReload : d.stalePreviewNeedsRecheck}</p>
+                    {declarationConflict
+                      ? <Button type="button" variant="outline" size="sm" disabled={busy} onClick={() => run(recoverOriginConflict)}>{d.reloadDeclaration}</Button>
+                      : <Button type="button" variant="outline" size="sm" disabled={busy} onClick={requestRecheck}>{d.recheckPreview}</Button>}
+                  </div>
+                : tip === undefined
+                ? <p className="text-xs text-muted-foreground">{t.common.working}</p>
+                : <div className="space-y-1 rounded-md border p-3 text-sm" aria-live="polite">
+                  <p><span className="text-muted-foreground">{d.tipCommit}</span> <span className="font-mono text-xs">{tip.tip?.slice(0, 12)}</span>
+                    <span className="mx-2 text-muted-foreground">·</span>
+                    <span className="text-muted-foreground">{d.lastHealthyCommit}</span> {!form.targetId
+                      ? <span className="text-muted-foreground">{d.selectTargetFirst}</span>
+                      : targetHealth?.kind === "healthy"
+                        ? <span className="font-mono text-xs">{runningRevision!.slice(0, 12)}</span>
+                        : <span className="text-muted-foreground">{healthLabel(targetHealth?.kind)}</span>}</p>
+                  {declarationChanged ? <p className="text-amber-600">{d.declarationChanged}</p>
+                    : tip.tip && runningRevision && tip.tip === runningRevision ? <p className="text-muted-foreground">{d.sameAsLastHealthy}</p> : null}
+                </div>)}
               <dl className="grid gap-3 rounded-md border p-3 text-sm sm:grid-cols-2">
                 <div className="min-w-0"><dt className="text-muted-foreground">{d.actualSource}</dt><dd className="break-all">{releaseSummary?.address}</dd></div>
                 {releaseSummary?.branch && <div><dt className="text-muted-foreground">{d.branch}</dt><dd>{releaseSummary.branch}</dd></div>}
-                <div className="min-w-0"><dt className="text-muted-foreground">{d.domains}</dt><dd className="break-all">{deployDomains.join(", ") || d.none}</dd>
+                <div className="min-w-0"><dt className="text-muted-foreground">{d.domains}</dt><dd className="break-all">{deployDomains.join(", ") || (originKey && !currentOrigin ? t.common.working : d.none)}</dd>
+                  {currentOrigin?.error && <div className="mt-1 flex items-center gap-2">
+                    <p role="alert" className="text-xs text-destructive">{message(currentOrigin.error)}</p>
+                    {currentOrigin.error === "DEPLOY_CONFIGURATION_CHANGED"
+                      ? <Button type="button" variant="ghost" size="icon" aria-label={d.reloadDeclaration} title={d.reloadDeclaration} disabled={busy} onClick={() => run(recoverOriginConflict)}><RefreshCw /></Button>
+                      : <Button type="button" variant="ghost" size="icon" aria-label={t.common.refresh} onClick={() => setRetryOriginPreview(value => value + 1)}><RefreshCw /></Button>}
+                  </div>}
                   <p className="mt-1 text-xs text-muted-foreground">{d.domainsHint}</p>
                 </div>
+                {currentOrigin?.origin && <div className="min-w-0"><dt className="text-muted-foreground">{d.deploymentOrigin}</dt>
+                  <dd className="break-all">{currentOrigin.origin}</dd></div>}
                 <div><dt className="text-muted-foreground">{d.necessary}</dt><dd>
                   {envValues.length ? <ul>{envValues.map(([key, entry]) => <li key={key} className="break-all">{key} <span className="text-xs text-muted-foreground">· {entry.kind}{(entry.kind === "ref" || entry.kind === "secret" && entry.required !== false || entry.kind === "value" && entry.required) ? " *" : ""}</span></li>)}</ul> : d.emptyConfig}
                   {envValues.length > 0 && <p className="mt-1 text-xs text-muted-foreground">{d.secretConfigHint}</p>}
@@ -900,19 +1325,20 @@ export function DeploymentsManager({
               <Button variant="outline" disabled={busy || (repositoryMode ? !selectedRepository || !branch || !branches?.includes(branch) : !form.manifestYaml)} onClick={() => run(async () => { if (repositoryMode) await previewRepository(); else await runPreview(); })}>{repositoryMode ? d.readDeclaration : t.apps.preview}</Button>
             )}
             {editor?.kind !== "integration" && editor?.kind !== "confirm-volumes" && (
-              <Button disabled={busy ||
+              <Button disabled={busy || stalePreview ||
                 (editor?.kind === "register" && (repositoryMode ? !repoPreview || !!repoPreview.domainConflicts.length : !form.codeSourceId || !form.manifestYaml)) ||
                 (editor?.kind === "manifest" && !form.manifestText) ||
                 (editor?.kind === "secret" && (!form.envName || !form.key || !form.value)) ||
                 (editor?.kind === "overrides" && (!form.envName || !form.overridesText)) ||
-                (editor?.kind === "deploy" && (!form.envName || !form.targetId || !canPull))}
+                (editor?.kind === "display-name" && form.displayName.trim() === editor.app.displayName) ||
+                (editor?.kind === "deploy" && (!form.envName || environmentObsolete || !form.targetId || !canPull || !currentOrigin?.domains || !!currentOrigin.error || (!!deployRepository && (!tip?.tip || !tip.digest || !!tip.failed))))}
                 onClick={submit}>
                 {busy && <Loader2 className="size-4 animate-spin" />}
-                {editor?.kind === "deploy" ? t.deployments.trigger : editor?.kind === "register" ? d.confirmRegistration : editor?.kind === "remove-app" ? t.apps.remove : t.common.confirm}
+                {editor?.kind === "deploy" ? (declarationChanged ? d.syncAndDeploy : t.deployments.trigger) : editor?.kind === "register" ? d.confirmRegistration : editor?.kind === "remove-app" ? t.apps.remove : t.common.confirm}
               </Button>
             )}
             {editor?.kind === "confirm-volumes" && (
-              <Button disabled={busy} onClick={submit}>
+              <Button disabled={busy || stalePreview} onClick={submit}>
                 {busy && <Loader2 className="size-4 animate-spin" />}{t.common.proceed}
               </Button>
             )}
@@ -942,7 +1368,7 @@ function DeliveryFilters({ t, allEnvs, targets, env, target, result, appSearch, 
   }
   return <div className="flex flex-wrap gap-2">
     {appSearch && <Input aria-label={d.search} placeholder={d.search} className="w-full sm:w-48" value={appSearch.query} onChange={e => appSearch.setQuery(e.target.value)} />}
-    {appSelect && filter(t.deployments.appName, t.deployments.allApps, [appSelect.value, appSelect.set], appSelect.apps.map(app => [app.appId, app.name]))}
+    {appSelect && filter(t.deployments.appName, t.deployments.allApps, [appSelect.value, appSelect.set], appSelect.apps.map(app => [app.appId, app.displayName]))}
     {env && filter(t.deployments.envName, d.allEnvironments, env, allEnvs.map(env => [env, env]))}
     {filter(t.deployments.target, d.allTargets, target, targets)}
     {filter(d.result, d.allResults, result, [["pending", d.pending], ["healthy", t.attempts.healthy], ["failed", t.attempts.failed], ["cancelled", t.attempts.cancelled], ["unknown", t.attempts.unknown], ...(appSearch ? [["none", d.noRun] as [string, string]] : [])])}

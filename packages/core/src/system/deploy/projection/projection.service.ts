@@ -85,7 +85,10 @@ export class DeploymentProjectionService {
             deployment.isStale = true;
         }
 
-        await this.deployments.save(deployment);
+        await this.deployments.update(deployment.deploymentId, {
+            state: deployment.state, stateRaw: deployment.stateRaw, checkedAt: deployment.checkedAt,
+            isStale: deployment.isStale, isDeploying: deployment.isDeploying,
+        });
         return { record: deployment, alert, fresh: read !== null };
     }
 

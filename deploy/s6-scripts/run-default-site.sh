@@ -14,4 +14,5 @@ export MOSAIC_SERVICE_IDENTITY_SECRET_FILE=/data/identities/mosaic-default-site/
 export MOSAIC_INTERNAL_CALL_SECRET=$(cat /data/identities/consumer-default-site/MOSAIC_INTERNAL_CALL_SECRET)
 
 cd /app/packages/default-site/packages/default-site
-exec node node_modules/next/dist/bin/next start --hostname 127.0.0.1 --port 8184
+export HOSTNAME=127.0.0.1 PORT=8184
+exec node server.js

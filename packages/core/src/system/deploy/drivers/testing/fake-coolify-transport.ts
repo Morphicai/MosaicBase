@@ -9,7 +9,7 @@ import { toAuthorizedKeyLine } from "../../codesource/ssh-public-key";
  */
 export function fakeCoolifyApi() {
     interface StoredApp {
-        uuid: string; name: string; domains: string[]; fqdn: string | null;
+        uuid: string; name: string; project: string; environment: string; domains: string[]; fqdn: string | null;
         status: string; envs: Record<string, string>;
         storages: Map<string, { uuid: string; name: string; mount: string }>;
         logs: string[]; git_repository?: string; git_branch?: string; private_key_id?: number;
@@ -22,7 +22,8 @@ export function fakeCoolifyApi() {
     let seq = 0;
 
     const json = (status: number, body: unknown): SupplierHttpResponse => ({ status, body });
-    const findByName = (name: string) => [...apps.values()].find((a) => a.name === name) ?? null;
+    const view = (app: StoredApp) => ({ uuid: app.uuid, name: app.name, domains: app.domains, fqdn: app.fqdn, status: app.status,
+        git_repository: app.git_repository, git_branch: app.git_branch, private_key_id: app.private_key_id });
 
     const transport: HttpTransport = async (baseUrl, req: SupplierHttpRequest) => {
         if (baseUrl.includes("unreachable.test")) throw new Error("ECONNREFUSED");
@@ -33,14 +34,12 @@ export function fakeCoolifyApi() {
         const params = new URLSearchParams(query ?? "");
 
         if (method === "GET" && pathname === "/api/v1/teams/current") return json(200, { id: 1 });
+        if (method === "GET" && /^\/api\/v1\/(projects|servers)\/[^/]+$/.test(pathname)) return json(200, { uuid: pathname.split("/").pop() });
         if (method === "GET" && pathname.startsWith("/api/v1/deployments/")) {
             const deployment = deployments.get(decodeURIComponent(pathname.slice("/api/v1/deployments/".length)));
             return deployment ? json(200, deployment) : json(404, { message: "Deployment not found." });
         }
 
-        if (method === "GET" && pathname === "/api/v1/applications") {
-            return json(200, [...apps.values()].map(({ uuid, name, domains, fqdn, status }) => ({ uuid, name, domains, fqdn, status })));
-        }
         if (pathname === "/api/v1/security/keys" && method === "GET") {
             return json(200, [...keyDescriptions.entries()].map(([uuid, description]) => {
                 let publicKey: string | null = null;
@@ -72,15 +71,25 @@ export function fakeCoolifyApi() {
             environments.set(`${envMatch[1]}:${name}`, { project: envMatch[1], name });
             return json(201, { name });
         }
+        // 真实实例:环境详情只列出该环境的资源(4.7.3 与 4.7.10 同形);团队级应用列表不提供按名过滤,Driver 不再读取。
+        const detailMatch = /^\/api\/v1\/projects\/([^/]+)\/([^/]+)$/.exec(pathname);
+        if (detailMatch && method === "GET") {
+            const [project, environment] = [detailMatch[1], decodeURIComponent(detailMatch[2])];
+            if (![...environments.values()].some((e) => e.project === project && e.name === environment))
+                return json(404, { message: "Environment not found." });
+            return json(200, { name: environment, uuid: `${project}:${environment}`,
+                applications: [...apps.values()].filter((a) => a.project === project && a.environment === environment).map(view),
+                postgresqls: [], redis: [], mongodbs: [], mysqls: [], mariadbs: [], services: [] });
+        }
         if (method === "POST" && (pathname === "/api/v1/applications/public"
             || pathname === "/api/v1/applications/private-deploy-key"
             || pathname === "/api/v1/applications/dockerimage")) {
             const body = req.body as Record<string, unknown>;
             const name = String(body.name ?? "");
-            if (findByName(name)) return json(422, { message: "Application name already exists." });
+            if ([...apps.values()].some((a) => a.name === name)) return json(422, { message: "Application name already exists." });
             const domains = String(body.domains ?? "").split(",").map((d) => d.trim()).filter((d) => d.length > 0);
             const app: StoredApp = {
-                uuid: `app-${++seq}`, name, domains,
+                uuid: `app-${++seq}`, name, project: String(body.project_uuid ?? ""), environment: String(body.environment_name ?? ""), domains,
                 fqdn: domains[0] ?? null,
                 status: "exited:stopped", envs: {}, storages: new Map(), logs: [],
                 git_repository: typeof body.git_repository === "string" ? body.git_repository : undefined,
@@ -88,7 +97,7 @@ export function fakeCoolifyApi() {
                 private_key_id: typeof body.private_key_uuid === "string" ? Number(body.private_key_uuid.slice(3)) : undefined,
             };
             apps.set(app.uuid, app);
-            return json(201, { uuid: app.uuid, name: app.name, domains: app.domains, fqdn: app.fqdn, status: app.status });
+            return json(201, view(app));
         }
 
         const appMatch = pathname.match(/^\/api\/v1\/applications\/([^/]+)(\/.*)?$/);
@@ -97,10 +106,7 @@ export function fakeCoolifyApi() {
             const sub = appMatch[2] ?? "";
             if (!app) return json(404, { message: "Application not found." });
 
-            if (method === "GET" && sub === "") {
-                return json(200, { uuid: app.uuid, name: app.name, domains: app.domains, fqdn: app.fqdn, status: app.status,
-                    git_repository: app.git_repository, git_branch: app.git_branch, private_key_id: app.private_key_id });
-            }
+            if (method === "GET" && sub === "") return json(200, view(app));
             if (method === "PATCH" && sub === "") {
                 const body = req.body as { domains?: string };
                 if (typeof body.domains === "string") {
@@ -130,6 +136,10 @@ export function fakeCoolifyApi() {
             }
             if (method === "POST" && sub === "/stop") {
                 app.status = "exited:stopped";
+                return json(200, { uuid: app.uuid });
+            }
+            if (method === "POST" && (sub === "/start" || sub === "/restart")) {
+                app.status = "running:healthy";
                 return json(200, { uuid: app.uuid });
             }
             if (method === "DELETE" && sub === "") {

@@ -41,7 +41,7 @@ process.env.MOSAIC_MF_STORE ||= '/data/sqlite/mf-artifacts';
 // initialized. Derived files are written above; fix only their fixed directories,
 // then run the actual Nest process as the unprivileged node user.
 if (process.getuid?.() === 0) {
-    for (const path of ['/data/sqlite', '/data/media', '/data/identities/oauth', '/data/identities/mosaic-portal', '/data/identities/mosaic-default-site']) {
+    for (const path of ['/data/sqlite', '/data/media', '/data/identities/oauth', '/data/identities/mosaic-portal', '/data/identities/mosaic-default-site', '/data/identities/zone-content']) {
         if (!existsSync(path)) continue;
         chownSync(path, 1000, 1000);
         if (path === '/data/sqlite' && existsSync('/data/sqlite/mf-artifacts')) execFileSync('chown', ['-R', '1000:1000', '/data/sqlite/mf-artifacts']);

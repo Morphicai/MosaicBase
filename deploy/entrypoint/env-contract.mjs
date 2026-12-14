@@ -54,6 +54,8 @@ export const keyTypes = Object.freeze({
   // plain contract keys
   CACHE_PROVIDER: 'plain',
   AUTH_STATE_PROVIDER: 'plain',
+  JWT_EXPIRES_IN: 'plain',
+  JWT_REFRESH_EXPIRES_IN: 'plain',
   MOSAIC_BIND_HOST: 'plain',
   MOSAIC_OAUTH_JWKS_PATH: 'plain',
   MOSAIC_OAUTH_INTERACTION_COOKIE_DOMAIN: 'plain',
@@ -67,6 +69,8 @@ export const keyTypes = Object.freeze({
   STORAGE_PROVIDER: 'plain',
   MOSAIC_STORAGE_LOCAL_ROOTS: 'plain',
   MOSAIC_STORAGE_ALLOWED_ENDPOINTS: 'plain',
+  REMOTE_ENDPOINT_ALLOWED_CIDRS: 'plain',
+  REMOTE_ENDPOINT_ALLOWED_PORTS: 'plain',
   AUTH_EMAIL_SMTP_HOST: 'plain',
   AUTH_EMAIL_SMTP_PORT: 'port',
   AUTH_EMAIL_SMTP_USER: 'plain',

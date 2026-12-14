@@ -13,7 +13,7 @@ module.exports = {
     // site-kit dist 内部对 shell/bootstrap 的子路径导入同样需要映射
     // (旧 dist 未含该链路,重建后暴露——见 split-c-end-business 4.2 记录)。
     "^@mosaic-base/shell/bootstrap$": "<rootDir>/../shell/dist/bootstrap.js",
-    "^@module-federation/enhanced/runtime$": "<rootDir>/src/__tests__/mf-runtime.stub.cjs",
+    "^@module-federation/runtime$": "<rootDir>/src/__tests__/mf-runtime.stub.cjs",
     "^@mosaic-base/site-kit/server$": "<rootDir>/../site-kit/dist/server.js",
     "^@mosaic-base/site-kit/browser$": "<rootDir>/../site-kit/dist/browser.js",
     "^@mosaic-base/site-kit/ui$": "<rootDir>/../site-kit/dist/ui.js",

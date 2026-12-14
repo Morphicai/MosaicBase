@@ -3,10 +3,7 @@ import { pathToFileURL } from 'node:url';
 import { readFileSync } from 'node:fs';
 import { setTimeout as delay } from 'node:timers/promises';
 import { parseRoutePattern, compareRouteSpecificity, matchRoutePattern } from '@mosaic-base/common';
-
-const owner = 'zone-content';
-const assets = ['zone-content-blog-assets', '/content-static/:group/*', '/content-static'];
-const blog = ['zone-content-blog-plain', '/blog/*', '/blog', 'Blog'];
+import { contentServiceKey as owner, contentAssets as assets, contentBlog as blog, contentPage } from './content-blog-routes.mjs';
 const sections = [
   ['zone-content-news', '/news/*', '/news', 'News'],
   ['zone-content-announcements', '/announcements/*', '/announcements', 'Announcements'],
@@ -88,9 +85,7 @@ export async function configureContentBlog({ origin, token, category, sectionCat
     ? [...sections, ...compatibility].filter(route => registered.some(row => row.key === route[0])) : [])];
   const existing = initial.find(row => row.key === blog[0]);
   if (existing) preflight(initial, blog);
-  const pageFor = ([key, pathPattern, basePath, title]) => ({ key, name: title || key, pathPattern, baseUrl: identity.baseUrl,
-    entryType: 'zone', enabled: true, trustLevel: 'first-party', scope: key, grants: [], parentKey: owner, healthPath: '/api/health',
-    gatewayTargets: { page: { serviceKey: owner, basePath } }, ...(title ? { menuTitle: title } : {}) });
+  const pageFor = route => contentPage(identity.baseUrl, route);
   function setEnabled(row, enabled) {
     const fields = ['name', 'baseUrl', 'healthPath', 'metricsPath', 'toolsPath', 'entryType', 'pathPattern', 'parentKey'];
     return api('system/services/' + row.key, 'PUT', { ...Object.fromEntries(fields.map(key => [key, row[key]])),

@@ -5,6 +5,7 @@ import { In, Repository } from "typeorm";
 import { DeployTargetEntity } from "../entities/deploy-target.entity";
 import { DeploymentEntity } from "../entities/deployment.entity";
 import { DeployableAppEntity } from "../entities/deployable-app.entity";
+import { effectiveDisplayName } from "../apps/application-display-name";
 import { DeployTargetService } from "../targets/deploy-target.service";
 import { DeploymentOrchestrationService } from "../orchestration/deployment-orchestration.service";
 import { OperationLogService } from "../../../shared/services/operation-log.service";
@@ -121,7 +122,7 @@ export class DeployHealthService {
             this.deployments.find({ order: { deploymentId: "DESC" } }),
             this.apps.find(),
         ]);
-        const appById = new Map(apps.map((a) => [a.appId, a]));
+        const appNames = new Map(apps.map(app => [app.appId, effectiveDisplayName(app, JSON.parse(app.manifestJson)).displayName]));
         const latest = latestDeployments(deployments);
         return {
             targets: targets.map((t) => ({
@@ -134,7 +135,7 @@ export class DeployHealthService {
                 lastProbeOk: t.lastProbeOk,
                 deployments: latest.filter((d) => d.targetId === t.targetId).map((d) => ({
                     deploymentId: d.deploymentId,
-                    appName: appById.get(d.appId)?.name ?? d.appId,
+                    appName: appNames.get(d.appId) ?? d.appId,
                     envName: d.envName,
                     state: d.state,
                     stateRaw: d.stateRaw,

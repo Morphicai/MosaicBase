@@ -25,6 +25,15 @@ describe("diffManifests", () => {
         expect(diff.otherChanged).toBe(false);
     });
 
+    it("treats a display name change as presentation metadata", () => {
+        const previous = baseManifest();
+        expect(diffManifests(previous, { ...previous, displayName: "Store Survey" })).toEqual({
+            approvalRelevant: false,
+            domains: { added: [], removed: [] },
+            otherChanged: true,
+        });
+    });
+
     it("删减域名:审批相关;新增域名同样触发", () => {
         const removed = baseManifest();
         removed.domains.prod = [];

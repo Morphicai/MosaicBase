@@ -146,6 +146,17 @@ describe("SecretsService bindings", () => {
         await expect(service.optionsFor(admin, connectionB, "default")).resolves.toEqual(expect.arrayContaining([expect.objectContaining({ ref: "messaging/TWILIO_API_KEY_SECRET" })]));
     });
 
+    it("excludes an internally owned repository credential from other resources", async () => {
+        const { service } = makeService([BIND, "platform:messaging:credential"]);
+        const owner = { type: "repo-provider", id: "11111111-1111-4111-8111-111111111111" };
+        const ref = "repo-connections/TOKEN_FIXTURE";
+        await service.writeInternal(ref, "default", "repo-token-fixture", `repo-connection-rotate:${owner.id}`, undefined, owner);
+        await expect(service.optionsFor(admin, connectionA, "default")).resolves.toEqual([]);
+        await expect(service.bind(admin, connectionA, "apiKeySecret", "default", { ref })).rejects.toThrow("SECRET_REFERENCE_UNAVAILABLE");
+        await expect(service.resolve(ref, "default", callerA)).rejects.toThrow("SECRET_OWNED_BY_OTHER");
+        await expect(service.resolve(ref, "default", `${owner.type}:${owner.id}`)).resolves.toBe("repo-token-fixture");
+    });
+
     it("requires both the bind permission and the resource's own configuration permission", async () => {
         const ref = await seedShared(makeService(ALL).service);
         const bindOnly = makeService([BIND]).service;

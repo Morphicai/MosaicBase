@@ -65,7 +65,7 @@ chown mosaic-core:mosaic-core "$IDENTITIES"/*
 
 # 按消费者分发共享密钥（与 compose 的环境变量注入等价，
 # 但用文件 + 分 UID 属主实现隔离）：
-# - portal / default-site 需要 MOSAIC_INTERNAL_CALL_SECRET（目录请求内部头）
+# - portal / default-site / zone-content 需要 MOSAIC_INTERNAL_CALL_SECRET（目录请求内部头）
 # - admin 需要 MOSAIC_PREVIEW_SECRET（预览）
 distribute_secret() {
     local key=$1
@@ -80,6 +80,7 @@ distribute_secret() {
 }
 distribute_secret MOSAIC_INTERNAL_CALL_SECRET portal 1002
 distribute_secret MOSAIC_INTERNAL_CALL_SECRET default-site 1004
+distribute_secret MOSAIC_INTERNAL_CALL_SECRET zone-content 1005
 distribute_secret MOSAIC_PREVIEW_SECRET admin 1003
 
 # 注意：不在此导出环境变量——s6 各服务以独立 UID 运行，

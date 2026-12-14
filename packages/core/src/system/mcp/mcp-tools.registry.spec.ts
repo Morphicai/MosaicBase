@@ -13,8 +13,22 @@ describe("McpToolsRegistry", () => {
     });
 
     describe("工具注册", () => {
-        it("注册 14 个工具", () => {
-            expect(registry.tools.length).toBe(14);
+        it("注册 14 个 CMS 工具和 34 个部署工具", () => {
+            expect(registry.tools).toHaveLength(48);
+            expect(new Set(registry.tools.map(tool => tool.name)).size).toBe(48);
+            expect(registry.tools.filter(tool => tool.domain === "cms")).toHaveLength(14);
+            expect(registry.tools.filter(tool => tool.domain === "setup").map(tool => tool.name)).toEqual([
+                "deploy_get_setup_catalog", "deploy_start_setup", "deploy_get_setup", "deploy_advance_setup",
+                "deploy_list_repository_connections", "deploy_list_repository_namespaces", "deploy_discover_repositories", "deploy_bind_repository",
+                "deploy_get_repository_connection", "deploy_manage_repository_connection", "deploy_manage_repository",
+            ]);
+            expect(registry.tools.filter(tool => tool.domain === "deployment").map(tool => tool.name)).toEqual([
+                "deploy_list_repositories", "deploy_list_branches", "deploy_list_targets", "deploy_list_applications",
+                "deploy_list_deployments", "deploy_get_deployment", "deploy_get_application_status", "deploy_get_origin_preview",
+                "deploy_get_approval_candidate", "deploy_approve_integration", "deploy_approve_application",
+                "deploy_preview_application", "deploy_register_application", "deploy_sync_application", "deploy_get_environment_configuration", "deploy_update_environment_configuration", "deploy_start_application_secret_enrollment", "deploy_get_application_secret_enrollment", "deploy_grant_repository_target",
+                "deploy_trigger_deployment", "deploy_start_application", "deploy_stop_application", "deploy_restart_application",
+            ]);
         });
 
         it("每个工具声明 requiredScope 或 requiredAnyScopes", () => {
@@ -43,6 +57,87 @@ describe("McpToolsRegistry", () => {
             expect(() => registry.validateToolInput(list, { modelKey: "articles", state: "active" })).toThrow("输入契约校验失败");
             expect(() => registry.validateToolInput(list, { modelKey: "articles", limit: 1.5 })).toThrow("输入契约校验失败");
             expect(() => registry.validateToolInput(list, { modelKey: "articles", state: "visible", limit: 20 })).not.toThrow();
+        });
+
+        it("在业务调用前拒绝部署工具的未知字段和非法标识", () => {
+            const repositoryId = "123e4567-e89b-42d3-a456-426614174000";
+            const commandId = "123e4567-e89b-42d3-a456-426614174001";
+            const manifestDigest = "a".repeat(64);
+            const valid = {
+                deploy_list_repositories: { releaseOnly: true },
+                deploy_list_branches: { repositoryId, page: 1 },
+                deploy_list_targets: {}, deploy_list_applications: {},
+                deploy_list_deployments: { appId: "1", envName: "prod", targetId: "2", limit: 50 },
+                deploy_get_deployment: { commandId },
+                deploy_get_application_status: { appId: "1", envName: "prod", targetId: "2" },
+                deploy_get_origin_preview: { appId: "1", envName: "prod", targetId: "2" },
+                deploy_get_approval_candidate: { appId: "1", envName: "prod", targetId: "2" },
+                deploy_approve_integration: { appId: "1", envName: "prod", targetId: "2", deploymentId: "3", expectedManifestDigest: manifestDigest },
+                deploy_approve_application: { appId: "1", envName: "prod", targetId: "2", deploymentId: "3", serviceId: "4",
+                    expectedServiceRevision: 1, expectedSourceRevision: 2, expectedFingerprint: manifestDigest, grants: [] },
+                deploy_preview_application: { repositoryId, branch: "release/main" },
+                deploy_register_application: { repositoryId, branch: "main", expectedCommitSha: "b".repeat(40) },
+                deploy_sync_application: { appId: "1", expectedCommitSha: "b".repeat(40), expectedManifestDigest: manifestDigest },
+                deploy_get_environment_configuration: { appId: "1", envName: "prod" },
+                deploy_update_environment_configuration: { appId: "1", envName: "prod", manifestDigest, expectedConfigRevision: manifestDigest, overrides: { PAGE_SIZE: "50" } },
+                deploy_start_application_secret_enrollment: { appId: "1", envName: "prod", key: "DATABASE_URL" },
+                deploy_get_application_secret_enrollment: { enrollmentId: commandId },
+                deploy_grant_repository_target: { repositoryId, targetId: "2" },
+                deploy_trigger_deployment: { commandId, appId: "1", envName: "prod", targetId: "2", manifestDigest },
+                deploy_start_application: { appId: "1", envName: "prod", targetId: "2" },
+                deploy_stop_application: { appId: "1", envName: "prod", targetId: "2" },
+                deploy_restart_application: { appId: "1", envName: "prod", targetId: "2" },
+            };
+            for (const [name, input] of Object.entries(valid)) {
+                const tool = registry.findByName(name)!;
+                expect(() => registry.validateToolInput(tool, input)).not.toThrow();
+                expect(() => registry.validateToolInput(tool, { ...input, unexpected: true })).toThrow("输入契约校验失败");
+            }
+            const invalid = (name: string, input: Record<string, unknown>) =>
+                expect(() => registry.validateToolInput(registry.findByName(name)!, input)).toThrow("输入契约校验失败");
+            invalid("deploy_list_branches", { repositoryId: "not-a-uuid" });
+            invalid("deploy_list_branches", { repositoryId, page: 0 });
+            invalid("deploy_preview_application", { repositoryId, branch: "bad branch" });
+            invalid("deploy_register_application", { repositoryId, branch: "main", expectedCommitSha: "abc123" });
+            invalid("deploy_trigger_deployment", { commandId: "not-a-uuid", appId: "1", envName: "prod", targetId: "2", manifestDigest });
+            invalid("deploy_trigger_deployment", { commandId: commandId.toUpperCase(), appId: "1", envName: "prod", targetId: "2", manifestDigest });
+            invalid("deploy_trigger_deployment", { commandId, appId: "1", envName: "Prod", targetId: "2", manifestDigest });
+            invalid("deploy_get_application_status", { appId: "1", envName: "prod name" });
+            invalid("deploy_trigger_deployment", { commandId, appId: "1", envName: "prod", targetId: "2", manifestDigest: "ABC" });
+            invalid("deploy_list_deployments", { limit: 0 });
+            invalid("deploy_list_deployments", { limit: 51 });
+            invalid("deploy_list_deployments", { limit: 1.5 });
+            invalid("deploy_get_deployment", {});
+            invalid("deploy_get_deployment", { deploymentId: "1", commandId });
+        });
+
+        it("验证 setup 资源、查询和动作的封闭输入契约", () => {
+            const flowId = "123e4567-e89b-42d3-a456-426614174000";
+            const commandId = "123e4567-e89b-42d3-a456-426614174001";
+            const validate = (name: string, input: Record<string, unknown>) =>
+                registry.validateToolInput(registry.findByName(name)!, input);
+            const options = { name: "my-forge", baseUrl: "https://forge.example.com", operatorIds: [] };
+            const resource = { provider: "gitea", strategy: "access-token", options };
+            const start = { commandId, flowVersion: 1, catalogRevision: "a".repeat(64), resource };
+            expect(() => validate("deploy_start_setup", start)).not.toThrow();
+            expect(() => validate("deploy_start_setup", { ...start, resource: { ...resource, provider: "github" } })).toThrow();
+            expect(() => validate("deploy_start_setup", { ...start, resource: { ...resource, options: { ...options, token: "test-only" } } })).toThrow();
+            expect(() => validate("deploy_get_setup", { flowId })).not.toThrow();
+            expect(() => validate("deploy_get_setup", { commandId })).not.toThrow();
+            expect(() => validate("deploy_get_setup", {})).toThrow();
+            expect(() => validate("deploy_get_setup", { flowId, commandId })).toThrow();
+            const advance = { flowId, commandId, expectedRevision: 2 };
+            const input = { namespaces: [{ path: "my-team", kind: "group" }] };
+            expect(() => validate("deploy_advance_setup", { ...advance, action: "configure", input })).not.toThrow();
+            expect(() => validate("deploy_advance_setup", { ...advance, action: "verify", input })).toThrow();
+            expect(() => validate("deploy_advance_setup", { ...advance, action: "configure", input: { namespaces: [{ id: "7" }] } }))
+                .toThrow("SETUP_INPUT_INVALID");
+            expect(() => validate("deploy_advance_setup", { ...advance, action: "credential-stored" })).toThrow();
+            expect(() => validate("deploy_advance_setup", { ...advance, action: "unknown" })).toThrow();
+            expect(() => validate("deploy_advance_setup", { ...advance, action: "verify", input: { token: "test-only" } })).toThrow();
+            expect(() => validate("deploy_advance_setup", { ...advance, action: "configure", input: { namespaces: [{ kind: "group" }] } })).toThrow();
+            expect(() => validate("deploy_bind_repository", { commandId, connectionId: flowId, remoteId: "7", expectedNamespaceId: "9" })).not.toThrow();
+            expect(() => validate("deploy_bind_repository", { commandId, connectionId: flowId, remoteId: "7" })).toThrow();
         });
 
         it("接受共享模型定义中的 menu 和 listColumns，并拒绝未知字段", () => {
@@ -88,6 +183,25 @@ describe("McpToolsRegistry", () => {
             expect(tools.map(t => t.name)).toEqual([
                 "cms_activate_model", "cms_deactivate_model",
             ]);
+        });
+
+        it("按部署读、写和 bootstrap scopes 分别发现相应工具", () => {
+            const read = registry.filterByScopes(["platform:deploy:read"]);
+            const write = registry.filterByScopes(["platform:deploy:write"]);
+            const bootstrap = registry.filterByScopes(["platform:deploy:bootstrap"]);
+            expect(registry.filterByScopes(["platform:deploy:approve"]).map(tool => tool.name))
+                .toEqual(["deploy_approve_integration", "deploy_approve_application"]);
+            expect(read.map(tool => tool.name)).toEqual([
+                "deploy_get_setup_catalog", "deploy_list_repository_connections", "deploy_list_repository_namespaces", "deploy_discover_repositories",
+                "deploy_get_repository_connection", "deploy_list_repositories", "deploy_list_branches", "deploy_list_targets", "deploy_list_applications",
+                "deploy_list_deployments", "deploy_get_deployment", "deploy_get_application_status", "deploy_get_origin_preview", "deploy_get_approval_candidate", "deploy_get_environment_configuration", "deploy_get_application_secret_enrollment",
+            ]);
+            expect(write.map(tool => tool.name)).toEqual([
+                "deploy_bind_repository", "deploy_manage_repository", "deploy_preview_application", "deploy_register_application", "deploy_sync_application", "deploy_update_environment_configuration", "deploy_start_application_secret_enrollment", "deploy_grant_repository_target",
+                "deploy_trigger_deployment", "deploy_start_application", "deploy_stop_application", "deploy_restart_application",
+            ]);
+            expect(bootstrap).toEqual(registry.tools.filter(tool => tool.domain === "setup"));
+            expect(read.some(tool => write.includes(tool))).toBe(false);
         });
 
         it("空 scopes 返回空数组", () => {

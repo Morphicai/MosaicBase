@@ -22,8 +22,9 @@ export class DeployTargetEntity {
     @Column({ type: "varchar", length: 255, name: "base_url" })
     baseUrl: string;
 
-    /** 密钥管理引用(供应商 API token)。 */
+    /** 密钥管理引用(供应商 API token)。名称可改、引用不可改:一行独占一个引用,由唯一索引兜底。 */
     @Column({ type: "varchar", length: 128, name: "credential_ref" })
+    @Index({ unique: true })
     credentialRef: string;
 
     /** 能力快照(JSON,握手产物)。 */
@@ -50,6 +51,12 @@ export class DeployTargetEntity {
 
     @Column({ type: "varchar", length: 64, nullable: true, name: "created_by" })
     createdBy: string | null;
+
+    @Column({ type: "datetime", nullable: true, name: "runtime_invalidated_at" })
+    runtimeInvalidatedAt: Date | null;
+
+    @Column({ type: "text", nullable: true, name: "private_origins_json" })
+    privateOriginsJson: string | null;
 
     @CreateDateColumn({ type: "datetime", name: "created_at" })
     createdAt: Date;

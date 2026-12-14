@@ -1,3 +1,4 @@
+import { retryAfterSeconds } from "./retry-after";
 import { ProviderConnection, RepositoryProviderError, RepositoryProviderKind } from "./contracts";
 
 const MAX_JSON_BYTES = 4 * 1024 * 1024;
@@ -76,6 +77,12 @@ export function canonicalRepositoryBaseUrl(value: string): string {
     return url.origin + url.pathname.replace(/\/+$/, "");
 }
 
+export function repositoryApiRoot(kind: RepositoryProviderKind, baseUrl: string): string {
+    const canonical = canonicalRepositoryBaseUrl(baseUrl);
+    if (kind === "github") return canonical === "https://github.com" ? "https://api.github.com" : `${canonical}/api/v3`;
+    return `${canonical}/api/${kind === "gitea" ? "v1" : "v4"}`;
+}
+
 async function readJson(response: Response): Promise<unknown> {
     if (!response.body) return null;
     const reader = response.body.getReader();
@@ -113,7 +120,7 @@ export class ProviderHttp {
     private readonly timeoutMs: number;
 
     constructor(private readonly kind: RepositoryProviderKind, private readonly connection: ProviderConnection) {
-        this.root = `${canonicalRepositoryBaseUrl(connection.baseUrl)}/api/${kind === "gitea" ? "v1" : "v4"}`;
+        this.root = repositoryApiRoot(kind, connection.baseUrl);
         this.fetch = connection.fetch ?? globalThis.fetch;
         this.timeoutMs = connection.timeoutMs ?? 10_000;
         if (!Number.isSafeInteger(this.timeoutMs) || this.timeoutMs <= 0 || this.timeoutMs > 60_000)
@@ -126,12 +133,22 @@ export class ProviderHttp {
         for (const [key, value] of Object.entries(options.query ?? {})) url.searchParams.set(key, String(value));
         const headers: Record<string, string> = { accept: "application/json" };
         let credential;
+        // A supplier verdict reached while acquiring the credential is definitive and must keep its code.
         try { credential = await this.connection.credential(); }
-        catch { throw new RepositoryProviderError("AUTHENTICATION_FAILED"); }
-        if (!credential || !/^[\x21-\x7e]+$/.test(credential.token)) throw new RepositoryProviderError("AUTHENTICATION_FAILED");
-        if (credential.kind === "oauth") headers.authorization = `Bearer ${credential.token}`;
-        else if (this.kind === "gitea") headers.authorization = `token ${credential.token}`;
-        else headers["private-token"] = credential.token;
+        catch (error) { if (error instanceof RepositoryProviderError) throw error; throw new RepositoryProviderError("AUTHENTICATION_FAILED"); }
+        if (!credential) throw new RepositoryProviderError("AUTHENTICATION_FAILED");
+        if (credential.kind === "github-app") {
+            if (this.kind !== "github") throw new RepositoryProviderError("AUTHENTICATION_FAILED");
+            const { createGitHubInstallationToken } = await import("./github-app");
+            const token = await createGitHubInstallationToken(this.connection, credential);
+            headers.authorization = `Bearer ${token}`;
+            headers["x-github-api-version"] = "2022-11-28";
+        } else {
+            if (!/^[\x21-\x7e]+$/.test(credential.token)) throw new RepositoryProviderError("AUTHENTICATION_FAILED");
+            if (credential.kind === "oauth") headers.authorization = `Bearer ${credential.token}`;
+            else if (this.kind === "gitea") headers.authorization = `token ${credential.token}`;
+            else headers["private-token"] = credential.token;
+        }
         if (options.body) headers["content-type"] = "application/json";
         const signal = AbortSignal.timeout(this.timeoutMs);
         try {
@@ -144,6 +161,8 @@ export class ProviderHttp {
             }
             void res.body?.cancel().catch(() => undefined);
             const status = res.status;
+            if (status === 429 || this.kind === "github" && status === 403 && (res.headers.get("x-ratelimit-remaining") === "0" || res.headers.has("retry-after")))
+                throw new RepositoryProviderError("RATE_LIMITED", status, retryAfterSeconds(res.headers.get("retry-after")) ?? 60);
             throw new RepositoryProviderError(status === 401 ? "AUTHENTICATION_FAILED" : status === 403 ? "FORBIDDEN"
                 : status === 404 ? "NOT_ACCESSIBLE" : status === 409 ? "CONFLICT" : status === 429 ? "RATE_LIMITED"
                 : status >= 500 || status < 400 ? "REMOTE_UNAVAILABLE" : "REMOTE_REJECTED", status);

@@ -1,4 +1,5 @@
 import { Module } from "@nestjs/common";
+import { TypeOrmModule } from "@nestjs/typeorm";
 import { ConfigModule } from "@nestjs/config";
 import { McpController } from "./mcp.controller";
 import { McpService } from "./mcp.service";
@@ -13,6 +14,12 @@ import { CategoryModule } from "../category/category.module";
 import { SiteModule } from "../site/site.module";
 import { BuiltInContentService } from "./built-in-content.service";
 import { McpSkillService } from "./mcp-skill.service";
+import { DeployModule } from "../deploy/deploy.module";
+import { DeploymentOnboardingMcpService } from "./deployment-onboarding-mcp.service";
+import { ApplicationLifecycleMcpService } from "./application-lifecycle-mcp.service";
+import { PermModule } from "../perm/perm.module";
+import { RepositoryManagementMcpService } from "./repository-management-mcp.service";
+import { RepositoryManagementCommandEntity } from "../deploy/repositories/repository-management.entity";
 
 /**
  * MCP Server（@modelcontextprotocol/sdk 集成）。
@@ -22,9 +29,9 @@ import { McpSkillService } from "./mcp-skill.service";
  * 审计：每次 tools/call 记录审计日志（字段白名单 + 脱敏）。
  */
 @Module({
-    imports: [ConfigModule, OAuthModule, ManagedContentModule, OperationLogModule, AuthModule, ArticleModule, CategoryModule, SiteModule],
+    imports: [TypeOrmModule.forFeature([RepositoryManagementCommandEntity]), ConfigModule, OAuthModule, ManagedContentModule, OperationLogModule, AuthModule, ArticleModule, CategoryModule, SiteModule, DeployModule, PermModule],
     controllers: [McpController],
-    providers: [McpService, McpToolsRegistry, McpAuditService, BuiltInContentService, McpSkillService],
+    providers: [McpService, McpToolsRegistry, McpAuditService, BuiltInContentService, McpSkillService, ApplicationLifecycleMcpService, DeploymentOnboardingMcpService, RepositoryManagementMcpService],
     exports: [McpService, McpToolsRegistry],
 })
 export class McpModule {}

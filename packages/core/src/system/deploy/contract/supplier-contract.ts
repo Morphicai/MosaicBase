@@ -39,6 +39,16 @@ export interface SupplierCapabilities {
     pollBudgetPerMinute?: number;
 }
 
+export function projectTargetCapabilities(source: Partial<SupplierCapabilities>) {
+    return {
+        envInjection: source.envInjection === true, healthCheck: source.healthCheck === true,
+        rollback: source.rollback === true, failureSummary: true as const, persistentVolumes: source.persistentVolumes === true,
+        gitDeployKey: source.gitDeployKey === true, prebuiltImage: source.prebuiltImage === true, managedCloud: source.managedCloud === true,
+        ...(typeof source.pollBudgetPerMinute === "number" && Number.isSafeInteger(source.pollBudgetPerMinute)
+            && source.pollBudgetPerMinute >= 0 ? { pollBudgetPerMinute: source.pollBudgetPerMinute } : {}),
+    };
+}
+
 export interface SupplierTargetConfig {
     /** 供应商实例 baseUrl(fake driver 可为 "fake://local")。 */
     baseUrl: string;
@@ -46,6 +56,8 @@ export interface SupplierTargetConfig {
     token: string;
     /** Driver 专属实例布局(如 Coolify 的 project/server uuid),来自 Target 配置。 */
     config?: Record<string, unknown>;
+    /** Core-managed egress transport for setup-owned Targets. */
+    fetch?: typeof globalThis.fetch;
 }
 
 /**
@@ -72,6 +84,8 @@ export interface DeployInput {
     envs: Record<string, string>;
     /** 已批准的域名(未批准的域名根本不下发——暴露面治理 D13)。 */
     domains: string[];
+    /** Keep this approved Portal proxy host at its existing protocol and port. */
+    protectedProxyDomain?: string;
     volumes: DeployVolume[];
 }
 
@@ -95,6 +109,7 @@ export interface HandshakeReport {
     ok: boolean;
     /** 探活/权限探测/能力发现的失败原因(ok=false 时)。 */
     reason?: string;
+    retryAfter?: number;
     capabilities: SupplierCapabilities;
 }
 
@@ -104,6 +119,7 @@ export type DeploymentPhase = "legacy" | "submitting" | "queued" | "building" | 
 export interface SupplierDeploymentRead {
     state: "queued" | "building" | "succeeded" | "failed" | "cancelled" | "unknown";
     sourceRevision?: string;
+    applicationMatch?: "matched" | "mismatched" | "unconfirmed";
     consoleUrl?: string;
 }
 
@@ -112,13 +128,14 @@ export interface DeploySupplierDriver {
     readonly capabilities: SupplierCapabilities;
 
     /** 接入握手:探活 → 权限探测 → 能力发现。失败不留半成品。 */
+    onboardingConfig?(options: Readonly<Record<string, unknown>>): Record<string, unknown>;
     handshake(target: SupplierTargetConfig): Promise<HandshakeReport>;
 
     /** S1+S6:创建应用资源(不存在时)并返回句柄。 */
     ensureApp(target: SupplierTargetConfig, input: DeployInput, knownHandle?: DeployHandle): Promise<DeployHandle>;
 
     /** S1:触发一次部署,返回供应商侧部署引用。 */
-    deploy(target: SupplierTargetConfig, handle: DeployHandle, input: DeployInput): Promise<{ deploymentRef: string }>;
+    deploy(target: SupplierTargetConfig, handle: DeployHandle, input: DeployInput): Promise<{ deploymentRef: string; applicationBound?: boolean }>;
     readDeployment(target: SupplierTargetConfig, handle: DeployHandle, deploymentRef: string): Promise<SupplierDeploymentRead>;
 
     /** S5:部署后应用 URL 可查。 */
@@ -133,8 +150,10 @@ export interface DeploySupplierDriver {
     /** 配置更新(env/域名/卷变更后下发;域名只含已批准集合)。 */
     updateConfig(target: SupplierTargetConfig, handle: DeployHandle, input: DeployInput): Promise<void>;
 
-    /** S6:停止(保留资源)与移除。 */
+    /** S6:既有实例运行控制；start/restart 不得由 deploy 代替。 */
+    start(target: SupplierTargetConfig, handle: DeployHandle): Promise<void>;
     stop(target: SupplierTargetConfig, handle: DeployHandle): Promise<void>;
+    restart(target: SupplierTargetConfig, handle: DeployHandle): Promise<void>;
     remove(target: SupplierTargetConfig, handle: DeployHandle): Promise<void>;
 }
 

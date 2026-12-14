@@ -18,6 +18,7 @@ class UpdateRepositoryConnectionDto {
     @IsOptional() @IsBoolean() enabled?: boolean;
     @IsOptional() @IsString() @MinLength(1) @MaxLength(8192) credentialToken?: string;
     @IsOptional() @IsArray() @ArrayMaxSize(100) @IsString({ each: true }) operatorIds?: string[];
+    @IsOptional() @IsArray() @ArrayMinSize(1) @ArrayMaxSize(32) @IsString({ each: true }) @MaxLength(255, { each: true }) namespaces?: string[];
 }
 class CreateRepositoryDto {
     @IsString() @Matches(/^[1-9][0-9]{0,19}$/) namespaceId: string;

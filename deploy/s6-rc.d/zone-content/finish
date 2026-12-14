@@ -1,0 +1,8 @@
+#!/bin/bash
+# 进程退出后由 s6 调用。崩溃（非 0 退出）时退避 2s 再由 s6 重启，
+# 避免配置错误/迁移失败导致的无间隔重启刷屏。
+# s6 收到正常 down 信号时 $1 为 0，不延迟。
+if [ "${1:-0}" != "0" ]; then
+    echo "[s6] service crashed (exit $1), backing off 2s before restart" >&2
+    sleep 2
+fi

@@ -18,7 +18,10 @@ export const CONTENT_SCOPES = [
     "platform:content-model:activate",
 ] as const;
 export const SITE_SCOPES = ["platform:site:read", "platform:site:write"] as const;
-export const MCP_SCOPES = [...CONTENT_SCOPES, ...SITE_SCOPES] as const;
+export const DEPLOY_SCOPES = ["platform:deploy:read", "platform:deploy:write"] as const;
+export const DEPLOY_APPROVAL_SCOPE = "platform:deploy:approve";
+export const BOOTSTRAP_SCOPES = ["platform:deploy:bootstrap"] as const;
+export const MCP_SCOPES = [...CONTENT_SCOPES, ...SITE_SCOPES, ...DEPLOY_SCOPES, DEPLOY_APPROVAL_SCOPE, ...BOOTSTRAP_SCOPES] as const;
 
 export interface OAuthAccessContext {
     userId: string;
@@ -320,6 +323,15 @@ export class OAuthService implements OnModuleDestroy {
         if (token.aud) return (Array.isArray(token.aud) ? token.aud : [token.aud]).includes(this.resource);
         try { return token.resourceServer?.identifier() === this.resource; }
         catch { return false; }
+    }
+
+    async isSetupCallbackGrantCurrent(grantId: string, userId: string, clientId: string): Promise<boolean> {
+        const state = await this.currentGrantState(grantId);
+        if (!state || String(state.userId) !== userId || state.clientId !== clientId) return false;
+        try {
+            const scopes: unknown = JSON.parse(state.scopes);
+            return Array.isArray(scopes) && scopes.includes(BOOTSTRAP_SCOPES[0]);
+        } catch { return false; }
     }
 
     private async isGrantCurrent(grantId?: string): Promise<boolean> {

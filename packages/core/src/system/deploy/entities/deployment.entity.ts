@@ -11,6 +11,7 @@ const PRIMARY_TYPE = process.env.DATABASE_PROVIDER === "sqlite" || (!process.env
 @Entity("op_deployment")
 @Index(["appId", "targetId", "envName"])
 @Index(["activeKey"], { unique: true })
+@Index(["startedBy", "clientCommandId"], { unique: true })
 export class DeploymentEntity {
     @PrimaryGeneratedColumn({ type: PRIMARY_TYPE, name: "deployment_id" })
     deploymentId: string;
@@ -45,6 +46,19 @@ export class DeploymentEntity {
 
     @Column({ type: "text", nullable: true, name: "manifest_snapshot_json" })
     manifestSnapshotJson: string | null;
+
+    /** Key names only, including managed keys sent on attempts with an uncertain outcome. */
+    @Column({ type: "text", nullable: true, name: "managed_env_keys_json" })
+    managedEnvKeysJson: string | null;
+
+    @Column({ type: "varchar", length: 40, nullable: true, name: "expected_commit_sha" })
+    expectedCommitSha: string | null;
+
+    @Column({ type: "boolean", default: false, name: "supplier_acceptance_bound" })
+    supplierAcceptanceBound: boolean;
+
+    @Column({ type: "varchar", length: 64, nullable: true, name: "source_failure_code" })
+    sourceFailureCode: string | null;
 
     @Column({ type: "varchar", length: 128, nullable: true, name: "source_revision" })
     sourceRevision: string | null;
@@ -88,6 +102,20 @@ export class DeploymentEntity {
 
     @Column({ type: "varchar", length: 64, nullable: true, name: "started_by" })
     startedBy: string | null;
+
+    /** MCP recovery key, unique only within the submitting user; Admin/API rows remain null. */
+    @Column({ type: "varchar", length: 36, nullable: true, name: "client_command_id" })
+    clientCommandId: string | null;
+
+    /** SHA-256 over non-secret deployment command fields, never over resolved env or credentials. */
+    @Column({ type: "varchar", length: 64, nullable: true, name: "command_fingerprint" })
+    commandFingerprint: string | null;
+
+    @Column({ type: "datetime", nullable: true, name: "runtime_invalidated_at" })
+    runtimeInvalidatedAt: Date | null;
+
+    @Column({ type: "varchar", length: 255, nullable: true, name: "private_origin_url" })
+    privateOriginUrl: string | null;
 
     @CreateDateColumn({ type: "datetime", name: "created_at" })
     createdAt: Date;

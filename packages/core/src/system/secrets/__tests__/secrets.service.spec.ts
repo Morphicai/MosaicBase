@@ -1,7 +1,7 @@
 import "reflect-metadata";
 import { randomBytes } from "crypto";
 import { Connection, createConnection } from "typeorm";
-import { SecretsService, SecretActor } from "../secrets.service";
+import { SecretsService, SecretActor, SecretWriteConflictError, SECRET_GROUP_NAME_INDEX, isSecretGroupNameConflict } from "../secrets.service";
 import { SecretGroupEntity } from "../entities/secret-group.entity";
 import { SecretEntity } from "../entities/secret.entity";
 import { SecretValueEntity } from "../entities/secret-value.entity";
@@ -206,5 +206,112 @@ describe("SecretsService", () => {
         const { service } = makeService(ALL);
         await expect(service.writeInternal("bad ref", "default", "v", "c")).rejects.toThrow("INVALID_REF");
         await expect(service.writeInternal("deploy-env/GEN_X", "default", "", "c")).rejects.toThrow("INVALID_SECRET_VALUE");
+    });
+
+    it("冲突分类:只认 op_secret_group.name 的唯一冲突,其他 unique 不算可重试冲突", () => {
+        const secretIndex = new (require("typeorm").DefaultNamingStrategy)().indexName("op_secret", ["group_id", "key_name"]);
+        // PostgreSQL:分组名哈希索引名命中。
+        expect(isSecretGroupNameConflict({ driverError: { code: "23505", constraint: SECRET_GROUP_NAME_INDEX } })).toBe(true);
+        // PostgreSQL: 约束名命中分组名索引,但驱动明确指出它属于另一张表 —— 必须拒绝。
+        expect(isSecretGroupNameConflict({ driverError: { code: "23505", constraint: SECRET_GROUP_NAME_INDEX, table: "op_deploy_target" } })).toBe(false);
+        // 表名一致(含 schema 前缀)时仍命中。
+        expect(isSecretGroupNameConflict({ driverError: { code: "23505", constraint: SECRET_GROUP_NAME_INDEX, table: "op_secret_group" } })).toBe(true);
+        expect(isSecretGroupNameConflict({ driverError: { code: "23505", constraint: SECRET_GROUP_NAME_INDEX, table: "public.op_secret_group" } })).toBe(true);
+        // MySQL 8:约束名带 schema 前缀,只比对末段。
+        expect(isSecretGroupNameConflict({ driverError: { code: "ER_DUP_ENTRY", constraint: `mosaic.${SECRET_GROUP_NAME_INDEX}` } })).toBe(true);
+        // MySQL(mysql2 实际形态):不暴露 constraint 字段,sqlMessage 形如 Duplicate entry ... for key <q>table.index<q>。
+        const q = String.fromCharCode(39);
+        expect(isSecretGroupNameConflict({ driverError: { code: "ER_DUP_ENTRY",
+            message: `Duplicate entry ${q}deploy-targets${q} for key ${q}op_secret_group.${SECRET_GROUP_NAME_INDEX}${q}` } })).toBe(true);
+        expect(isSecretGroupNameConflict({ driverError: { code: "ER_DUP_ENTRY",
+            message: `Duplicate entry ${q}x${q} for key ${q}op_secret.${secretIndex}${q}` } })).toBe(false);
+        // SQLite:无 constraint 字段,按 message 里的 "table.column" 识别。
+        expect(isSecretGroupNameConflict({ code: "SQLITE_CONSTRAINT_UNIQUE", message: "UNIQUE constraint failed: op_secret_group.name" })).toBe(true);
+        // SQLite:必须精确匹配列集合 —— 复合索引、别表同名列、前缀相同的列、主键都不算分组名冲突。
+        expect(isSecretGroupNameConflict({ code: "SQLITE_CONSTRAINT_UNIQUE", message: "UNIQUE constraint failed: op_secret_group.name, op_secret_group.created_by" })).toBe(false);
+        expect(isSecretGroupNameConflict({ code: "SQLITE_CONSTRAINT_UNIQUE", message: "UNIQUE constraint failed: op_deploy_target.name" })).toBe(false);
+        expect(isSecretGroupNameConflict({ code: "SQLITE_CONSTRAINT_UNIQUE", message: "UNIQUE constraint failed: op_secret_group.name_suffix" })).toBe(false);
+        // SQLite:驱动给出未知 constraint 时不得再回落到 message 子串猜测。
+        expect(isSecretGroupNameConflict({ code: "SQLITE_CONSTRAINT_UNIQUE", constraint: "sqlite_autoindex_op_secret_group_2", message: "UNIQUE constraint failed: op_secret_group.name" })).toBe(false);
+        // MySQL:for key 指向别表的同名索引或本表无关索引,不得误判。
+        expect(isSecretGroupNameConflict({ driverError: { code: "ER_DUP_ENTRY",
+            message: `Duplicate entry ${q}deploy-targets${q} for key ${q}op_deploy_target.${SECRET_GROUP_NAME_INDEX}${q}` } })).toBe(false);
+        expect(isSecretGroupNameConflict({ driverError: { code: "ER_DUP_ENTRY",
+            message: `Duplicate entry ${q}x${q} for key ${q}op_secret_group.IDX_0000000000000000000000000000000000000${q}` } })).toBe(false);
+        expect(isSecretGroupNameConflict({ driverError: { code: "ER_DUP_ENTRY", message: "Duplicate entry without a key clause" } })).toBe(false);
+        // 其他 unique 一律 false:secret 键、value 版本、主键、不相关索引。
+        expect(isSecretGroupNameConflict({ driverError: { code: "23505", constraint: secretIndex } })).toBe(false);
+        expect(isSecretGroupNameConflict({ driverError: { code: "23505", constraint: "op_secret_value_pkey" } })).toBe(false);
+        expect(isSecretGroupNameConflict({ code: "SQLITE_CONSTRAINT_PRIMARYKEY", message: "UNIQUE constraint failed: op_secret_group.group_id" })).toBe(false);
+        expect(isSecretGroupNameConflict({ code: "SQLITE_CONSTRAINT_UNIQUE", message: "UNIQUE constraint failed: op_secret.key_name" })).toBe(false);
+        // 非 unique 错误与空值都不算冲突。
+        expect(isSecretGroupNameConflict(new Error("connection refused"))).toBe(false);
+        expect(isSecretGroupNameConflict(undefined)).toBe(false);
+    });
+
+    it("真实 SQLite 驱动错误:分组名冲突命中,同 ref 键冲突与主键冲突不命中", async () => {
+        const groups = connection.getRepository(SecretGroupEntity);
+        await groups.save(groups.create({ name: "deploy-targets", description: null, createdBy: null }));
+        // 真实 better-sqlite3 + TypeORM 包装后的错误形态(不是手造对象)。
+        const groupNameError = await groups.save(groups.create({ name: "deploy-targets", description: null, createdBy: null })).catch(error => error);
+        expect(String(groupNameError.message)).toMatch(/UNIQUE constraint failed/);
+        expect(isSecretGroupNameConflict(groupNameError)).toBe(true);
+
+        // 同一 ref 的 (group_id,key_name) 唯一冲突:真实形态下不得被误判为分组名冲突(否则会错误重试)。
+        const { service } = makeService(ALL);
+        await service.writeInternal("deploy-targets/SAME_KEY", "default", "v1", "fixture:a");
+        const secrets = connection.getRepository(SecretEntity);
+        const group = await groups.findOne({ where: { name: "deploy-targets" } });
+        const keyError = await secrets.save(secrets.create({ groupId: group!.groupId, keyName: "SAME_KEY", note: null, ownerType: null, ownerId: null }))
+            .catch(error => error);
+        expect(String(keyError.message)).toMatch(/UNIQUE constraint failed/);
+        expect(isSecretGroupNameConflict(keyError)).toBe(false);
+
+        // 主键冲突:同样不得命中。TypeORM save 带已有主键会走 UPDATE,故用原生 INSERT 显式复用主键。
+        const existing = await secrets.findOne({ where: { groupId: group!.groupId, keyName: "SAME_KEY" } });
+        const pkError = await connection.query(
+            "INSERT INTO op_secret (secret_id, group_id, key_name, label, note, owner_type, owner_id, created_by, created_at, updated_at) VALUES (?, ?, ?, NULL, NULL, NULL, NULL, NULL, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)",
+            [existing!.secretId, group!.groupId, "OTHER_KEY"],
+        ).catch(error => error);
+        expect(String(pkError.message)).toMatch(/UNIQUE constraint failed|PRIMARY KEY/);
+        expect(isSecretGroupNameConflict(pkError)).toBe(false);
+    });
+
+    it("自开事务:无关 unique 冲突原样传播、不重试、不包装", async () => {
+        const { service } = makeService(ALL);
+        // 注入点:让 transaction 包装器抛出一个真实的"无关 unique"错误(与 op_secret_group.name 无关),
+        // 断言它被原样抛出且只尝试一次,既不进入重试循环也不被包装成 SecretWriteConflictError。
+        const unrelated = Object.assign(new Error("duplicate key value violates unique constraint"), {
+            code: "23505", driverError: { code: "23505", constraint: "op_secret_value_pkey" },
+        });
+        const transactionSpy = jest.spyOn(service["values"].manager, "transaction");
+        transactionSpy.mockRejectedValueOnce(unrelated);
+        await expect(service.writeInternal("deploy-targets/TOKEN_INJECT", "default", "tok", "fixture:a"))
+            .rejects.toBe(unrelated);
+        // 关键断言:无关 unique 不得进入重试循环 —— transaction 只被调用一次。
+        expect(transactionSpy).toHaveBeenCalledTimes(1);
+        transactionSpy.mockRestore();
+    });
+
+    it("外部事务:无关 unique 冲突原样传播,不被包装成 SecretWriteConflictError", async () => {
+        const { service } = makeService(ALL);
+        // 外部事务内抛出与分组名无关的 unique:必须原样传播,不得包装成可重试冲突。
+        const unrelated = Object.assign(new Error("duplicate key value violates unique constraint"), {
+            code: "23505", driverError: { code: "23505", constraint: SECRET_GROUP_NAME_INDEX },
+        });
+        unrelated.driverError.constraint = "op_secret_value_pkey";
+        const rejected = await service.writeInternal("deploy-targets/TOKEN_TX", "default", "tok", "fixture:a", {
+            getRepository: () => ({ findOne: async () => undefined, save: async () => { throw unrelated; }, create: (row: unknown) => row }),
+        } as never).catch(error => error);
+        expect(rejected).toBe(unrelated);
+        expect(rejected).not.toBeInstanceOf(SecretWriteConflictError);
+        // 对照:外部事务里真正的分组名冲突仍应被包装,供调用方整体回滚后外层重试。
+        const groupConflict = Object.assign(new Error("duplicate key value violates unique constraint"), {
+            code: "23505", driverError: { code: "23505", constraint: SECRET_GROUP_NAME_INDEX },
+        });
+        const wrapped = await service.writeInternal("deploy-targets/TOKEN_TX", "default", "tok", "fixture:a", {
+            getRepository: () => ({ findOne: async () => undefined, save: async () => { throw groupConflict; }, create: (row: unknown) => row }),
+        } as never).catch(error => error);
+        expect(wrapped).toBeInstanceOf(SecretWriteConflictError);
     });
 });

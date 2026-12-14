@@ -42,7 +42,6 @@ const NAV_GROUPS = [
     label: "delivery",
     items: [
       { href: "/repositories", label: "repositories", icon: GitBranch, permission: "platform:deploy:read" },
-      { href: "/deploy-sources", label: "releaseSources", icon: GitBranch, permission: "platform:deploy:read" },
       { href: "/deploy-targets", label: "targets", icon: ServerCog, permission: "platform:deploy:read" },
       { href: "/deployments", label: "deployments", icon: Rocket, permission: "platform:deploy:read" },
     ],
