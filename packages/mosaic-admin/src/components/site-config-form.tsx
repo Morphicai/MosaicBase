@@ -1,8 +1,9 @@
 "use client";
 import { useEffect, useRef, useState, useTransition, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
+import Link from "next/link";
 import { ImagePlus, Save } from "lucide-react";
-import { useInterfaceText } from "@/components/providers";
+import { useInterfaceLocale, useInterfaceText } from "@/components/providers";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Button } from "@/components/ui/button";
@@ -24,12 +25,13 @@ import type { InterfaceKey } from "@/lib/interface-text";
 import { changeMetadataReference } from "@/lib/content-references";
 import type { ContentReferenceField as ReferenceSchema, ContentReferenceValue } from "@mosaic-base/site-contract";
 
-type Props = { initial: ManagedSiteConfig; canWrite: boolean; canReadMedia: boolean; canUploadMedia: boolean; homePanel?: ReactNode; startOnHome?: boolean; extensionSchema?: SystemContentFields };
+type Props = { initial: ManagedSiteConfig; canWrite: boolean; canReadMedia: boolean; canUploadMedia: boolean; homePanel?: ReactNode; startOnHome?: boolean; showNavigation?: boolean; extensionSchema?: SystemContentFields };
 type Section = "brand" | "home" | "seo" | "languages" | "extensions";
 const emptyCopy = (): LocalizedCopy => ({ name: "", description: "", seo: { title: "", description: "" } });
 
-export function SiteConfigForm({ initial, canWrite, canReadMedia, canUploadMedia, homePanel, startOnHome, extensionSchema }: Props) {
+export function SiteConfigForm({ initial, canWrite, canReadMedia, canUploadMedia, homePanel, startOnHome, showNavigation, extensionSchema }: Props) {
   const text = useInterfaceText();
+  const zh = useInterfaceLocale() === "zh-CN";
   const router = useRouter();
   const [config, setConfig] = useState<SiteConfig>(() => structuredClone(initial.config));
   const [extensions, setExtensions] = useState(initial.extensions);
@@ -176,9 +178,10 @@ export function SiteConfigForm({ initial, canWrite, canReadMedia, canUploadMedia
           <h2 className="text-2xl font-semibold tracking-tight">{text("admin.ui.sitesettings")}</h2>
           <p className="text-sm text-muted-foreground">{text(onHome ? "admin.homecopy.description" : "admin.ui.generalbrandseoandlanguagesettingsmanage")}</p>
         </div>
-        {!onHome && <div className="flex flex-wrap gap-2">
-          <Button ref={saveButton} size="sm" onClick={save} disabled={!canWrite || pending || conflict}><Save className="size-4" />{pending ? text("admin.ui.saving") : text("admin.ui.saveall")}</Button>
-        </div>}
+        <div className="flex flex-wrap gap-2">
+          {showNavigation && <Button asChild size="sm" variant="outline"><Link href="/site/navigation">{zh ? "导航菜单" : "Navigation menu"}</Link></Button>}
+          {!onHome && <Button ref={saveButton} size="sm" onClick={save} disabled={!canWrite || pending || conflict}><Save className="size-4" />{pending ? text("admin.ui.saving") : text("admin.ui.saveall")}</Button>}
+        </div>
       </div>
       {!onHome && error && <Alert variant="destructive"><AlertDescription>{text(error)}</AlertDescription></Alert>}
       {!onHome && conflict && <div className="flex flex-wrap gap-2"><Button ref={compareButton} variant="outline" disabled={pending} onClick={compare}>{text("admin.content.comparelatest")}</Button><Button variant="outline" disabled={pending} onClick={() => { setConflict(false); setError(""); }}>{text("admin.site.previewagain")}</Button></div>}

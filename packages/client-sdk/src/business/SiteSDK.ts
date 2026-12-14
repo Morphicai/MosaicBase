@@ -8,6 +8,8 @@
 
 import {
     parseResolvedSiteConfig,
+    parsePublicSiteMenu,
+    type SiteMenuLink,
     type ResolvedSiteConfig,
 } from "@mosaic-base/site-contract";
 import type { HttpReader } from "@mosaic-base/shell";
@@ -45,6 +47,15 @@ export class SiteSDK {
                 { status: 502 },
             );
         return parseResolvedSiteConfig(response.data);
+    }
+
+    /** Read the ordered, localized site menu. null indicates that the site uses its default navigation. */
+    async getMenu(language?: string): Promise<SiteMenuLink[] | null> {
+        const response = await this.httpService.get<{ code: number; data: unknown }>(
+            "/public/site/menu", language ? { params: { language } } : {},
+        );
+        if (response?.code !== 200) throw new Error("Invalid public site menu response");
+        return parsePublicSiteMenu(response.data);
     }
 
     async getExtensions(): Promise<Record<string, string | number | boolean>> {

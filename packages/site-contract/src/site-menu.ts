@@ -1,0 +1,72 @@
+import { canonicalLanguageTag } from "./index";
+import { isPublicTextReference, type TextReference } from "./text-reference";
+
+export const SITE_MENU_LIMIT = 100;
+export const SITE_MENU_LABEL_LIMIT = 100;
+export const SITE_MENU_LINK_LIMIT = 2048;
+
+export interface SiteMenuLink {
+    href: string;
+    label: string;
+    labelLocale?: string;
+}
+
+export interface SiteMenuItem {
+    href: string;
+    label: string;
+    labelReference?: TextReference;
+}
+
+export function parseSiteMenuHref(value: unknown): string {
+    if (typeof value !== "string") throw new Error("Invalid site menu link");
+    const href = value.trim();
+    if (!href || href.length > SITE_MENU_LINK_LIMIT || /[\\\u0000-\u0020\u007f]/.test(href)) {
+        throw new Error("Invalid site menu link");
+    }
+    if (href.startsWith("/") && !href.startsWith("//")) return href;
+    if (!/^https:\/\//i.test(href)) throw new Error("Invalid site menu link");
+    const url = new URL(href);
+    if (url.protocol !== "https:" || !url.hostname || url.username || url.password) {
+        throw new Error("Invalid site menu link");
+    }
+    return href;
+}
+
+function object(value: unknown, keys: string[]): Record<string, unknown> {
+    if (!value || typeof value !== "object" || Array.isArray(value) ||
+        Object.keys(value).some(key => !keys.includes(key))) throw new Error("Invalid site menu item");
+    return value as Record<string, unknown>;
+}
+
+function itemList<T extends { href: string }>(value: unknown, parse: (item: unknown) => T): T[] {
+    if (!Array.isArray(value) || value.length > SITE_MENU_LIMIT) throw new Error("Invalid site menu");
+    const items = value.map(parse);
+    if (new Set(items.map(item => item.href)).size !== items.length) throw new Error("Duplicate site menu link");
+    return items;
+}
+
+export function parseSiteMenuItems(value: unknown): SiteMenuItem[] {
+    return itemList(value, input => {
+        const { href, label, labelReference } = object(input, ["href", "label", "labelReference"]);
+        if (typeof label !== "string" || label.length > SITE_MENU_LABEL_LIMIT ||
+            (!label.trim() && !labelReference) ||
+            (labelReference !== undefined && !isPublicTextReference(labelReference, SITE_MENU_LABEL_LIMIT))) {
+            throw new Error("Invalid site menu label");
+        }
+        return { href: parseSiteMenuHref(href), label: label.trim(), ...(labelReference && { labelReference }) };
+    });
+}
+
+export function parsePublicSiteMenu(value: unknown): SiteMenuLink[] | null {
+    const { items } = object(value, ["items"]);
+    return items === null ? null : itemList(items, input => {
+        const { href, label, labelLocale } = object(input, ["href", "label", "labelLocale"]);
+        if (typeof label !== "string" || !label.trim() || label.length > SITE_MENU_LABEL_LIMIT ||
+            (labelLocale !== undefined && !canonicalLanguageTag(labelLocale))) throw new Error("Invalid public site menu label");
+        return {
+            href: parseSiteMenuHref(href),
+            label: label.trim(),
+            ...(typeof labelLocale === "string" && { labelLocale }),
+        };
+    });
+}

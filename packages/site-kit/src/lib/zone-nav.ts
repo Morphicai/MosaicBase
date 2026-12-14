@@ -1,4 +1,5 @@
 import { cache } from 'react';
+import { BaseHttpService, SiteSDK } from '@mosaic-base/client-sdk';
 import { apiBaseUrl, withPublicSdk } from '../platform/server';
 import { concreteZoneEntryPath, navItemsFromZoneRoutes, type NavItem, type ZoneRouteRow } from './nav';
 
@@ -36,6 +37,12 @@ export const fetchZoneNav = cache(async (text: Parameters<typeof navItemsFromZon
     return navItemsFromZoneRoutes(rows.map(row => row.menuTitleReference
         ? { ...row, resolvedMenuTitle: resolved[index++] ?? undefined }
         : row), text, true, copy);
+});
+
+/** The menu uses the public SDK and can be read by independently deployed applications. */
+export const fetchSiteMenu = cache(async (language: string) => {
+    const sdk = new SiteSDK(new BaseHttpService({ baseURL: apiBaseUrl(), withCredentials: false, timeout: 3000 }));
+    return sdk.getMenu(language);
 });
 
 /** Sitemap lists concrete registered entry paths, without inventing locale or article URLs. */

@@ -1,7 +1,7 @@
 import type { UiText } from './ui-text';
 import { parseRoutePattern } from '@mosaic-base/common';
 import { isPrivatePath } from './private-paths';
-import type { PublicSiteCopy, PublicSiteCopyKey } from '@mosaic-base/site-contract';
+import { PUBLIC_SITE_NAMESPACE, publicSiteCopy, type PublicSiteCopy, type PublicSiteCopyKey, type SiteMenuItem } from '@mosaic-base/site-contract';
 import type { ResolvedText, TextReference } from '@mosaic-base/site-contract';
 
 /**
@@ -63,9 +63,9 @@ export function concreteZoneEntryPath(raw: string): string | null {
     return isPrivatePath(path) ? null : path;
 }
 
-export function navItemsFromZoneRoutes(rows: ReadonlyArray<ZoneRouteRow>, text: UiText, concrete = false, copy?: PublicSiteCopy): NavItem[] {
+function selectZoneNav(rows: ReadonlyArray<ZoneRouteRow>, text: UiText, concrete: boolean, copy?: Partial<PublicSiteCopy>) {
     const seen = new Set<string>();
-    const items: Array<{ item: NavItem; order: number; root: string }> = [];
+    const items: Array<{ item: NavItem; order: number; root: string; labelReference?: TextReference; labelKey?: PublicSiteCopyKey }> = [];
     for (const row of rows) {
         const root = namespaceRoot(row.pathPattern);
         const href = concrete ? concreteZoneEntryPath(row.pathPattern) : root && `/${root}`;
@@ -86,9 +86,29 @@ export function navItemsFromZoneRoutes(rows: ReadonlyArray<ZoneRouteRow>, text: 
                 ...(publication && href === '/' + publication && { publication }),
                 ...(labelLocale && { labelLocale }),
             },
+            labelReference: row.menuTitleReference,
+            labelKey: zone?.label ?? (root === 'blog' ? 'nav.blog' : undefined),
             order: row.sortOrder ?? 100,
             root,
         });
     }
-    return items.sort((a, b) => a.order - b.order || a.root.localeCompare(b.root)).map((entry) => entry.item);
+    return items.sort((a, b) => a.order - b.order || a.root.localeCompare(b.root));
+}
+
+export function navItemsFromZoneRoutes(rows: ReadonlyArray<ZoneRouteRow>, text: UiText, concrete = false, copy?: PublicSiteCopy): NavItem[] {
+    return selectZoneNav(rows, text, concrete, copy).map(entry => entry.item);
+}
+
+export function siteMenuDraftFromZoneRoutes(rows: ReadonlyArray<ZoneRouteRow>, text: UiText, locale: string): SiteMenuItem[] {
+    const copy: Partial<PublicSiteCopy> = {};
+    for (const key of Object.keys(publicSiteCopy) as PublicSiteCopyKey[]) {
+        copy[key] = publicSiteCopy[key][locale === 'zh-CN' ? 1 : 0];
+    }
+    return selectZoneNav(rows, text, true, copy).map(({ item, labelKey, labelReference }) => {
+        const reference = labelReference ?? (labelKey ? {
+            kind: 'message' as const, namespace: PUBLIC_SITE_NAMESPACE, key: labelKey,
+            fallback: { text: item.label, locale },
+        } : undefined);
+        return { href: item.href, label: item.label, ...(reference && { labelReference: reference }) };
+    });
 }

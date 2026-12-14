@@ -19,7 +19,7 @@ Use `appKey` as the identity declared by the application. Core binds it to a reg
 
 | Content | Ownership and how it is consumed |
 | --- | --- |
-| Pages, fixed navigation, business interaction | The application owns them. Do not push personalized layout into shared site configuration. |
+| Pages, application-local navigation, business interaction | The application owns them. Do not push personalized layout into shared site configuration. |
 | Public site, articles, entries | Read through the business SDK. SSR uses an absolute API URL, the public client is anonymous, requests memoize per request; entry caching is an application choice. |
 | User login and identity | Separate AuthSDK/AuthUI; the server-side client is created per request. Application resources declare their own project/directory scope. |
 | Business tables and migrations | The application's own database. The application owns persistence, versioning and idempotent install; it never connects to platform tables or another business database. |
@@ -52,7 +52,7 @@ Creating a catalog entry registers a new row and refuses to overwrite an existin
 - `GET /api/system/services` returns each row's `id` and `configurationRevision`. Edits, enable/disable, delete and Gateway rollback must send the `expectedServiceId` and `expectedRevision` you saw. On success use the returned revision; on 409 keep your input and re-read the row — never auto-latest the revision at submit time to dodge the conflict. Approving or rejecting a declaration additionally requires the `pendingFingerprint` you saw, sent as `expectedFingerprint`. Health results, pull timestamps and install observations do not advance the configuration revision.
 - **Services** shows one row per registered application or service, with a trust badge next to its identity. Search by name or ID, combine trust, integration and health filters, and sort by name or trust level. The row separates enabled/disabled state, health and declaration issues; open it to see effective entrances, recent checks, grants, declared capabilities, verified MF releases and related events. Gateway-owned child records are shown under their owner. **MF capability registry** is a secondary entry for viewing releases across applications.
 - **Add application** discovers a URL and opens its pending details. **Register manually** is available in the same dialog for services that do not publish a declaration. Choose **Edit** on a row to change manual settings or adjust a declared application's source and grants. After changing a source, the old configuration remains live until the new declaration is approved; deployment-managed sources are edited in deployment. **Disable integration** blocks Mosaic entrances without stopping the container or switching the MF release.
-- To localize an entrance, use **Menu name** in the service editor or row menu. The field accepts direct text or a reference chosen from **Translations** using the `{}` button. Clearing an override restores the application’s declared label. Reusing a translation in a public navigation item and an Admin embed menu lets you update both from **Translations**. Each entrance retains its path, order, enabled status and permissions. A public change to the directory can take up to 60 seconds to appear in navigation. [Translation references](TRANSLATIONS.md#text-references)
+- Use **Menu name** in the service editor to localize the Admin entrance. The field accepts direct text or a reference from **Translations**. [Translation references](TRANSLATIONS.md#text-references)
 - Repeating the same application key and normalized origin opens the existing record. A discovery origin belongs to one application; manual entries cannot use an origin already claimed by a declaration. If a manually registered entry already uses that origin, discovery reports the conflict instead of creating or overwriting a service.
 - `POST /api/system/service-applications/:appId/diagnose` runs the existing bounded health/manifest checks against explicitly related registered targets (concurrency 3, 15-second total budget, 3-second per stage). It returns staged results plus safe next steps. It accepts no arbitrary URL, runs no remote MF inside Core, writes no business data, and its immediate results are not written back to the probe panel.
 - `GET /api/system/services/:key/impact` returns a static single-entry impact projection (explicitly related applications and `gatewayTargets` that reference it, plus the check time) together with the `configurationRevision`/`serviceId` baseline needed to confirm. Confirming after the target changed is rejected with 409. The admin service workspace exposes this as a read-only operations dialog, and the service catalog's enable/rollback/delete confirmations show the same impact preview before submit.
@@ -61,6 +61,12 @@ Creating a catalog entry registers a new row and refuses to overwrite an existin
 The [service workspace image acceptance](../scripts/service-workspace-image-acceptance.mjs) covers discovery, duplicate lookup,
 source changes, runtime state, MF selection, and stopping/restoring access in Edge. It uses a fresh Compose project
 with the local `mosaic-services-check-<service>:local` images (or the image overrides at the top of the script).
+
+## Public site navigation
+
+Open **Sites → Navigation menu** to edit the shared header links and their order. The first draft includes existing public links such as Blog. To add an approved application, enter its public path, for example `/marketing`. External links use HTTPS. Removing a menu item leaves the approved route accessible.
+
+Use `SiteSDK.getMenu(language)` to read the published list and pass it as `menu` to the shared `SiteLayout`. A `null` value uses the application's existing navigation. An empty list hides the header links.
 
 ## Adding an application
 

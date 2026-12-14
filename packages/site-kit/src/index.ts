@@ -14,4 +14,4 @@ export * from './lib/site-icons';
 export * from './lib/language-alternates';
 export * from './lib/private-paths';
 export * from './lib/auth-return-path';
-export { navItemsFromZoneRoutes, type NavItem, type ZoneRouteRow } from './lib/nav';
+export { navItemsFromZoneRoutes, siteMenuDraftFromZoneRoutes, type NavItem, type ZoneRouteRow } from './lib/nav';

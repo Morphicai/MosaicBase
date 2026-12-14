@@ -53,6 +53,7 @@ import { ShortLinkModule } from "./system/short-link/short-link.module";
 import { SecretsModule } from "./system/secrets/secrets.module";
 import { DeployModule } from "./system/deploy/deploy.module";
 import { ClientUserModule } from "./business/client-user/client-user.module";
+import { SiteMenuModule } from "./system/site/site-menu.module";
 import { SiteModule } from "./system/site/site.module";
 import { SetupModule } from "./system/setup/setup.module";
 import { GatewayModule } from "./system/gateway/gateway.module";
@@ -244,6 +245,7 @@ import { existsSync } from "fs";
         // 系统安装模块
         SetupModule,
         SiteModule,
+        SiteMenuModule,
         GatewayModule,
         WorkbenchModule,
     ],

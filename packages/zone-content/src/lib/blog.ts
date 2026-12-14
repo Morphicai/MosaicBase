@@ -1,7 +1,7 @@
 import 'server-only';
 import { cache } from 'react';
 import { headers } from 'next/headers';
-import { readSiteLocale, getChromeSite, fetchZoneNav, getDefaultLanguage, getSite, publicSiteText, withPublicSdk } from '@mosaic-base/site-kit/server';
+import { readSiteLocale, getChromeSite, fetchZoneNav, fetchSiteMenu, getDefaultLanguage, getSite, publicSiteText, withPublicSdk } from '@mosaic-base/site-kit/server';
 import { uiText } from '@mosaic-base/site-kit';
 import { localizedCategory } from '@mosaic-base/site-contract';
 import type { Article } from '@mosaic-base/client-sdk';
@@ -13,12 +13,13 @@ export const blogPreference = cache(async () => readSiteLocale(await headers()))
 export const readContentChrome = cache(async (fixedLanguage?: string) => {
   const preference = await blogPreference();
   const language = fixedLanguage ?? preference.locale;
-  const [site, copy] = await Promise.all([
+  const [site, copy, menu] = await Promise.all([
     getChromeSite(language),
     publicSiteText(language),
+    fetchSiteMenu(language).catch(() => null),
   ]);
   const nav = await fetchZoneNav(uiText(language), copy, language).catch(() => []);
-  return { site, nav, preference, language, copy };
+  return { site, nav, menu, preference, language, copy };
 });
 
 export const blogCategory = () => process.env.MOSAIC_CONTENT_BLOG_CATEGORY?.trim();

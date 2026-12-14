@@ -3,7 +3,7 @@
 import { useRouter } from 'next/navigation';
 import { createContext, useContext, useEffect, useRef, useState, useTransition } from 'react';
 import { useLocale, useSiteRuntime } from '../../platform/browser';
-import type { PublicSiteCopy, ResolvedSiteConfig } from '@mosaic-base/site-contract';
+import type { PublicSiteCopy, ResolvedSiteConfig, SiteMenuLink } from '@mosaic-base/site-contract';
 import type { LocaleSnapshot } from '@mosaic-base/shell';
 import { DropdownMenu } from 'radix-ui';
 import { Check, ChevronDown, Languages, Monitor, Moon, Sun } from 'lucide-react';
@@ -25,6 +25,7 @@ export default function SiteLayout({
   children,
   site,
   nav = [],
+  menu,
   preference,
   language,
   copy,
@@ -37,6 +38,7 @@ export default function SiteLayout({
   site: ResolvedSiteConfig | null;
   /** 注册数据驱动的全局导航(服务端取好传入,随业务启停联动)。 */
   nav?: readonly NavItem[];
+  menu?: readonly SiteMenuLink[] | null;
   preference: LocaleSnapshot;
   language: string;
   copy: PublicSiteCopy;
@@ -108,7 +110,7 @@ export default function SiteLayout({
   return (
     <>
       <a className="site-skip-link" href="#site-main"><SiteText copy={copy} label="nav.skipMain" /></a>
-      <SiteHeader site={site} language={language} nav={nav} copy={copy} languageControl={<>{languageControl}<SiteAppearance copy={copy} /></>}
+      <SiteHeader site={site} language={language} nav={menu ?? nav} copy={copy} languageControl={<>{languageControl}<SiteAppearance copy={copy} /></>}
         canSignIn={canSignIn} />
       {failed && <p role="alert" className="site-container pt-3 text-sm text-muted-foreground">
         {copy['site.switchError']}{' '}

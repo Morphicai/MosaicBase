@@ -12,6 +12,7 @@ import { runIndependentAppAcceptance } from './independent-app-acceptance.mjs';
 import { runContentAcceptance } from './content-acceptance.mjs';
 import { runMediaAcceptance } from './media-acceptance.mjs';
 import { runSiteAcceptance } from './site-acceptance.mjs';
+import { runSiteMenuAcceptance } from './site-menu-acceptance.mjs';
 import { runI18nAcceptance } from './i18n-acceptance.mjs';
 import { runAuthManagementAcceptance } from './auth-acceptance.mjs';
 import { runServiceGovernanceAcceptance } from './service-governance-acceptance.mjs';
@@ -47,8 +48,22 @@ async function chooseLanguage(page,language){await page.getByRole('combobox',{na
 async function startSiteFixture(portalOrigin, apiPort, context) {
   const cookie = (await context.cookies()).find(item => item.name === 'mosaic_admin_session');
   const raw = decodeURIComponent(cookie.value), token = raw.startsWith('Bearer ') ? raw : 'Bearer ' + raw;
-  siteFixture = await provisionDefaultSite({ apiUrl: `http://127.0.0.1:${apiPort}/api`, token, origin: portalOrigin,
-    getIdentity: serviceKey => command({ action: 'service-identity', serviceKey }) });
+  const apiUrl = `http://127.0.0.1:${apiPort}/api`;
+  const getIdentity = serviceKey => command({ action: 'service-identity', serviceKey });
+  if (process.env.MOSAIC_ACCEPTANCE_PHASE === 'menu') {
+    const serviceKey = 'mosaic-default-site';
+    const response = await fetch(apiUrl + '/system/services', {
+      method: 'POST', headers: { Authorization: token, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ key: serviceKey, name: 'Default application', baseUrl: portalOrigin,
+        healthPath: '/api/health', entryType: 'none', grants: ['shell-config:read'], enabled: true }),
+    });
+    assert.equal((await response.json()).code, 200, 'Register the site fixture with the global MF registry');
+    const identity = await getIdentity(serviceKey);
+    siteFixture = { environment: { MOSAIC_API_URL: apiUrl, MOSAIC_APP_ID: serviceKey,
+      MOSAIC_SERVICE_KEY: serviceKey, MOSAIC_SERVICE_IDENTITY_SECRET: identity.secret }, close: () => {} };
+  } else {
+    siteFixture = await provisionDefaultSite({ apiUrl, token, origin: portalOrigin, getIdentity });
+  }
   portal = spawn(process.execPath, [join(root, 'packages/portal/dist/main.js'), '--dev'], {
     cwd: root, env: { ...process.env, ...siteFixture.environment, PORT: new URL(portalOrigin).port, MOSAIC_LISTEN_HOST: '127.0.0.1', MOSAIC_SITE_OUTPUT_DIR: outputFolder }, stdio: ['ignore', 'pipe', 'pipe'],
   });
@@ -65,7 +80,7 @@ async function startSiteFixture(portalOrigin, apiPort, context) {
 try {
   const apiPort = await ready;
   let contentPortalOrigin;
-  if(['content','media','site','i18n','app'].includes(process.env.MOSAIC_ACCEPTANCE_PHASE)) {
+  if(['content','media','site','i18n','app','menu'].includes(process.env.MOSAIC_ACCEPTANCE_PHASE)) {
     const port=await freePort(); contentPortalOrigin=`http://127.0.0.1:${port}`;
   }
   const adminPort = await freePort();
@@ -84,7 +99,7 @@ try {
   admin = spawn(process.execPath,[requireAdmin.resolve('next/dist/bin/next'),production?'start':'dev','-p',String(adminPort),'-H','127.0.0.1'],{cwd:join(root,'packages/mosaic-admin'),env:adminEnv,stdio:['ignore','pipe','pipe']});
   admin.stdout.on('data',data=>writeFileSync(join(artifacts,'admin-runtime.log'),data,{flag:'a',mode:0o600}));admin.stderr.on('data',data=>writeFileSync(join(artifacts,'admin-runtime.log'),data,{flag:'a',mode:0o600}));
   for(let i=0;i<120;i++){try{const r=await fetch(origin+'/setup',{signal:AbortSignal.timeout(2000)});if(r.ok)break;}catch{}await new Promise(r=>setTimeout(r,500));}
-  browser=await chromium.launch({headless:true,...(['deploy','bootstrap-defaults','services'].includes(process.env.MOSAIC_ACCEPTANCE_PHASE)?{channel:'msedge'}:{})});
+  browser=await chromium.launch({headless:true,...(['deploy','bootstrap-defaults','services','menu'].includes(process.env.MOSAIC_ACCEPTANCE_PHASE)?{channel:'msedge'}:{})});
   const context=await browser.newContext({viewport:{width:1440,height:1000}});const page=await context.newPage();page.setDefaultTimeout(60000);
   const errors=[];page.on('pageerror',e=>errors.push(e.message));page.on('console',message=>{if(message.type()==='error')console.error('Browser error: '+message.text());if(/hydrated|Hydration failed/.test(message.text()))errors.push(message.text());});
   const password=requireApi(process.env.MOSAIC_ACCEPTANCE_COMPILED==='true'?'./dist/src/shared/testing/credentials.js':'./src/shared/testing/credentials.ts').TEST_ADMIN_PASSWORD;
@@ -96,7 +111,12 @@ try {
   await page.locator('input[name="account"]').fill('admin');await page.locator('input[name="password"]').fill(password);
   await page.getByRole('button',{name:'登录',exact:true}).click();await page.waitForURL(origin+'/');
   if(contentPortalOrigin) await startSiteFixture(contentPortalOrigin,apiPort,context);
-  if(process.env.MOSAIC_ACCEPTANCE_PHASE==='deploy') {
+  if(process.env.MOSAIC_ACCEPTANCE_PHASE==='menu') {
+    await runSiteMenuAcceptance({ page, browser, origin, portalOrigin: contentPortalOrigin, chooseLanguage, check });
+    assert.deepEqual(errors, []);
+    writeFileSync(join(artifacts,'result.json'),JSON.stringify({checks,artifacts},null,2));
+    console.log('Artifacts: '+artifacts);
+  } else if(process.env.MOSAIC_ACCEPTANCE_PHASE==='deploy') {
     await runDeploymentAcceptance({ page, browser, origin, apiPort, password, command, check, artifacts });
     assert.deepEqual(errors,[]);
     writeFileSync(join(artifacts,'result.json'),JSON.stringify({checks,artifacts},null,2));

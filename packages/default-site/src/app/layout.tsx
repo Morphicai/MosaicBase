@@ -7,7 +7,7 @@ import { HarnessScript } from '@harness-fe/next';
 import { SiteRuntime } from '@mosaic-base/site-kit/browser';
 import { AppRootsProvider, SiteLayout, ThemeProvider } from '@mosaic-base/site-kit/ui';
 import { buildRootMetadata } from '@mosaic-base/site-kit/server';
-import { fetchZoneNav, publicSiteText } from '@mosaic-base/site-kit/server';
+import { fetchSiteMenu, fetchZoneNav, publicSiteText } from '@mosaic-base/site-kit/server';
 import { uiText, writingDirection } from '@mosaic-base/site-kit';
 import { BRAND_NAME } from "@mosaic-base/brand";
 import { getSitePresentation } from '../lib/request-locale';
@@ -41,9 +41,10 @@ export default async function RootLayout({
   ]);
   const bootstrap = host?.browser;
   const copy = await publicSiteText(language);
-  const [authResult, nav] = await Promise.all([
+  const [authResult, nav, menu] = await Promise.all([
     host?.node.bindings['auth.client'] && (requiresSession || requiresConfig) ? getSiteAuth(requiresConfig) : null,
     bootstrap ? fetchZoneNav(uiText(language), copy, language).catch(() => []) : [],
+    bootstrap ? fetchSiteMenu(language).catch(() => null) : null,
   ]);
   const session = authResult?.session, publicConfig = authResult?.publicConfig;
   const initialState: AuthState = !session
@@ -64,7 +65,7 @@ export default async function RootLayout({
           {/* On a new installation Core does not issue a Shell bootstrap until Setup is complete. */}
           <AppRootsProvider roots={['', 'auth', 'profile']}>
             {bootstrap ? <SiteRuntime bootstrap={bootstrap} realmKey={realmKey} initialState={initialState} initialConfig={publicConfig?.data || undefined} initialLocale={preference} defaultLanguage={language} languageFromUrl={false}>
-              {pagePath.startsWith('/auth/login-embed') ? <main>{children}</main> : <SiteLayout site={site} nav={nav} preference={preference} language={language} copy={copy}
+              {pagePath.startsWith('/auth/login-embed') ? <main>{children}</main> : <SiteLayout site={site} nav={nav} menu={menu} preference={preference} language={language} copy={copy}
                 canSetLocale={bootstrap.modules[bootstrap.bindings['platform.locale']]?.enabled === true}
                 canSignIn={bootstrap.modules[bootstrap.bindings['auth.client']]?.enabled === true}>
                 {children}

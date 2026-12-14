@@ -241,6 +241,10 @@ export async function handleApi(request: Request, route: string): Promise<Respon
       requirePerm(user, FILE_READ);
       return json(await mediaList(token!, new URL(request.url).searchParams));
     }
+    if (route === "site/menu" && method === "GET") {
+      requirePerm(user, "platform:document:read");
+      return json(await core("site/menu", token!));
+    }
     if (route === "site" && method === "GET") {
       requirePerm(user, "platform:document:read");
       return json(await siteGet(token!));
@@ -417,6 +421,10 @@ export async function handleApi(request: Request, route: string): Promise<Respon
       return json({ ok: true }, 200, sessionHeader("", 0));
     }
 
+    if (route === "site/menu" && method === "PUT") {
+      requirePerm(user, "platform:document:write");
+      return json(await core("site/menu", token!, "PUT", body));
+    }
     if (route === "site" && method === "PUT") {
       requirePerm(user, "platform:document:write");
       return json(await siteUpdate(token!, body));

@@ -92,6 +92,6 @@ export default async function SitePage({ searchParams }: { searchParams: Promise
   }
 
   return <SiteConfigForm initial={config} canWrite={has("platform:document:write")} extensionSchema={extensionSchema}
-    homePanel={homePanel} startOnHome={startOnHome}
+    homePanel={homePanel} startOnHome={startOnHome} showNavigation
     canReadMedia={canReadMedia} canUploadMedia={has("platform:file:write")} />;
 }

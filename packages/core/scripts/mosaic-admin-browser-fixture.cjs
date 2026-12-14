@@ -28,6 +28,12 @@ process.env.JWT_SECRET = crypto.randomBytes(32).toString("hex");
 process.env.SERVICE_TOKEN_SECRET = crypto.randomBytes(32).toString("hex");
 // Scoped v1 manifest reads use the authenticated internal Gateway path.
 process.env.MOSAIC_INTERNAL_CALL_SECRET = crypto.randomBytes(32).toString("hex");
+const siteMenuAcceptance = process.env.MOSAIC_ACCEPTANCE_PHASE === "menu";
+if (siteMenuAcceptance) {
+    process.env.MOSAIC_MF_WORKSPACE_ROOT = path.resolve(__dirname, "../../..");
+    process.env.MOSAIC_MF_STORE = path.join(mediaRoot, "mf-artifacts");
+    delete process.env.MOSAIC_MF_OFFICIAL_ROOT;
+}
 process.env.BACKUP_ENCRYPTION_SECRET = crypto.randomBytes(32).toString("hex");
 process.env.LOG_DIR = path.join(retainedDirectory || os.tmpdir(), "mosaic-admin-browser-log-" + process.pid);
 const { Test } = require("@nestjs/testing");
@@ -68,6 +74,12 @@ async function start(port = 0) {
         row.key.startsWith("audit-") ? originalReconcile(row, options) : {};
     app = module.createNestApplication(undefined, { bodyParser: false });
     app.useLogger(false);
+    if (siteMenuAcceptance) {
+        const { mountRegistryAssets } = requireCore("system/federation/registry-assets");
+        const { CapabilityRegistry } = requireCore("system/federation/capability-registry.service");
+        const { CapabilityArtifacts } = requireCore("system/federation/capability-artifacts");
+        mountRegistryAssets(app.getHttpAdapter().getInstance(), module.get(CapabilityRegistry), module.get(CapabilityArtifacts));
+    }
     const { mountGateway } = requireCore("system/gateway/http-gateway");
     const { GatewayService } = requireCore("system/gateway/gateway.service");
     mountGateway(app.getHttpAdapter().getInstance(), module.get(GatewayService));
@@ -79,6 +91,7 @@ async function start(port = 0) {
     await app.listen(port, "127.0.0.1");
     process.env.GATEWAY_PUBLIC_ORIGIN = "http://127.0.0.1:" + app.getHttpServer().address().port;
     process.env.AUTH_PUBLIC_ORIGIN = process.env.GATEWAY_PUBLIC_ORIGIN;
+    if (siteMenuAcceptance) process.env.MOSAIC_API_URL = process.env.GATEWAY_PUBLIC_ORIGIN + "/api";
 }
 (async () => {
     await start();
