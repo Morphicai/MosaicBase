@@ -1,7 +1,7 @@
 {
   "counts": {
-    "total": 594,
-    "admin": 317,
+    "total": 610,
+    "admin": 324,
     "codes": 67
   },
   "endpoints": [
@@ -358,6 +358,10 @@
       "code": "platform:content:read"
     },
     {
+      "endpoint": "mosaic-core GET /system/deploy/application-secret-enrollments/:ticket",
+      "code": "platform:deploy:write"
+    },
+    {
       "endpoint": "mosaic-core GET /system/deploy/apps/:id/integration",
       "code": "platform:deploy:read"
     },
@@ -586,7 +590,19 @@
       "code": "platform:user:read"
     },
     {
+      "endpoint": "mosaic-core PATCH /system/deploy/apps/:id/display-name",
+      "code": "platform:deploy:write"
+    },
+    {
+      "endpoint": "mosaic-core PATCH /system/deploy/code-sources/:id",
+      "code": "platform:deploy:write"
+    },
+    {
       "endpoint": "mosaic-core PATCH /system/deploy/repositories/:id",
+      "code": "platform:deploy:write"
+    },
+    {
+      "endpoint": "mosaic-core PATCH /system/deploy/targets/:id",
       "code": "platform:deploy:write"
     },
     {
@@ -774,6 +790,10 @@
       "code": "platform:content:publish"
     },
     {
+      "endpoint": "mosaic-core POST /system/deploy/application-secret-enrollments/:ticket",
+      "code": "platform:deploy:write"
+    },
+    {
       "endpoint": "mosaic-core POST /system/deploy/apps/:id/env-overrides",
       "code": "platform:deploy:write"
     },
@@ -784,6 +804,14 @@
     {
       "endpoint": "mosaic-core POST /system/deploy/apps/:id/integration/reject",
       "code": "platform:deploy:approve"
+    },
+    {
+      "endpoint": "mosaic-core POST /system/deploy/apps/:id/manifest/sync",
+      "code": "platform:deploy:write"
+    },
+    {
+      "endpoint": "mosaic-core POST /system/deploy/apps/:id/origin-preview",
+      "code": "platform:deploy:read"
     },
     {
       "endpoint": "mosaic-core POST /system/deploy/apps/:id/secret-env",
@@ -1349,6 +1377,7 @@
       "mosaic-core GET /system/content/promotions",
       "mosaic-core GET /system/content/promotions/:key",
       "mosaic-core GET /system/content/promotions/home",
+      "mosaic-core GET /system/deploy/application-secret-enrollments/:ticket",
       "mosaic-core GET /system/deploy/apps",
       "mosaic-core GET /system/deploy/apps/:id/integration",
       "mosaic-core GET /system/deploy/apps/:id/pull-access",
@@ -1400,7 +1429,10 @@
       "mosaic-core GET /user/:id/role",
       "mosaic-core GET /user/list",
       "mosaic-core GET /user/one/info",
+      "mosaic-core PATCH /system/deploy/apps/:id/display-name",
+      "mosaic-core PATCH /system/deploy/code-sources/:id",
       "mosaic-core PATCH /system/deploy/repositories/:id",
+      "mosaic-core PATCH /system/deploy/targets/:id",
       "mosaic-core PATCH /system/messaging/connections/:id",
       "mosaic-core PATCH /system/messaging/direct/routes/:channel",
       "mosaic-core PATCH /system/messaging/hooks/:id",
@@ -1436,10 +1468,13 @@
       "mosaic-core POST /system/application-declarations/:key/enabled",
       "mosaic-core POST /system/application-declarations/:key/publication",
       "mosaic-core POST /system/application-declarations/:key/source",
+      "mosaic-core POST /system/deploy/application-secret-enrollments/:ticket",
       "mosaic-core POST /system/deploy/apps",
       "mosaic-core POST /system/deploy/apps/:id/env-overrides",
       "mosaic-core POST /system/deploy/apps/:id/integration/approve",
       "mosaic-core POST /system/deploy/apps/:id/integration/reject",
+      "mosaic-core POST /system/deploy/apps/:id/manifest/sync",
+      "mosaic-core POST /system/deploy/apps/:id/origin-preview",
       "mosaic-core POST /system/deploy/apps/:id/secret-env",
       "mosaic-core POST /system/deploy/apps/from-repository",
       "mosaic-core POST /system/deploy/apps/from-repository/preview",
@@ -1635,6 +1670,7 @@
       "mosaic-core GET /operation-log/user/:userId",
       "mosaic-core GET /system/application-declarations",
       "mosaic-core GET /system/application-declarations/:key",
+      "mosaic-core GET /system/deploy/application-secret-enrollments/:ticket",
       "mosaic-core GET /system/deploy/apps",
       "mosaic-core GET /system/deploy/apps/:id/integration",
       "mosaic-core GET /system/deploy/apps/:id/pull-access",
@@ -1669,13 +1705,19 @@
       "mosaic-core GET /system/services/status",
       "mosaic-core GET /system/storage/configuration",
       "mosaic-core GET /system/storage/operations",
+      "mosaic-core PATCH /system/deploy/apps/:id/display-name",
+      "mosaic-core PATCH /system/deploy/code-sources/:id",
       "mosaic-core PATCH /system/deploy/repositories/:id",
+      "mosaic-core PATCH /system/deploy/targets/:id",
       "mosaic-core PATCH /system/messaging/connections/:id",
       "mosaic-core PATCH /system/messaging/direct/routes/:channel",
       "mosaic-core PATCH /system/messaging/hooks/:id",
       "mosaic-core PATCH /system/messaging/scenes/:key",
+      "mosaic-core POST /system/deploy/application-secret-enrollments/:ticket",
       "mosaic-core POST /system/deploy/apps",
       "mosaic-core POST /system/deploy/apps/:id/env-overrides",
+      "mosaic-core POST /system/deploy/apps/:id/manifest/sync",
+      "mosaic-core POST /system/deploy/apps/:id/origin-preview",
       "mosaic-core POST /system/deploy/apps/:id/secret-env",
       "mosaic-core POST /system/deploy/apps/from-repository",
       "mosaic-core POST /system/deploy/apps/from-repository/preview",
@@ -1735,6 +1777,7 @@
       "mosaic-core GET /system/services/:key/impact",
       "mosaic-core GET /system/services/manifests",
       "mosaic-core GET /system/services/status",
+      "mosaic-core POST /system/deploy/apps/:id/origin-preview",
       "mosaic-core POST /system/service-applications/:appId/diagnose"
     ],
     "6:Product manager": [
@@ -1791,7 +1834,8 @@
       "mosaic-core GET /system/i18n/export",
       "mosaic-core GET /system/i18n/missing",
       "mosaic-core GET /system/i18n/namespaces",
-      "mosaic-core POST /article/:id/preview-snapshot/:versionId"
+      "mosaic-core POST /article/:id/preview-snapshot/:versionId",
+      "mosaic-core POST /system/deploy/apps/:id/origin-preview"
     ],
     "7:Growth marketer": [
       "mosaic-core DELETE /article/:articleId/version/:versionId",
@@ -2074,6 +2118,7 @@
     ],
     "超管专属:type=0": [
       "mosaic-core DELETE /auth/onboarding/integrations/:integrationKey",
+      "mosaic-core DELETE /system/deploy/repositories/github/flows/:id",
       "mosaic-core GET /auth/control/admin-identities",
       "mosaic-core GET /auth/control/admin-invitations",
       "mosaic-core GET /auth/control/applications",
@@ -2091,7 +2136,10 @@
       "mosaic-core GET /auth/onboarding/integrations",
       "mosaic-core GET /auth/onboarding/integrations/:integrationKey/methods",
       "mosaic-core GET /auth/onboarding/sources/:sourceType/:sourceKey/checks",
+      "mosaic-core GET /system/deploy/onboarding/enrollments/:ticket",
       "mosaic-core GET /system/deploy/repositories/github/flows",
+      "mosaic-core GET /system/deploy/repositories/github/manifest/:ticket",
+      "mosaic-core GET /system/deploy/repository-credentials/:ticket",
       "mosaic-core PATCH /system/deploy/repositories/connections/:id",
       "mosaic-core POST /auth/control/admin-identities",
       "mosaic-core POST /auth/control/admin-identities/:adminIdentityId/revoke",
@@ -2126,8 +2174,13 @@
       "mosaic-core POST /auth/onboarding/sources/:sourceType/:sourceKey/configuration",
       "mosaic-core POST /auth/trials/realms/:realmKey/begin",
       "mosaic-core POST /oauth/clients/:clientId/revoke",
+      "mosaic-core POST /system/deploy/onboarding/enrollments/:ticket",
       "mosaic-core POST /system/deploy/repositories/connections",
       "mosaic-core POST /system/deploy/repositories/github/flows",
+      "mosaic-core POST /system/deploy/repositories/github/flows/:id/cancel",
+      "mosaic-core POST /system/deploy/repositories/github/flows/:id/creation",
+      "mosaic-core POST /system/deploy/repositories/github/flows/:id/verify-installation",
+      "mosaic-core POST /system/deploy/repository-credentials/:ticket",
       "mosaic-core PUT /user/:id/super-admin",
       "partner-service DELETE /partners/:partnerId/clear-data",
       "partner-service DELETE /partners/clear-all-data",
