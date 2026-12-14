@@ -64,7 +64,7 @@ with the local `mosaic-services-check-<service>:local` images (or the image over
 
 ## Public site navigation
 
-Open **Sites → Navigation menu** to edit the shared header links and their order. The first draft includes existing public links such as Blog. To add an approved application, enter its public path, for example `/marketing`. External links use HTTPS. Removing a menu item leaves the approved route accessible.
+Open **Sites → Navigation menu** to edit the shared header links and their order. The first draft includes existing public links such as Blog. To add an approved application, enter its public path, for example `/marketing`. External links use HTTPS. Removing a menu item leaves the approved route accessible. In Mosaic MCP, read and update the `builtin.site.navigation` singleton using the current revision and the complete ordered list.
 
 Use `SiteSDK.getMenu(language)` to read the published list and pass it as `menu` to the shared `SiteLayout`. A `null` value uses the application's existing navigation. An empty list hides the header links.
 

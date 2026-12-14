@@ -25,6 +25,7 @@ describe("MCP Streamable HTTP transport", () => {
     let currentScopes: string[];
     let currentPerms: string[];
     let site: any;
+    let menu: any;
     let articleApi: any;
     let lifecycle: any;
     let setup: any;
@@ -50,6 +51,7 @@ describe("MCP Streamable HTTP transport", () => {
         previewManifestYaml = undefined;
         currentPerms = ["*"];
         site = { getManaged: jest.fn(async () => ({ config: {}, revision: 0 })), update: jest.fn() };
+        menu = { getManaged: jest.fn(async () => ({ revision: 0, items: null, defaults: [] })), update: jest.fn() };
         articleApi = { create: jest.fn(async () => ({ id: 42, editRevision: 1, status: "draft" })), update: jest.fn() };
         const oauth = {
             issuer: "https://cms.example.com", resource: "https://cms.example.com/mcp",
@@ -65,7 +67,7 @@ describe("MCP Streamable HTTP transport", () => {
             getModel: jest.fn(async () => { throw new HttpException({ failureCode: "CONTENT_REVISION_CONFLICT" }, 409); }),
         };
         audit = { log: jest.fn(async () => undefined) };
-        const builtIn = new BuiltInContentService(articleApi, {} as any, site, { get: () => "integration-only-cursor-secret" } as any);
+        const builtIn = new BuiltInContentService(articleApi, {} as any, site, menu, { get: () => "integration-only-cursor-secret" } as any);
         const registration = new AppRegistrationService({} as any, {} as any, {} as any, {} as any, {} as any);
         lifecycle = { execute: jest.fn(async (name: string) => {
             if (!currentPerms.includes("*") && !currentPerms.some(permission => permission.startsWith("platform:deploy:")))
@@ -290,7 +292,7 @@ describe("MCP Streamable HTTP transport", () => {
         const models = await rpc({ jsonrpc: "2.0", id: 13, method: "tools/call", params: { name: "cms_list_models", arguments: {} } });
         const modelsBody = await responseBody(models);
         const descriptors = JSON.parse(modelsBody.result.content[0].text);
-        expect(descriptors.map((item: any) => item.modelKey)).toEqual(["builtin.site.config"]);
+        expect(descriptors.map((item: any) => item.modelKey)).toEqual(["builtin.site.config", "builtin.site.navigation"]);
         expect(content.listModels).not.toHaveBeenCalled();
 
         const allowed = await rpc({ jsonrpc: "2.0", id: 15, method: "tools/call", params: { name: "cms_get_record", arguments: { modelKey: "builtin.site.config", recordKey: "_singleton" } } });
@@ -308,6 +310,33 @@ describe("MCP Streamable HTTP transport", () => {
         expect(audit.log).toHaveBeenCalledWith(expect.objectContaining({
             tool: "cms_get_record", modelKey: "builtin.site.config", recordKey: "_singleton", status: "failed", failureCode: "CONTENT_ACCESS_DENIED",
         }));
+    });
+
+    it("requires site write scope and live document write permission to change navigation", async () => {
+        const revision = 1;
+        const items = [{ href: "/marketing", label: "Mosaic Base" }];
+        const arguments_ = {
+            modelKey: "builtin.site.navigation", recordKey: "_singleton",
+            input: { expectedRevision: 0, items },
+        };
+        const update = async () => responseBody(await rpc({
+            jsonrpc: "2.0", id: 61, method: "tools/call",
+            params: { name: "cms_update_record", arguments: arguments_ },
+        }));
+
+        currentScopes = ["platform:content:write"];
+        expect((await update()).error.data.failureCode).toBe("INSUFFICIENT_SCOPE");
+        currentScopes = ["platform:site:write"];
+        currentPerms = ["platform:document:read"];
+        expect((await update()).error.data.failureCode).toBe("CONTENT_ACCESS_DENIED");
+        expect(menu.update).not.toHaveBeenCalled();
+
+        currentPerms = ["platform:document:write"];
+        menu.update.mockResolvedValueOnce({ revision, items }).mockRejectedValueOnce(new ConflictException("SITE_MENU_CHANGED"));
+        const success = await update();
+        expect(JSON.parse(success.result.content[0].text)).toEqual({ recordKey: "_singleton", revision, native: { revision, items } });
+        expect(menu.update).toHaveBeenCalledWith(arguments_.input);
+        expect((await update()).result.structuredContent.failureCode).toBe("SITE_MENU_CHANGED");
     });
 
     it("refuses managed custom reads and writes for site-only tokens before service dispatch", async () => {

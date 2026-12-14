@@ -4,6 +4,7 @@ import { ConfigService } from "@nestjs/config";
 import { ArticleService } from "../article/article.service";
 import { CategoryService } from "../category/category.service";
 import { SiteService } from "../site/site.service";
+import { SiteMenuService } from "../site/site-menu.module";
 import { CreateArticleDto } from "../article/dto/create-article.dto";
 import { UpdateArticleDto } from "../article/dto/update-article.dto";
 import { ContentMutationDto, PublishContentDto } from "../article/dto/content-command.dto";
@@ -24,6 +25,7 @@ export class BuiltInContentService {
         private readonly articles: ArticleService,
         private readonly categories: CategoryService,
         private readonly site: SiteService,
+        private readonly menu: SiteMenuService,
         private readonly config: ConfigService,
     ) {}
 
@@ -60,6 +62,11 @@ export class BuiltInContentService {
             this.singletonKey(recordKey);
             return this.siteRecord(await this.site.getManaged());
         }
+        if (model.modelKey === "builtin.site.navigation") {
+            this.singletonKey(recordKey);
+            const menu = await this.menu.getManaged();
+            return { recordKey: "_singleton", revision: menu.revision, native: menu };
+        }
         return unsupportedCapability(model.modelKey, "get");
     }
 
@@ -86,6 +93,11 @@ export class BuiltInContentService {
         if (model.modelKey === "builtin.site.config") {
             this.singletonKey(String(params.recordKey));
             return this.siteRecord(await this.site.update(params.input, String(context.user.id)));
+        }
+        if (model.modelKey === "builtin.site.navigation") {
+            this.singletonKey(String(params.recordKey));
+            const menu = await this.menu.update(params.input);
+            return { recordKey: "_singleton", revision: menu.revision, native: menu };
         }
         return unsupportedCapability(model.modelKey, "update");
     }

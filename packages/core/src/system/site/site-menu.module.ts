@@ -14,7 +14,7 @@ import { SiteMenuEntity } from "./site-menu.entity";
 const MAIN_MENU = 1;
 
 @Injectable()
-class SiteMenuService {
+export class SiteMenuService {
     constructor(
         @InjectRepository(SiteMenuEntity) private readonly menus: Repository<SiteMenuEntity>,
         private readonly services: ServiceRegistryService,
@@ -38,14 +38,17 @@ class SiteMenuService {
         });
     }
 
-    async update(input: { expectedRevision?: unknown; items?: unknown } | undefined) {
-        const revision = input?.expectedRevision;
-        if (typeof revision !== "number" || !Number.isSafeInteger(revision) || revision < 0 || revision >= 2147483647 ||
-            !input || Object.keys(input).some(key => key !== "expectedRevision" && key !== "items")) {
+    async update(input: unknown) {
+        if (!input || typeof input !== "object" || Array.isArray(input) ||
+            Object.keys(input).some(key => key !== "expectedRevision" && key !== "items")) {
+            throw new BadRequestException("INVALID_SITE_MENU");
+        }
+        const { expectedRevision: revision, items: submittedItems } = input as Record<string, unknown>;
+        if (typeof revision !== "number" || !Number.isSafeInteger(revision) || revision < 0 || revision >= 2147483647) {
             throw new BadRequestException("INVALID_SITE_MENU");
         }
         let items;
-        try { items = parseSiteMenuItems(input.items); }
+        try { items = parseSiteMenuItems(submittedItems); }
         catch { throw new BadRequestException("INVALID_SITE_MENU"); }
 
         const next = { revision: revision + 1, items };
@@ -72,7 +75,7 @@ class SiteMenuController {
     async get() { return ResultData.ok(await this.menu.getManaged()); }
 
     @Put()
-    async put(@Body() body: Parameters<SiteMenuService["update"]>[0]) {
+    async put(@Body() body: unknown) {
         return ResultData.ok(await this.menu.update(body));
     }
 }
@@ -93,5 +96,6 @@ class PublicSiteMenuController {
     imports: [TypeOrmModule.forFeature([SiteMenuEntity]), I18nModule, ServiceOpsModule],
     providers: [SiteMenuService],
     controllers: [SiteMenuController, PublicSiteMenuController],
+    exports: [SiteMenuService],
 })
 export class SiteMenuModule {}

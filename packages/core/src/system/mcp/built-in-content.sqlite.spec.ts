@@ -3,6 +3,10 @@ import { BuiltInContentService } from "./built-in-content.service";
 import { ArticleService } from "../article/article.service";
 import { CategoryService } from "../category/category.service";
 import { SiteService } from "../site/site.service";
+import { SiteMenuService } from "../site/site-menu.module";
+import { SiteMenuEntity } from "../site/site-menu.entity";
+import type { ServiceRegistryService } from "../service-ops/service-registry.service";
+import type { PublicTextService } from "../i18n/public-text.service";
 import { CategoryEntity } from "../category/entities/category.entity";
 import { ArticleEntity } from "../article/entities/article.entity";
 import { ArticleVersionEntity } from "../article-version/entities/article-version.entity";
@@ -18,6 +22,7 @@ describe("built-in content providers with real SQLite services", () => {
     let service: BuiltInContentService;
     let articles: ArticleService;
     let site: SiteService;
+    let menu: SiteMenuService;
     let parentId: number;
     let childId: number;
     const oldSecret = process.env.MOSAIC_PREVIEW_SECRET;
@@ -30,7 +35,12 @@ describe("built-in content providers with real SQLite services", () => {
         site = new SiteService(fixture.db.getRepository(SiteEntity), fixture.catalog, fixture.tx);
         articles = new ArticleService(fixture.db.getRepository(ArticleEntity), fixture.db.getRepository(ArticleVersionEntity), fixture.db.getRepository(CategoryEntity), site, fixture.tx, fixture.catalog);
         const categories = new CategoryService(fixture.db.getRepository(CategoryEntity));
-        service = new BuiltInContentService(articles, categories, site, { get: () => "integration-only-cursor-secret" } as any);
+        const publicRoutes = { listZoneRoutes: async () => [
+            { key: "zone-content-blog-plain", pathPattern: "/blog/*", menuTitle: "Blog", sortOrder: 100 },
+        ] } as Pick<ServiceRegistryService, "listZoneRoutes">;
+        const publicText: Pick<PublicTextService, "resolve"> = { resolve: async values => values.map(() => null) };
+        menu = new SiteMenuService(fixture.db.getRepository(SiteMenuEntity), publicRoutes as ServiceRegistryService, publicText as PublicTextService);
+        service = new BuiltInContentService(articles, categories, site, menu, { get: () => "integration-only-cursor-secret" } as any);
         const parent = await fixture.db.getRepository(CategoryEntity).save({ name: "Morphix", code: "morphix", isBuiltIn: false, sortWeight: 20 });
         parentId = parent.id;
         const child = await fixture.db.getRepository(CategoryEntity).save({
@@ -141,6 +151,25 @@ describe("built-in content providers with real SQLite services", () => {
         const confirmed = await service.updateRecord({ modelKey: "builtin.site.config", recordKey: "_singleton", input: { ...input, confirmation: preview.native.confirmation } }, admin) as any;
         expect(confirmed.native.config.enabledLanguages).toEqual(["zh-CN"]);
         await expect(service.executeAction({ modelKey: "builtin.blog.category", recordKey: String(childId), action: "publish", input: {} }, admin)).rejects.toThrow(expect.objectContaining({ response: expect.objectContaining({ failureCode: "CONTENT_CAPABILITY_UNSUPPORTED" }) }));
+    });
+
+    it("shares a revisioned site menu between MCP and public rendering", async () => {
+        const modelKey = "builtin.site.navigation";
+        const recordKey = "_singleton";
+        expect(await service.getRecord(modelKey, recordKey, admin)).toMatchObject({
+            recordKey, revision: 0, native: { items: null, defaults: [{ pathPattern: "/blog/*" }] },
+        });
+        const items = [{ href: "/blog", label: "Blog" }, { href: "/marketing", label: "Mosaic Base" }];
+        const update = (expectedRevision: number, selected = items) => service.updateRecord({
+            modelKey, recordKey, input: { expectedRevision, items: selected },
+        }, admin);
+        await expect(update(0, [{ label: "Unsafe", href: "//example.com" }])).rejects.toThrow("INVALID_SITE_MENU");
+        await expect(update(0)).resolves.toMatchObject({ recordKey, revision: 1, native: { items } });
+        expect(await menu.getPublic("en-US")).toEqual(items);
+        expect(await menu.getManaged()).toEqual({ revision: 1, items });
+        await expect(update(0, [])).rejects.toThrow("SITE_MENU_CHANGED");
+        await expect(update(1, [])).resolves.toMatchObject({ revision: 2, native: { items: [] } });
+        expect(await menu.getPublic()).toEqual([]);
     });
 
     it("rejects built-in namespaces at managed model definition boundaries", () => {

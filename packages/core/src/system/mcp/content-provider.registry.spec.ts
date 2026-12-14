@@ -7,8 +7,8 @@ const documentWriter = { perms: ["platform:document:write"] };
 
 describe("built-in content provider registry", () => {
     it("declares unique built-in models with native schemas and actions", () => {
-        expect(BUILTIN_CONTENT_MODELS.map(model => model.modelKey)).toEqual(["builtin.blog.category", "builtin.blog.article", "builtin.site.config"]);
-        expect(new Set(BUILTIN_CONTENT_MODELS.map(model => model.modelKey)).size).toBe(3);
+        expect(BUILTIN_CONTENT_MODELS.map(model => model.modelKey)).toEqual(["builtin.blog.category", "builtin.blog.article", "builtin.site.config", "builtin.site.navigation"]);
+        expect(new Set(BUILTIN_CONTENT_MODELS.map(model => model.modelKey)).size).toBe(4);
         for (const model of BUILTIN_CONTENT_MODELS) {
             expect(model.source).toBe("builtin");
             expect(model.listInputSchema.type).toBe("object");
@@ -22,9 +22,9 @@ describe("built-in content provider registry", () => {
 
     it("filters provider discovery by both current scopes and current permissions", () => {
         expect(builtInModelsFor(["platform:content:read"], contentReader).map(model => model.modelKey)).toEqual(["builtin.blog.category", "builtin.blog.article"]);
-        expect(builtInModelsFor(["platform:site:read"], { perms: ["platform:document:read"] }).map(model => model.modelKey)).toEqual(["builtin.site.config"]);
+        expect(builtInModelsFor(["platform:site:read"], { perms: ["platform:document:read"] }).map(model => model.modelKey)).toEqual(["builtin.site.config", "builtin.site.navigation"]);
         expect(builtInModelsFor(["platform:content:read"], { perms: [] })).toEqual([]);
-        expect(builtInModelsFor([...MCP_SCOPES], { perms: ["*"] })).toHaveLength(3);
+        expect(builtInModelsFor([...MCP_SCOPES], { perms: ["*"] })).toHaveLength(4);
     });
 
     it("distinguishes missing scope from missing current business permission", () => {

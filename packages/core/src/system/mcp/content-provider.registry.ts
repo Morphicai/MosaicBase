@@ -1,5 +1,6 @@
 import { ConflictException, ForbiddenException } from "@nestjs/common";
 import { matches } from "@mosaic-base/permission";
+import { SITE_MENU_LABEL_LIMIT, SITE_MENU_LINK_LIMIT, SITE_MENU_LIMIT } from "@mosaic-base/site-contract";
 import type { CONTENT_SCOPES, SITE_SCOPES } from "../oauth/oauth.service";
 
 export type McpReadScope = typeof CONTENT_SCOPES[0] | typeof SITE_SCOPES[0];
@@ -11,7 +12,7 @@ export interface ContentActionDescriptor {
 }
 
 export interface BuiltInContentModelDescriptor {
-    modelKey: "builtin.blog.category" | "builtin.blog.article" | "builtin.site.config";
+    modelKey: "builtin.blog.category" | "builtin.blog.article" | "builtin.site.config" | "builtin.site.navigation";
     kind: "singleton" | "multiple";
     source: "builtin";
     label: Record<string, string>;
@@ -73,6 +74,17 @@ const siteInput = object({
     expectedPolicyRevision: optionalRevision,
     confirmation: { type: "string", description: "语言影响预览签发的确认证明" },
 }, ["config"]);
+const siteMenuInput = object({
+    expectedRevision: { ...revision, maximum: 2147483646, description: "当前菜单版本，首次保存使用 0" },
+    items: {
+        type: "array", maxItems: SITE_MENU_LIMIT, description: "完整的有序菜单。空数组隐藏菜单链接。",
+        items: object({
+            href: { type: "string", minLength: 1, maxLength: SITE_MENU_LINK_LIMIT, description: "站内路径或 HTTPS 链接" },
+            label: { type: "string", maxLength: SITE_MENU_LABEL_LIMIT },
+            labelReference: { type: "object", description: "可选的公开文本引用。从已有菜单复制可保留翻译。" },
+        }, ["href", "label"]),
+    },
+}, ["expectedRevision", "items"]);
 const articleList = object({
     categoryId,
     categoryCode: { type: "string" },
@@ -112,6 +124,15 @@ export const BUILTIN_CONTENT_MODELS: BuiltInContentModelDescriptor[] = [
         recordKey: { required: true, singleton: "_singleton", description: "固定为 _singleton" }, pagination: "opaque-page",
         listInputSchema: emptyInput, updateInputSchema: siteInput,
         actions: { "preview-language-impact": { inputSchema: siteInput, description: "预览语言影响并获取确认证明，不保存配置" } },
+    },
+    {
+        modelKey: "builtin.site.navigation", kind: "singleton", source: "builtin",
+        label: { "zh-CN": "站点导航菜单", "en-US": "Site navigation menu" },
+        readScope: "platform:site:read", writeScope: "platform:site:write",
+        readPermission: "platform:document:read", writePermission: "platform:document:write",
+        capabilities: { list: false, get: true, create: false, update: true, archive: false, visibility: false, actions: [] },
+        recordKey: { required: true, singleton: "_singleton", description: "固定为 _singleton" }, pagination: "opaque-page",
+        listInputSchema: emptyInput, updateInputSchema: siteMenuInput, actions: {},
     },
 ];
 

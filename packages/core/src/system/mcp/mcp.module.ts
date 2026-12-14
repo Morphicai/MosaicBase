@@ -12,6 +12,7 @@ import { AuthModule } from "../auth/auth.module";
 import { ArticleModule } from "../article/article.module";
 import { CategoryModule } from "../category/category.module";
 import { SiteModule } from "../site/site.module";
+import { SiteMenuModule } from "../site/site-menu.module";
 import { BuiltInContentService } from "./built-in-content.service";
 import { McpSkillService } from "./mcp-skill.service";
 import { DeployModule } from "../deploy/deploy.module";
@@ -29,7 +30,7 @@ import { RepositoryManagementCommandEntity } from "../deploy/repositories/reposi
  * 审计：每次 tools/call 记录审计日志（字段白名单 + 脱敏）。
  */
 @Module({
-    imports: [TypeOrmModule.forFeature([RepositoryManagementCommandEntity]), ConfigModule, OAuthModule, ManagedContentModule, OperationLogModule, AuthModule, ArticleModule, CategoryModule, SiteModule, DeployModule, PermModule],
+    imports: [TypeOrmModule.forFeature([RepositoryManagementCommandEntity]), ConfigModule, OAuthModule, ManagedContentModule, OperationLogModule, AuthModule, ArticleModule, CategoryModule, SiteModule, SiteMenuModule, DeployModule, PermModule],
     controllers: [McpController],
     providers: [McpService, McpToolsRegistry, McpAuditService, BuiltInContentService, McpSkillService, ApplicationLifecycleMcpService, DeploymentOnboardingMcpService, RepositoryManagementMcpService],
     exports: [McpService, McpToolsRegistry],

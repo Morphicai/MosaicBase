@@ -33,8 +33,8 @@ Skill Resource：`mosaic://skills/mosaic-cms/SKILL.md`。Resource 只读；更�
 | `platform:content:write` | 自定义记录写入、内置博客创建/修订/归档/发布 |
 | `platform:content-model:define` | 自定义模型候选定义 |
 | `platform:content-model:activate` | 自定义模型启用/停用 |
-| `platform:site:read` | 内置站点配置读取 |
-| `platform:site:write` | 站点配置更新和语言影响预览 |
+| `platform:site:read` | 内置站点配置与导航菜单读取 |
+| `platform:site:write` | 站点配置更新、导航菜单保存和语言影响预览 |
 
 通用工具先按 scopes 判断可用性，再按目标模型检查精确 scope 和当前用户业务权限。站点配置还要求当前用户的 `platform:document:*`；博客要求 `platform:content:*`。工具隐藏不是安全边界。
 
@@ -93,6 +93,12 @@ Singleton 固定记录键为 `_singleton`，不提供显隐或归档。
 
 站点 singleton 不支持 create、list、visibility 或 archive。
 
+## 站点导航菜单
+
+1. 用 `cms_get_record` 读取 `builtin.site.navigation` 的 `_singleton`，取得 `revision` 和有序 `native.items`。首次保存前用 `native.defaults` 核对既有入口，例如 Blog。
+2. 用 `cms_update_record` 提交 `input.expectedRevision` 和完整的 `input.items`。各项填写 `href` 和 `label`，保留已有项的 `labelReference`。站内路径和 HTTPS 链接均可使用，空列表会清空页头菜单。
+3. 回读记录和访客页面。更新菜单后，页面继续按原 Portal 路由审批提供访问。
+
 ## 分页
 
 - 自定义记录：`state=visible/hidden/archived/all`，`limit=1–50`，原样使用 `nextCursor`。
@@ -111,6 +117,7 @@ Singleton 固定记录键为 `_singleton`，不提供显隐或归档。
 | `CONTENT_CAPABILITY_UNSUPPORTED` | 读取模型 capabilities/actions，改用声明的能力 |
 | `CONTENT_REVISION_CONFLICT` | 读取最新文章/记录 revision 后重新提交 |
 | `SITE_REVISION_CONFLICT` | 重新读取站点完整配置和 revisions 后重新提交 |
+| `SITE_MENU_CHANGED` | 读取最新菜单与 revision，合并编辑后重新提交 |
 | `MCP_TOOL_NOT_FOUND` | 工具不存在；检查实时 tools/list |
 | `MCP_RESOURCE_NOT_FOUND` | Skill URI 不正确；通过 resources/list 重新发现 |
 | `MCP_INTERNAL_ERROR` | 按 requestId 排查依赖；先查询真实状态，不盲目重试 |

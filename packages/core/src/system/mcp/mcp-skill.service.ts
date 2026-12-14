@@ -51,9 +51,11 @@ export class McpSkillService {
             name: "站点配置",
             steps: [
                 "cms_get_record(builtin.site.config, _singleton) 读取完整配置与 revisions",
+                "cms_get_record(builtin.site.navigation, _singleton) 读取菜单与 revision，首次保存前检查 defaults",
                 ...(siteWrite ? [
                     "保留完整 config，通过 cms_update_record 修改展示文案和 SEO",
                     "语言变化先 cms_execute_record_action(preview-language-impact)，再携带 confirmation 更新",
+                    "用 cms_update_record 保存完整有序菜单，input 携带 expectedRevision 和 items，并保留要继续展示的链接和翻译引用",
                 ] : ["当前只有站点读取权限；修改需要 platform:site:write Consent"]),
             ],
         });
@@ -72,6 +74,7 @@ export class McpSkillService {
                 CONTENT_ACCESS_DENIED: "检查当前用户业务权限或 per-model grant",
                 CONTENT_REVISION_CONFLICT: "cms_get_record 获取最新 revision 后再提交",
                 SITE_REVISION_CONFLICT: "重新读取站点完整配置与 presentation/policy revisions",
+                SITE_MENU_CHANGED: "重新读取当前菜单与 revision，再合并所需修改",
                 CONTENT_CAPABILITY_UNSUPPORTED: "读取 cms_get_model 的 capabilities/actions，改用受支持操作",
             },
         };
