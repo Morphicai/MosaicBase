@@ -311,6 +311,8 @@ AI翻译等待Agent基础；T09备份恢复和三项业务服务按用户决定�
 
 T14理念博客与T15开发者文档已交付。T16已完成仓库内六阶段闭环：独立Shell/MF、简单登记与应用映射、认证生命周期、独立默认站/服务端Portal、Notes用户流程及生产容器安装/重建。T17已完成本地仓库外应用/package/MF制品、独立部署与升级验收。版本/兼容/依赖和复杂发布治理仍延期。Zeabur已停服，真实公网部署改按[自托管多供应商决策](public-build/ITERATION_DIRECTION_20261021.md)在最终部署环节验收；当前本地双HTTPS与ARM64/SQLite/local验收不代替公网部署、其它运行组合或T10–T12整版公开交付。
 
+**2026-12-14 应用交付预发布**。[Mosaic Base v1.2.0](https://github.com/Morphicai/MosaicBase/releases/tag/v1.2.0) 已公开，单镜像 `ghcr.io/morphicai/mosaic:1.2.0` 支持 amd64 和 arm64。[单镜像冒烟测试](https://github.com/Morphicai/MosaicBase/actions/runs/49271623960)已通过，安装与交付文档可从发布页访问。A-01–A-12 整版验收和官方只读演示仍按原计划推进。
+
 **2026-12-08 公开状态只读复核**：`Morphicai/MosaicBase` 为 PUBLIC，`main` 为 `5f4b4c0f`；Git 标签已有 `v1.0.0`–`v1.1.10`，其中 `main` 比 `v1.1.10` 前进 2 个提交，GitHub Releases 仍为空。GHCR 的单镜像与四个分角色镜像均可匿名读取 `latest`、`sha-5f4b4c0fe0b6`、`1.0.0` 和 `1.1.10`；镜像版本标签不带 `v` 前缀，`v1.0.0`/`v1.1.10` 形式的镜像标签返回 404。当前单镜像 `latest` 与 `sha-5f4b4c0fe0b6` manifest 相同，均含 amd64/arm64；[main 单镜像 CI](https://github.com/Morphicai/MosaicBase/actions/runs/48044277234) 的构建和 smoke 均成功。Private Vulnerability Reporting 仍为 disabled。`portal.dev.example.test` 与 `admin.dev.example.test/login` 匿名 GET 为 200，Setup 状态显示已初始化；它们是开发体验站，不是已通过 T11 同版只读验收的官方演示。上述事实分别证明源码可见、标签/镜像可读取和开发站可访问，不合并冒充完整 Public Build。
 
 | 任务 | 可交付结果 | 依赖 | 当前状态 | 剩余范围 / 限制 | 依据 |
@@ -326,7 +328,7 @@ T14理念博客与T15开发者文档已交付。T16已完成仓库内六阶段�
 | [T09 完整备份恢复](public-build/tasks/09-backup-recovery.md) | 干净实例恢复内容与图片 | T02、T05 | **明确延期** | 无完整跨实例演练；不得声称卷重建即完整恢复 | [待办](../TASKS.md) |
 | [T10 开源准备](public-build/tasks/10-open-source-readiness.md) | 许可、安全处置与公开接入资料 | T01–T08；T09明确延期 | **源码已公开，开源准备尚未全部收口** | 2026-12-08 实测仓库为 PUBLIC，GHCR 镜像可匿名读取；Morphix MIT/分发声明、既有脱敏扫描与CI基线仍按归档证据追溯。私密报告渠道已选定 GitHub Private Vulnerability Reporting，但实测仍 disabled，不能声称报告渠道已经可用；公开资料的全新环境安装复核、最终同版交付与公网演示继续分别在 T10–T12 验收 | [文档入口](README.md)、[安全报告](../SECURITY.md)、[当前计划](public-build/EXECUTION_PLAN.md) |
 | [T11 官方演示](public-build/tasks/11-official-demo.md) | 同版公网只读体验与资料 | T06–T10 | **开发体验站可访问，官方只读演示未验收** | 2026-12-08 匿名 GET 开发站首页和后台登录页均为 200，Setup 已初始化；未据此推断匿名只读范围、写入拒绝、数据边界或候选版本。官方演示仍需同版域名/HTTPS、只读体验和 Setup 关闭验收；不外发管理员账号 | D-06、[任务要求](public-build/tasks/11-official-demo.md) |
-| [T12 整版发布](public-build/tasks/12-public-release.md) | 同版场景、标签/镜像/文档与反馈 | T01–T11，明确延期除外 | **已有 Git/GHCR 标签，完整候选发布验收未完成** | Git 标签 `v1.0.0`–`v1.1.10` 与 GHCR 版本标签已存在，但 GitHub Releases 为空，且 `main=5f4b4c0f` 比 `v1.1.10` 前进 2 个提交；A-01–A-12 尚未在同一候选提交/镜像统一验证。源码公开、镜像 smoke 和开发站可访问都不能替代 T12 | [主场景](#5-首版验收主场景)、[发布指南](RELEASING.md) |
+| [T12 整版发布](public-build/tasks/12-public-release.md) | 同版场景、标签/镜像/文档与反馈 | T01–T11，明确延期除外 | **v1.2.0 已预发布** | A-01–A-12 整版验收和同版官方演示待验收 | [主场景](#5-首版验收主场景)、[发布指南](RELEASING.md) |
 | [T13 商业与演示材料](public-build/tasks/13-business-plan-product-presentation.md) | 按已发布产品更新商业与演示资料 | T12 | **发布后，未开始** | 原稿/受众/格式仍需明确，不阻塞首版开发 | D-08 |
 | [T14 Mosaic理念博客](public-build/tasks/14-mosaic-blog.md) | 真实反映分层与组合的中英文章及流程图 | T05–T07 | **已交付，本地体验站已发布** | 三组中英正文、封面/流程图与真实CMS/SDK/字节/译文/索引验收完成；公网发布仍按T11/T12 | [博客验收](../openspec/changes/archive/2026-10-16-public-build-mosaic-story/verification.md) |
 | [T15 开发者文档](public-build/tasks/15-developer-documentation.md) | 按用户任务组织的文档、当前API/SDK与可运行示例 | 当前SDK、T14叙述；T16/T17随交付完善 | **已交付，开发/生产文档验收通过** | 21个双语文档、真实导航/目录/搜索、12段编译及适用读取通过；外部云授权、全新安装复验与后续扩展不由文档验收代替 | [文档验收](../openspec/changes/archive/2026-10-16-public-build-developer-docs/verification.md)、[SDK入口](SDK.md) |
