@@ -36,7 +36,7 @@ export class McpAuditService {
         deploymentId?: string;
         commandId?: string;
         setup?: SetupAuditMetadata;
-        auth?: { providerKind?: string; sourceKey?: string; realmKey?: string; methodKey?: string; action?: string };
+        auth?: { providerKind?: string; sourceKey?: string; realmKey?: string; methodKey?: string; connectionKey?: string; action?: string };
     }): Promise<void> {
         try {
             // 字段白名单（脱敏：不记录完整 values/result）
@@ -60,7 +60,8 @@ export class McpAuditService {
                     command_id: params.commandId,
                     ...(params.setup ? safeSetupAudit(params.setup) : {}),
                     ...(params.auth ? { provider_kind: params.auth.providerKind, source_key: params.auth.sourceKey,
-                        realm_key: params.auth.realmKey, method_key: params.auth.methodKey, auth_action: params.auth.action } : {}),
+                        realm_key: params.auth.realmKey, method_key: params.auth.methodKey, connection_key: params.auth.connectionKey,
+                        auth_action: params.auth.action } : {}),
                 },
                 status: params.status,
                 errorMessage: params.failureCode,

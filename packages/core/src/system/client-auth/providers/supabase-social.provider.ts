@@ -17,6 +17,7 @@ export class SupabaseSocialProvider implements AuthProviderDriver {
         const redirect = new URL(config.redirectUri); redirect.searchParams.set("state", state);
         const url = new URL(config.issuer + "/authorize");
         url.searchParams.set("provider", provider); url.searchParams.set("redirect_to", redirect.toString());
+        if (provider === "azure") url.searchParams.set("scopes", "email");
         url.searchParams.set("code_challenge", await oidc.calculatePKCECodeChallenge(codeVerifier)); url.searchParams.set("code_challenge_method", "s256");
         return { mode: "redirect" as const, authorizationUrl: url.toString(), transactionContext: { state, codeVerifier, issuer: config.issuer, redirectUri: config.redirectUri, provider } };
     }

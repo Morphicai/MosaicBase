@@ -6,6 +6,7 @@ import request from "supertest";
 import { randomBytes } from "crypto";
 import { createConnection, Connection } from "typeorm";
 import { createDatabaseConfig } from "@mosaic-base/database-config";
+import { DEFAULT_LOCAL_PASSWORD_POLICY } from "@mosaic-base/auth-provider-contract";
 import { ClientUserEntity } from "../../../../business/client-user/entities/client-user.entity";
 import { ServiceRegistryEntity } from "../../../service-ops/service-registry.entity";
 import { AuthConnectionEntity } from "../../entities/auth-connection.entity";
@@ -125,6 +126,38 @@ describe("Provider inspection HTTP with encrypted SQLite", () => {
         expect(enabled).toMatchObject({ enabled: true, revision: 3 });
         await expect(invoke("auth_set_method_publication", revoke)).rejects.toThrow("AUTH_PUBLICATION_CONFLICT");
         expect((await invoke("auth_list_setup", { realmKey: target.realmKey })).bindings).toEqual([expect.objectContaining({ enabled: true, revision: 3 })]);
+    });
+
+    it("publishes the existing built-in password binding without opening a sibling Realm", async () => {
+        const realms = db.getRepository(AuthRealmEntity);
+        const bindings = db.getRepository(AuthRealmConnectionEntity);
+        const service = new AuthSetupMcpService(db.getRepository(AuthProviderIntegrationEntity), realms,
+            db.getRepository(AuthIdentityDomainEntity), control, managed, new ProviderOnboardingRegistry(),
+            { get: () => "http://localhost:8084" } as any, {} as any);
+        const realmKey = "password-target";
+        for (const key of [realmKey, "password-sibling"]) {
+            await service.execute("auth_create_client_realm", { realmKey: key, displayName: key }, "admin", "mcp-client");
+        }
+        const connections = db.getRepository(AuthConnectionEntity);
+        const connection = await connections.save(connections.create({
+            connectionKey: "username-password", driverKey: "local-password", methodKind: "password",
+            enabled: false, publicConfig: { ...DEFAULT_LOCAL_PASSWORD_POLICY },
+        }));
+        const target = await realms.findOneOrFail({ where: { realmKey } });
+        const sibling = await realms.findOneOrFail({ where: { realmKey: "password-sibling" } });
+        await bindings.save(bindings.create({ realmId: target.realmId, connectionId: connection.connectionId, enabled: false }));
+        const siblingBinding = await bindings.save(bindings.create({ realmId: sibling.realmId, connectionId: connection.connectionId, enabled: true }));
+        const publish = { connectionKey: connection.connectionKey, realmKey, action: "enable",
+            commandId: "b590c9be-e218-4760-8dd8-a58835e33c15", expectedRevision: 0 };
+        const execute = (params: Record<string, unknown>) => service.execute("auth_set_method_publication", params, "admin", "mcp-client");
+        await expect(execute(publish)).rejects.toThrow("AUTH_PUBLICATION_CONFLICT");
+        expect((await connections.findOneOrFail(connection.connectionId)).enabled).toBe(false);
+        await bindings.update(siblingBinding.realmConnectionId, { enabled: false });
+        const published = await execute(publish);
+        expect(published).toMatchObject({ enabled: true, revision: 1 });
+        expect(await execute(publish)).toEqual(published);
+        expect((await bindings.findOneOrFail(siblingBinding.realmConnectionId)).enabled).toBe(false);
+        expect(global.fetch).not.toHaveBeenCalled();
     });
 
     it('requires admin access, refreshes without management, caches repeated reads and returns no key', async () => {

@@ -108,11 +108,18 @@ export class McpToolsRegistry {
             inputSchema: schema({ sourceKey: authKey }, ["sourceKey"]) },
         { name: "auth_create_client_realm", domain: "auth", requiredScope: authWrite, description: "创建有独立身份域的 C 端 Realm，或回读同一配置。",
             inputSchema: schema({ realmKey: authKey, displayName: authDisplayName }, ["realmKey", "displayName"]) },
-        { name: "auth_set_method_publication", domain: "auth", requiredScope: authWrite, description: "对明确指定的来源、方式和 Realm 启用、暂停或停用并撤销会话。首次绑定使用 expectedRevision 0。",
-            inputSchema: schema({ sourceKey: authKey, methodKey: { type: "string", pattern: "^[a-z][a-z0-9_-]{0,63}$" },
-                realmKey: authKey, action: { type: "string", enum: ["enable", "pause", "revoke"] }, commandId,
-                expectedRevision: { type: "integer", minimum: 0, maximum: 2147483646 } },
-                ["sourceKey", "methodKey", "realmKey", "action", "commandId", "expectedRevision"]) },
+        { name: "auth_set_method_publication", domain: "auth", requiredScope: authWrite, description: "启用、暂停或撤销指定 Realm 的登录方式。供应商使用 sourceKey 和 methodKey，已有内置用户名密码绑定使用 connectionKey。",
+            inputSchema: {
+                ...schema({ sourceKey: authKey, methodKey: { type: "string", pattern: "^[a-z][a-z0-9_-]{0,63}$" },
+                    connectionKey: { type: "string", enum: ["username-password"] },
+                    realmKey: authKey, action: { type: "string", enum: ["enable", "pause", "revoke"] }, commandId,
+                    expectedRevision: { type: "integer", minimum: 0, maximum: 2147483646 } },
+                    ["realmKey", "action", "commandId", "expectedRevision"]),
+                anyOf: [
+                    { required: ["sourceKey", "methodKey"], not: { required: ["connectionKey"] } },
+                    { required: ["connectionKey"], not: { anyOf: [{ required: ["sourceKey"] }, { required: ["methodKey"] }] } },
+                ],
+            } },
 
         { name: "cms_list_models", domain: "cms", requiredAnyScopes: READ_SCOPES, description: "列出当前站点可见的自定义模型和内置 provider 模型。", inputSchema: schema({}) },
         { name: "cms_get_model", domain: "cms", requiredAnyScopes: READ_SCOPES, description: "读取模型定义、候选版本、生效版本或内置 provider 的原生操作契约。", inputSchema: schema({ modelKey }, ["modelKey"]) },

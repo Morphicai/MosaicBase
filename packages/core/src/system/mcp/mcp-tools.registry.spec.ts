@@ -36,6 +36,18 @@ describe("McpToolsRegistry", () => {
             ]);
         });
 
+        it("accepts either a supplier method or the existing built-in password binding", () => {
+            const tool = registry.findByName("auth_set_method_publication")!;
+            const command = { realmKey: "default-client", action: "enable", expectedRevision: 0,
+                commandId: "b590c9be-e218-4760-8dd8-a58835e33c15" };
+            const supplier = { sourceKey: "test-source", methodKey: "azure" };
+            const builtIn = { connectionKey: "username-password" };
+            expect(() => registry.validateToolInput(tool, { ...command, ...supplier })).not.toThrow();
+            expect(() => registry.validateToolInput(tool, { ...command, ...builtIn })).not.toThrow();
+            expect(() => registry.validateToolInput(tool, { ...command, ...supplier, ...builtIn })).toThrow();
+            expect(() => registry.validateToolInput(tool, command)).toThrow();
+        });
+
         it("每个工具声明 requiredScope 或 requiredAnyScopes", () => {
             registry.tools.forEach(tool => {
                 const scopes = tool.requiredScope ? [tool.requiredScope] : tool.requiredAnyScopes;

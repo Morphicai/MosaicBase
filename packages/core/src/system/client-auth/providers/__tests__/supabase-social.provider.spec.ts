@@ -36,6 +36,7 @@ describe("Supabase generic social PKCE", () => {
     it("uses the selected provider as a generic redirect and returns a Supabase identity", async () => {
         const provider = new SupabaseSocialProvider(), c = connection(), started = await provider.begin(c), url = new URL(started.authorizationUrl);
         expect(url.searchParams.get("provider")).toBe("azure"); expect(url.searchParams.get("code_challenge")).toBeTruthy();
+        expect(url.searchParams.get("scopes")).toBe("email");
         const tx: AuthProviderTransaction = { transactionId: "tx", realmKey: "shop", connectionId: "c1", driverKey: "supabase-social", createdAt: new Date(), expiresAt: new Date(Date.now() + 60000), context: started.transactionContext };
         const result = await provider.complete(c, tx, { code: "code", state: tx.context.state, accessToken: "browser-token-is-ignored" });
         expect(requestBody).toMatchObject({ auth_code: "code", code_verifier: tx.context.codeVerifier });

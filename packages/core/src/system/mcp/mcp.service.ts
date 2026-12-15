@@ -195,6 +195,7 @@ export class McpService {
                         sourceKey: typeof auditInput.sourceKey === "string" ? auditInput.sourceKey : typeof (result as any)?.sourceKey === "string" ? (result as any).sourceKey : undefined,
                         realmKey: typeof auditInput.realmKey === "string" ? auditInput.realmKey : undefined,
                         methodKey: typeof auditInput.methodKey === "string" ? auditInput.methodKey : undefined,
+                        connectionKey: auditInput.connectionKey === "username-password" ? auditInput.connectionKey : undefined,
                         action: typeof auditInput.action === "string" ? auditInput.action : undefined,
                     },
                 }),

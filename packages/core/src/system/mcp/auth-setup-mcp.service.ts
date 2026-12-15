@@ -3,6 +3,7 @@ import { ConfigService } from "@nestjs/config";
 import { InjectRepository } from "@nestjs/typeorm";
 import { createHash } from "node:crypto";
 import { Repository } from "typeorm";
+import { USERNAME_PASSWORD_CONNECTION_KEY } from "../../shared/database/auth-bootstrap-definition";
 import { AuthControlPlaneService } from "../client-auth/auth-control-plane.service";
 import { AuthEntryDomain, authEntryDomainOf } from "../client-auth/auth-entry-domain";
 import { AuthConnectionEntity } from "../client-auth/entities/auth-connection.entity";
@@ -15,14 +16,16 @@ import { ProviderOnboardingRegistry } from "../client-auth/onboarding/provider-o
 import { assertSupabasePublicKey } from "../client-auth/providers/supabase-public-key";
 import { OAuthService } from "../oauth/oauth.service";
 
-interface PublicationInput {
-    sourceKey: string;
-    methodKey: string;
+interface PublicationCommand {
     realmKey: string;
     action: "enable" | "pause" | "revoke";
     commandId: string;
     expectedRevision: number;
 }
+type PublicationInput = PublicationCommand & (
+    { sourceKey: string; methodKey: string; connectionKey?: never } |
+    { connectionKey: string; sourceKey?: never; methodKey?: never }
+);
 
 function digest(...values: (string | number)[]): string {
     return createHash("sha256").update(JSON.stringify(values)).digest("hex");
@@ -165,9 +168,11 @@ export class AuthSetupMcpService {
     }
 
     private async publish(input: PublicationInput, actorId: string, clientId: string) {
-        const { sourceKey, methodKey, realmKey, action, commandId, expectedRevision } = input;
+        const { realmKey, action, commandId, expectedRevision } = input;
         const realm = await this.realms.findOne({ where: { realmKey, enabled: true } });
         if (!realm || authEntryDomainOf(realm) === AuthEntryDomain.ADMIN) throw new NotFoundException("AUTH_CLIENT_REALM_NOT_FOUND");
+        if (input.connectionKey !== undefined) return this.publishBuiltIn(realm, input.connectionKey, input, actorId, clientId);
+        const { sourceKey, methodKey } = input;
         const source = await this.requireSource(sourceKey);
         const connections = await this.integrations.manager.getRepository(AuthConnectionEntity).find({
             where: { integrationId: source.integrationId, upstreamMethodKey: methodKey },
@@ -198,6 +203,32 @@ export class AuthSetupMcpService {
             }
         }
         return this.control.updateBinding(realmKey, connectionKey!, { enabled: action === "enable",
+            ...(action === "enable" ? {} : { sessionAction: action }) }, actorId, { expectedRevision, command });
+    }
+
+    private async publishBuiltIn(realm: AuthRealmEntity, connectionKey: string, input: PublicationCommand, actorId: string, clientId: string) {
+        const { realmKey, action, commandId, expectedRevision } = input;
+        const connections = this.integrations.manager.getRepository(AuthConnectionEntity);
+        const connection = await connections.findOne({ where: { connectionKey } });
+        if (connectionKey !== USERNAME_PASSWORD_CONNECTION_KEY || connection?.driverKey !== "local-password" ||
+            connection.integrationId != null || connection.archivedAt) throw new ConflictException("AUTH_METHOD_UNAVAILABLE");
+
+        const bindings = this.integrations.manager.getRepository(AuthRealmConnectionEntity);
+        const bound = await bindings.find({ where: { connectionId: connection.connectionId } });
+        const binding = bound.find(row => String(row.realmId) === String(realm.realmId));
+        if (!binding) throw new NotFoundException("AUTH_PUBLICATION_NOT_FOUND");
+        const command = digest(actorId, clientId, "builtin", connectionKey, realmKey, commandId, expectedRevision, action);
+        if (binding.lastPublicationCommand !== command) {
+            if (binding.publicationRevision !== expectedRevision) throw new ConflictException("AUTH_PUBLICATION_CONFLICT");
+            if (action === "enable" && !connection.enabled) {
+                // Enabling the connection must not publish previously enabled bindings in other Realms.
+                if (bound.some(row => row.enabled && String(row.realmId) !== String(realm.realmId))) {
+                    throw new ConflictException("AUTH_PUBLICATION_CONFLICT");
+                }
+                await this.control.setConnectionStatus(connectionKey, true, actorId, "pause");
+            }
+        }
+        return this.control.updateBinding(realmKey, connectionKey, { enabled: action === "enable",
             ...(action === "enable" ? {} : { sessionAction: action }) }, actorId, { expectedRevision, command });
     }
 
