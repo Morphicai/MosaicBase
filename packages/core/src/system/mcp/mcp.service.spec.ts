@@ -21,7 +21,7 @@ describe("MCP bearer middleware", () => {
         issuer: "https://cms.example.com",
         verifyAccessToken: jest.fn(),
     };
-    const service = new McpService({} as any, {} as any, oauth as any, {} as any, {} as any, {} as any, {} as any, {} as any, {} as any);
+    const service = new McpService({} as any, {} as any, oauth as any, {} as any, {} as any, {} as any, {} as any, {} as any, {} as any, {} as any);
 
     beforeEach(() => { oauth.verifyAccessToken.mockReset(); });
 
@@ -54,7 +54,7 @@ describe("MCP deployment audit extraction", () => {
         const setup = { execute: jest.fn(async () => ({ state: 'CREDENTIAL_STORED' })) };
         const service = new McpService(new McpToolsRegistry(), { log: jest.fn() } as any, {
             verifyAccessToken: async () => ({ userId: "user-1", credentialVersion: 0, clientId: "client-1", grantId: "grant-1", scopes: ["platform:deploy:bootstrap"] }),
-        } as any, {} as any, {} as any, {} as any, { validateUser: async () => ({ id: "user-1", credentialVersion: 0 }) } as any, lifecycle as any, setup as any);
+        } as any, {} as any, {} as any, {} as any, { validateUser: async () => ({ id: "user-1", credentialVersion: 0 }) } as any, lifecycle as any, setup as any, {} as any);
         await expect(service.callTool("valid", "deploy_advance_setup", {
             flowId: "123e4567-e89b-42d3-a456-426614174000",
             commandId: "123e4567-e89b-42d3-a456-426614174001",
@@ -74,7 +74,7 @@ describe("MCP deployment audit extraction", () => {
         const lifecycle = { execute: jest.fn(async () => ({ deploymentId: "9", appId: "1", secret })) };
         const service = new McpService(new McpToolsRegistry(), audit as any, {
             verifyAccessToken: async () => ({ userId: "user-1", credentialVersion: 0, clientId: "client-1", grantId: "grant-1", scopes: ["platform:deploy:write"] }),
-        } as any, {} as any, {} as any, {} as any, { validateUser: async () => ({ id: "user-1", credentialVersion: 0 }) } as any, lifecycle as any, {} as any);
+        } as any, {} as any, {} as any, {} as any, { validateUser: async () => ({ id: "user-1", credentialVersion: 0 }) } as any, lifecycle as any, {} as any, {} as any);
         await service.callTool("valid", "deploy_trigger_deployment", {
             commandId: "123e4567-e89b-42d3-a456-426614174001", appId: "1", envName: "prod", targetId: "2", manifestDigest: "a".repeat(64),
         });
@@ -88,5 +88,29 @@ describe("MCP deployment audit extraction", () => {
         })).rejects.toThrow();
         expect(JSON.stringify((audit.log.mock.calls as any)[1][0])).not.toContain(secret);
         expect(lifecycle.execute).toHaveBeenCalledTimes(1);
+    });
+});
+
+describe("MCP live authorization for client authentication", () => {
+    it("requires a distinct scope and current super administrator on every call", async () => {
+        const setup = { execute: jest.fn(async () => ({ realms: [] })) };
+        const audit = { log: jest.fn() };
+        let scopes = ["platform:site:write"];
+        let type = 0;
+        const service = new McpService(new McpToolsRegistry(), audit as any, {
+            verifyAccessToken: async () => ({ userId: "12", credentialVersion: 0, clientId: "client", grantId: "grant", scopes }),
+        } as any, {} as any, {} as any, {} as any, { validateUser: async () => ({ id: "12", credentialVersion: 0, type }) } as any,
+        {} as any, {} as any, setup as any);
+        await expect(service.callTool("valid", "auth_list_setup", {})).rejects.toThrow("insufficient_scope");
+        scopes = ["platform:auth:read"];
+        await expect(service.callTool("valid", "auth_list_setup", {})).resolves.toEqual({ realms: [] });
+        await expect(service.callTool("valid", "auth_create_client_realm", { realmKey: "isolated", displayName: "Isolated" })).rejects.toThrow("insufficient_scope");
+        scopes = ["platform:auth:write"];
+        type = 1;
+        await expect(service.callTool("valid", "auth_create_client_realm", { realmKey: "isolated", displayName: "Isolated" })).rejects.toThrow("AUTH_MANAGEMENT_ACCESS_DENIED");
+        expect(setup.execute).toHaveBeenCalledTimes(1);
+        expect(audit.log).toHaveBeenLastCalledWith(expect.objectContaining({
+            status: "failed", failureCode: "AUTH_MANAGEMENT_ACCESS_DENIED", auth: expect.objectContaining({ realmKey: "isolated" }),
+        }));
     });
 });

@@ -1,3 +1,6 @@
+import { AuthProviderIntegrationEntity } from "../client-auth/onboarding/auth-provider-integration.entity";
+import { AuthRealmEntity } from "../client-auth/entities/auth-realm.entity";
+import { AuthIdentityDomainEntity } from "../client-auth/entities/auth-identity-domain.entity";
 import { Module } from "@nestjs/common";
 import { TypeOrmModule } from "@nestjs/typeorm";
 import { ConfigModule } from "@nestjs/config";
@@ -20,6 +23,8 @@ import { DeploymentOnboardingMcpService } from "./deployment-onboarding-mcp.serv
 import { ApplicationLifecycleMcpService } from "./application-lifecycle-mcp.service";
 import { PermModule } from "../perm/perm.module";
 import { RepositoryManagementMcpService } from "./repository-management-mcp.service";
+import { ClientAuthModule } from "../client-auth/client-auth.module";
+import { AuthSetupMcpService } from "./auth-setup-mcp.service";
 import { RepositoryManagementCommandEntity } from "../deploy/repositories/repository-management.entity";
 
 /**
@@ -30,9 +35,9 @@ import { RepositoryManagementCommandEntity } from "../deploy/repositories/reposi
  * 审计：每次 tools/call 记录审计日志（字段白名单 + 脱敏）。
  */
 @Module({
-    imports: [TypeOrmModule.forFeature([RepositoryManagementCommandEntity]), ConfigModule, OAuthModule, ManagedContentModule, OperationLogModule, AuthModule, ArticleModule, CategoryModule, SiteModule, SiteMenuModule, DeployModule, PermModule],
+    imports: [TypeOrmModule.forFeature([RepositoryManagementCommandEntity, AuthProviderIntegrationEntity, AuthRealmEntity, AuthIdentityDomainEntity]), ConfigModule, OAuthModule, ManagedContentModule, OperationLogModule, AuthModule, ArticleModule, CategoryModule, SiteModule, SiteMenuModule, DeployModule, PermModule, ClientAuthModule],
     controllers: [McpController],
-    providers: [McpService, McpToolsRegistry, McpAuditService, BuiltInContentService, McpSkillService, ApplicationLifecycleMcpService, DeploymentOnboardingMcpService, RepositoryManagementMcpService],
+    providers: [McpService, McpToolsRegistry, McpAuditService, BuiltInContentService, McpSkillService, ApplicationLifecycleMcpService, DeploymentOnboardingMcpService, RepositoryManagementMcpService, AuthSetupMcpService],
     exports: [McpService, McpToolsRegistry],
 })
 export class McpModule {}

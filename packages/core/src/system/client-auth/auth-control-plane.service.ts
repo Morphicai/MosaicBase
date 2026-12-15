@@ -5,7 +5,7 @@ import { AuthProviderIntegrationEntity } from "./onboarding/auth-provider-integr
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from "@nestjs/common";
 import { STANDARD_AUTH_METHOD_ICONS } from "@mosaic-base/auth-provider-contract";
 import { InjectRepository } from "@nestjs/typeorm";
-import { EntityManager, In, Repository } from "typeorm";
+import { EntityManager, In, Not, Repository } from "typeorm";
 import { OperationLogService } from "../../shared/services/operation-log.service";
 import { AuthConnectionEntity, AuthConnectionResourceKind, AuthMethodKind } from "./entities/auth-connection.entity";
 import { AuthIdentityDomainEntity } from "./entities/auth-identity-domain.entity";
@@ -33,6 +33,11 @@ import { emitAdminSourceChanged } from "../auth/auth-events";
 // Public OIDC fields such as `accessTokenAudience` and `jwksUrl` contain “token/key”
 // in their names but are not credentials. Reject explicit secret-bearing names instead.
 const SECRET_FIELD = /(^|_)(client[_-]?secret|app[_-]?secret|signing[_-]?secret|jwt[_-]?secret|api[_-]?key|private[_-]?key|password|credential[_-]?ref|access[_-]?token|refresh[_-]?token)($|_)/i;
+
+const clearPublicationCommand = {
+    publicationRevision: () => "publication_revision + 1",
+    lastPublicationCommand: null,
+};
 
 @Injectable()
 export class AuthControlPlaneService {
@@ -302,7 +307,7 @@ export class AuthControlPlaneService {
         await this.assertPublishableDomains(connection, authApplicationKeyScalar(realm));
 
         if (dto.isDefault) {
-            await this.bindings.update({ realmId: realm.realmId, isDefault: true }, { isDefault: false });
+            await this.bindings.update({ realmId: realm.realmId, isDefault: true }, { isDefault: false, ...clearPublicationCommand });
         }
         const row = await this.bindings.save(this.bindings.create({
             realmId: realm.realmId,
@@ -317,12 +322,18 @@ export class AuthControlPlaneService {
         return { realmConnectionId: row.realmConnectionId, realmKey, connectionId: connection.connectionId, enabled: row.enabled, isDefault: row.isDefault };
     }
 
-    async updateBinding(realmKey: string, connectionKey: string, dto: UpdateAuthRealmBindingDto, actorId?: string): Promise<Record<string, unknown>> {
+    async updateBinding(realmKey: string, connectionKey: string, dto: UpdateAuthRealmBindingDto, actorId?: string,
+        publication?: { expectedRevision: number; command: string }): Promise<Record<string, unknown>> {
         const realm = await this.realms.findOne({ where: { realmKey, enabled: true } });
         const connection = await this.connections.findOne({ where: { connectionKey } });
         if (!realm || !connection) throw new NotFoundException("Auth realm or connection not found");
-        const binding = await this.bindings.findOne({ where: { realmId: realm.realmId, connectionId: connection.connectionId } });
-        if (!binding) throw new NotFoundException("Auth realm binding not found");
+        const current = await this.bindings.findOne({ where: { realmId: realm.realmId, connectionId: connection.connectionId } });
+        if (!current) throw new NotFoundException("Auth realm binding not found");
+        const binding = { ...current };
+        if (publication) {
+            if (binding.lastPublicationCommand === publication.command) return this.publicationResult(realmKey, connectionKey, binding);
+            if (binding.publicationRevision !== publication.expectedRevision) throw new ConflictException("AUTH_PUBLICATION_CONFLICT");
+        }
         if (dto.enabled === true && (!connection.enabled || connection.archivedAt)) {
             throw new BadRequestException("Unavailable Connection cannot be enabled for this Realm");
         }
@@ -348,19 +359,38 @@ export class AuthControlPlaneService {
             }
             await this.assertPublishableDomains(connection, authApplicationKeyScalar(realm));
         }
-        if (dto.isDefault === true) await this.bindings.update({ realmId: realm.realmId, isDefault: true }, { isDefault: false });
+        if (dto.isDefault === true) await this.bindings.update({
+            realmId: realm.realmId, realmConnectionId: Not(binding.realmConnectionId), isDefault: true,
+        }, { isDefault: false, ...clearPublicationCommand });
         if (dto.enabled === false && dto.sessionAction !== "pause") binding.sessionVersion = (binding.sessionVersion || 1) + 1;
         if (dto.enabled !== undefined) binding.enabled = dto.enabled;
         if (dto.displayOrder !== undefined) binding.displayOrder = dto.displayOrder;
         if (dto.isDefault !== undefined) binding.isDefault = dto.isDefault;
         if (!binding.enabled) binding.isDefault = false;
-        await this.bindings.save(binding);
+        const previousRevision = binding.publicationRevision || 0;
+        binding.publicationRevision = previousRevision + 1;
+        binding.lastPublicationCommand = publication?.command ?? null;
+        const changed = await this.bindings.update({ realmConnectionId: binding.realmConnectionId, publicationRevision: previousRevision }, {
+            enabled: binding.enabled, isDefault: binding.isDefault, sessionVersion: binding.sessionVersion,
+            displayOrder: binding.displayOrder, bindingConfig: binding.bindingConfig,
+            publicationRevision: binding.publicationRevision, lastPublicationCommand: binding.lastPublicationCommand,
+        });
+        if (!changed.affected) {
+            const latest = await this.bindings.findOne({ where: { realmConnectionId: binding.realmConnectionId } });
+            if (publication && latest?.lastPublicationCommand === publication.command) return this.publicationResult(realmKey, connectionKey, latest);
+            throw new ConflictException("AUTH_PUBLICATION_CONFLICT");
+        }
         if (dto.enabled === false) emitAdminSourceChanged({ connectionId: String(connection.connectionId), realmId: String(realm.realmId) });
-        if (dto.enabled === false && dto.sessionAction !== "pause") await this.sessions.revokeByRealmConnection(String(realm.realmId), String(connection.connectionId));
-        const result = { realmKey, connectionKey, enabled: binding.enabled, isDefault: binding.isDefault, displayOrder: binding.displayOrder };
+        if (dto.enabled === false && dto.sessionAction !== "pause") await this.sessions.revokeByRealmConnection(String(realm.realmId), String(connection.connectionId), binding.sessionVersion);
+        const result = this.publicationResult(realmKey, connectionKey, binding);
         await this.discovery.invalidate();
         await this.operationLogs.createLog({ module: "auth-control", action: "update_realm_binding", description: `更新 ${realmKey} 的 ${connectionKey} 绑定`, userId: actorId, afterData: result });
         return result;
+    }
+
+    private publicationResult(realmKey: string, connectionKey: string, binding: AuthRealmConnectionEntity) {
+        return { realmKey, connectionKey, enabled: binding.enabled, isDefault: binding.isDefault, displayOrder: binding.displayOrder,
+            revision: binding.publicationRevision };
     }
 
     async setConnectionStatus(connectionKey: string, enabled: boolean, actorId?: string, sessionAction: "pause" | "revoke" = "revoke"): Promise<Record<string, unknown>> {
@@ -465,7 +495,7 @@ export class AuthControlPlaneService {
         if (!connection) throw new NotFoundException("Auth connection not found");
         if (connection.archivedAt) return this.presentConnection(connection);
         await this.setConnectionStatus(connectionKey, false, actorId);
-        await this.bindings.update({ connectionId: connection.connectionId }, { enabled: false, isDefault: false });
+        await this.bindings.update({ connectionId: connection.connectionId }, { enabled: false, isDefault: false, ...clearPublicationCommand });
         // setConnectionStatus persisted a newer revocation epoch. Update only archival
         // fields so the pre-revocation entity cannot overwrite that epoch or Runtime config.
         await this.connections.update({ connectionId: connection.connectionId }, {
@@ -492,7 +522,7 @@ export class AuthControlPlaneService {
         connection.archivedBy = null;
         connection.enabled = false;
         const saved = await this.connections.save(connection);
-        await this.bindings.update({ connectionId: saved.connectionId }, { enabled: false, isDefault: false });
+        await this.bindings.update({ connectionId: saved.connectionId }, { enabled: false, isDefault: false, ...clearPublicationCommand });
         await this.discovery.invalidate();
         await this.operationLogs.createLog({
             module: "auth-control",

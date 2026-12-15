@@ -236,9 +236,12 @@ export class ClientSessionService {
         for (const session of sessions) await this.revoke(session.sid);
     }
 
-    async revokeByRealmConnection(realmId: string, connectionId: string): Promise<void> {
+    async revokeByRealmConnection(realmId: string, connectionId: string, beforeVersion?: number): Promise<void> {
         const sessions = await this.sessions.find({ where: { realmId, connectionId, status: AuthSessionStatus.ACTIVE } });
-        for (const session of sessions) await this.revoke(session.sid);
+        for (const session of sessions) {
+            const sourceVersions = session.metadata?.sourceVersions as { binding?: number } | undefined;
+            if (beforeVersion === undefined || (sourceVersions?.binding || 0) < beforeVersion) await this.revoke(session.sid);
+        }
     }
 
     private async findEnabledRealm(realmKey: string): Promise<AuthRealmEntity | null> {

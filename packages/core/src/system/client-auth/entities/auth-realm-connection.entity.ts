@@ -25,6 +25,12 @@ export class AuthRealmConnectionEntity {
     @Column({ type: "int", default: 1, name: "session_version" })
     sessionVersion: number;
 
+    @Column({ type: "int", default: 0, name: "publication_revision" })
+    publicationRevision: number;
+
+    @Column({ type: "varchar", length: 64, nullable: true, name: "last_publication_command" })
+    lastPublicationCommand: string | null;
+
     @Column({ type: "boolean", default: false, name: "is_default" })
     isDefault: boolean;
 

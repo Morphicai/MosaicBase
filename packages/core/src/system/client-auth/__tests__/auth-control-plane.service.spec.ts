@@ -26,7 +26,18 @@ describe("AuthControlPlaneService", () => {
                     else rows.push(row);
                     return existing || row;
                 }),
-                update: jest.fn(async (where: any, update: any) => { rows.filter((row) => Object.entries(where).every(([key, value]) => row[key] === value)).forEach((row) => Object.assign(row, update)); }),
+                update: jest.fn(async (where: any, update: any) => {
+                    const matches = rows.filter(row => Object.entries(where).every(([key, value]: [string, any]) => {
+                        if (value?.type === "not") return row[key] !== value.value;
+                        return row[key] === value || (key === "publicationRevision" && (row[key] || 0) === value);
+                    }));
+                    for (const row of matches) {
+                        for (const [key, value] of Object.entries(update)) {
+                            row[key] = typeof value === "function" ? (row[key] || 0) + 1 : value;
+                        }
+                    }
+                    return { affected: matches.length };
+                }),
                 find: jest.fn(async () => rows),
             };
             repository.manager = {
@@ -118,7 +129,7 @@ describe("AuthControlPlaneService", () => {
         expect(sessions.revokeByRealmConnection).not.toHaveBeenCalled();
         await service.updateBinding("app", "hosted", { enabled: false, sessionAction: "revoke" });
         expect(bindings[0].sessionVersion).toBe(2);
-        expect(sessions.revokeByRealmConnection).toHaveBeenCalledWith("1", "1");
+        expect(sessions.revokeByRealmConnection).toHaveBeenCalledWith("1", "1", 2);
     });
 
     it("rejects unallowlisted driver and secret-looking public config", async () => {
@@ -286,7 +297,7 @@ describe("AuthControlPlaneService", () => {
         expect(bindings[1]).toMatchObject({ enabled: true, isDefault: true, displayOrder: 0 });
         await service.updateBinding("shop", "google-b", { enabled: false });
         expect(bindings[1]).toMatchObject({ enabled: false, isDefault: false });
-        expect(sessions.revokeByRealmConnection).toHaveBeenCalledWith(String(realm.realmId), String(second.connectionId));
+        expect(sessions.revokeByRealmConnection).toHaveBeenCalledWith(String(realm.realmId), String(second.connectionId), 2);
         await expect(service.updateBinding("shop", "google-b", { enabled: false, isDefault: true })).rejects.toThrow("cannot be default");
     });
 

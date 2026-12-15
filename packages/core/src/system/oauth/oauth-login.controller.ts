@@ -92,6 +92,8 @@ const SCOPE_COPY: Record<string, { title: string; description: string }> = {
     "platform:content:write": { title: "管理内容", description: "创建、修改和归档你获准访问的内容记录" },
     "platform:content-model:define": { title: "定义内容模型", description: "创建内容模型，或修改模型的字段与展示配置" },
     "platform:content-model:activate": { title: "更改模型状态", description: "启用或停用已有内容模型" },
+    "platform:auth:read": { title: "读取 C 端登录配置", description: "查看认证来源、上次检查结果、登录域和已发布方式" },
+    "platform:auth:write": { title: "管理 C 端登录配置", description: "登记与检查来源、创建登录域、发布或停用登录方式，以及撤销该绑定的会话" },
     "platform:site:read": { title: "读取站点配置", description: "查看站点名称、首页文案、SEO 和语言策略" },
     "platform:site:write": { title: "修改站点配置", description: "修改站点名称、首页文案、SEO 和导航菜单，并在确认后调整语言策略" },
     "platform:deploy:read": { title: "读取部署资源", description: "查看已授权仓库、部署目标、应用和部署运行状态及环境非秘密配置" },

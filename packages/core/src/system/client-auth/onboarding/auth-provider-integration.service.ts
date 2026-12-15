@@ -37,12 +37,12 @@ export class AuthProviderIntegrationService {
         private readonly discovery: AuthSsoDiscoveryService,
     ) {}
 
-    async createSource(input: { providerKind: string; displayName: string; values: Record<string,unknown> }, actorId?:string) {
+    async createSource(input: { providerKind: string; displayName: string; values: Record<string,unknown> }, actorId?:string, integrationKey?: string) {
         if(!input.displayName.trim())throw new BadRequestException("显示名称不能为空");
         const adapter = this.catalog.get(input.providerKind), kind=adapter.manifest.sourceKind;
         if (!kind) throw new BadRequestException("该适配器未提供来源配置能力");
         const normalized=this.normalizeSource(adapter,input.values,false);
-        const key=sourceKey(input.providerKind);
+        const key=integrationKey || sourceKey(input.providerKind);
         if (kind === "integration") {
             const row=await this.createIntegration({integrationKey:key,displayName:input.displayName,providerKind:input.providerKind,...normalized},actorId);
             return { sourceType:"integration", sourceKey:key, source:row };
@@ -214,8 +214,8 @@ export class AuthProviderIntegrationService {
     }
     async inspection(key: string, force = false, actorId?: string): Promise<ProviderInspection> {
         const row = await this.requireIntegration(key);
-        const cached = row.discoverySnapshot;
-        if (!force && cached?.version === 5 && cached.configRevision === this.revision(row) && Date.parse(String(cached.validUntil)) > Date.now()) { const { version, methods, inspectionGeneration, ...view } = cached; return { ...view, methods: (methods as any[]).map(({ lastKnownUpstreamState, ...method }) => method) } as ProviderInspection; }
+        const cached = this.currentInspection(row);
+        if (!force && cached) return cached;
         const pendingKey = String(row.integrationId) + ':' + this.revision(row);
         const pending = this.inspections.get(pendingKey);
         if (pending) return pending;
@@ -223,6 +223,14 @@ export class AuthProviderIntegrationService {
         this.inspections.set(pendingKey, operation);
         return operation;
     }
+    private currentInspection(row: AuthProviderIntegrationEntity): ProviderInspection | null {
+        const cached = row.discoverySnapshot;
+        if (cached?.version !== 5 || cached.configRevision !== this.revision(row) ||
+            !(Date.parse(String(cached.validUntil)) > Date.now()) || !Array.isArray(cached.methods)) return null;
+        const { version, methods, inspectionGeneration, ...view } = cached;
+        return { ...view, methods: methods.map(({ lastKnownUpstreamState, ...method }) => method) } as ProviderInspection;
+    }
+
     private async inspectRow(row: AuthProviderIntegrationEntity, actorId?: string): Promise<ProviderInspection> {
         const context = await this.inspectionContext(row);
         const adapter = this.catalog.get(row.providerKind);
@@ -246,9 +254,11 @@ export class AuthProviderIntegrationService {
         await this.audit('inspect', latest, actorId);
         return result;
     }
-    async methodDirectory(key: string) {
-        const inspection = await this.inspection(key);
+    async methodDirectory(key: string, options?: { savedInspectionOnly?: boolean }) {
+        const fresh = options?.savedInspectionOnly ? null : await this.inspection(key);
         const integration = await this.requireIntegration(key);
+        const inspection = fresh || this.currentInspection(integration);
+        if (!inspection) throw new ConflictException("AUTH_PROBE_REQUIRED");
         const paths = await this.connectionRepository().find({ where: { integrationId: integration.integrationId } });
         const adapter = this.catalog.get(integration.providerKind);
         const context = await this.inspectionContext(integration);
@@ -292,8 +302,9 @@ export class AuthProviderIntegrationService {
      * - 派生行 credentialRef 置空,运行时统一回落来源行凭据(D3,resolve 现有回落);
      * - 策略键(loginDomains/ssoEnforced)只能从方式层写入,派生不复制来源旧值(来源层已无策略)。
      */
-    async importMethod(key: string, methodKey: string, input: { connectionKey?: string; realmKey?: string; isDefault?: boolean }, actorId?: string) {
-        const row = await this.requireIntegration(key), directory = await this.methodDirectory(key);
+    async importMethod(key: string, methodKey: string, input: { connectionKey?: string; realmKey?: string; isDefault?: boolean }, actorId?: string,
+        options?: { savedInspectionOnly?: boolean }) {
+        const row = await this.requireIntegration(key), directory = await this.methodDirectory(key, options);
         const method = directory.methods.find(item => item.methodKey === methodKey);
         if (!method?.supported) throw new BadRequestException('Method is not implemented by a deployed adapter');
         const runtime = this.catalog.get(row.providerKind).describeMethod(await this.inspectionContext(row), methodKey);
@@ -313,7 +324,8 @@ export class AuthProviderIntegrationService {
             .map((binding) => realmById.get(String(binding.realmId))?.applicationKey || "client-app"));
         const existing = targetApp === null
             ? derived.find((item) => appsOf(item.connectionId).size === 0)
-            : derived.find((item) => appsOf(item.connectionId).has(targetApp));
+            : derived.find((item) => appsOf(item.connectionId).has(targetApp)) ??
+                derived.find((item) => item.connectionKey === input.connectionKey && appsOf(item.connectionId).size === 0);
         if (existing) {
             if (input.realmKey && targetRealm) {
                 // 复用幂等:已有该入口的发布记录则不重复绑定

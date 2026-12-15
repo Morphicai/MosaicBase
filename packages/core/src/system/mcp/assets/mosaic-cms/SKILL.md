@@ -40,6 +40,17 @@ Skill Resource：`mosaic://skills/mosaic-cms/SKILL.md`。Resource 只读；更�
 
 旧 token 不会自动获得站点 scopes。遇到 `INSUFFICIENT_SCOPE` 时重新完成对应 Consent，不索取密码或改用管理 API。
 
+## C 端认证配置
+
+超级管理员可以为同一 MCP 客户端同意 `platform:auth:read`（回读）及 `platform:auth:write`（配置和发布）。工具每次调用时核对当前权限。
+
+1. 用 `auth_list_setup` 获取来源、目标 Realm、适配器字段及固定回调地址。回读不发送外部请求。
+2. 用 `auth_register_source` 按 `providerKind` 登记来源。Hosted Supabase 使用项目 ref 和公共客户端 Key。需要私密凭据的供应商沿用受保护的登记入口。
+3. 用 `auth_probe_source` 检查一个来源。上游开启、驱动支持和真实回调是不同证据。
+4. 验收时可用 `auth_create_client_realm` 创建隔离入口，再用 `auth_set_method_publication` 指定来源、方式、Realm、命令 ID 和绑定 revision。启用、暂停及撤销共用这个工具。首次绑定的 revision 为 0。超时先回读；精确重放沿用原命令 ID。
+5. 用明确配置目标 Realm 的官方 Auth SDK 发起登录，回调后读取可信会话。仅在 Supabase 缺少回调白名单时使用其管理后台补齐。
+
+
 ## 自定义模型流程
 
 1. `cms_create_model` 创建候选定义。

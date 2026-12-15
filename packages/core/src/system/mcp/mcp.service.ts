@@ -1,8 +1,7 @@
 import { onboardingRequest, SetupInvocation } from "../deploy/onboarding/onboarding-audit";
 import { setupFailureCode } from "./mcp-errors";
-import { Injectable } from "@nestjs/common";
+import { BadRequestException, ForbiddenException, Injectable } from "@nestjs/common";
 import { randomUUID } from "node:crypto";
-import { BadRequestException } from "@nestjs/common";
 import type { RequestHandler } from "express";
 import type { Request, Response } from "express";
 // MCP SDK 1.32.2 runtime supports CJS, but its Zod 4 declarations require TS 5.
@@ -22,6 +21,8 @@ import { BuiltInContentService } from "./built-in-content.service";
 import { builtInModel, unsupportedCapability } from "./content-provider.registry";
 import { CMS_SKILL_URI, McpSkillService } from "./mcp-skill.service";
 import { DeploymentOnboardingMcpService } from "./deployment-onboarding-mcp.service";
+import { AuthSetupMcpService } from "./auth-setup-mcp.service";
+import { UserType } from "../../shared/enums/user.enum";
 import { ApplicationLifecycleMcpService } from "./application-lifecycle-mcp.service";
 
 /** SDK transport and bearer middleware own protocol concerns; this service owns CMS execution. */
@@ -37,6 +38,7 @@ export class McpService {
         private readonly auth: AuthService,
         private readonly lifecycle: ApplicationLifecycleMcpService,
         private readonly setup: DeploymentOnboardingMcpService,
+        private readonly authSetup: AuthSetupMcpService,
     ) {}
 
     bearerMiddleware(): RequestHandler {
@@ -187,6 +189,15 @@ export class McpService {
                 deploymentId: typeof (result as any)?.deploymentId === "string" ? (result as any).deploymentId : undefined,
                 commandId: typeof auditInput.commandId === "string" ? auditInput.commandId : undefined,
                 ...(setup ? { setup: setup.metadata } : {}),
+                ...(tool?.domain === "auth" && {
+                    auth: {
+                        providerKind: typeof auditInput.providerKind === "string" ? auditInput.providerKind : undefined,
+                        sourceKey: typeof auditInput.sourceKey === "string" ? auditInput.sourceKey : typeof (result as any)?.sourceKey === "string" ? (result as any).sourceKey : undefined,
+                        realmKey: typeof auditInput.realmKey === "string" ? auditInput.realmKey : undefined,
+                        methodKey: typeof auditInput.methodKey === "string" ? auditInput.methodKey : undefined,
+                        action: typeof auditInput.action === "string" ? auditInput.action : undefined,
+                    },
+                }),
             });
         }
     }
@@ -199,6 +210,10 @@ export class McpService {
         const { name, domain } = tool;
         if (domain === "setup") return this.setup.execute(name, params, user, clientId, scopes, setup);
         if (domain === "deployment") return this.lifecycle.execute(name, params, user);
+        if (domain === "auth") {
+            if (user.type !== UserType.SUPER_ADMIN) throw new ForbiddenException("AUTH_MANAGEMENT_ACCESS_DENIED");
+            return this.authSetup.execute(name, params, String(user.id), clientId);
+        }
         if (domain !== "cms") throw new Error("tool_not_found");
         const context = { scopes, user };
         const builtIn = builtInModel(params.modelKey);

@@ -504,7 +504,7 @@ services:
             { issuer: "https://fixture.example.test", resource: "https://fixture.example.test/mcp",
                 verifyAccessToken: async () => ({ userId: admin.id, clientId: "client-1", credentialVersion: 0,
                     grantId: "fixture-grant", expiresAt: Math.floor(Date.now() / 1000) + 300, scopes: [...bootstrap, ...read, ...write] }) } as any,
-            {} as any, {} as any, {} as any, { validateUser: async () => ({ ...admin, credentialVersion: 0 }) } as any, lifecycle, service);
+            {} as any, {} as any, {} as any, { validateUser: async () => ({ ...admin, credentialVersion: 0 }) } as any, lifecycle, service, {} as any);
         const invoke = (name: string, args: Record<string, unknown> = {}) => mcp.callTool("fixture-access", name, args) as Promise<any>;
         invokeFixture = invoke;
         held = ["*"];

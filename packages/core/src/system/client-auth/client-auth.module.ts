@@ -161,6 +161,6 @@ import { NotificationModule } from "../messaging/notification.module";
         DefaultBetterAuthService,
         AuthProviderIntegrationService,
     ],
-    exports: [AuthCredentialService, AuthStateStoreService, AccountIdentifierClaimService, ClientIdentityDirectoryService, ClientSessionService, LocalPasswordEnrollmentService, AuthProviderRegistry, AuthProviderRuntimeService, ProviderOnboardingRegistry, AuthProviderIntegrationService, SMS_SENDER, JwtModule],
+    exports: [AuthCredentialService, AuthStateStoreService, AccountIdentifierClaimService, ClientIdentityDirectoryService, ClientSessionService, LocalPasswordEnrollmentService, AuthProviderRegistry, AuthProviderRuntimeService, ProviderOnboardingRegistry, AuthProviderIntegrationService, AuthControlPlaneService, SMS_SENDER, JwtModule],
 })
 export class ClientAuthModule {}

@@ -2,7 +2,7 @@ import { GRANT_CODES } from "../service-ops/service-trust.constants";
 import { Injectable } from "@nestjs/common";
 import { REPOSITORY_ONBOARDING_DESCRIPTORS, REPOSITORY_ONBOARDING_FLOW_VERSION } from "@mosaic-base/repository-provider";
 import { OnboardingError } from "../deploy/onboarding/onboarding-flow.service";
-import { BOOTSTRAP_SCOPES, DEPLOY_APPROVAL_SCOPE, DEPLOY_SCOPES } from "../oauth/oauth.service";
+import { AUTH_SETUP_SCOPES, BOOTSTRAP_SCOPES, DEPLOY_APPROVAL_SCOPE, DEPLOY_SCOPES } from "../oauth/oauth.service";
 import { COOLIFY_TARGET_DRIVER_DESCRIPTOR } from "../deploy/drivers/coolify-descriptor";
 import {
     assertContentContract, ContentModelDefinitionSchema, ContentModelKeySchema, ContentRecordKeySchema,
@@ -12,8 +12,8 @@ import { CONTENT_COMMAND_ID_SCHEMA } from "./content-provider.registry";
 
 export interface McpTool {
     name: string;
-    /** Execution domain: `cms`, the existing deployment lifecycle, or the setup/onboarding surface. */
-    domain: "cms" | "deployment" | "setup";
+    /** Execution domain selects the shared business services for this tool. */
+    domain: "cms" | "deployment" | "setup" | "auth";
     requiredScope?: string;
     requiredAnyScopes?: string[];
     description: string;
@@ -57,6 +57,9 @@ const runtimeInput = { appId, envName, targetId };
 const approvalRelease = { ...runtimeInput, deploymentId };
 const approvalScopeFields = Object.keys(runtimeInput);
 const approvalReleaseFields = Object.keys(approvalRelease);
+const [authRead, authWrite] = AUTH_SETUP_SCOPES;
+const authKey = { type: "string", pattern: "^[a-z][a-z0-9-]{0,63}$" };
+const authDisplayName = { type: "string", minLength: 1, maxLength: 100, pattern: "\\S" };
 const approvalRevision = { type: "integer", minimum: 1, maximum: 2147483646 };
 const [deployRead, deployWrite] = DEPLOY_SCOPES;
 const [bootstrap] = BOOTSTRAP_SCOPES;
@@ -96,6 +99,21 @@ const setupAdvanceInput = {
 @Injectable()
 export class McpToolsRegistry {
     readonly tools: McpTool[] = [
+        { name: "auth_list_setup", domain: "auth", requiredAnyScopes: [authRead, authWrite], description: "有界回读 C 端认证来源、Realm、发布状态和适配器字段。只使用已保存的探测结果。",
+            inputSchema: schema({ sourceKey: authKey, realmKey: authKey, limit: { type: "integer", minimum: 1, maximum: 50 } }) },
+        { name: "auth_register_source", domain: "auth", requiredScope: authWrite, description: "按 providerKind 登记或复用认证来源。公开字段由 auth_list_setup 返回。首版开放 hosted Supabase。",
+            inputSchema: schema({ providerKind: authKey, displayName: authDisplayName, sourceKey: authKey,
+                values: { type: "object", minProperties: 1, maxProperties: 16, additionalProperties: { type: "string", maxLength: 8192 } } }, ["providerKind", "displayName", "values"]) },
+        { name: "auth_probe_source", domain: "auth", requiredScope: authWrite, description: "主动检查一个来源，区分供应商开关、驱动支持和历史登录证据。不会发布登录方式。",
+            inputSchema: schema({ sourceKey: authKey }, ["sourceKey"]) },
+        { name: "auth_create_client_realm", domain: "auth", requiredScope: authWrite, description: "创建有独立身份域的 C 端 Realm，或回读同一配置。",
+            inputSchema: schema({ realmKey: authKey, displayName: authDisplayName }, ["realmKey", "displayName"]) },
+        { name: "auth_set_method_publication", domain: "auth", requiredScope: authWrite, description: "对明确指定的来源、方式和 Realm 启用、暂停或停用并撤销会话。首次绑定使用 expectedRevision 0。",
+            inputSchema: schema({ sourceKey: authKey, methodKey: { type: "string", pattern: "^[a-z][a-z0-9_-]{0,63}$" },
+                realmKey: authKey, action: { type: "string", enum: ["enable", "pause", "revoke"] }, commandId,
+                expectedRevision: { type: "integer", minimum: 0, maximum: 2147483646 } },
+                ["sourceKey", "methodKey", "realmKey", "action", "commandId", "expectedRevision"]) },
+
         { name: "cms_list_models", domain: "cms", requiredAnyScopes: READ_SCOPES, description: "列出当前站点可见的自定义模型和内置 provider 模型。", inputSchema: schema({}) },
         { name: "cms_get_model", domain: "cms", requiredAnyScopes: READ_SCOPES, description: "读取模型定义、候选版本、生效版本或内置 provider 的原生操作契约。", inputSchema: schema({ modelKey }, ["modelKey"]) },
         { name: "cms_create_model", domain: "cms", requiredScope: "platform:content-model:define", description: "创建内容模型候选定义，之后必须激活。",

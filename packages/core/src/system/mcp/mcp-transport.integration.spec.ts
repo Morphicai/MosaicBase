@@ -77,7 +77,7 @@ describe("MCP Streamable HTTP transport", () => {
             return [];
         }) };
         setup = { execute: jest.fn(async () => { throw new OnboardingError("SETUP_RESOURCE_NOT_FOUND"); }) };
-        const service = new McpService(new McpToolsRegistry(), audit, oauth as any, content, builtIn, new McpSkillService(), { validateUser: async () => ({ id: "1", credentialVersion: 0, perms: currentPerms }) } as any, lifecycle, setup);
+        const service = new McpService(new McpToolsRegistry(), audit, oauth as any, content, builtIn, new McpSkillService(), { validateUser: async () => ({ id: "1", credentialVersion: 0, perms: currentPerms }) } as any, lifecycle, setup, {} as any);
         app = express();
         app.use("/mcp", service.bearerMiddleware());
         app.all("/mcp", (req, res) => void service.handleRequest(req, res));

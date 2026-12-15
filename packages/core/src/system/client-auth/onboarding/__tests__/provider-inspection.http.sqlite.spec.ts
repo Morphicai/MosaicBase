@@ -28,6 +28,7 @@ import { AuthProviderIntegrationService } from "../auth-provider-integration.ser
 import { ProviderOnboardingRegistry } from "../provider-onboarding.registry";
 import { ProviderManagementRegistry } from "../provider-management.registry";
 import { SupabaseManagementAdapter } from "../supabase-management.adapter";
+import { AuthSetupMcpService } from "../../../mcp/auth-setup-mcp.service";
 import { AuthOnboardingController } from "../auth-onboarding.controller";
 
 describe("Provider inspection HTTP with encrypted SQLite", () => {
@@ -73,6 +74,58 @@ describe("Provider inspection HTTP with encrypted SQLite", () => {
         await app.init();
     });
     afterEach(async () => { global.fetch = originalFetch; await app.close(); await db.close(); delete process.env.DATABASE_PROVIDER; delete process.env.SQLITE_DATABASE_PATH; });
+
+    it("reuses an MCP source and resumes a partial publication in the intended Realm", async () => {
+        const integrations = db.getRepository(AuthProviderIntegrationEntity);
+        const realms = db.getRepository(AuthRealmEntity);
+        const domains = db.getRepository(AuthIdentityDomainEntity);
+        const authorize = new AuthSetupMcpService(integrations, realms, domains, control, managed, new ProviderOnboardingRegistry(),
+            { get: () => "http://localhost:8084" } as any, {} as any);
+        const invoke = (name: string, values: Record<string, unknown> = {}) => authorize.execute(name, values, "admin", "mcp-client") as Promise<any>;
+        const source = await invoke("auth_register_source", {
+            providerKind: "supabase", displayName: "Fixture", values: { projectRef, publicClientKey: "sb_publishable_fixture" },
+        });
+        expect(source).toMatchObject({ sourceKey: key, reused: true });
+        expect(JSON.stringify(source)).not.toContain("sb_publishable_fixture");
+        await expect(invoke("auth_register_source", {
+            providerKind: "supabase", displayName: "Fixture", values: { projectRef, publicClientKey: "sb_secret_fixture" },
+        })).rejects.toThrow("AUTH_PUBLIC_KEY_REQUIRED");
+        const setup = await invoke("auth_list_setup");
+        expect(setup.adapters).toEqual(expect.arrayContaining([expect.objectContaining({
+            providerKind: "oidc", registrationAvailable: false, fields: expect.arrayContaining([expect.objectContaining({ key: "issuer" })]),
+        })]));
+        expect(global.fetch).not.toHaveBeenCalled();
+        const target = { realmKey: "mcp-isolated", displayName: "Isolated" };
+        await expect(invoke("auth_create_client_realm", target)).resolves.toMatchObject({ reused: false });
+        await expect(invoke("auth_create_client_realm", target)).resolves.toMatchObject({ reused: true });
+        const sibling = { realmKey: "mcp-other", displayName: "Other" };
+        await invoke("auth_create_client_realm", sibling);
+        const publish = { sourceKey: key, methodKey: "google", realmKey: target.realmKey, action: "enable",
+            commandId: "b590c9be-e218-4760-8dd8-a58835e33c15", expectedRevision: 0 };
+        await expect(invoke("auth_set_method_publication", publish)).rejects.toThrow("AUTH_PROBE_REQUIRED");
+        expect(global.fetch).not.toHaveBeenCalled();
+        const checked = await invoke("auth_probe_source", { sourceKey: key });
+        expect(checked.methods).toEqual(expect.arrayContaining([expect.objectContaining({ methodKey: "google", upstreamState: "enabled", supported: true })]));
+        const failBinding = jest.spyOn(control, "bindConnection").mockRejectedValueOnce(new Error("interrupted before binding"));
+        await expect(invoke("auth_set_method_publication", publish)).rejects.toThrow("interrupted before binding");
+        const paths = db.getRepository(AuthConnectionEntity);
+        const orphan = await paths.findOneOrFail({ where: { upstreamMethodKey: "google" } });
+        const published = await invoke("auth_set_method_publication", publish);
+        expect(published).toMatchObject({ connectionKey: orphan.connectionKey, enabled: true, revision: 1 });
+        failBinding.mockRestore();
+        expect(await paths.count({ where: { upstreamMethodKey: "google" } })).toBe(1);
+        expect(await db.getRepository(AuthRealmConnectionEntity).count()).toBe(1);
+        expect((await invoke("auth_list_setup", { realmKey: sibling.realmKey })).bindings).toEqual([]);
+        expect(global.fetch).toHaveBeenCalledTimes(1);
+        const revoke = { ...publish, action: "revoke", expectedRevision: 1, commandId: "8c7b52c6-1974-4976-a440-17cbba34c5ab" };
+        const revoked = await invoke("auth_set_method_publication", revoke);
+        expect(revoked).toMatchObject({ enabled: false, revision: 2 });
+        expect(await invoke("auth_set_method_publication", revoke)).toEqual(revoked);
+        const enabled = await invoke("auth_set_method_publication", { ...publish, expectedRevision: 2, commandId: "1f3fb822-59c8-407e-a197-4ac88b7581db" });
+        expect(enabled).toMatchObject({ enabled: true, revision: 3 });
+        await expect(invoke("auth_set_method_publication", revoke)).rejects.toThrow("AUTH_PUBLICATION_CONFLICT");
+        expect((await invoke("auth_list_setup", { realmKey: target.realmKey })).bindings).toEqual([expect.objectContaining({ enabled: true, revision: 3 })]);
+    });
 
     it('requires admin access, refreshes without management, caches repeated reads and returns no key', async () => {
         await request(app.getHttpServer()).get(path() + '/inspection').expect(401);

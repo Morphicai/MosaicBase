@@ -4,7 +4,7 @@ import { OnboardingError } from "../deploy/onboarding/onboarding-flow.service";
 import { safeManifestIssueField } from "../deploy/manifest/manifest";
 
 export type McpFailureKind = "protocol" | "business" | "internal";
-export type McpFailureDomain = "cms" | "deployment" | "setup";
+export type McpFailureDomain = "cms" | "deployment" | "setup" | "auth";
 
 const SETUP_STATUS: Readonly<Record<string, number>> = {
     MCP_INTERNAL_ERROR: 500,
@@ -168,6 +168,21 @@ export function normalizeMcpFailure(error: any, domain: McpFailureDomain = "cms"
     if (message === "insufficient_scope") return { ...base, kind: "protocol", code: -32003, failureCode: "INSUFFICIENT_SCOPE", httpStatus: 403, details: undefined };
     if (message === "tool_not_found") return { ...base, kind: "protocol", code: -32602, failureCode: "MCP_TOOL_NOT_FOUND", httpStatus: 404, details: undefined };
     if (message === "invalid_token") return { ...base, kind: "protocol", code: -32000, failureCode: "invalid_token", httpStatus: 401, details: undefined };
+
+    if (domain === "auth") {
+        const safe = { ...base, details: undefined };
+        if (httpStatus === 403) return { ...safe, kind: "protocol", code: -32003, failureCode: "AUTH_MANAGEMENT_ACCESS_DENIED", message: "AUTH_MANAGEMENT_ACCESS_DENIED" };
+        if (httpStatus === 400 || httpStatus === 404 || httpStatus === 409) {
+            const fallback = httpStatus === 400 ? "AUTH_INPUT_INVALID" : httpStatus === 404 ? "AUTH_RESOURCE_NOT_FOUND" : "AUTH_CONFIGURATION_CONFLICT";
+            const allowed = ["AUTH_INPUT_INVALID", "AUTH_PUBLIC_KEY_REQUIRED", "AUTH_PROVIDER_REGISTRATION_UNAVAILABLE", "AUTH_SOURCE_NOT_FOUND",
+                "AUTH_SOURCE_AMBIGUOUS", "AUTH_SOURCE_CONFIGURATION_CONFLICT", "AUTH_REALM_CONFIGURATION_CONFLICT", "AUTH_CLIENT_REALM_NOT_FOUND",
+                "AUTH_METHOD_UNAVAILABLE", "AUTH_PROBE_REQUIRED", "AUTH_PUBLICATION_NOT_FOUND", "AUTH_PUBLICATION_CONFLICT", "AUTH_PUBLICATION_AMBIGUOUS"];
+            const failureCode = allowed.includes(declaredCode) ? declaredCode : fallback;
+            if (httpStatus === 400) return { ...safe, kind: "protocol", code: -32602, failureCode, message: failureCode };
+            return { ...safe, kind: "business", failureCode, message: failureCode };
+        }
+        return { ...safe, kind: "internal", code: -32603, httpStatus: 500, failureCode: "MCP_INTERNAL_ERROR", message: "MCP tool execution failed" };
+    }
 
     if (domain === "deployment") {
         if (declaredCode && DEPLOYMENT_PERMISSION_CODES.has(declaredCode)) return {
