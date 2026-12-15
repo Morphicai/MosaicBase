@@ -21,6 +21,8 @@
 
 /* 设计系统基础样式 - 现代化配色方案 */
 :root {
+  scrollbar-gutter: stable;
+
   /* 基础颜色 - 浅蓝紫色调 */
   --background: #ffffff;
   --foreground: #171717;
