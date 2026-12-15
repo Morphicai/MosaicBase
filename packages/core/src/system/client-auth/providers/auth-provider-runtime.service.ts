@@ -1,4 +1,5 @@
 import { AuthProviderSourceService } from "../auth-provider-source.service";
+import { DEFAULT_CLIENT_AUTH_REALM_KEY } from "../../../shared/database/auth-bootstrap-definition";
 import { BadRequestException, ConflictException, ForbiddenException, HttpException, Injectable, NotFoundException, Optional, ServiceUnavailableException } from "@nestjs/common";
 import { InjectRepository } from "@nestjs/typeorm";
 import { createHash, randomBytes, randomUUID, timingSafeEqual } from "crypto";
@@ -560,9 +561,12 @@ export class AuthProviderRuntimeService {
         } catch (error) {
             await this.markTransaction(transactionId, pendingLinkId(error) ? AuthTransactionStatus.CONSUMED : AuthTransactionStatus.FAILED);
             if (transaction.context.challengeSchema) await this.state.setChallenge(transactionId, { ...(transaction.context.challengeSchema as AuthChallengeSchema), status: "rejected" }, 60);
+            const returnUri = realm.publicConfig?.completionRedirectUri;
             if (callback && !pendingLinkId(error) && transaction.context.trialOnly !== true
                 && transactionApplicationKey(transaction) === BUILTIN_APPLICATION_KEYS.client
-                && realm.publicConfig?.completionRedirectUri === "/auth/callback") {
+                && (returnUri === "/auth/callback" || (
+                    realm.realmKey === DEFAULT_CLIENT_AUTH_REALM_KEY && returnUri === undefined && callback.providerError
+                ))) {
                 return {
                     user: null, tokens: null, completionRedirectUri: "/auth/callback",
                     callbackOutcome: callback.providerError === "access_denied" ? "cancelled" : error instanceof ForbiddenException ? "denied" : "unavailable",
