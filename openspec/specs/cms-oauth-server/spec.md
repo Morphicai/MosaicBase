@@ -284,3 +284,10 @@ OAuth interaction SHALL 复用管理员密码/SSO、登录挑战和现有会话�
 #### Scenario: 重新授权只增加明确选择的能力
 - **WHEN** 用户通过新 Consent 授予 bootstrap 而未授予部署 read/write
 - **THEN** 新 token 仅增加 bootstrap，旧授权是否撤销按既有生命周期策略处理，实时权限不足仍会被拒绝
+
+### Requirement: C 端认证配置的独立 OAuth 授权
+MCP 授权服务 SHALL 独立公布 `platform:auth:read` 和 `platform:auth:write`，并明确说明读取、配置及发布的权限。站点、CMS 和应用交付 scopes SHALL 保持现有权限边界。
+
+#### Scenario: 已有站点授权的客户端
+- **WHEN** 持有站点或交付 scopes 的客户端首次请求认证配置权限
+- **THEN** 认证 scopes 需要 OAuth 同意，现有授权继续按原范围使用

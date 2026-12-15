@@ -38,6 +38,8 @@ node scripts/auth-phone-otp-ui-e2e.mjs
 
 Probe 不发起真实登录。发布不要求先试登录；真实供应商登录是开发验收动作，不能据此把试登录重新变成管理门槛。
 
+通过 Mosaic MCP 验收时，用 `auth_list_setup` 回读来源、Realm 和绑定，再用 `auth_probe_source` 检查供应商。发布或暂停使用 `auth_set_method_publication`，以公开配置和真实 Mosaic 会话核对结果。dev 的邮箱密码、Google、Microsoft 和授权取消路径见 [C 端认证 MCP 验收](../openspec/changes/archive/2026-12-15-add-client-auth-management-mcp/verification.md#交付结果)。
+
 ## 真实供应商条件
 
 Supabase 普通消费需要已有项目 URL 与公共 Key；使用现有用户手工登录不需要 Admin Secret Key。只有自动创建专用上游测试账号等管理动作才需要相应管理权限。短信/邮件要真实上游通道，Captcha/特殊策略按适配器实际支持处理。
