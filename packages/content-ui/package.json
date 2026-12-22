@@ -1,0 +1,7 @@
+{
+  "name": "@mosaic-base/content-ui",
+  "version": "0.1.0",
+  "private": true,
+  "exports": { ".": "./src/index.tsx", "./presentation": "./src/presentation.tsx" },
+  "peerDependencies": { "react": "^19.0.0" }
+}

@@ -1,0 +1,37 @@
+# Optional local Mock provider used with docker-compose.cms.yml and docker-compose.commerce.yml.
+services:
+  core:
+    environment:
+      MOSAIC_COMMERCE_MOCK_IDENTITY: "true"
+      MOSAIC_MF_EXTENSIONS: "true"
+      MOSAIC_MF_NODE_EXTENSIONS: "true"
+    volumes:
+      - commerce-mock-identity:/data/identities/commerce-mock
+  order-service:
+    environment:
+      COMMERCE_MF_CREDENTIAL_FILE: /run/mosaic-identity/mf-credential
+  commerce-provider-mock:
+    image: ${MOSAIC_COMMERCE_MOCK_IMAGE:-mosaic/commerce-provider-mock:local}
+    build:
+      context: .
+      dockerfile: packages/commerce-provider-mock/Dockerfile
+    networks: [cms]
+    depends_on:
+      core: { condition: service_healthy }
+    environment:
+      NODE_ENV: ${MOSAIC_COMMERCE_ENV:-production}
+      COMMERCE_MOCK_ENABLED: ${MOSAIC_COMMERCE_MOCK_ENABLED:-false}
+      COMMERCE_MOCK_APPS: ${MOSAIC_COMMERCE_MOCK_APPS:-demo}
+      COMMERCE_MOCK_BUYER_ORIGIN: ${MOSAIC_PORTAL_PUBLIC_URL:-http://localhost:8086}
+      COMMERCE_MOCK_PORTAL_ORIGIN: ${COMMERCE_MOCK_PORTAL_ORIGIN:-http://portal:8086}
+      COMMERCE_MOCK_REFUND_DELAY_MS: ${MOSAIC_COMMERCE_MOCK_REFUND_DELAY_MS:-0}
+      COMMERCE_MOCK_FIXTURES: ${MOSAIC_COMMERCE_MOCK_FIXTURES:-false}
+      MOSAIC_API_URL: http://core:8084/api
+      SERVICE_IDENTITY_SECRET_FILE: /run/mosaic-identity/secret
+      GATEWAY_CONTEXT_SECRET_FILE: /run/mosaic-identity/gateway-secret
+    volumes:
+      - commerce-mock-data:/data
+      - commerce-mock-identity:/run/mosaic-identity:ro
+volumes:
+  commerce-mock-data:
+  commerce-mock-identity:

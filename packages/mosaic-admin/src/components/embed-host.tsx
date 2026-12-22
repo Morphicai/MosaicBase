@@ -2,7 +2,6 @@
 import { useEffect, useRef, useState } from "react";
 import { useTheme } from "next-themes";
 import { Button } from "@/components/ui/button";
-import { Badge } from "@/components/ui/badge";
 import type { EmbedSession } from "@/lib/embed";
 import type { Dictionary } from "@/lib/dictionary";
 export function EmbedHost({
@@ -10,11 +9,13 @@ export function EmbedHost({
     title,
     locale,
     t,
+    commerceSelection,
 }: {
     serviceKey: string;
     title: string;
     locale: string;
     t: Dictionary;
+    commerceSelection?: { app: string; order?: string };
 }) {
     const frame = useRef<HTMLIFrameElement>(null),
         sessionRef = useRef<EmbedSession | null>(null);
@@ -143,11 +144,26 @@ export function EmbedHost({
                         user: value.user,
                         perms: value.perms,
                         locale,
+                        ...(commerceSelection ? { commerceSelection } : {}),
                         theme: resolvedTheme || "light",
                     },
                 });
                 setError(null);
                 setConnected(true);
+            } else if (
+                message.type === "mosaic:commerce-services" &&
+                serviceKey === "order-service" && sessionRef.current
+            ) {
+                window.location.assign("/services");
+            } else if (message.type === "mosaic:commerce-selection" && serviceKey === "order-service" && sessionRef.current) {
+                const { app, order } = message.payload ?? {};
+                if (typeof app !== "string" || !/^[a-z][a-z0-9-]{0,49}$/.test(app) ||
+                    (order != null && (typeof order !== "string" || !/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(order)))) return;
+                const url = new URL(window.location.href);
+                url.searchParams.set("app", app);
+                if (order) url.searchParams.set("order", order);
+                else url.searchParams.delete("order");
+                if (url.href !== window.location.href) window.history.replaceState(null, "", url);
             } else if (message.type === "mosaic:refresh-token") {
                 try {
                     const value = await issue();
@@ -157,7 +173,7 @@ export function EmbedHost({
                         setSession(value);
                         send({
                             type: "mosaic:token",
-                            payload: { token: value.token },
+                            payload: { token: value.token, perms: value.perms },
                         });
                     }
                 } catch (e) {
@@ -178,7 +194,7 @@ export function EmbedHost({
             active = false;
             window.removeEventListener("message", onMessage);
         };
-    }, [session, opaque, locale, resolvedTheme]);
+    }, [session, opaque, locale, resolvedTheme, commerceSelection, serviceKey]);
     useEffect(() => {
         if (session && connected)
             frame.current?.contentWindow?.postMessage(
@@ -200,7 +216,7 @@ export function EmbedHost({
                 setError(null);
                 setSession(value);
                 frame.current?.contentWindow?.postMessage(
-                    { type: "mosaic:token", payload: { token: value.token } },
+                    { type: "mosaic:token", payload: { token: value.token, perms: value.perms } },
                     opaque ? "*" : window.location.origin,
                 );
             } catch {
@@ -227,23 +243,16 @@ export function EmbedHost({
         return () => clearTimeout(timer);
     }, [session, connected]);
     return (
-        <div className="space-y-4">
-            <div className="flex flex-wrap items-center justify-between gap-3">
-                <h1 className="text-2xl font-semibold tracking-tight">
-                    {title}
-                </h1>
-                <Badge variant={error ? "destructive" : "outline"}>
-                    {error
-                        ? t.embedUi.connectionFailed
-                        : connected
-                        ? t.embedUi.connected
-                        : t.embedUi.connecting}
-                </Badge>
-            </div>
+        <div className="absolute inset-0">
+            {!connected && !error && (
+                <div role="status" className="absolute inset-0 grid place-items-center bg-background">
+                    {t.embedUi.connecting}
+                </div>
+            )}
             {error && (
                 <div
                     role="alert"
-                    className="flex flex-wrap items-center justify-between gap-3 rounded-lg border p-4"
+                    className="absolute inset-x-4 top-4 z-10 flex flex-wrap items-center justify-between gap-3 rounded-lg border bg-background p-4"
                 >
                     <p className="text-sm text-destructive">
                         {t.embedUi[error]}
@@ -269,7 +278,7 @@ export function EmbedHost({
                             : "allow-scripts allow-forms allow-downloads allow-same-origin"
                     }
                     referrerPolicy="same-origin"
-                    className="h-[calc(100svh-13rem)] min-h-96 w-full rounded-lg border bg-background"
+                    className={connected ? "block size-full border-0 bg-background" : "invisible block size-full border-0"}
                 />
             )}
         </div>

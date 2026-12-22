@@ -1,8 +1,36 @@
-body { margin: 0; background: #f5f7fa; }
-.app { padding: 16px; }
-.center { min-height: 100vh; display: grid; place-items: center; }
-.stats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin-bottom: 16px; }
-.page-header { display: flex; justify-content: space-between; align-items: center; gap: 16px; }
-.nav-tabs { display: flex; gap: 8px; padding: 16px 16px 0; background: #fff; }
-.actions { display: inline-flex; gap: 4px; }
-@media (max-width: 720px) { .stats { grid-template-columns: 1fr; } .page-header { align-items: flex-start; flex-direction: column; } }
+@import "tailwindcss";
+@import "tw-animate-css";
+@import "../../../mosaic-admin/src/app/theme.css";
+@import "react-day-picker/style.css" layer(components);
+@source "../../../mosaic-admin/src/components/ui/{alert,alert-dialog,badge,button,checkbox,dialog-view,tabs,input,label,popover,select,skeleton,table}.tsx";
+
+@source "../../../mosaic-admin/src/components/editor/metadata-picker-view.tsx";
+
+html.dark { color-scheme: dark; }
+.app { width: min(100%, var(--commerce-content-max-width, 1440px)); margin: 0 auto; padding: var(--commerce-content-padding-block, 24px) var(--commerce-content-padding-inline, 24px); }
+.commerce-page { width: min(100%, var(--commerce-content-max-width, 1440px)); margin: 0 auto; padding: var(--commerce-content-padding-block, 24px) var(--commerce-content-padding-inline, 24px); }
+.center { min-height: 40vh; display: grid; place-items: center; }
+.page-header, .nav-tabs { display: flex; align-items: center; flex-wrap: wrap; gap: .75rem; }
+.page-header { justify-content: space-between; }
+.nav-tabs { padding: 1rem; border-bottom: 1px solid var(--border); }
+.actions { display: inline-flex; flex-wrap: wrap; gap: .25rem; }
+
+.commerce-calendar {
+  --rdp-accent-color: var(--primary);
+  --rdp-accent-background-color: var(--accent);
+  --rdp-day-height: 2.25rem;
+  --rdp-day-width: 2.25rem;
+  --rdp-day_button-height: var(--rdp-day-height);
+  --rdp-day_button-width: var(--rdp-day-width);
+  --rdp-day_button-border-radius: calc(var(--radius) - 2px);
+}
+.commerce-calendar .rdp-day_button:not(:disabled):hover { background: var(--accent); color: var(--accent-foreground); }
+.commerce-calendar .rdp-selected .rdp-day_button { background: var(--primary); color: var(--primary-foreground); }
+.commerce-calendar button:focus-visible { outline: 2px solid var(--ring); outline-offset: -2px; }
+
+@source "../../../content-ui/src";
+
+.rich-text-content :is(ul, ol) { padding-inline-start: 1.5em; }
+.rich-text-content ul { list-style: disc; }
+.rich-text-content ol { list-style: decimal; }
+.rich-text-content a { text-decoration: underline; }

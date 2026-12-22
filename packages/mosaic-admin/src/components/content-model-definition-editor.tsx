@@ -1,7 +1,8 @@
 "use client";
 
+import { ContentFieldOrder, ContentFields, moveContentItem as move } from "../../../content-ui/src";
 import { useId, useMemo, useState, type ComponentProps } from "react";
-import { ArrowDown, ArrowUp, Plus, X } from "lucide-react";
+import { Plus } from "lucide-react";
 import { useInterfaceText } from "@/components/providers";
 import { LanguagePicker } from "@/components/language-picker";
 import { Button } from "@/components/ui/button";
@@ -54,27 +55,11 @@ function setLabel(labels: ContentLabels, locale: string, value: string): Content
   return next;
 }
 
-function move<T>(items: T[], index: number, step: -1 | 1): T[] {
-  const next = [...items];
-  [next[index], next[index + step]] = [next[index + step], next[index]];
-  return next;
-}
-
-function OrderActions({ index, length, onMove, onRemove, canRemove = true }: {
-  index: number;
-  length: number;
-  onMove: (step: -1 | 1) => void;
-  onRemove: () => void;
-  canRemove?: boolean;
-}) {
+function OrderActions(props: Omit<React.ComponentProps<typeof ContentFieldOrder>, "labels">) {
   const text = useInterfaceText();
-  return (
-    <div className="flex shrink-0 gap-1">
-      <Button type="button" variant="ghost" size="icon-sm" aria-label={text("admin.content.builder.up")} disabled={index === 0} onClick={() => onMove(-1)}><ArrowUp /></Button>
-      <Button type="button" variant="ghost" size="icon-sm" aria-label={text("admin.content.builder.down")} disabled={index + 1 === length} onClick={() => onMove(1)}><ArrowDown /></Button>
-      <Button type="button" variant="ghost" size="icon-sm" aria-label={text("admin.content.builder.remove")} disabled={!canRemove} onClick={onRemove}><X /></Button>
-    </div>
-  );
+  return <ContentFieldOrder {...props} labels={{
+    up: text("admin.content.builder.up"), down: text("admin.content.builder.down"), remove: text("admin.content.builder.remove"),
+  }} />;
 }
 
 function FieldEditor({ field, locale, disabled, systemFields, onChange }: {
@@ -269,7 +254,7 @@ function VisualDefinition({ definition, onChange, languages, locale, onLocaleCha
             {!disabled && <Button type="button" size="sm" variant="outline" disabled={fields.length >= 40}
               onClick={() => setFields([...fields, { key: "", type: "text", label: {} }])}><Plus />{text("admin.content.builder.addfield")}</Button>}
           </div>
-          {fields.map((field, index) => (
+          <ContentFields fields={fields} render={(field, _, index) => (
             <div key={index} role="group" aria-label={field.key || text("admin.content.builder.newfield")} className="space-y-3 rounded-md border p-4">
               <div className="flex items-center justify-between gap-2">
                 <span className="min-w-0 break-all text-sm font-medium">{field.key || text("admin.content.builder.newfield")}</span>
@@ -279,7 +264,7 @@ function VisualDefinition({ definition, onChange, languages, locale, onLocaleCha
               </div>
               <FieldEditor field={field} locale={locale} disabled={disabled} systemFields={systemFields} onChange={next => replaceField(index, next)} />
             </div>
-          ))}
+          )} />
         </section>
 
         {!systemFields && (definition.kind === "multiple" || columns.length > 0) && (

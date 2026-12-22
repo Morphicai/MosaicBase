@@ -84,6 +84,7 @@ const routes: Array<[string, string, string]> = [
     ["POST", "mf/identities/revoke", "system/mf/identities/revoke"],
     ["GET", "application-declarations", "system/application-declarations"],
     ["GET", `application-declarations/${key}`, ""],
+    ["DELETE", `application-declarations/${key}`, ""],
     ["POST", "application-declarations", "system/application-declarations"],
     ["POST", `application-declarations/${key}/(approve|enabled|publication|source)`, ""],
     ["GET", "services", "system/services"],

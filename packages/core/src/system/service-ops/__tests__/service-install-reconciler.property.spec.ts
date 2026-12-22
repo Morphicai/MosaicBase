@@ -401,7 +401,7 @@ describe("手动重装(force):仅在 installStatus=failed 且指纹相等时才�
     });
 
     it("desiredFp===null(未声明/撤回声明) 时即使 force=true 也不触发,只做状态归位", async () => {
-        const row = mkRow({ installStatus: "failed", manifest: null });
+        const row = mkRow({ installStatus: "failed", manifest: null, installError: "HTTP 404", installFailedAt: new Date() });
         const repo = mkRepo(row);
         stubFetch(() => httpRes(200));
 
@@ -409,6 +409,8 @@ describe("手动重装(force):仅在 installStatus=failed 且指纹相等时才�
 
         expect((global as any).fetch).not.toHaveBeenCalled();
         expect(outcome).toEqual({ key: row.key, status: "not_declared", triggered: false });
+        expect(row.installError).toBeNull();
+        expect(row.installFailedAt).toBeNull();
     });
 
     it("force 强制重装若再次失败,行为与自动重试一致:保留上次成功值,只更新失败字段", async () => {

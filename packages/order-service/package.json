@@ -6,10 +6,12 @@
   "description": "订单域业务子服务: order / payment callback",
   "scripts": {
     "prebuild": "rimraf dist",
-    "build": "nest build && npm run build:admin-app",
-    "build:admin-app": "node ../../scripts/sync-admin-embed.mjs order-service && npm --prefix admin-app install --no-audit --no-fund && npm --prefix admin-app run build",
+    "build": "nest build && npm run build:storefront && npm run build:shop && npm run build:admin-app",
+    "build:shop": "vite build --config storefront-app/vite.config.mjs",
+    "build:storefront": "node scripts/build-storefront.cjs",
+    "build:admin-app": "node ../../scripts/sync-admin-embed.mjs order-service && npm --prefix admin-app ci --no-audit --no-fund && npm --prefix admin-app run build && npm --prefix admin-app run build:workspace",
     "start": "nest start",
-    "dev": "cross-env NODE_ENV=development nest start --watch",
+    "dev": "npm run build:storefront && cross-env NODE_ENV=development nest start --watch",
     "test": "jest --passWithNoTests --runInBand --forceExit",
     "verify:closed-loop": "node scripts/verify-closed-loop.mjs",
     "start:prod": "cross-env NODE_ENV=production node dist/src/main.js",
@@ -18,34 +20,53 @@
     "migration:revert": "node --require ts-node/register ./node_modules/typeorm/cli.js migration:revert -f ormconfig"
   },
   "dependencies": {
+    "@mosaic-base/content-engine": "workspace:*",
+    "@mosaic-base/commerce-contract": "workspace:*",
+    "@mosaic-base/commerce-provider-paddle": "workspace:*",
     "@mosaic-base/database-config": "workspace:*",
     "@mosaic-base/permission": "workspace:*",
     "@mosaic-base/server-sdk": "workspace:*",
     "@mosaic-base/service-auth-guard": "workspace:*",
+    "@mosaic-base/shell": "workspace:*",
     "@nestjs/common": "^8.4.7",
     "@nestjs/config": "^1.1.5",
     "@nestjs/core": "^8.4.7",
     "@nestjs/platform-express": "^8.4.7",
     "@nestjs/swagger": "^5.1.5",
     "@nestjs/typeorm": "^7.1.5",
+    "@norejs/esmapp": "0.1.0-beta.12",
+    "better-sqlite3": "^12.11.1",
     "class-transformer": "^0.5.1",
     "class-validator": "^0.13.2",
     "cookie-parser": "^1.4.7",
     "mysql2": "3.23.4",
+    "pg": "^8.16.3",
     "reflect-metadata": "^0.1.13",
     "rxjs": "^7.8.2",
     "typeorm": "^0.2.41"
   },
   "devDependencies": {
+    "@mosaic-base/commerce-web-sdk": "workspace:*",
     "@nestjs/cli": "^8.2.8",
+    "@tailwindcss/postcss": "^4.3.5",
     "@types/cookie-parser": "^1.4.7",
     "@types/express": "^4.17.13",
     "@types/node": "^16.11.0",
+    "class-variance-authority": "^0.7.1",
+    "clsx": "^2.1.1",
     "cross-env": "^7.0.3",
     "jest": "^27.4.5",
+    "lucide-react": "^0.454.0",
+    "radix-ui": "1.7.0",
+    "react": "19.2.3",
+    "react-dom": "19.2.3",
     "rimraf": "^3.0.0",
+    "tailwind-merge": "^3.4.0",
+    "tailwindcss": "^4.3.5",
     "ts-jest": "^27.1.5",
-    "typescript": "^4.5.4"
+    "typescript": "^4.5.4",
+    "vite": "^5.4.21",
+    "webpack": "5.102.1"
   },
   "jest": {
     "moduleFileExtensions": [
@@ -56,9 +77,19 @@
     "rootDir": "src",
     "testRegex": ".*\\.spec\\.ts$",
     "transform": {
-      "^.+\\.(t|j)s$": "ts-jest"
+      "^.+\\.ts$": "ts-jest",
+      "^.+\\.js$": ["babel-jest", { "babelrc": false, "configFile": false, "plugins": ["@babel/plugin-transform-export-namespace-from", "@babel/plugin-transform-modules-commonjs"] }]
     },
     "testEnvironment": "node",
+    "transformIgnorePatterns": [
+      "^(?!.*/node_modules/\\.pnpm/(htmlparser2|domhandler|domutils|dom-serializer|domelementtype|entities)@).*/node_modules/"
+    ],
+    "moduleNameMapper": {
+      "^entities/decode$": "<rootDir>/../../../node_modules/.pnpm/entities@8.1.0/node_modules/entities/dist/decode.js",
+      "^entities/escape$": "<rootDir>/../../../node_modules/.pnpm/entities@8.1.0/node_modules/entities/dist/escape.js",
+      "^@mosaic-base/content-engine/server$": "<rootDir>/../node_modules/@mosaic-base/content-engine/dist/server.js",
+      "^@mosaic-base/commerce-provider-paddle/server$": "<rootDir>/../node_modules/@mosaic-base/commerce-provider-paddle/dist/server.js"
+    },
     "testPathIgnorePatterns": [
       "/node_modules/"
     ]

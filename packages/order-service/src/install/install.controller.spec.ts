@@ -1,63 +1,32 @@
-import { Test, TestingModule } from "@nestjs/testing";
-import { getRepositoryToken } from "@nestjs/typeorm";
-import { Repository } from "typeorm";
-import { InstallController } from "./install.controller";
+import type { EntityManager } from "typeorm";
+import type { CommerceDatabase } from "../business/commerce/commerce.database";
 import { ServiceInstallEntity } from "./entities/service-install.entity";
+import { InstallController } from "./install.controller";
 
-/**
- * subapp-lifecycle-protocol 的 install 端点(Requirement 4.2:幂等,多次
- * 调用不产生副作用或报错)。只测幂等语义本身,不测真实数据库驱动——
- * 具体驱动的重复键 code 差异已经在真实环境验证过(better-sqlite3 是
- * SQLITE_CONSTRAINT_PRIMARYKEY,不是想当然的 SQLITE_CONSTRAINT)。
- *
- * 与 packages/partner-service/marketing-service 的同名测试文件逐字节
- * 相同——install.controller.ts 本身除了 SELF_KEY 常量值外逐字节相同
- * (三个子应用遵循同一份最小协议实现,没有可断言的服务身份差异),这份
- * 测试同样没有分叉的理由。改这份测试时记得同步改另外两份，改到出现真实
- * 差异那天再拆开各自维护。
- */
 describe("InstallController", () => {
     let controller: InstallController;
-    let repo: Repository<ServiceInstallEntity>;
+    let insert: jest.Mock;
 
-    const mkRepo = () => ({ insert: jest.fn() });
-
-    beforeEach(async () => {
-        const module: TestingModule = await Test.createTestingModule({
-            controllers: [InstallController],
-            providers: [{ provide: getRepositoryToken(ServiceInstallEntity), useValue: mkRepo() }],
-        }).compile();
-
-        controller = module.get<InstallController>(InstallController);
-        repo = module.get(getRepositoryToken(ServiceInstallEntity));
+    beforeEach(() => {
+        insert = jest.fn();
+        const database = { transaction: (work: (manager: EntityManager) => unknown) =>
+            work({ insert } as unknown as EntityManager) } as CommerceDatabase;
+        controller = new InstallController(database);
     });
 
-    it("首次调用:insert 成功,返回 { ok: true }", async () => {
-        (repo.insert as jest.Mock).mockResolvedValue({});
-        const result = await controller.install();
-        expect(result).toEqual({ ok: true });
-        expect(repo.insert).toHaveBeenCalledTimes(1);
+    it("records an install receipt inside a transaction", async () => {
+        await expect(controller.install()).resolves.toEqual({ ok: true });
+        expect(insert).toHaveBeenCalledWith(ServiceInstallEntity, { key: "order-service", installVersion: 1 });
     });
 
-    it.each([
-        ["better-sqlite3 主键冲突", { code: "SQLITE_CONSTRAINT_PRIMARYKEY" }],
-        ["better-sqlite3 唯一索引冲突", { code: "SQLITE_CONSTRAINT_UNIQUE" }],
-        ["mysql2 重复键", { code: "ER_DUP_ENTRY" }],
-        ["postgres unique_violation", { code: "23505" }],
-    ])("重复调用产生的重复键错误(%s)被吞掉,仍返回 { ok: true }", async (_label, error) => {
-        (repo.insert as jest.Mock).mockRejectedValue(error);
-        const result = await controller.install();
-        expect(result).toEqual({ ok: true });
-    });
+    it.each(["SQLITE_CONSTRAINT_PRIMARYKEY", "SQLITE_CONSTRAINT_UNIQUE", "ER_DUP_ENTRY", "23505"])
+        ("treats a duplicate receipt (%s) as a successful install", async code => {
+            insert.mockRejectedValue({ code });
+            await expect(controller.install()).resolves.toEqual({ ok: true });
+        });
 
-    it("非重复键异常(如数据库连不上)正常抛出,不被误吞", async () => {
-        (repo.insert as jest.Mock).mockRejectedValue({ code: "ECONNREFUSED", message: "connect failed" });
-        await expect(controller.install()).rejects.toMatchObject({ code: "ECONNREFUSED" });
-    });
-
-    it("code 为 undefined(非驱动错误)时不被误判为重复键,照常抛出", async () => {
-        const genericError = new Error("unexpected");
-        (repo.insert as jest.Mock).mockRejectedValue(genericError);
-        await expect(controller.install()).rejects.toThrow("unexpected");
+    it.each([{ code: "ECONNREFUSED" }, new Error("unexpected")])("propagates other storage errors", async error => {
+        insert.mockRejectedValue(error);
+        await expect(controller.install()).rejects.toBe(error);
     });
 });

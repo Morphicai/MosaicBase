@@ -1,8 +1,8 @@
 {
   "counts": {
-    "total": 610,
-    "admin": 324,
-    "codes": 67
+    "total": 664,
+    "admin": 355,
+    "codes": 72
   },
   "endpoints": [
     {
@@ -64,6 +64,10 @@
     {
       "endpoint": "mosaic-core DELETE /role/:id",
       "code": "platform:role:write"
+    },
+    {
+      "endpoint": "mosaic-core DELETE /system/application-declarations/:key",
+      "code": "platform:service:write"
     },
     {
       "endpoint": "mosaic-core DELETE /system/content/home-copy/:key",
@@ -1190,35 +1194,155 @@
       "code": "platform:user:write"
     },
     {
-      "endpoint": "order-service GET /admin/:orderNo",
-      "code": "order-service:order:read"
+      "endpoint": "order-service DELETE /admin/v1/apps/:appKey/product-categories/:categoryKey",
+      "code": "order-service:product:write"
     },
     {
-      "endpoint": "order-service GET /admin/list",
-      "code": "order-service:order:read"
+      "endpoint": "order-service GET /admin/v1/app-settings",
+      "code": "order-service:application:write"
     },
     {
-      "endpoint": "order-service GET /admin/products",
+      "endpoint": "order-service GET /admin/v1/apps/:appKey/market-settings",
       "code": "order-service:product:read"
     },
     {
-      "endpoint": "order-service GET /admin/stats",
+      "endpoint": "order-service GET /admin/v1/apps/:appKey/orders/:orderNo/events",
       "code": "order-service:order:read"
     },
     {
-      "endpoint": "order-service PATCH /admin/products/:id/status",
+      "endpoint": "order-service GET /admin/v1/apps/:appKey/orders/:orderNo/workspace",
+      "code": "order-service:order:read"
+    },
+    {
+      "endpoint": "order-service GET /admin/v1/apps/:appKey/orders/:orderNo",
+      "code": "order-service:order:read"
+    },
+    {
+      "endpoint": "order-service GET /admin/v1/apps/:appKey/orders",
+      "code": "order-service:order:read"
+    },
+    {
+      "endpoint": "order-service GET /admin/v1/apps/:appKey/product-categories",
+      "code": "order-service:product:read"
+    },
+    {
+      "endpoint": "order-service GET /admin/v1/apps/:appKey/product-types",
+      "code": "order-service:product:read"
+    },
+    {
+      "endpoint": "order-service GET /admin/v1/apps/:appKey/products/:code/channels/:connectionId/check",
+      "code": "order-service:product:read"
+    },
+    {
+      "endpoint": "order-service GET /admin/v1/apps/:appKey/products/:code/channels",
+      "code": "order-service:product:read"
+    },
+    {
+      "endpoint": "order-service GET /admin/v1/apps/:appKey/products/:code/preview",
+      "code": "order-service:product:read"
+    },
+    {
+      "endpoint": "order-service GET /admin/v1/apps/:appKey/products",
+      "code": "order-service:product:read"
+    },
+    {
+      "endpoint": "order-service GET /admin/v1/apps/:appKey/provider-connections/:connectionId/catalog/:productId/prices/:priceId",
+      "code": "order-service:product:read"
+    },
+    {
+      "endpoint": "order-service GET /admin/v1/apps/:appKey/provider-connections/:connectionId/catalog",
+      "code": "order-service:product:read"
+    },
+    {
+      "endpoint": "order-service GET /admin/v1/apps/:appKey/provider-connections/:connectionId/events",
+      "code": "order-service:provider:read"
+    },
+    {
+      "endpoint": "order-service GET /admin/v1/apps/:appKey/provider-connections/:connectionId",
+      "code": "order-service:provider:read"
+    },
+    {
+      "endpoint": "order-service GET /admin/v1/apps/:appKey/shared-metadata-candidates",
       "code": "order-service:product:write"
     },
     {
-      "endpoint": "order-service POST /admin/:orderNo/fulfillment/retry",
+      "endpoint": "order-service GET /admin/v1/apps/:appKey/subscription-groups",
+      "code": "order-service:product:read"
+    },
+    {
+      "endpoint": "order-service GET /admin/v1/apps/:appKey/subscriptions/:subscriptionId",
+      "code": "order-service:order:read"
+    },
+    {
+      "endpoint": "order-service PATCH /admin/v1/apps/:appKey/products/:code",
+      "code": "order-service:product:write"
+    },
+    {
+      "endpoint": "order-service PATCH /admin/v1/apps/:appKey/provider-connections/:connectionId",
+      "code": "order-service:provider:write"
+    },
+    {
+      "endpoint": "order-service POST /admin/v1/apps/:appKey/orders/:orderNo/fulfillment/retry",
       "code": "order-service:order:write"
     },
     {
-      "endpoint": "order-service POST /admin/products",
+      "endpoint": "order-service POST /admin/v1/apps/:appKey/orders/:orderNo/refunds/:refundId/recover",
+      "code": "order-service:refund:write"
+    },
+    {
+      "endpoint": "order-service POST /admin/v1/apps/:appKey/orders/:orderNo/refunds/sync",
+      "code": "order-service:order:write"
+    },
+    {
+      "endpoint": "order-service POST /admin/v1/apps/:appKey/orders/:orderNo/refunds",
+      "code": "order-service:refund:write"
+    },
+    {
+      "endpoint": "order-service POST /admin/v1/apps/:appKey/orders/:orderNo/sync",
+      "code": "order-service:order:write"
+    },
+    {
+      "endpoint": "order-service POST /admin/v1/apps/:appKey/products",
       "code": "order-service:product:write"
     },
     {
-      "endpoint": "order-service PUT /admin/products/:id",
+      "endpoint": "order-service POST /admin/v1/apps/:appKey/provider-connections/:connectionId/check",
+      "code": "order-service:provider:write"
+    },
+    {
+      "endpoint": "order-service POST /admin/v1/apps/:appKey/provider-connections/:connectionId/events/:eventId/retry",
+      "code": "order-service:provider:write"
+    },
+    {
+      "endpoint": "order-service POST /admin/v1/apps/:appKey/provider-connections",
+      "code": "order-service:provider:write"
+    },
+    {
+      "endpoint": "order-service POST /admin/v1/apps/:appKey/subscriptions/:subscriptionId/cancel",
+      "code": "order-service:subscription:cancel"
+    },
+    {
+      "endpoint": "order-service POST /admin/v1/apps/:appKey/subscriptions/:subscriptionId/sync",
+      "code": "order-service:order:write"
+    },
+    {
+      "endpoint": "order-service PUT /admin/v1/app-settings/:appKey",
+      "code": "order-service:application:write"
+    },
+    {
+      "endpoint": "order-service PUT /admin/v1/apps/:appKey/product-categories/:categoryKey",
+      "code": "order-service:product:write"
+    },
+    {
+      "endpoint": "order-service PUT /admin/v1/apps/:appKey/product-types/:typeKey",
+      "code": "order-service:application:write"
+    },
+    {
+      "endpoint": "order-service PUT /admin/v1/apps/:appKey/products/:code/channels",
+      "code": "order-service:product:write"
+    },
+    {
+      "endpoint": "order-service PUT /admin/v1/apps/:appKey/subscription-groups/:groupKey",
       "code": "order-service:product:write"
     },
     {
@@ -1313,6 +1437,7 @@
       "mosaic-core DELETE /files/:id",
       "mosaic-core DELETE /form/:id",
       "mosaic-core DELETE /role/:id",
+      "mosaic-core DELETE /system/application-declarations/:key",
       "mosaic-core DELETE /system/content/home-copy/:key",
       "mosaic-core DELETE /system/deploy/apps/:id",
       "mosaic-core DELETE /system/deploy/code-sources/:id",
@@ -1967,6 +2092,7 @@
       "mosaic-core GET /public/mf/registry",
       "mosaic-core GET /public/short-link/resolve/:token",
       "mosaic-core GET /public/site",
+      "mosaic-core GET /public/site-navigation",
       "mosaic-core GET /public/site/extensions",
       "mosaic-core GET /public/zone-routes",
       "mosaic-core GET /setup/status",
@@ -2029,12 +2155,17 @@
       "mosaic-core PUT /user-data/:collection/:key",
       "mosaic-core PUT /user/me",
       "order-service GET /.well-known/mosaic-manifest",
+      "order-service GET /admin/_esmapp/fragment",
+      "order-service GET /admin/v1/apps",
+      "order-service GET /admin/v1/apps/:appKey/provider-connections",
       "order-service GET /health",
       "order-service GET /metrics-lite",
-      "order-service GET /products",
-      "order-service GET /products/:productId/params",
+      "order-service GET /public/v1/apps/:appKey/product-categories",
+      "order-service GET /public/v1/apps/:appKey/products",
+      "order-service GET /public/v1/apps/:appKey/shop",
+      "order-service GET /public/v1/apps/:appKey/storefront.js",
+      "order-service GET /public/v1/apps/:appKey/subscription-groups",
       "order-service POST /.well-known/mosaic-install",
-      "order-service POST /payment-callback",
       "partner-service GET /.well-known/mosaic-manifest",
       "partner-service GET /health",
       "partner-service GET /metrics-lite",
@@ -2057,15 +2188,16 @@
       "mosaic-core POST /auth/links/pending/complete",
       "mosaic-core POST /files/client-upload",
       "mosaic-core POST /system/short-link/client-shorten",
-      "order-service GET /:orderNo/payment-detail",
-      "order-service GET /:orderNo/payment-status",
-      "order-service GET /:orderNo/poll-payment",
-      "order-service GET /list",
-      "order-service GET /verify",
-      "order-service POST /:orderNo/confirm",
-      "order-service POST /:orderNo/mock-payment",
-      "order-service POST /:orderNo/pay",
-      "order-service POST /create-with-auth",
+      "order-service GET /public/v1/apps/:appKey/orders/:orderNo",
+      "order-service GET /public/v1/apps/:appKey/subscriptions",
+      "order-service GET /public/v1/apps/:appKey/subscriptions/:subscriptionId",
+      "order-service GET /public/v1/apps/:appKey/transactions/:quoteId",
+      "order-service POST /public/v1/apps/:appKey/orders",
+      "order-service POST /public/v1/apps/:appKey/orders/:orderNo/pay",
+      "order-service POST /public/v1/apps/:appKey/orders/:orderNo/payments/:paymentId/checkout",
+      "order-service POST /public/v1/apps/:appKey/orders/:orderNo/payments/:paymentId/checkout/cancel",
+      "order-service POST /public/v1/apps/:appKey/products/:code/quotes",
+      "order-service POST /public/v1/apps/:appKey/subscriptions/:subscriptionId/cancel",
       "partner-service GET /channels",
       "partner-service GET /channels/:channelId/statistics",
       "partner-service GET /channels/summary",
@@ -2093,6 +2225,7 @@
     "服务身份:service token": [
       "marketing-service GET /chain-check",
       "mosaic-core GET /internal/mf/registry",
+      "mosaic-core GET /manage/content/self/metadata/commerce/shared-candidates",
       "mosaic-core GET /manage/content/self/metadata/groups/:key",
       "mosaic-core GET /manage/content/self/models",
       "mosaic-core GET /manage/content/self/models/:modelKey",
@@ -2101,6 +2234,8 @@
       "mosaic-core GET /manage/messaging/self/messages/:id",
       "mosaic-core GET /service/user-profile/basic/:userId",
       "mosaic-core GET /service/user-profile/full/:userId",
+      "mosaic-core POST /auth/internal-commerce-app-binding",
+      "mosaic-core POST /auth/internal-commerce-draft-authorization",
       "mosaic-core POST /auth/internal-introspect",
       "mosaic-core POST /manage/content/self/models/:modelKey/declarations",
       "mosaic-core POST /manage/content/self/models/:modelKey/records",
@@ -2113,7 +2248,20 @@
       "mosaic-core POST /service/cache/set-many",
       "mosaic-core POST /service/cache/ttl",
       "mosaic-core PUT /manage/content/self/models/:modelKey/records/:recordKey",
-      "order-service POST /create-order",
+      "order-service GET /v1/apps/:appKey/fulfillments",
+      "order-service GET /v1/apps/:appKey/orders/:orderNo",
+      "order-service GET /v1/apps/:appKey/orders/:orderNo/payments/:paymentId",
+      "order-service GET /v1/apps/:appKey/products",
+      "order-service GET /v1/apps/:appKey/products/:code/extensions",
+      "order-service GET /v1/apps/:appKey/refund-changes",
+      "order-service GET /v1/apps/:appKey/subscription-groups",
+      "order-service GET /v1/apps/:appKey/subscriptions",
+      "order-service GET /v1/apps/:appKey/subscriptions/:subscriptionId",
+      "order-service POST /v1/apps/:appKey/orders/:orderNo/refunds",
+      "order-service POST /v1/apps/:appKey/orders/:orderNo/refunds/:refundId/recover",
+      "order-service POST /v1/apps/:appKey/transactions",
+      "order-service PUT /v1/apps/:appKey/orders/:orderNo/fulfillment",
+      "order-service PUT /v1/apps/:appKey/products/:code/extensions",
       "partner-service GET /service-check"
     ],
     "超管专属:type=0": [

@@ -1,0 +1,90 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Commerce · 可扩展交易架构</title>
+<style>
+:root{color-scheme:light dark;--bg:#f7f7fc;--panel:#fff;--ink:#211d34;--muted:#59556d;--line:#ddd9ed;--accent:#533bb6}
+@media(prefers-color-scheme:dark){:root{--bg:#171525;--panel:#211e34;--ink:#f1edf9;--muted:#c3bcd8;--line:#45405d;--accent:#c4b5ff}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.7 system-ui,sans-serif}main{max-width:1050px;margin:auto;padding:clamp(20px,5vw,64px)}header{border-bottom:1px solid var(--line);padding-bottom:24px}h1{font-size:clamp(2rem,5vw,3.6rem);line-height:1.15;margin:.25em 0}h2{margin-top:2em}h3{margin:.2em 0}p{margin:.45em 0 .8em}a,strong{color:var(--accent)}nav{display:flex;flex-wrap:wrap;gap:8px 22px}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,250px),1fr));gap:12px}.card,figure{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:18px;margin:0}.lane{border-left:4px solid var(--accent);padding:10px 14px;background:var(--panel)}.arrow{margin:3px 12px;color:var(--muted)}li+li{margin-top:.6em}figcaption,small{color:var(--muted)}code{overflow-wrap:anywhere}
+</style>
+</head>
+<body>
+<main>
+<header>
+<small>Commerce 架构讨论稿</small>
+<h1>可扩展的交易系统</h1>
+<p>Commerce 提供统一的订单、支付、退款和履约交接。业务方可以用 Commerce 托管商品，也可以从自己的目录和购买页面发起交易。两种路径都通过扩展字段携带业务信息。</p>
+<nav aria-label="章节"><a href="#objects">核心对象</a><a href="#layers">架构分层</a><a href="#modes">两种接入模式</a><a href="#fields">扩展字段</a><a href="#register">扩展注册</a><a href="#flow">购买与履约</a><a href="#scope">验证范围</a></nav>
+</header>
+<section id="objects">
+<h2>核心对象及职责</h2>
+<div class="grid">
+<article class="card"><h3>App</h3><p>业务管理和授权范围。一个后台可以管理多个 App，商品、订单、订阅和扩展绑定按 <code>appKey</code> 隔离。</p></article>
+<article class="card"><h3>商品与价格</h3><p>商品描述买到什么，价格描述按什么条件销售。商品可以绑定多个支付渠道。价格按渠道配置由 Commerce 定价或由供应商报价，结算采用经核实的交易金额。</p></article>
+<article class="card"><h3>订单</h3><p>记录一次购买或一笔续费交易。保存商品引用与展示快照、确认报价及经过校验的业务数据，后续核对使用原单数据。</p></article>
+<article class="card"><h3>支付与退款</h3><p>记录原供应商交易、实收和退款。支付适配器统一查询、通知与状态，并保留供应商标识供对账。</p></article>
+<article class="card"><h3>订阅与订阅组</h3><p>订阅跨多个账期。同一个订阅可关联首购和续费订单。订阅组表达互斥规则，自动扣款由供应商执行。</p></article>
+<article class="card"><h3>扩展与履约任务</h3><p>扩展定义配置、校验和履约入口。履约任务记录这笔交易应交给谁、是否已处理，以及业务返回的凭证和操作入口。</p></article>
+</div>
+</section>
+<section id="layers">
+<h2>分层与调用方向</h2>
+<figure>
+<div class="lane"><strong>接入层</strong>　Commerce 店铺 · 业务自有店铺 · 共享后台</div>
+<p class="arrow">↓ 托管购买入口 / 授权的服务端交易入口</p>
+<div class="lane"><strong>交易层 · Commerce</strong>　可选的商品目录 → 统一交易入口 → 订单与支付核验 → 履约交接</div>
+<p class="arrow">↕ 校验、支付、退款、履约回报与交易导入</p>
+<div class="lane"><strong>外部应用层</strong>　业务扩展 · 支付适配器 · 外部商城连接器</div>
+<figcaption>Mosaic 基座横向提供应用和服务身份、网关与授权。Commerce 管理扩展与业务 App 的绑定，核对每次访问是否属于授权的订单。</figcaption>
+</figure>
+</section>
+<section id="modes">
+<h2>两种接入模式，共用一套交易核心</h2>
+<div class="grid">
+<article class="card"><h3>Commerce 托管目录</h3><p>运营在 Commerce 维护商品和渠道，店铺展示商品并收集购买资料。Commerce 可调用已绑定的业务扩展校验，再向交易核心提交订单请求。</p><p>适合统一上架、标准店铺和共享后台。</p></article>
+<article class="card"><h3>业务方自管目录</h3><p>业务服务维护商品、页面和校验规则。通过受授权的服务端接口提交买家、业务单号、幂等键、商品快照、报价或渠道价格引用，以及经过校验的扩展字段。</p><p>已有商品目录可直接接入。Commerce 根据快照处理原单，无需复制商品目录。</p></article>
+</div>
+<p>两种模式都由 Commerce 校验 App、买家和支付连接的归属，确认报价并保存快照，再创建订单、核实支付和退款、交接履约。供应商定价的渠道使用经核对的供应商报价，允许业务定价的渠道使用已授权的业务报价。</p>
+</section>
+<section id="fields">
+<h2>标准字段与扩展字段</h2>
+<div class="grid">
+<article class="card"><h3>商品配置</h3><p>目录管理方维护适用门店、洁牙次数、有效期规则。自管模式可在提交交易时带上必要的商品快照。</p></article>
+<article class="card"><h3>订单快照</h3><p>已授权的业务服务写入经过校验的门店、资格结果和业务记录引用。使用业务命名空间和版本，创建订单后按该版本保留原始快照。</p></article>
+<article class="card"><h3>履约结果</h3><p>业务服务追加卡券引用、发卡结果和预约入口。支付状态和退款金额仍按交易证据更新。</p></article>
+</div>
+<p>扩展字段携带业务数据，规则由业务服务执行。买家填写的信息先进入校验流程。订单归属、金额、币种、支付状态和退款额度由交易核心按标准字段核对。</p>
+</section>
+<section id="register">
+<h2>托管模式如何注册扩展</h2>
+<ol>
+<li><strong>开发者 → Mosaic</strong>　登记服务身份和版本化扩展声明，声明字段、校验入口和所需权限。</li>
+<li><strong>管理员 → Commerce</strong>　为指定 App 授权并启用扩展，限定可调用的接口及可读取的交易字段。</li>
+<li><strong>运营 → 商品配置</strong>　选定扩展版本，填写门店、次数等字段并发布。下单时固化适用的版本和配置。</li>
+</ol>
+<p>业务方自管模式使用已授权的服务身份调用交易入口，可先通过扩展字段接入。托管模式有动态表单和校验需求时，再登记相应扩展。服务端 SDK 可封装协议和幂等处理。外部应用也可以直接实现接口。停用要区分停止新单、继续履行原单和紧急撤销访问。</p>
+</section>
+<section id="flow">
+<h2>一张洁牙卡怎样完成交易</h2>
+<p>自管路径由牙科应用完成第一步的商品展示、资料收集和校验，再从服务端提交交易。下面的支付、发卡和退款环节由两条路径共享。</p>
+<ol>
+<li><strong>买家 → Commerce → 洁牙应用</strong>　选择商品并填写资料。业务应用同步校验资格。失败或超时时，买家可以修正或重试。敏感资料留在业务服务，订单保存必要的核验结果和记录引用。</li>
+<li><strong>Commerce → 支付适配器 → Commerce</strong>　固化报价和业务快照，创建支付，核实来源、金额和原单归属。确认付款时一起保存支付事实和待交付任务。</li>
+<li><strong>洁牙应用 ↔ Commerce</strong>　按授权读取任务，用稳定任务 ID 幂等发卡，再回报卡片引用和预约入口。买家可以在原单分别查看付款和发卡进度。</li>
+<li><strong>退款与恢复</strong>　供应商确认退款后生成交接任务，业务应用按卡片使用情况处理权益。交付失败可重试，回报丢失时可以重报原结果。</li>
+</ol>
+<div class="grid">
+<article class="card"><h3>活动订单</h3><p>校验活动资格，在订单中记录活动 ID 和规则版本。付款后按原单快照发放活动权益。</p></article>
+<article class="card"><h3>外部商城订单</h3><p>连接器提交可核验的交易，Commerce 映射 App 和商品，按渠道、店铺及原单号去重后交给同一履约流程。实际可取得的凭据取决于渠道接口。</p></article>
+</div>
+</section>
+<section id="scope">
+<h2>首轮如何验证架构</h2>
+<p>先用独立 Mock 验证牙科应用从自有目录提交交易，携带扩展字段完成付款、发卡和退款交接。再让 Commerce 托管目录接入同一个交易入口，确认两种模式共用相同的订单、支付、退款和履约流程。验收跨 App 隔离、断线恢复、重复交付只发一次，以及原单退款可追溯。</p>
+<p>动态表单、注册式校验和扩展版本生命周期安排在交易核心验证之后。首轮需要验证服务身份和按 App 的交易授权。通用事件推送可在多个业务验证了共同需求后再沉淀。</p>
+</section>
+</main>
+</body>
+</html>

@@ -1,0 +1,9 @@
+@import "react-day-picker/style.css" layer(components);
+
+.commerce-order-workspace .app { padding: 1rem; }
+.commerce-order-workspace .page-header { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: .75rem; }
+.commerce-order-workspace .actions { display: inline-flex; flex-wrap: wrap; gap: .25rem; }
+.commerce-order-workspace .commerce-calendar {
+  --rdp-accent-color: var(--primary);
+  --rdp-accent-background-color: var(--accent);
+}

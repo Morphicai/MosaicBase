@@ -3,6 +3,8 @@ import { DeployTargetEntity } from "../../../deploy/entities/deploy-target.entit
 import { DeployableAppEntity } from "../../../deploy/entities/deployable-app.entity";
 import { DeploymentEntity } from "../../../deploy/entities/deployment.entity";
 import { MfNamespace } from "../../../federation/capability-discovery.entity";
+import { MfProducer } from "../../../federation/capability-registry.entity";
+import { createDatabaseConfig } from "@mosaic-base/database-config";
 import { randomUUID } from "node:crypto";
 import { createServer, Server } from "node:http";
 import type { AddressInfo } from "node:net";
@@ -11,6 +13,8 @@ import { ApplicationDeclarationEntity } from "../application-declaration.entity"
 import { ApplicationDiscoveryService, DEPLOYMENT_IDENTITY_HEADER, digestDeploymentIdentity } from "../application-discovery.service";
 import { ServiceRegistryEntity } from "../../service-registry.entity";
 import { ServiceRegistryService } from "../../service-registry.service";
+import { ServiceEventEntity } from "../../entities/service-event.entity";
+import { DeployIntegrationEntity } from "../../../deploy/entities/deploy-integration.entity";
 
 describe("application declaration discovery over HTTP", () => {
     let db: Connection, server: Server, origin: string;
@@ -37,8 +41,12 @@ describe("application declaration discovery over HTTP", () => {
         });
         await new Promise<void>(resolve => server.listen(0, "127.0.0.1", resolve));
         origin = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
-        db = await createConnection({ name: randomUUID(), type: "better-sqlite3", database: ":memory:",
-            entities: [ServiceRegistryEntity, ApplicationDeclarationEntity, MfNamespace, DeployIntegrationEntity, DeployTargetEntity, DeployableAppEntity, DeploymentEntity], synchronize: true });
+        const config = createDatabaseConfig({
+            entities: [ServiceRegistryEntity, ApplicationDeclarationEntity, MfNamespace, MfProducer, ServiceEventEntity, DeployIntegrationEntity,
+                DeployTargetEntity, DeployableAppEntity, DeploymentEntity],
+            synchronize: true,
+        });
+        db = await createConnection({ ...config, name: randomUUID(), type: "better-sqlite3", database: ":memory:" });
         registry = new ServiceRegistryService(db.getRepository(ServiceRegistryEntity), {} as any);
         read = new ApplicationDiscoveryService(db.getRepository(ApplicationDeclarationEntity), registry);
     });
@@ -290,4 +298,52 @@ describe("application declaration discovery over HTTP", () => {
         expect(await registry.resolveGatewayTarget("taken", "publicApi")).toMatchObject({ serviceKey: "manual" });
         expect((await read.status("notes")).state).toBe("pending");
     });
+
+    it.each([false, true])("removes a disabled declaration and opens its route and origin for reuse (managed: %s)", async managed => {
+        manifest = { ...declaration, entries: [...declaration.entries,
+            { id: "api", type: "publicApi", scope: "commerce", basePath: "/public" }] };
+        const key = managed ? "deploy-notes-sandbox" : "notes";
+        if (managed) {
+            const owner = await registry.upsert(key, { name: "Managed Notes", baseUrl: origin }, "admin", { expectedRevision: 0 });
+            proof = "a".repeat(64);
+            await db.transaction(manager => read.configure(manager, owner.id, origin, {
+                deploymentAttempt: "8", runtimeProof: digestDeploymentIdentity(proof!),
+            }));
+            await read.observe(owner.id);
+        } else await read.register(origin, "admin");
+        const pending = await read.status(key);
+        const baseline = expected(pending);
+        const active = await read.approve(key, {
+            ...baseline, expectedFingerprint: pending.candidate!.integrationFingerprint,
+            expectedDeploymentAttempt: pending.deploymentAttempt, grants: [],
+        }, "admin");
+        await expect(read.remove(key, expected(active), "admin")).rejects.toThrow("APPLICATION_DISABLE_BEFORE_REMOVAL");
+        expect(await registry.resolveGatewayTarget("commerce", "publicApi")).toMatchObject({ serviceKey: key });
+
+        const stopped = await read.setEnabled(key, expected(active), false);
+        await expect(read.remove(key, expected(active), "admin")).rejects.toThrow("SERVICE_CONFIGURATION_CONFLICT");
+        await expect(read.remove(key, { ...expected(stopped), expectedSourceRevision: stopped.sourceRevision + 1 }, "admin"))
+            .rejects.toThrow("APPLICATION_DISCOVERY_SOURCE_CONFLICT");
+        const unrelated = await registry.upsertManual("other", { name: "Other", baseUrl: "http://other.test", scope: "other",
+            gatewayTargets: { publicApi: { serviceKey: key } } }, "admin", { expectedRevision: 0 });
+        await expect(read.remove(key, expected(stopped), "admin")).rejects.toThrow("APPLICATION_DIRECTORY_REFERENCED");
+        expect(await registry.hasGatewayScope("commerce")).toBe(true);
+        await registry.remove("other", "admin", { expectedServiceId: unrelated.id, expectedRevision: unrelated.configurationRevision });
+
+        await expect(read.remove(key, expected(stopped), "admin")).resolves.toEqual({ key, serviceId: stopped.serviceId, removedEntries: 2 });
+        expect(await registry.matchZonePage("/notes/1")).toBeNull();
+        expect(await registry.hasGatewayScope("commerce")).toBe(false);
+        expect(await db.getRepository(ServiceEventEntity).findOne({ type: "service.removed", by: "admin" }))
+            .toMatchObject({ payload: { serviceId: stopped.serviceId, deploymentAttempt: pending.deploymentAttempt, removedEntries: 2 } });
+        const replacement = await read.register(origin, "admin");
+        expect(replacement.serviceId).not.toBe(stopped.serviceId);
+        await read.approve(replacement.key, {
+            ...expected(replacement), expectedDeploymentAttempt: null, expectedFingerprint: replacement.candidate!.integrationFingerprint, grants: [],
+        }, "admin");
+        expect(await registry.resolveGatewayTarget("commerce", "publicApi")).toMatchObject({ serviceKey: replacement.key });
+    });
 });
+
+function expected(status: Awaited<ReturnType<ApplicationDiscoveryService["status"]>>) {
+    return { expectedRevision: status.serviceRevision, expectedServiceId: status.serviceId, expectedSourceRevision: status.sourceRevision };
+}

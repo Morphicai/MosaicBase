@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>业务商品体验 · Mosaic</title>
+<style>
+:root{color-scheme:light dark;--bg:#faf9fc;--card:white;--ink:#241e35;--soft:#655d76;--border:#ded9e9;--brand:#513dbb}
+@media(prefers-color-scheme:dark){:root{--bg:#151320;--card:#211e30;--ink:#f3effd;--soft:#c3bcd1;--border:#484057;--brand:#b8a7ff}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.65 system-ui,sans-serif}main{max-width:840px;margin:auto;padding:clamp(20px,5vw,64px)}nav a,a{color:var(--brand)}h1{font-size:clamp(2rem,5vw,3rem);line-height:1.1}p{color:var(--soft)}.catalog{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(230px,100%),1fr));gap:16px}.card,dialog,section#result{padding:24px;border:1px solid var(--border);border-radius:16px;background:var(--card)}.card h2{margin-top:0}button{background:var(--brand);color:var(--bg);font:inherit;border:0;border-radius:8px;padding:8px 16px;cursor:pointer}button:disabled{opacity:.5;cursor:wait}dialog{width:min(92%,460px);color:var(--ink)}dialog::backdrop{background:#0006}output{display:block;overflow-wrap:anywhere;margin:12px 0}#result{margin-top:20px}nav{display:flex;gap:18px}
+</style>
+<main>
+<nav aria-label="商店导航"><a href="/shop">普通商品商店</a><a id="login" href="/auth?redirect=%2Fapi%2Fcommerce-demo%2Fv1%2Fshop">登录</a></nav>
+<h1>业务商品体验</h1>
+<p>购买由业务方管理的商品，体验 Mock 支付、履约和原单部分退款。</p>
+<div id="catalog" class="catalog"></div>
+<output id="notice" aria-live="polite"></output>
+<section id="result" hidden>
+  <h2>原订单</h2>
+  <a id="order-link">查看 Commerce 订单</a>
+  <output id="order-status" aria-live="polite"></output>
+  <button id="refund" type="button" hidden>模拟部分退款 USD 2.00</button>
+</section>
+<dialog id="quote" aria-labelledby="quote-title">
+  <h2 id="quote-title">确认报价</h2>
+  <p id="quote-detail"></p>
+  <button type="button" id="confirm">确认并模拟支付</button>
+  <form method="dialog" style="display:inline"><button>取消</button></form>
+</dialog>
+</main>
+<script type="module" src="/api/commerce-demo/v1/browser.js"></script>
+</html>

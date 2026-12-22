@@ -58,8 +58,8 @@ export class ServiceInstallReconcilerService {
         // 声明),仍需要把状态归位——这不算"产生安装相关的调用",只是状态归零。
         // force 对这一分支不生效:强制重装一个根本没声明 install 的服务没有意义。
         if (desiredFp === null) {
-            if (row.installStatus !== "not_declared") {
-                await this.repo.update({ key: row.key }, { installStatus: "not_declared" });
+            if (row.installStatus !== "not_declared" || row.installError || row.installFailedAt) {
+                await this.repo.update({ key: row.key }, { installStatus: "not_declared", installError: null, installFailedAt: null });
             }
             return { key: row.key, status: "not_declared", triggered: false };
         }

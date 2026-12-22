@@ -30,6 +30,9 @@ export const OFFICIAL: Record<string, { folder: string; container: string; expor
         "content.articles": ["./articles", "browser", "node"], "content.dynamic": ["./dynamic", "browser", "node"],
         "content.entries": ["./entries", "browser", "node"],
     } },
+    "platform.commerce": { folder: "commerce", container: "mosaic_commerce", exports: {
+        "commerce.buyer": ["./buyer", "browser"],
+    } },
 };
 
 export const SLUG = /^[a-z][a-z0-9-]{0,49}$/;

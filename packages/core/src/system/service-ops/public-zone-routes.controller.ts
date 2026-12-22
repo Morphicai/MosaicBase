@@ -1,6 +1,7 @@
 import { Controller, Get, HttpException, HttpStatus, Req } from "@nestjs/common";
 import { ApiOperation, ApiTags } from "@nestjs/swagger";
 import { Request } from "express";
+import { parseRoutePattern } from "@mosaic-base/common";
 import { AnonymousAuth } from "../../shared/decorators/auth-mode.decorator";
 import { ResultData } from "../../shared/utils/result";
 import { ServiceRegistryService } from "./service-registry.service";
@@ -37,5 +38,22 @@ export class PublicZoneRoutesController {
             throw new HttpException("请求太频繁，请稍后再试", HttpStatus.TOO_MANY_REQUESTS);
         }
         return ResultData.ok(await this.registry.listZoneRoutes());
+    }
+
+    @Get("site-navigation")
+    @AnonymousAuth("external")
+    async navigation(): Promise<ResultData> {
+        const routes = await this.registry.listZoneRoutes();
+        const links = routes.flatMap(({ pathPattern, menuTitle, sortOrder }) => {
+            const pattern = parseRoutePattern(pathPattern);
+            if (!pattern || pattern.segments.some(segment => segment.kind === "param")) return [];
+            const href = "/" + pattern.segments.flatMap(segment => segment.kind === "static" ? [segment.value] : []).join("/");
+            const root = href.split("/")[1];
+            if (!menuTitle && !["products", "use-cases", "blog", "docs"].includes(root)) return [];
+            return [{ href, label: menuTitle || root, order: sortOrder ?? 100 }];
+        }).sort((a, b) => a.order - b.order || a.href.localeCompare(b.href));
+        const navigation = new Map<string, { href: string; label: string }>();
+        for (const { href, label } of links) if (!navigation.has(href)) navigation.set(href, { href, label });
+        return ResultData.ok([...navigation.values()]);
     }
 }

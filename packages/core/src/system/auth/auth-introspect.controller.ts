@@ -1,5 +1,9 @@
+import { InjectConnection } from "@nestjs/typeorm";
+import type { Connection } from "typeorm";
+import { AuthApplicationEntity } from "../client-auth/entities/auth-application.entity";
+import { AuthRealmEntity } from "../client-auth/entities/auth-realm.entity";
 import { canOpenEmbed } from "./embed-permissions";
-import { Body, Controller, HttpException, HttpStatus, Post, Req, UseGuards } from "@nestjs/common";
+import { Body, Controller, ForbiddenException, HttpException, HttpStatus, Post, Req, UseGuards } from "@nestjs/common";
 import { ApiOperation, ApiTags } from "@nestjs/swagger";
 import { Request } from "express";
 import { AnonymousAuth } from "../../shared/decorators/auth-mode.decorator";
@@ -47,6 +51,7 @@ export class AuthIntrospectController {
         private readonly clientUserService: ClientUserService,
         private readonly serviceTokenService: ServiceTokenService,
         private readonly serviceRegistry: ServiceRegistryService,
+        @InjectConnection() private readonly database?: Connection,
     ) {}
 
     @Post("introspect")
@@ -72,6 +77,56 @@ export class AuthIntrospectController {
         @Req() req: Request,
     ): Promise<ResultData> {
         return this.performIntrospection(body, req);
+    }
+
+    @Post("internal-commerce-draft-authorization")
+    @ServiceAuth()
+    @RequireGrant("auth:introspect")
+    @UseGuards(ServiceGrantGuard)
+    async commerceDraftAuthorization(
+        @Body() body: { serviceKey?: string; businessPricing?: boolean },
+        @Req() req: Request & { service?: { key: string } },
+    ): Promise<ResultData> {
+        if (req.service?.key !== "order-service") throw new ForbiddenException("Commerce service required");
+        if (typeof body?.serviceKey !== "string" || !/^[a-z][a-z0-9-]{0,49}$/.test(body.serviceKey) ||
+            typeof body.businessPricing !== "boolean") {
+            throw new HttpException("Invalid draft authorization request", HttpStatus.BAD_REQUEST);
+        }
+        const service = await this.serviceRegistry.getByKey(body.serviceKey);
+        const grants = service?.grants ?? [];
+        return ResultData.ok({
+            authorized: !!service && service.enabled !== false && grants.includes("commerce:transaction:prepare") &&
+                (!body.businessPricing || grants.includes("commerce:transaction:price")),
+        });
+    }
+
+    @Post("internal-commerce-app-binding")
+    @ServiceAuth()
+    @RequireGrant("auth:introspect")
+    @UseGuards(ServiceGrantGuard)
+    async commerceAppBinding(
+        @Body() input: { applicationKey: string; realmKey: string; shopScope: string; shopPath: string; serviceKeys: string[]; publicOrigin: string },
+        @Req() req: Request & { service?: { key: string } },
+    ): Promise<ResultData> {
+        if (req.service?.key !== "order-service") throw new ForbiddenException("Commerce service required");
+        const { applicationKey, realmKey, shopScope, shopPath, serviceKeys, publicOrigin } = input ?? {};
+        if (![applicationKey, realmKey, shopScope].every(value => typeof value === "string" && /^[a-z][a-z0-9-]{0,63}$/.test(value)) ||
+            typeof shopPath !== "string" || !/^\/[a-z][a-z0-9-]{0,49}$/.test(shopPath) ||
+            !Array.isArray(serviceKeys) || serviceKeys.length > 100 ||
+            !serviceKeys.every(value => typeof value === "string" && /^[a-z][a-z0-9-]{0,49}$/.test(value))) {
+            throw new HttpException("Invalid Commerce binding", HttpStatus.BAD_REQUEST);
+        }
+        const [application, realm, zone] = await Promise.all([
+            this.database!.getRepository(AuthApplicationEntity).findOne({ applicationKey, enabled: true }),
+            this.database!.getRepository(AuthRealmEntity).findOne({ applicationKey, realmKey, enabled: true }),
+            this.serviceRegistry.matchZonePage(shopPath),
+        ]);
+        const portal = process.env.MOSAIC_PORTAL_PUBLIC_URL || process.env.MOSAIC_AUTH_PUBLIC_ORIGIN;
+        const services = await Promise.all(serviceKeys.map(key => this.serviceRegistry.getByKey(key)));
+        return ResultData.ok({ authorized: !!application && application.sessionIssuerRef === "client-session" && !!realm &&
+            !!zone && zone !== "disabled" && zone.serviceKey === "order-service" && zone.basePath === "/storefront" &&
+            zone.mountRoot === shopPath && (zone.scope || shopPath.slice(1)) === shopScope &&
+            !!portal && new URL(portal).origin === publicOrigin && services.every(service => !!service && service.enabled !== false) });
     }
 
     private async performIntrospection(

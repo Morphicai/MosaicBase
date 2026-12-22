@@ -1,0 +1,18 @@
+{
+  "name": "@mosaic-base/commerce-contract",
+  "version": "0.1.0",
+  "description": "Mosaic order and payment contracts",
+  "license": "MIT",
+  "main": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "files": ["dist"],
+  "scripts": {
+    "build": "tsc"
+  },
+  "devDependencies": {
+    "typescript": "^5.0.0"
+  },
+  "engines": {
+    "node": ">=22"
+  }
+}

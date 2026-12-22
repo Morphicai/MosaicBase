@@ -1,0 +1,129 @@
+import { BadRequestException, ConflictException, Injectable, NotFoundException, ServiceUnavailableException } from "@nestjs/common";
+import { ConfigService } from "@nestjs/config";
+import { readFileSync } from "node:fs";
+import { createHmac, timingSafeEqual } from "node:crypto";
+import type { ConnectionRef, PaymentProvider, PaymentRequest, PaymentResult, PriceSource, ProviderCatalog, ProviderQuoteRequest } from "@mosaic-base/commerce-contract";
+import { PaddleCatalog, PaddleProviderError } from "@mosaic-base/commerce-provider-paddle/server";
+
+interface PaddleDeploymentConnection {
+    appKey: string;
+    connectionId: string;
+    mode: "sandbox" | "live";
+    sellerId: string;
+    apiKeyEnv: string;
+    webhookSecretEnv?: string;
+}
+
+@Injectable()
+export class PaddlePaymentProvider implements PaymentProvider {
+    readonly mode = "sandbox";
+    readonly modes = ["sandbox", "live"] as const;
+    readonly priceSources: readonly PriceSource[] = ["provider"];
+    readonly catalog: ProviderCatalog;
+    readonly refunds: NonNullable<PaymentProvider["refunds"]> = {
+        request: request => this.call(() => this.paddle.requestRefund(request)),
+        query: request => this.call(() => this.paddle.lookupRefund(request)),
+    };
+    private readonly accounts = new Map<string, PaddleDeploymentConnection>();
+    private readonly paddle: PaddleCatalog;
+
+    constructor(private readonly config: ConfigService) {
+        const entries: PaddleDeploymentConnection[] = JSON.parse(config.get("COMMERCE_PADDLE_CONNECTIONS") || "[]");
+        for (const entry of entries) {
+            const key = this.connectionKey(entry);
+            if (this.accounts.has(key) || !/^[a-z][a-z0-9-]{0,49}$/.test(entry.appKey) ||
+                !/^[a-z0-9][a-z0-9:-]{0,79}$/.test(entry.connectionId) || !/^slr_[a-z0-9]{26}$/.test(entry.sellerId) ||
+                !this.modes.includes(entry.mode) || !/^COMMERCE_PADDLE_[A-Z0-9_]+_API_KEY$/.test(entry.apiKeyEnv) ||
+                (entry.webhookSecretEnv !== undefined && !/^COMMERCE_PADDLE_[A-Z0-9_]+_WEBHOOK_SECRET$/.test(entry.webhookSecretEnv)) ||
+                (entry.mode !== "sandbox" && entry.apiKeyEnv === "COMMERCE_PADDLE_SANDBOX_API_KEY")) {
+                throw new Error("Invalid Paddle deployment connection configuration");
+            }
+            this.accounts.set(key, entry);
+        }
+        this.paddle = new PaddleCatalog(connection => {
+            const entry = this.accounts.get(this.connectionKey(connection));
+            const apiKey = entry && this.readApiKey(config, entry);
+            return entry && apiKey ? { sellerId: entry.sellerId, apiKey } : undefined;
+        });
+        this.catalog = {
+            listProducts: (connection, cursor) => this.call(() => this.paddle.listProducts(connection, cursor)),
+            listPrices: (connection, productId, cursor) => this.call(() => this.paddle.listPrices(connection, productId, cursor)),
+            getProduct: (connection, productId) => this.call(() => this.paddle.getProduct(connection, productId)),
+            getPrice: (connection, priceId) => this.call(() => this.paddle.getPrice(connection, priceId)),
+        };
+    }
+
+    getProviderCode(): string { return "paddle"; }
+    isAvailable(): boolean { return this.accounts.size > 0; }
+
+    inspectConnection(connection: ConnectionRef) {
+        return this.call(() => this.paddle.inspectConnection(connection));
+    }
+
+    quote(request: ProviderQuoteRequest) {
+        return this.call(() => this.paddle.quote(request));
+    }
+
+    async validateSales(): Promise<void> {
+        throw new ConflictException("Paddle checkout is pending sandbox acceptance");
+    }
+
+    async pay(): Promise<PaymentResult> {
+        throw new ConflictException("Paddle checkout is pending sandbox acceptance");
+    }
+
+    query(request: PaymentRequest): Promise<PaymentResult> {
+        return this.call(() => this.paddle.lookupPayment(request));
+    }
+
+    readNotification(connection: ConnectionRef, body: Buffer, signature: string) {
+        const entry = this.accounts.get(this.connectionKey(connection));
+        const secret = entry?.webhookSecretEnv && this.readCredential(this.config, entry.webhookSecretEnv);
+        const fields = signature.split(";").map(part => part.trim());
+        const timestamps = fields.filter(part => /^ts=\d+$/.test(part));
+        const timestamp = timestamps[0]?.slice(3);
+        if (!secret || timestamps.length !== 1 || Math.abs(Date.now() / 1000 - Number(timestamp)) > 5) return null;
+        const expected = createHmac("sha256", secret).update(timestamp + ":").update(body).digest();
+        if (!fields.some(part => /^h1=[a-f0-9]{64}$/i.test(part) &&
+            timingSafeEqual(expected, Buffer.from(part.slice(3), "hex")))) return null;
+        try {
+            return JSON.parse(body.toString("utf8")) as {
+                event_id?: string; event_type?: string;
+                data?: { id?: string; transaction_id?: string; action?: string; reason?: string;
+                    custom_data?: { mosaic?: { appId?: string; attemptId?: string } } };
+            };
+        } catch {
+            return null;
+        }
+    }
+
+    private readApiKey(config: ConfigService, entry: PaddleDeploymentConnection): string | undefined {
+        return this.readCredential(config, entry.apiKeyEnv);
+    }
+
+    private readCredential(config: ConfigService, name: string): string | undefined {
+        const file = config.get<string>(name + "_FILE");
+        if (!file) return config.get<string>(name);
+        try {
+            return readFileSync(file, "utf8").trim() || undefined;
+        } catch {
+            throw new PaddleProviderError("configuration", name.endsWith("_API_KEY") ?
+                "Paddle API key file unavailable" : "Paddle webhook secret file unavailable");
+        }
+    }
+
+    private connectionKey({ appKey, connectionId, mode }: Pick<ConnectionRef, "appKey" | "connectionId" | "mode">) {
+        return JSON.stringify([appKey, connectionId, mode]);
+    }
+
+    private async call<T>(work: () => Promise<T>): Promise<T> {
+        try { return await work(); }
+        catch (error) {
+            if (!(error instanceof PaddleProviderError)) throw new ServiceUnavailableException("Paddle response could not be verified");
+            if (error.kind === "invalid") throw new BadRequestException(error.message);
+            if (error.kind === "missing") throw new NotFoundException(error.message);
+            if (error.kind === "configuration") throw new ConflictException(error.message);
+            throw new ServiceUnavailableException(error.message);
+        }
+    }
+}

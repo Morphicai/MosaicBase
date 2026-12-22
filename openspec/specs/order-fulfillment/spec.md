@@ -5,35 +5,49 @@
 定义按商品快照分发的可注册履约处理器、幂等记录与订单事实链，保持履约扩展和订单状态可追踪，不在订单核心按商品代码硬编码。
 
 ## Requirements
+
 ### Requirement: 履约 handler 可注册和分发
-系统 SHALL 提供 `IProductFulfillmentHandler` 与 `ProductFulfillmentRegistry`，按商品快照中的 `fulfillment_key` 分发履约，不得按 product code 在 OrderService 中写死分支。
+
+订单服务 SHALL 按商品快照确定履约方式。本地样例处理按 `fulfillmentKey` 分发，业务交付按快照指定的服务开放只读交接。注册新处理器 SHALL 无需修改购买及付款流程。
 
 #### Scenario: 商品分发到对应 handler
-- **WHEN** paid 订单的 fulfillment key 已注册
-- **THEN** 系统 SHALL 调用对应 handler，且不执行其他 handler
+
+- **WHEN** 已支付订单的 `fulfillmentKey` 对应已注册的处理器
+- **THEN** 系统 SHALL 调用该处理器并记录交付结果
 
 #### Scenario: 未注册 handler 的订单不能成功履约
-- **WHEN** paid 订单的 fulfillment key 没有注册 handler
-- **THEN** 系统 SHALL 将履约标记为 failed 并记录明确原因，不得报告履约成功
+
+- **WHEN** 已支付订单快照指定的处理器已经不可用
+- **THEN** 系统 SHALL 记录履约失败及原因，保留订单的付款状态
 
 #### Scenario: 新增 handler 不修改订单流程
-- **WHEN** 系统注册新的履约 handler
-- **THEN** 订单主流程 SHALL 无需增加 product code 分支即可使用它
+
+- **WHEN** 系统注册新的处理器并用其 `fulfillmentKey` 上架商品
+- **THEN** 系统 SHALL 可按既有购买流程分发到该处理器
 
 ### Requirement: 履约记录可追踪且幂等
-系统 SHALL 为每个订单维护唯一履约记录，记录 pending、processing、succeeded 或 failed 状态、尝试次数、错误和时间；同一订单不得成功履约两次。
+
+系统 SHALL 为首次确认付款的订单同事务保存唯一履约记录。样例处理器在提交后执行并记录状态、尝试次数、错误和时间。同一订单最多有一次本地成功处理，业务交付记录按同一原订单标识供业务方幂等续读。
 
 #### Scenario: 支付成功后创建履约记录
+
 - **WHEN** 订单首次确认 paid
-- **THEN** 系统 SHALL 创建对应的履约记录并开始处理
+- **THEN** 系统 SHALL 在已支付结果提交时持久化履约记录，交接方可在提交后读取
 
 #### Scenario: 重复回调不重复履约
-- **WHEN** 同一订单重复收到成功支付回调
-- **THEN** 系统 SHALL 只追加订单事件，不得新增或重复执行成功履约
+
+- **WHEN** 同一订单重复收到成功支付结果，或对已履约订单重复执行处理
+- **THEN** 系统 SHALL 保留原履约记录和回执，不得新增或重复执行成功履约，重复付款仍按订单事件规则留痕
 
 #### Scenario: 履约失败可重试
+
 - **WHEN** handler 返回失败或抛出异常
-- **THEN** 系统 SHALL 将履约记录标记为 failed，保存可读错误，并允许受控重试
+- **THEN** 系统 SHALL 将履约记录标记为 failed，保存可读错误，并允许授权操作员对原记录重试
+
+#### Scenario: 付款提交后进程中断
+
+- **WHEN** 订单已支付，但进程在样例履约完成前中断
+- **THEN** 重启后 SHALL 能按原订单恢复或授权重试，且测试回执和履约成功状态同时保存
 
 ### Requirement: 履约结果进入订单事实链
 系统 SHALL 将履约成功或失败写入不可变订单事件；履约失败不得把已经核实的 paid 订单改回 pending。
@@ -45,3 +59,21 @@
 #### Scenario: 履约失败保留已支付状态
 - **WHEN** handler 处理失败
 - **THEN** 订单 SHALL 保持 paid，履约记录为 failed，并写入失败事件供后续处理
+
+### Requirement: 模拟订单只执行样例履约
+
+模拟订单 SHALL 由样例处理器或隔离测试业务服务处理。测试回执 SHALL 标识 Mosaic 订单号及模拟模式。模拟订单不得触发真实业务发货或权益发放。具体商品权益及其消耗和回收由应用维护。
+
+#### Scenario: 一次性样例商品付款后完成履约
+
+- **WHEN** 样例商品的模拟付款已确认，且订单快照绑定了可用的测试处理器
+- **THEN** 处理器 SHALL 产生一条测试履约回执，管理员可按同一个 Mosaic 订单号查询，且没有真实权益变更
+
+### Requirement: 业务可按游标恢复履约交接
+
+获授 `order:verify`、获准访问应用且为快照指定交付方的业务服务 SHALL 可按应用、环境和服务范围续读已确认订单。接口 SHALL 返回订单号、支付模式、可选账期和续读游标。
+
+#### Scenario: 服务断线后恢复交付
+
+- **WHEN** 业务完成一页交付并保存续读游标，随后断开再恢复
+- **THEN** 服务 SHALL 能继续读取后续确认的订单。同一记录重读保留可用于去重的原订单号，其他应用、环境和交付服务不得复用该游标

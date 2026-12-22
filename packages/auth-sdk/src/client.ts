@@ -322,7 +322,9 @@ export class AuthClient {
   private async beginConnection(connectionKey: string, operation?: "signIn" | "signUp" | "resetPassword", realmKey?: string): Promise<AuthResult<BeginResponse>> {
     if (this.disposed) return failure(invalidResponse("Auth client has been disposed"));
     const result = await this.options.transport.request<BeginResponse>({ method: "POST", path: `/auth/realms/${encodeURIComponent(realmKey || this.options.realmKey)}/begin`,
-      body: { connectionKey, ...(operation ? { operation } : {}) }, noStore: true });
+      body: { connectionKey, ...(operation ? { operation } : {}),
+        ...(!realmKey && this.options.applicationKey ? { applicationKey: this.options.applicationKey } : {}),
+      }, noStore: true });
     if (this.disposed) {
       if (!result.error && result.data?.transactionToken) await this.options.transport.request({ method: "POST", path: `/auth/transactions/${encodeURIComponent(result.data.transactionId)}/cancel`, body: { transactionToken: result.data.transactionToken }, noStore: true });
       return failure(invalidResponse("Auth client has been disposed"));

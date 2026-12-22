@@ -1,4 +1,5 @@
 "use client";
+import { ContentRichText } from "../../../../content-ui/src";
 import { useInterfaceText, useInterfaceLocale } from "@/components/providers";
 import { forwardRef, useEffect, useImperativeHandle, useRef } from "react";
 import { EditorContent, useEditor, useEditorState, type Editor } from "@tiptap/react";
@@ -128,6 +129,9 @@ export const RichEditor = forwardRef<RichEditorHandle, {
   if (!editor) return <div className="min-h-72 rounded-md border bg-muted/30 px-4 py-3 text-sm text-muted-foreground">{text("admin.ui.loadingeditor")}</div>;
 
   return (
+    <ContentRichText chain={readOnly ? undefined : () => editor.chain()} labels={locale.startsWith("zh")
+      ? { bold: "加粗", italic: "斜体", list: "项目列表" }
+      : { bold: "Bold", italic: "Italic", list: "Bullet list" }}>
     <div className="relative">
       <MetadataTokenPreviews editor={editor} target={metadataTarget} disabled={readOnly}>
         <EditorContent editor={editor} />
@@ -136,5 +140,6 @@ export const RichEditor = forwardRef<RichEditorHandle, {
         <p className="pointer-events-none absolute left-4 top-3 text-sm text-muted-foreground/70">{placeholder ?? text("admin.ui.writeyourarticle")}</p>
       )}
     </div>
+    </ContentRichText>
   );
 });

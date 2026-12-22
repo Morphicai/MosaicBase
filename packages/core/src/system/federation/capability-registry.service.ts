@@ -1,5 +1,6 @@
 import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException, OnApplicationBootstrap, ServiceUnavailableException } from "@nestjs/common";
 import { join } from "node:path";
+import { existsSync } from "node:fs";
 import { setTimeout as wait } from "node:timers/promises";
 import { Connection, EntityManager } from "typeorm";
 import { serializeSqliteTransaction } from "../../shared/database/transaction";
@@ -37,16 +38,19 @@ export class CapabilityRegistry implements OnApplicationBootstrap {
     }
 
     async importOfficial(root: string, useWorkspace = false) {
-        const directories = { shell: "shell", auth: "auth-sdk", content: "client-sdk" };
+        const directories: Record<string, string> = { shell: "shell", auth: "auth-sdk", content: "client-sdk", commerce: "commerce-web-sdk" };
         for (const [key, producer] of Object.entries(OFFICIAL)) {
             const targets: PackageDeclaration["targets"] = {};
             const artifacts: Partial<Record<Target, VerifiedBundle>> = {};
             for (const target of TARGETS) {
+                if (!Object.values(producer.exports).some(([, ...supported]) => supported.includes(target))) continue;
                 const directory = useWorkspace ? join(root, "packages", directories[producer.folder], "dist", "mf", target) : join(root, producer.folder, target);
+                if (key === "platform.commerce" && !existsSync(directory)) continue;
                 const bundle = verifyBundle(await readBundle(directory, true), key, target);
                 artifacts[target] = bundle;
                 targets[target] = { manifest: "mf-manifest.json", digest: bundle.digest };
             }
+            if (!artifacts.browser) continue;
             const build = JSON.parse(artifacts.browser.files.get("mf-manifest.json").toString("utf8")).metaData.buildInfo.buildVersion;
             if (typeof build !== "string" || !/^\d+\.\d+\.\d+$/.test(build)) throw new Error("Invalid Mosaic official MF build version");
             const declaration = {

@@ -1,8 +1,7 @@
 import { Module } from "@nestjs/common";
 import { APP_GUARD, Reflector } from "@nestjs/core";
 import { ConfigModule, ConfigService } from "@nestjs/config";
-import { TypeOrmModule, TypeOrmModuleOptions } from "@nestjs/typeorm";
-import { createDatabaseConfig } from "@mosaic-base/database-config";
+import { TypeOrmModule } from "@nestjs/typeorm";
 import { IntrospectAuthGuard } from "@mosaic-base/service-auth-guard";
 import { HealthController } from "./health.controller";
 import { ManifestController } from "./manifest.controller";
@@ -16,8 +15,8 @@ import {
     SERVICE_AUTH_KEY,
     REQUIRED_GRANT_KEY,
 } from "./shared/decorators/auth.decorators";
-import { OrderModule } from "./business/order/order.module";
-import { OrderEntity } from "./business/order/entities/order.entity";
+import { CommerceModule } from "./business/commerce/commerce.module";
+import { commerceDatabaseConfig } from "./database.config";
 import { InstallController } from "./install/install.controller";
 import { ServiceInstallEntity } from "./install/entities/service-install.entity";
 
@@ -26,20 +25,10 @@ import { ServiceInstallEntity } from "./install/entities/service-install.entity"
     ConfigModule.forRoot({ isGlobal: true }),
     TypeOrmModule.forRootAsync({
       imports: [ConfigModule],
-      inject: [ConfigService],
-      useFactory: (): TypeOrmModuleOptions =>
-        createDatabaseConfig({
-          entities: [`${__dirname}/**/*.entity{.ts,.js}`],
-          migrations: [`${__dirname}/migrations/*{.ts,.js}`],
-          synchronize: false,
-          // 未配置任何数据库连接信息时零配置回退到内置 SQLite——专属路径，
-          // 避免和 mosaic-core/partner-service/marketing-service 同时回退时
-          // 抢占同一个文件
-          fallbackSqlitePath: "./data/order-service.sqlite",
-        }),
+      useFactory: () => ({ ...commerceDatabaseConfig(), migrationsRun: true }),
     }),
-    TypeOrmModule.forFeature([OrderEntity, ServiceInstallEntity]),
-    OrderModule,
+    TypeOrmModule.forFeature([ServiceInstallEntity]),
+    CommerceModule,
   ],
   controllers: [HealthController, ManifestController, InstallController],
   providers: [
@@ -49,6 +38,7 @@ import { ServiceInstallEntity } from "./install/entities/service-install.entity"
       useFactory: (reflector: Reflector, configService: ConfigService) =>
         new IntrospectAuthGuard(reflector, configService, {
           serviceKey: process.env.MOSAIC_SERVICE_KEY || process.env.SERVICE_KEY || "order-service",
+          requireClientRealm: true,
           decoratorKeys: {
             allowAnonymous: ALLOW_ANONYMOUS_KEY,
             clientUserAuth: CLIENT_USER_AUTH_KEY,

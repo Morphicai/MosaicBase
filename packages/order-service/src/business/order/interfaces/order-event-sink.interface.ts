@@ -1,7 +1,9 @@
 import { EntityManager } from "typeorm";
 
 export interface OrderEventRecord {
-    orderNo?: string | null;
+    orderNo: string;
+    actorId?: string;
+    paymentId?: string;
     providerCode?: string | null;
     eventType: string;
     statusBefore?: string | null;

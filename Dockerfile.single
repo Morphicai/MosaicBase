@@ -23,6 +23,10 @@ COPY packages/brand/package.json packages/brand/
 COPY packages/cache-contract/package.json packages/cache-contract/
 COPY packages/cache-redis/package.json packages/cache-redis/
 COPY packages/client-sdk/package.json packages/client-sdk/
+COPY packages/content-contract/package.json packages/content-contract/
+COPY packages/content-engine/package.json packages/content-engine/
+COPY packages/commerce-contract/package.json packages/commerce-contract/
+COPY packages/commerce-web-sdk/package.json packages/commerce-web-sdk/
 COPY packages/common/package.json packages/common/
 COPY packages/database-config/package.json packages/database-config/
 COPY packages/mosaic-admin/package.json packages/mosaic-admin/
@@ -65,6 +69,11 @@ RUN pnpm --filter @mosaic-base/common run build \
     && pnpm --filter @mosaic-base/auth-sdk run build:mf \
     && pnpm --filter @mosaic-base/auth-ui run build \
     && pnpm --filter @mosaic-base/client-sdk run build:mf \
+    && pnpm --filter @mosaic-base/content-contract run build \
+    && pnpm --filter @mosaic-base/content-engine run build \
+    && pnpm --filter @mosaic-base/commerce-contract run build \
+    && pnpm --filter @mosaic-base/commerce-web-sdk run build \
+    && pnpm --filter @mosaic-base/commerce-web-sdk run build:mf \
     && pnpm --filter @mosaic-base/site-kit run build \
     && pnpm --filter @mosaic-base/notes-example run build \
     && pnpm --filter @mosaic-base/core run build \

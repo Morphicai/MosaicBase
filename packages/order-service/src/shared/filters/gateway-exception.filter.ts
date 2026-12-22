@@ -1,4 +1,6 @@
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, HttpStatus } from "@nestjs/common";
+import { CategoryReferencesConflict } from "../../business/commerce/commerce-category-error";
+import { CommerceBuyerError } from "../../business/commerce/commerce-buyer-error";
 
 /** 业务服务统一错误外形；5xx 不把堆栈/数据库/上游地址返回给调用方。 */
 @Catch()
@@ -11,7 +13,10 @@ export class GatewayExceptionFilter implements ExceptionFilter {
         const raw = exception instanceof HttpException ? exception.getResponse() : null;
         const message = status >= 500 ? "业务服务暂时不可用" : safeMessage(raw, exception);
         if (requestId) response.setHeader("X-Request-Id", requestId);
-        if (!response.headersSent) response.status(status).json({ code: status, msg: message, data: { requestId } });
+        const reason = exception instanceof CommerceBuyerError ? exception.reason : undefined;
+        const references = exception instanceof CategoryReferencesConflict
+            ? { categoryKey: exception.categoryKey, productCodes: exception.productCodes } : undefined;
+        if (!response.headersSent) response.status(status).json({ code: status, msg: message, data: { requestId, reason, ...references } });
     }
 }
 

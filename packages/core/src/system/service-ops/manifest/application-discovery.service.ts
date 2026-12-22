@@ -1,4 +1,5 @@
-import { reserveMfNamespace } from "../../federation/capability-discovery.entity";
+import { MfNamespace, reserveMfNamespace } from "../../federation/capability-discovery.entity";
+import { MfProducer } from "../../federation/capability-registry.entity";
 import { BadRequestException, ConflictException, Injectable, Logger, NotFoundException } from "@nestjs/common";
 import { Interval } from "@nestjs/schedule";
 import { InjectRepository } from "@nestjs/typeorm";
@@ -6,11 +7,13 @@ import { createHash } from "node:crypto";
 import { EntityManager, IsNull, Not, Repository } from "typeorm";
 import { ApplicationDeclaration, applicationFingerprints, MANIFEST_PATH, parseApplicationDeclaration } from "@mosaic-base/app-runtime/protocol";
 import { parseRoutePattern } from "@mosaic-base/common";
-import { deploymentWriteLock } from "../../deploy/apps/deployable-app-lock";
+import { deploymentWriteLock, lockDeployableApp } from "../../deploy/apps/deployable-app-lock";
 import { DeployIntegrationEntity } from "../../deploy/entities/deploy-integration.entity";
+import { DeploymentEntity } from "../../deploy/entities/deployment.entity";
 import { DeployableAppEntity } from "../../deploy/entities/deployable-app.entity";
 import { APPLICATION_OBSERVATION_INTERVAL_MS, applicationDeclarationWithProof, applicationRuntimeEvidence } from "../../deploy/orchestration/application-runtime-evidence";
 import { databaseTransaction } from "../../../shared/database/transaction";
+import { ServiceEventEntity } from "../entities/service-event.entity";
 import { ServiceRegistryEntity } from "../service-registry.entity";
 import { ServiceEntry, ServiceRegistryService } from "../service-registry.service";
 import { forEachServiceBounded, serviceCheck } from "../service-check";
@@ -31,6 +34,7 @@ type Approval = ServiceConfigurationBaseline & {
     expectedFingerprint: string;
     grants: string[];
 };
+type Removal = ServiceConfigurationBaseline & { expectedSourceRevision: number };
 
 function discoveryError(cause: unknown): string {
     const message = cause instanceof Error ? cause.message : "";
@@ -369,6 +373,55 @@ export class ApplicationDiscoveryService {
         });
         if (enabled) await this.observe(id);
         return this.status(key);
+    }
+
+    async remove(key: string, baseline: Removal, actor: string) {
+        if (!Number.isSafeInteger(baseline?.expectedSourceRevision) || baseline.expectedSourceRevision < 1)
+            throw new BadRequestException("APPLICATION_SOURCE_REVISION_REQUIRED");
+        return serviceRegistrationTransaction(this.sources.manager, async manager => {
+            const services = manager.getRepository(ServiceRegistryEntity);
+            const sources = manager.getRepository(ApplicationDeclarationEntity);
+            const service = await services.findOne({ where: { key } });
+            assertServiceBaseline(service ?? null, baseline);
+            const source = service?.manifestVersion === 2 && await sources.findOne(service.id);
+            if (!service || !source) throw new NotFoundException("APPLICATION_DISCOVERY_NOT_REGISTERED");
+            if (source.revision !== baseline.expectedSourceRevision)
+                throw new ConflictException("APPLICATION_DISCOVERY_SOURCE_CONFLICT");
+            if (service.enabled) throw new ConflictException("APPLICATION_DISABLE_BEFORE_REMOVAL");
+            if (source.deploymentAttempt !== null) {
+                const integration = await manager.getRepository(DeployIntegrationEntity).findOne({ deployedAttemptId: source.deploymentAttempt });
+                if (integration) {
+                    await lockDeployableApp(manager, integration.appId);
+                    if (await manager.getRepository(DeploymentEntity).count({ appId: integration.appId,
+                        envName: integration.envName, activeKey: Not(IsNull()) }))
+                        throw new ConflictException("APPLICATION_DEPLOYMENT_IN_PROGRESS");
+                }
+            }
+
+            const owned = await services.find({ where: { declarationOwnerId: service.id } });
+            const keys = new Set([key, ...owned.map(row => row.key)]);
+            const directory = await services.find({ select: ["key", "parentKey", "gatewayTargets"] });
+            if (directory.some(row => !keys.has(row.key) && ((row.parentKey && keys.has(row.parentKey)) ||
+                Object.values(row.gatewayTargets ?? {}).some(target => keys.has(target.serviceKey)))))
+                throw new ConflictException("APPLICATION_DIRECTORY_REFERENCED");
+
+            // Existing MF releases retain their publisher identity. Empty reservations can be reused.
+            const namespaces = manager.getRepository(MfNamespace);
+            if (await namespaces.findOne(service.id) &&
+                !await manager.getRepository(MfProducer).count({ owner: String(service.id) }))
+                await namespaces.delete({ serviceId: service.id });
+            await services.delete({ declarationOwnerId: service.id });
+            const removedSource = await sources.delete({ serviceId: service.id, revision: source.revision });
+            const removedService = await services.delete({ id: service.id, configurationRevision: service.configurationRevision, enabled: false });
+            if (removedSource.affected !== 1 || removedService.affected !== 1)
+                throw new ConflictException("SERVICE_CONFIGURATION_CONFLICT");
+            await manager.getRepository(ServiceEventEntity).save({
+                source: "mosaic-core", type: "service.removed", by: actor,
+                payload: { key, serviceId: service.id, name: service.name, baseUrl: service.baseUrl,
+                    deploymentAttempt: source.deploymentAttempt, removedEntries: owned.length },
+            });
+            return { key, serviceId: service.id, removedEntries: owned.length };
+        });
     }
 
     async setPublic(key: string, baseline: ServiceConfigurationBaseline, publicEnabled: boolean) {

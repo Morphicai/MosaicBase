@@ -1,24 +1,13 @@
+import { readField } from "@mosaic-base/content-engine";
 import { isContentReferenceValue } from "@mosaic-base/site-contract";
 import type { ContentReferenceResult } from "../metadata/content-reference-store";
 import { publicFields, referenceField } from "./managed-content.definition";
 import {
-    ContentAuthoringValue, ContentFieldDefinition, ContentLocales, ContentMediaValue, ContentModelDefinition,
+    ContentLocales, ContentMediaValue, ContentModelDefinition,
     ContentPublicData, ContentValues, mediaKind,
 } from "./managed-content.types";
 
 export type ReadContentAsset = (fileKey: string) => Promise<ContentMediaValue | null>;
-
-function literal(field: ContentFieldDefinition, content: ContentValues, locale: string, locales: ContentLocales): { value: ContentAuthoringValue; language?: string } | null {
-    if (!field.localized) {
-        const value = Object.hasOwn(content.shared, field.key) ? content.shared[field.key] : null;
-        return value == null ? null : { value };
-    }
-    for (const language of locale === locales.defaultLanguage ? [locale] : [locale, locales.defaultLanguage]) {
-        const bucket = content.localized[language];
-        if (bucket && Object.hasOwn(bucket, field.key)) return { value: bucket[field.key], language };
-    }
-    return null;
-}
 
 /** Resolve direct values and deduplicate media reads within a record or list response. */
 export class ContentValueReader {
@@ -29,7 +18,7 @@ export class ContentValueReader {
     referenceValues(definition: ContentModelDefinition, content: ContentValues, locale: string, publicOnly: boolean) {
         const fields = publicOnly ? publicFields(definition) : definition.fields;
         const entries = fields.flatMap(field => {
-            const at = literal(field, content, locale, this.locales);
+            const at = readField(field, content, locale, this.locales.defaultLanguage);
             return at && isContentReferenceValue(at.value) ? [[field, at.value] as const] : [];
         });
         return {
@@ -43,7 +32,7 @@ export class ContentValueReader {
         const fieldLocales: Record<string, string> = {};
         const fields = publicOnly ? publicFields(definition) : definition.fields;
         await Promise.all(fields.map(async field => {
-            const at = literal(field, content, locale, this.locales);
+            const at = readField(field, content, locale, this.locales.defaultLanguage);
             if (!at) return;
             if (isContentReferenceValue(at.value)) {
                 const resolved = references?.data[field.key];

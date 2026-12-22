@@ -1,5 +1,6 @@
 "use client";
 
+import { ContentFields } from "../../../content-ui/src";
 import { useEffect, useId, useState, type ReactNode } from "react";
 import { Loader2, Save } from "lucide-react";
 import { ContentFeedback, contentNotice, type ContentNotice } from "@/components/content-feedback";
@@ -232,7 +233,7 @@ export function ContentRecordEditor({ scope, model, record, languages, canWrite,
                     {fieldError("recordKey")}
                 </div>
             )}
-            {sharedFields.length > 0 && <div className="space-y-6">{sharedFields.map(field => fieldBlock(field, field.key, shared[field.key] ?? "", next => setShared({ ...shared, [field.key]: next })))}</div>}
+            {sharedFields.length > 0 && <div className="space-y-6"><ContentFields fields={sharedFields} render={field => fieldBlock(field, field.key, shared[field.key] ?? "", next => setShared({ ...shared, [field.key]: next }))} /></div>}
             {localizedFields.length > 0 && tab && (
                 <section className="space-y-4">
                     {available.length > 1 && <div className="max-w-80 space-y-1.5">

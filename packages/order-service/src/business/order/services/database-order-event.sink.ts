@@ -1,14 +1,15 @@
 import { Injectable } from "@nestjs/common";
+import { randomUUID } from "node:crypto";
 import { InjectRepository } from "@nestjs/typeorm";
 import { EntityManager, Repository } from "typeorm";
 import { IOrderEventSink, OrderEventRecord, OrderEventSinkContext } from "../interfaces/order-event-sink.interface";
-import { OrderEventEntity } from "../entities/order-event.entity";
+import { CommerceEvent } from "../../commerce/commerce.entity";
 
 @Injectable()
 export class DatabaseOrderEventSink implements IOrderEventSink {
     constructor(
-        @InjectRepository(OrderEventEntity)
-        private readonly eventRepository: Repository<OrderEventEntity>,
+        @InjectRepository(CommerceEvent)
+        private readonly eventRepository: Repository<CommerceEvent>,
     ) {}
 
     getSinkCode(): string {
@@ -17,17 +18,16 @@ export class DatabaseOrderEventSink implements IOrderEventSink {
 
     async write(event: OrderEventRecord, context: OrderEventSinkContext = {}): Promise<void> {
         const repository = context.manager
-            ? context.manager.getRepository(OrderEventEntity)
+            ? context.manager.getRepository(CommerceEvent)
             : this.eventRepository;
         const entity = repository.create({
+            id: randomUUID(),
             orderNo: event.orderNo,
-            providerCode: event.providerCode || null,
-            eventType: event.eventType,
-            statusBefore: event.statusBefore || null,
-            statusAfter: event.statusAfter || null,
-            success: event.success,
-            reason: event.reason || null,
-            payload: event.payload || null,
+            actorId: event.actorId ?? null,
+            paymentId: event.paymentId ?? null,
+            type: event.eventType,
+            reason: event.reason ?? null,
+            createdAt: new Date().toISOString(),
         });
         await repository.insert(entity);
     }

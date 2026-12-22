@@ -481,6 +481,8 @@
     "gatewayTargets": "For each request type, choose a registered target and any path prefix inside it. For example, route /api/notes/* to /public/* on Notes. Declaration integration generates these settings."
   },
   "applicationDeclarationUi": {
+    "remove": "Remove application declaration",
+    "removeHint": "This releases the declaration’s Gateway routes and origin. Deployment history and business data are kept.",
     "noCapabilities": "No reusable capabilities have been declared.",
     "readingCapabilities": "Waiting for capability descriptions.",
     "previewUnavailable": "Some package descriptions could not be read.",

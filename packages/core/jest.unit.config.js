@@ -29,6 +29,7 @@ module.exports = {
     testEnvironment: "node",
     setupFiles: ["<rootDir>/../jest.setup.cjs"],
     moduleNameMapper: {
+        "^@mosaic-base/content-engine/server$": "<rootDir>/../node_modules/@mosaic-base/content-engine/dist/server.js",
         "^@mosaic-base/app-runtime/protocol$": "<rootDir>/../../app-runtime/protocol.cjs",
         ...sharpNativeModules,
         // Jest 27 cannot resolve this package's exports-only CJS entry points.

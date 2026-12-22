@@ -22,6 +22,24 @@ test('unspecified login honors the Realm default while explicit path and kind re
   assert.deepEqual(selected, ['preferred', 'first', 'first']); client.dispose();
 });
 
+test("begins authentication in the registered application of a scoped storefront", async () => {
+  const calls: AuthHttpRequest[] = [];
+  const client = createAuthClient({
+    realmKey: "market-buyers", applicationKey: "market-client",
+    initialConfig: { realmKey: "market-buyers", name: "Market", version: "1", defaultConnectionKey: "first",
+      methods: [{ connectionKey: "first", kind: "google", slug: "google", name: "Google", icon: "google", displayOrder: 0, mode: "redirect" }] },
+    transport: { request: async <T>(request: AuthHttpRequest) => {
+      calls.push(request);
+      return ok({ transactionId: "fixture", mode: "redirect", authorizationUrl: "https://supplier.example/authorize" }) as AuthResult<T>;
+    } },
+  });
+  await client.begin({ connectionKey: "first" });
+  await client.begin({ connectionKey: "corp", realmKey: "separate" });
+  assert.deepEqual(calls.map(call => call.body?.applicationKey), ["market-client", undefined]);
+  assert.deepEqual(calls.map(call => call.path), ["/auth/realms/market-buyers/begin", "/auth/realms/separate/begin"]);
+  client.dispose();
+});
+
 test('discovery routes honor the served realmKey and begin against that realm (cross-realm SSO)', async () => {
   const paths: string[] = [];
   const client = createAuthClient({ realmKey, initialConfig: { realmKey, name: 'Shop', version: 'default', defaultConnectionKey: 'first', methods: [

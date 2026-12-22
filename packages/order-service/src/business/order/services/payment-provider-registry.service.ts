@@ -1,5 +1,6 @@
 import { BadRequestException, Inject, Injectable, Logger, OnModuleInit, Optional } from "@nestjs/common";
-import { IPaymentProvider } from "../interfaces/payment-provider.interface";
+import type { ConnectionRef, PaymentProvider } from "@mosaic-base/commerce-contract";
+import { CommerceFederatedProviders } from "../../commerce/commerce-federated-providers";
 
 export const PAYMENT_PROVIDERS = "ORDER_PAYMENT_PROVIDERS";
 
@@ -10,10 +11,11 @@ export const PAYMENT_PROVIDERS = "ORDER_PAYMENT_PROVIDERS";
 @Injectable()
 export class PaymentProviderRegistry implements OnModuleInit {
     private readonly logger = new Logger(PaymentProviderRegistry.name);
-    private readonly providers = new Map<string, IPaymentProvider>();
+    private readonly providers = new Map<string, PaymentProvider>();
 
     constructor(
-        @Optional() @Inject(PAYMENT_PROVIDERS) private readonly configuredProviders: IPaymentProvider[] = [],
+        @Optional() @Inject(PAYMENT_PROVIDERS) private readonly configuredProviders: PaymentProvider[] = [],
+        @Optional() private readonly federated?: CommerceFederatedProviders,
     ) {}
 
     onModuleInit(): void {
@@ -21,7 +23,7 @@ export class PaymentProviderRegistry implements OnModuleInit {
         this.logger.log(`已注册 ${this.providers.size} 个支付供应商`);
     }
 
-    private registerProvider(provider: IPaymentProvider): void {
+    private registerProvider(provider: PaymentProvider): void {
         const providerCode = provider.getProviderCode();
         if (!providerCode || !/^[a-z][a-z0-9-]{0,49}$/.test(providerCode)) {
             throw new Error(`支付供应商 providerCode 无效: ${providerCode}`);
@@ -32,19 +34,18 @@ export class PaymentProviderRegistry implements OnModuleInit {
         this.providers.set(providerCode, provider);
     }
 
-    getProviders(): Map<string, IPaymentProvider> {
-        return new Map(this.providers);
-    }
-
-    hasProvider(providerCode: string): boolean {
-        return this.providers.has(providerCode);
-    }
-
-    getEnabledProviders(): IPaymentProvider[] {
+    private getEnabledProviders(): PaymentProvider[] {
         return Array.from(this.providers.values()).filter((provider) => provider.isAvailable());
     }
 
-    getProvider(providerCode: string): IPaymentProvider {
+    capabilities() {
+        return this.getEnabledProviders().map(provider => ({
+            providerCode: provider.getProviderCode(), modes: provider.modes ?? [provider.mode],
+            priceSources: provider.priceSources ?? [], catalog: Boolean(provider.catalog),
+        }));
+    }
+
+    getProvider(providerCode: string): PaymentProvider {
         const provider = this.providers.get(providerCode);
         if (!provider) {
             throw new BadRequestException(`支付渠道未注册: ${providerCode}`);
@@ -55,7 +56,21 @@ export class PaymentProviderRegistry implements OnModuleInit {
         return provider;
     }
 
-    selectProvider(providerCode?: string): IPaymentProvider {
+    forConnection(connection: ConnectionRef) {
+        if (!connection.capability) return this.getProvider(connection.providerCode);
+        if (!this.federated) throw new BadRequestException("Dynamic payment providers are unavailable");
+        return this.federated.resolve(connection);
+    }
+
+    release(connection: ConnectionRef) {
+        return this.federated?.release(connection) ?? { selected: null, loaded: null };
+    }
+
+    candidates() {
+        return this.federated?.candidates() ?? [];
+    }
+
+    selectProvider(providerCode?: string): PaymentProvider {
         if (providerCode) {
             return this.getProvider(providerCode);
         }
@@ -70,19 +85,4 @@ export class PaymentProviderRegistry implements OnModuleInit {
         throw new BadRequestException("存在多个可用的支付渠道，请明确指定支付渠道");
     }
 
-    async createPayment(providerCode: string | undefined, order: Parameters<IPaymentProvider["createPayment"]>[0]) {
-        return this.selectProvider(providerCode).createPayment(order);
-    }
-
-    async verifyCallback(
-        providerCode: string,
-        rawHeaders: Parameters<IPaymentProvider["verifyCallback"]>[0],
-        rawBody: Buffer,
-    ) {
-        return this.getProvider(providerCode).verifyCallback(rawHeaders, rawBody);
-    }
-
-    async queryStatus(providerCode: string, order: Parameters<IPaymentProvider["queryStatus"]>[0]) {
-        return this.getProvider(providerCode).queryStatus(order);
-    }
 }

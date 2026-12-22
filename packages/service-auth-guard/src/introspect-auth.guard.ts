@@ -1,4 +1,4 @@
-import { CanActivate, ExecutionContext, ForbiddenException, Injectable, Logger, UnauthorizedException } from "@nestjs/common";
+import { CanActivate, ExecutionContext, ForbiddenException, Injectable, Logger, ServiceUnavailableException, UnauthorizedException } from "@nestjs/common";
 import { Reflector } from "@nestjs/core";
 import { ConfigService } from "@nestjs/config";
 import { Request } from "express";
@@ -41,6 +41,8 @@ export interface IntrospectAuthGuardOptions {
     cacheTtlMs?: number;
     /** introspect 请求超时(ms)，默认 5000。 */
     timeoutMs?: number;
+    /** Verify the platform session cookie when the resource also needs the buyer Realm. */
+    requireClientRealm?: boolean;
 }
 
 /**
@@ -60,6 +62,7 @@ export class IntrospectAuthGuard implements CanActivate {
     private readonly sdk: MosaicServerSdk;
     private readonly serviceKey: string;
     private readonly keys: AuthDecoratorKeys;
+    private readonly requireClientRealm: boolean;
 
     constructor(
         private readonly reflector: Reflector,
@@ -68,6 +71,7 @@ export class IntrospectAuthGuard implements CanActivate {
     ) {
         this.serviceKey = options.serviceKey;
         this.keys = options.decoratorKeys;
+        this.requireClientRealm = options.requireClientRealm ?? false;
         this.sdk = new MosaicServerSdk({
             baseUrl: options.apiBaseUrl || this.configService.get<string>("MOSAIC_API_URL") || "http://localhost:8084/api",
             cacheTtlMs: options.cacheTtlMs ?? 0,
@@ -191,6 +195,16 @@ export class IntrospectAuthGuard implements CanActivate {
     }
 
     private async handleClientMode(request: Request): Promise<boolean> {
+        if (this.requireClientRealm) {
+            const cookie = request.cookies?.clientAccessToken;
+            if (typeof cookie !== "string" || !cookie) throw new UnauthorizedException("Sign in to continue");
+            const identity = await this.sdk.getClientSession(cookie).catch(() => {
+                throw new ServiceUnavailableException("Client session unavailable");
+            });
+            if (!identity) throw new UnauthorizedException("Sign in to continue");
+            Object.assign(request, { clientUser: identity });
+            return true;
+        }
         const token = this.extractBearerToken(request) || (request as any).cookies?.clientAccessToken;
         if (!token) {
             throw new UnauthorizedException("Client user token not found");

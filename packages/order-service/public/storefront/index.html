@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Commerce test shop</title>
+  <style>
+    body { margin: 0; color: #18212f; background: #f6f7fa; font: 16px/1.5 system-ui, sans-serif; }
+    main { max-width: 720px; margin: 4rem auto; padding: 0 1.25rem; }
+    article, section { background: white; padding: 1.25rem; margin: 1rem 0; border: 1px solid #d9dfea; border-radius: .5rem; }
+    h1, h2 { line-height: 1.2; }
+    button { background: #2144a4; color: white; border: 0; border-radius: .35rem; padding: .55rem .85rem; font: inherit; cursor: pointer; }
+    button:disabled { opacity: .55; cursor: default; }
+    form label { display: block; margin: .5rem 0; }
+    button + button { margin-left: .5rem; }
+    a { color: #2144a4; }
+    dialog { width: min(440px, calc(100% - 3rem)); border: 1px solid #d9dfea; border-radius: .75rem; padding: 1.5rem; color: inherit; }
+    dialog::backdrop { background: rgb(24 33 47 / 55%); }
+    dialog h2 { margin-top: 0; }
+    .checkout-actions { display: flex; flex-wrap: wrap; gap: .5rem; }
+    .checkout-actions button { margin: 0; }
+    .checkout-actions button:not(:first-child) { background: #eef2fb; color: #18212f; }
+    dialog [role=status]:empty { display: none; }
+  </style>
+</head>
+<body>
+  <main>
+    <h1>Commerce test shop</h1>
+    <p id="status" role="status" aria-live="polite">Loading products…</p>
+    <a id="sign-in" hidden>Sign in</a>
+    <div id="products"></div>
+    <div id="order"></div>
+  </main>
+  <script src="./storefront.js" type="module"></script>
+</body>
+</html>

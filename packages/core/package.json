@@ -37,6 +37,7 @@
     "auth:local-password:seed-legacy-e2e": "node --require ts-node/register scripts/seed-local-password-legacy-e2e.ts"
   },
   "dependencies": {
+    "@mosaic-base/content-engine": "workspace:*",
     "@aws-sdk/client-s3": "3.1152.0",
     "@aws-sdk/s3-request-presigner": "3.1152.0",
     "@casl/ability": "6.8.1",

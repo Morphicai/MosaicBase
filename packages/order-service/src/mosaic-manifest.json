@@ -4,13 +4,13 @@
     "平台裁决字段(key/baseUrl/enabled/trustLevel/grants/scope/target/parentKey/sortOrder)不在此声明。"
   ],
   "manifestVersion": 1,
-  "revision": 1,
-  "name": "Order service (order-service)",
+  "revision": 7,
+  "name": "Commerce",
   "healthPath": "/health",
   "metricsPath": "/metrics-lite",
   "entryType": "embed",
   "embedPath": "/admin/",
-  "menuTitle": "Orders",
+  "menuTitle": "Commerce",
   "menuIcon": "ShoppingCartOutlined",
   "permCode": "order-service:order:read",
   "permissions": {
@@ -21,6 +21,27 @@
         "write": { "source": "derived" }
       }
     },
+    "refund": {
+      "purpose": "Request refunds on confirmed original payments",
+      "actions": {
+        "write": { "source": "derived" }
+      }
+    },
+    "subscription": {
+      "purpose": "Schedule cancellation on the original subscription",
+      "actions": { "cancel": { "source": "derived" } }
+    },
+    "provider": {
+      "purpose": "Payment connections",
+      "actions": {
+        "read": { "source": "derived" },
+        "write": { "source": "derived" }
+      }
+    },
+    "application": {
+      "purpose": "Configure registered Commerce applications",
+      "actions": { "write": { "source": "derived" } }
+    },
     "product": {
       "purpose": "Product catalog and listing status",
       "actions": {
@@ -29,5 +50,5 @@
       }
     }
   },
-  "install": { "required": true, "version": 1 }
+  "install": { "required": false, "version": 1 }
 }

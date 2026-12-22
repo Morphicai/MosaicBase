@@ -1,5 +1,6 @@
 "use client";
 
+import { ContentScalarInput } from "../../../content-ui/src";
 import { useInterfaceLocale, useInterfaceText } from "@/components/providers";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -57,15 +58,7 @@ export function ContentFieldControl({ field, id, value, onChange, disabled }: {
         );
     }
     return (
-        <Input
-            id={id}
-            type={field.type === "number" ? "number" : field.type === "date" ? "date" : field.type === "link" ? "url" : "text"}
-            step={field.type === "number" ? "any" : undefined}
-            maxLength={field.type === "text" ? field.maxLength : undefined}
-            placeholder={field.type === "link" ? "https://" : undefined}
-            value={value}
-            onChange={event => onChange(event.target.value)}
-            disabled={disabled}
-        />
+        <ContentScalarInput Input={Input} fieldType={field.type} limit={field.maxLength}
+            id={id} value={value} onChange={event => onChange(event.target.value)} disabled={disabled} />
     );
 }

@@ -1,0 +1,19 @@
+{
+  "name": "@mosaic-base/commerce-provider-mock",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "license": "MIT",
+  "engines": { "node": ">=22.13" },
+  "scripts": {
+    "build": "node build.mjs",
+    "start": "node server.mjs",
+    "test": "node --test tests/*.test.mjs"
+  },
+  "dependencies": {
+    "@mosaic-base/app-runtime": "workspace:*",
+    "@mosaic-base/commerce-contract": "workspace:*",
+    "@mosaic-base/server-sdk": "workspace:*"
+  },
+  "devDependencies": { "@mosaic-base/app-build": "workspace:*" }
+}

@@ -1,4 +1,4 @@
-import { Body, Controller, Get, Header, Param, Post, Req } from "@nestjs/common";
+import { Body, Controller, Delete, Get, Header, Param, Post, Req } from "@nestjs/common";
 import type { Request } from "express";
 import { Perm } from "../../../shared/decorators/perm.decorator";
 import { ResultData } from "../../../shared/utils/result";
@@ -26,6 +26,12 @@ export class ApplicationDiscoveryController {
     @Perm("platform:service:read")
     async list() {
         return ResultData.ok(await this.discovery.list());
+    }
+
+    @Delete(":key")
+    @Perm("platform:service:write")
+    async remove(@Param("key") key: string, @Body() body: Parameters<ApplicationDiscoveryService["remove"]>[1], @Req() req: Request) {
+        return ResultData.ok(await this.discovery.remove(key, body, String((req as any).user?.account ?? "")));
     }
 
     @Post(":key/approve")

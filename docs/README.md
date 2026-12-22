@@ -28,3 +28,4 @@
 - [Contributing](../CONTRIBUTING.md), [documentation rules](DOCUMENTATION.md) and [releasing](RELEASING.md).
 - [Release status](PUBLIC_BUILD_REQUIREMENTS.md#9-整体任务进度) (Chinese), [roadmap](../ROADMAP.md) and [open tasks](../TASKS.md).
 - [Behavior specifications](../openspec/specs), [change records](../openspec/changes/archive) and [historical evidence](history/README.md).
+- [Commerce Admin and buyer flows](public-build/COMMERCE_BUILT_IN_DESIGN.md) (Chinese), [order-service guide](../packages/order-service/README.md) and [provider integration](public-build/COMMERCE_PROVIDER_MF_DESIGN.md) (Chinese).

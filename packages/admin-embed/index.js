@@ -44,7 +44,12 @@
         }
         if (msg.type === "mosaic:error") state.pendingTokenResolvers.splice(0).forEach(function(resolve) { if(resolve.reject) resolve.reject(new Error("嵌入身份不可用")); });
         if (msg.type === "mosaic:token" && msg.payload && msg.payload.token) {
-            if (state.context) state.context.token = msg.payload.token;
+            if (state.context) {
+                state.context.token = msg.payload.token;
+                if (Array.isArray(msg.payload.perms) && msg.payload.perms.every(function (perm) { return typeof perm === "string"; })) {
+                    state.context.perms = msg.payload.perms;
+                }
+            }
             state.refreshCallbacks.forEach(function (cb) {
                 try { cb(msg.payload.token); } catch (e) { /* 子应用回调自己的错自己担 */ }
             });

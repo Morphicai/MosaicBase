@@ -49,6 +49,12 @@ export function declarationError(code: string, zh: boolean): string {
             return zh ? "Core 无法读取应用声明。请检查地址、网络和应用是否运行。" : "Core could not read the declaration. Check the address, network and whether the application is running.";
         case "APPLICATION_KEY_CHANGED":
             return zh ? "新来源的应用标识与已有应用不符。请恢复原标识或新增应用。" : "The source declares a different application key. Restore the original key or add it as a separate application.";
+        case "APPLICATION_DIRECTORY_REFERENCED":
+            return zh ? "其他服务仍引用此应用的目录或网关入口。请先解除引用。" : "Another service still references this application or its Gateway routes. Remove those references first.";
+        case "APPLICATION_DISABLE_BEFORE_REMOVAL":
+            return zh ? "请先停用应用声明，再删除。" : "Disable the application declaration before removing it.";
+        case "APPLICATION_DEPLOYMENT_IN_PROGRESS":
+            return zh ? "此环境有正在执行的部署。请在部署结束后删除声明。" : "Wait for this environment’s deployment to finish before removing the declaration.";
         default: return code;
     }
 }

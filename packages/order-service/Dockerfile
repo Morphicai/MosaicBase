@@ -1,98 +1,77 @@
-# order-service 独立镜像。
-#
-# 有意不复用根目录 Dockerfile:那份把 mosaic-core/optimus-ui/mosaic-portal 打进同一个
-# 镜像、由 docker-entrypoint.sh 一起拉起。业务子服务要能独立发版、独立回滚、独立扩缩,
-# 跟平台核心绑在一个镜像里就做不到——每次改订单逻辑都要重新构建并重启整个平台。
-#
-# 构建上下文是【仓库根目录】(需要 pnpm-workspace.yaml 与 lockfile 才能装依赖):
-#   docker build -f packages/order-service/Dockerfile -t optimus/order-service .
-
-# ================================
-# 构建阶段
-# ================================
-FROM node:20.19.5-alpine AS builder
-
-ENV NODE_OPTIONS="--max-old-space-size=4096"
-RUN apk add --no-cache python3 make g++
-
-# pnpm 大版本必须能读懂 lockfile:本仓库 pnpm-lock.yaml 是 lockfileVersion 9.0
-# (pnpm 9 生成),pnpm 8 会直接报 ERR_PNPM_LOCKFILE_BREAKING_CHANGE。
-# package.json 的 packageManager 仍写着 8.15.1,与 lockfile 已经对不上——
-# 那是本地开发环境的历史遗留,不要照抄到镜像里
-RUN npm install -g pnpm@9.15.4
-
+# syntax=docker/dockerfile:1
+FROM node:22-alpine AS builder
+RUN apk add --no-cache python3 make g++ && npm install --global pnpm@9.15.4
 WORKDIR /app
-
-# 仓库 .npmrc 里配的是 registry.npmmirror.com。它对小包尚可,但拉 antd 这类
-# 大包的 metadata 会超时挂住(实测 25s 仍未传完),构建表现为长时间零 CPU 卡住。
-# 默认改用官方源,需要时用 --build-arg NPM_REGISTRY=... 切回
 ARG NPM_REGISTRY=https://registry.npmjs.org/
-
-# 只复制装依赖需要的清单,让这一层能被缓存
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml .npmrc .pnpmfile.cjs ./
+COPY patches ./patches
+COPY packages/content-contract/package.json ./packages/content-contract/
+COPY packages/content-engine/package.json ./packages/content-engine/
+COPY packages/commerce-contract/package.json ./packages/commerce-contract/
+COPY packages/commerce-web-sdk/package.json ./packages/commerce-web-sdk/
+COPY packages/commerce-provider-paddle/package.json ./packages/commerce-provider-paddle/
 COPY packages/database-config/package.json ./packages/database-config/
 COPY packages/permission/package.json ./packages/permission/
 COPY packages/server-sdk/package.json ./packages/server-sdk/
+COPY packages/shell/package.json ./packages/shell/
+COPY packages/site-contract/package.json ./packages/site-contract/
+COPY packages/brand/package.json ./packages/brand/
 COPY packages/service-auth-guard/package.json ./packages/service-auth-guard/
 COPY packages/order-service/package.json ./packages/order-service/
-
-# 网络抖动时 tarball 下载会成片 ETIMEDOUT。默认只重试 2 次、间隔 10s,
-# 在带宽受限的环境下不够,整个构建会因为几个包失败而全盘重来
-RUN NODE_ENV=development pnpm install --frozen-lockfile --shamefully-hoist \
-  --registry "$NPM_REGISTRY" \
-  --fetch-retries 6 \
-  --fetch-retry-maxtimeout 120000 \
-  --fetch-timeout 300000 \
-  --filter @mosaic-base/order-service... --filter @mosaic-base/database-config... \
-  --filter @mosaic-base/permission... --filter @mosaic-base/server-sdk... \
-  --filter @mosaic-base/service-auth-guard...
-
-# 复制这个服务真正需要的源码
+RUN --mount=type=cache,id=commerce-pnpm,target=/pnpm/store \
+    CI=true pnpm install --frozen-lockfile --filter @mosaic-base/order-service... --store-dir=/pnpm/store --registry="$NPM_REGISTRY"
+COPY packages/content-contract ./packages/content-contract
+COPY packages/content-engine ./packages/content-engine
+COPY packages/commerce-contract ./packages/commerce-contract
+COPY packages/commerce-web-sdk ./packages/commerce-web-sdk
+COPY packages/commerce-provider-paddle ./packages/commerce-provider-paddle
 COPY packages/database-config ./packages/database-config
 COPY packages/permission ./packages/permission
 COPY packages/server-sdk ./packages/server-sdk
+COPY packages/shell ./packages/shell
+COPY packages/site-contract ./packages/site-contract
+COPY packages/brand ./packages/brand
 COPY packages/service-auth-guard ./packages/service-auth-guard
+COPY packages/content-ui/src ./packages/content-ui/src
 COPY packages/order-service ./packages/order-service
+COPY packages/site-kit/src/design-system ./packages/site-kit/src/design-system
+COPY packages/site-kit/src/components/layout/SiteButton.tsx ./packages/site-kit/src/components/layout/SiteButton.tsx
+COPY packages/site-kit/src/components/Logo.tsx ./packages/site-kit/src/components/Logo.tsx
+COPY packages/site-kit/src/lib/utils.ts ./packages/site-kit/src/lib/utils.ts
+COPY packages/site-kit/styles.css ./packages/site-kit/styles.css
+COPY packages/mosaic-admin/src/components/ui ./packages/mosaic-admin/src/components/ui
+COPY packages/mosaic-admin/src/components/editor/metadata-picker-view.tsx ./packages/mosaic-admin/src/components/editor/metadata-picker-view.tsx
+COPY packages/mosaic-admin/src/app/theme.css ./packages/mosaic-admin/src/app/theme.css
+COPY scripts/sync-admin-embed.mjs ./scripts/
+COPY packages/admin-embed/index.js ./packages/admin-embed/index.js
+RUN pnpm -r --filter @mosaic-base/order-service^... run build && \
+    npm_config_registry="$NPM_REGISTRY" pnpm --filter @mosaic-base/order-service build
+RUN --mount=type=cache,id=commerce-pnpm,target=/pnpm/store \
+    CI=true pnpm install --prod --offline --frozen-lockfile --ignore-scripts --filter @mosaic-base/order-service... --store-dir=/pnpm/store
 
-# workspace 依赖必须先构建:独立镜像不能依赖宿主机已有的 dist。
-RUN pnpm --filter @mosaic-base/permission build && \
-  pnpm --filter @mosaic-base/server-sdk build && \
-  pnpm --filter @mosaic-base/database-config build && \
-  pnpm --filter @mosaic-base/service-auth-guard build
-
-# nest build + admin-app(独立 Vite 项目)一起构建,产物落 public/admin。
-# admin-app 走的是自己的 npm install(不进 pnpm workspace,见其 package.json 注释),
-# 同样要指定 registry,否则会退回 .npmrc 里的镜像源
-RUN NODE_ENV=production npm config set registry "$NPM_REGISTRY" && \
-  pnpm --filter @mosaic-base/order-service build
-
-RUN pnpm prune --prod
-
-# ================================
-# 运行阶段
-# ================================
-FROM node:20.19.5-alpine
-
-RUN npm install -g pnpm@9.15.4
-RUN apk add --no-cache netcat-openbsd
-
+FROM node:22-alpine
+ENV NODE_ENV=production SQLITE_DATABASE_PATH=/data/commerce.sqlite
+RUN mkdir -p /data && chown node:node /data
 WORKDIR /app
-
 COPY --from=builder /app/node_modules ./node_modules
-COPY --from=builder /app/package.json ./package.json
-COPY --from=builder /app/pnpm-workspace.yaml ./pnpm-workspace.yaml
+COPY --from=builder /app/packages/content-contract ./packages/content-contract
+COPY --from=builder /app/packages/content-engine ./packages/content-engine
+COPY --from=builder /app/packages/commerce-contract ./packages/commerce-contract
+COPY --from=builder /app/packages/commerce-provider-paddle ./packages/commerce-provider-paddle
 COPY --from=builder /app/packages/database-config ./packages/database-config
 COPY --from=builder /app/packages/permission ./packages/permission
 COPY --from=builder /app/packages/server-sdk ./packages/server-sdk
+COPY --from=builder /app/packages/shell ./packages/shell
+COPY --from=builder /app/packages/site-contract ./packages/site-contract
+COPY --from=builder /app/packages/brand ./packages/brand
 COPY --from=builder /app/packages/service-auth-guard ./packages/service-auth-guard
-COPY --from=builder /app/packages/order-service ./packages/order-service
-
+COPY --from=builder /app/packages/order-service/node_modules ./packages/order-service/node_modules
+COPY --from=builder /app/packages/order-service/dist ./packages/order-service/dist
+COPY --from=builder /app/packages/order-service/public/storefront ./packages/order-service/public/storefront
+COPY --from=builder /app/packages/order-service/public/admin-embed.js ./packages/order-service/public/admin-embed.js
 WORKDIR /app/packages/order-service
-
+USER node
 EXPOSE 8104
-
-# 探测端点,平台每 15s 轮询一次
-HEALTHCHECK --interval=15s --timeout=3s --start-period=40s --retries=3 \
-  CMD nc -z localhost 8104 || exit 1
-
-CMD ["pnpm", "run", "start:prod"]
+HEALTHCHECK --interval=10s --timeout=3s --start-period=20s --retries=6 \
+    CMD node -e "fetch('http://127.0.0.1:'+(process.env.APP_PORT||8104)+'/_ready').then(r=>process.exit(r.status===204?0:1)).catch(()=>process.exit(1))"
+CMD ["node", "dist/src/main.js"]

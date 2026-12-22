@@ -7,11 +7,12 @@ import { Sheet, SheetClose, SheetContent, SheetDescription, SheetHeader, SheetTi
 import { DropdownMenu, DropdownMenuContent, DropdownMenuGroup, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { useState } from "react";
 import Link from "next/link";
-import { usePathname, useRouter } from "next/navigation";
-import { Blocks, ContactRound, Database, Fingerprint, GitBranch, HardDrive, HelpCircle, History, KeyRound, LayoutDashboard, LogOut, Mail, Menu, Network, Plug, Plus, Rocket, Send, ServerCog, ShieldCheck, UserRound, UsersRound, X, type LucideIcon } from "lucide-react";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
+import { Blocks, ContactRound, Database, Fingerprint, GitBranch, HardDrive, HelpCircle, History, KeyRound, LayoutDashboard, LogOut, Mail, Menu, Network, Plug, Plus, Rocket, Send, ServerCog, ShieldCheck, ShoppingCart, UserRound, UsersRound, X, type LucideIcon } from "lucide-react";
 import { matches } from "@mosaic-base/permission";
 import { Brand } from "./brand";
 import { Controls } from "./controls";
+import { commerceBase, CommerceRouteContext, type CommerceRouteApp } from "./commerce-navigation";
 import { DEMO_GROUPS, demoEntry } from "@/lib/demo-catalog";
 import type { AdminSelf } from "@/lib/contracts";
 import type { Dictionary } from "@/lib/dictionary";
@@ -69,7 +70,10 @@ const NAV_GROUPS = [
 export function WorkspaceShell({ applications = [], contentMenus = [], systemIcons = {}, showContentCatalog = false, canManageContentModels = false, homeSettingsEnabled = false, user, t, locale, children }: Props) {
   const text = useInterfaceText();
   const pathname = usePathname(), router = useRouter();
+  const searchParams = useSearchParams();
+  const [commerceApp, setCommerceApp] = useState<CommerceRouteApp | null>(null);
   const isDemo = pathname.startsWith("/demo");
+  const fullWorkspace = pathname.startsWith("/embed/");
   const prefix = isDemo ? "/demo" : "";
   const modelListActive = pathname === CONTENT_MODEL_LIST_PATH || pathname.startsWith(`${CONTENT_MODEL_LIST_PATH}/`);
   const messagingActive = pathname === "/messaging" || pathname.startsWith("/messaging/");
@@ -97,7 +101,16 @@ export function WorkspaceShell({ applications = [], contentMenus = [], systemIco
 
   function renderItem(href: string, label: string, Icon: LucideIcon, active: boolean, icon?: string | null) {
     const path = prefix + href.split("#")[0];
-    return <Link key={href} href={path} onClick={() => setOpen(false)} aria-current={active ? (pathname === path ? "page" : "location") : undefined}
+    // Commerce prefetch renders an authenticated fragment before the user navigates.
+    const inCommerce = path.startsWith(commerceBase + "/");
+    const prefetch = inCommerce || href === "/embed/order-service" ? false : undefined;
+    const currentApp = inCommerce && pathname.startsWith(commerceBase + "/")
+      ? searchParams.get("app") ?? commerceApp?.appKey
+      : undefined;
+    const search = currentApp && currentApp !== commerceApp?.defaultApp
+      ? "?" + new URLSearchParams({ app: currentApp }).toString()
+      : "";
+    return <Link key={href} href={path + search} prefetch={prefetch} onClick={() => setOpen(false)} aria-current={active ? (pathname === path ? "page" : "location") : undefined}
       className={"relative flex min-h-9 items-center gap-2.5 rounded-md px-3 py-1.5 text-sm font-medium transition-colors focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring " + (active ? "bg-accent text-accent-foreground" : "text-muted-foreground hover:bg-accent/60 hover:text-foreground")}>
       {active && <span className="absolute left-0 top-1/2 h-5 w-0.5 -translate-y-1/2 rounded-r-full bg-primary" aria-hidden />}
       {icon !== undefined ? <EntityIcon size="xs" name={label} icon={icon} /> : <Icon aria-hidden className="size-4 shrink-0" />}
@@ -123,16 +136,22 @@ export function WorkspaceShell({ applications = [], contentMenus = [], systemIco
     return entries.map(entry => <div key={entry.key} className="space-y-1">
       <div style={{ paddingLeft: depth * 12 }}>
         {entry.embedUrl
-          ? renderItem(`/embed/${entry.key}`, entry.menuTitle, Blocks, pathname === `/embed/${entry.key}`)
+          ? renderItem(`/embed/${entry.key}`, entry.menuTitle, entry.key === "order-service" ? ShoppingCart : Blocks, pathname.startsWith(`/embed/${entry.key}/`))
           : <p className="px-3 text-xs text-muted-foreground">{entry.menuTitle}</p>}
       </div>
+      {entry.key === "order-service" && <div className="ml-3 space-y-0.5 border-l pl-3">
+        {[
+          ["order", "订单管理"], ["product", "商品管理"], ["connection", "支付连接"], ["settings", "应用设置"],
+        ].map(([key, label]) => renderItem(`/commerce/${key}`, label, ShoppingCart, pathname === `/commerce/${key}`))}
+      </div>}
       {renderApplications(entry.children || [], depth + 1)}
     </div>);
   }
 
   function applicationTitle(entries: EmbedEntry[]): string | undefined {
     for (const entry of entries) {
-      if (pathname === `/embed/${entry.key}`) return entry.menuTitle;
+      if (entry.key === "order-service" && pathname.startsWith("/commerce/")) return entry.menuTitle;
+      if (pathname === `/embed/${entry.key}` || pathname.startsWith(`/embed/${entry.key}/`)) return entry.menuTitle;
       const title = applicationTitle(entry.children || []);
       if (title) return title;
     }
@@ -190,7 +209,7 @@ export function WorkspaceShell({ applications = [], contentMenus = [], systemIco
       <div role="note" className="border-b border-primary/20 bg-primary/5 px-4 py-1.5 text-center text-xs text-primary">
         {text("admin.ui.previewmodesampleinterfaceanddatachanges")}</div>
     )}
-    <aside className="fixed inset-y-0 left-0 hidden w-60 flex-col border-r bg-background p-4 lg:flex">
+    <aside className={`fixed inset-y-0 left-0 ${fullWorkspace ? "flex" : "hidden lg:flex"} w-60 flex-col border-r bg-background p-4`}>
       <Link href={prefix + "/"} className="mb-3 px-2 py-2.5"><Brand subtitle={t.admin} /></Link>
       {isDemo && (
         <Link href={prefix + "/articles/editor"} className="mb-6 flex items-center gap-2.5 rounded-md bg-primary px-3 py-2.5 text-sm font-medium text-primary-foreground shadow-sm transition-colors hover:bg-primary/90">
@@ -203,11 +222,11 @@ export function WorkspaceShell({ applications = [], contentMenus = [], systemIco
         <p className="mt-1 text-xs text-muted-foreground">{user.type === 0 ? t.administrator : t.member}</p>
       </div>
     </aside>
-    <div className="lg:pl-60">
-      <header className="sticky top-0 z-20 flex min-h-16 flex-wrap items-center justify-between gap-3 border-b bg-background px-4 py-3 sm:px-6">
+    <div className={fullWorkspace ? "flex h-svh min-w-0 flex-col pl-60" : "lg:pl-60"}>
+      <header className="sticky top-0 z-20 flex min-h-16 shrink-0 flex-wrap items-center justify-between gap-3 border-b bg-background px-4 py-3 sm:px-6">
         <div className="flex items-center gap-3">
           <Sheet open={open} onOpenChange={setOpen}>
-            <SheetTrigger asChild><Button variant="outline" size="icon" className="lg:hidden" aria-label={t.menu}><Menu className="size-4" /></Button></SheetTrigger>
+            <SheetTrigger asChild><Button variant="outline" size="icon" className={fullWorkspace ? "hidden" : "lg:hidden"} aria-label={t.menu}><Menu className="size-4" /></Button></SheetTrigger>
             <SheetContent side="left" showCloseButton={false} className="w-72 p-4">
               <SheetHeader className="p-0"><SheetTitle><Brand compact /></SheetTitle><SheetDescription>{t.navigation}</SheetDescription></SheetHeader>
               <SheetClose asChild><Button aria-label={t.close} variant="ghost" size="icon" className="absolute right-3 top-3"><X className="size-4" /></Button></SheetClose>
@@ -234,7 +253,7 @@ export function WorkspaceShell({ applications = [], contentMenus = [], systemIco
         </div>
       </header>
       {error && <p role="alert" className="px-6 pt-4 text-sm text-destructive">{error}</p>}
-      <main className="mx-auto max-w-6xl p-4 sm:p-6 lg:p-8">{children}</main>
+      <main className={fullWorkspace ? "relative min-h-0 flex-1 overflow-auto" : "mx-auto max-w-6xl p-4 sm:p-6 lg:p-8"}><CommerceRouteContext.Provider value={setCommerceApp}>{children}</CommerceRouteContext.Provider></main>
     </div>
   </div>;
 }

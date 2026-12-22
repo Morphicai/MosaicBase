@@ -7,6 +7,7 @@ import "reflect-metadata";
 import { createHash } from "node:crypto";
 import { Connection, createConnection } from "typeorm";
 import { NotFoundException } from "@nestjs/common";
+import { createDatabaseConfig } from "@mosaic-base/database-config";
 import { DeploymentOrchestrationService } from "../deployment-orchestration.service";
 import { catalogKey, DeployIntegrationService } from "../integration-gate.service";
 import { DeploymentProjectionService } from "../../projection/projection.service";
@@ -24,6 +25,7 @@ import { ApplicationDiscoveryService, DEPLOYMENT_IDENTITY_HEADER } from "../../.
 import { ServiceRegistryEntity } from "../../../service-ops/service-registry.entity";
 import { ServiceRegistryService } from "../../../service-ops/service-registry.service";
 import { DEPLOYMENT_IDENTITY_ENV, digestDeploymentIdentity } from "../../../service-ops/manifest/deployment-identity";
+import { ServiceEventEntity } from "../../../service-ops/entities/service-event.entity";
 import { DeployInput } from "../../contract/supplier-contract";
 
 /**
@@ -100,15 +102,17 @@ describe("DeploymentOrchestrationService(Gate-2 语义)", () => {
     let orchestration: DeploymentOrchestrationService;
     let gate: DeployIntegrationService;
     let registration: AppRegistrationService;
+    let discovery: ApplicationDiscoveryService;
     let targetService: DeployTargetService;
     let targetId: string;
 
     beforeEach(async () => {
         connection = await createConnection({
+            ...createDatabaseConfig({ entities: [], synchronize: true }),
             name: `deploy-orch-${Date.now()}-${Math.random()}`,
             type: "better-sqlite3",
             database: ":memory:",
-            entities: [ApplicationSecretEnrollmentEntity, DeployTargetEntity, DeployableAppEntity, CodeSourceEntity, DeploymentEntity, DeployIntegrationEntity, ServiceRegistryEntity, ApplicationDeclarationEntity, MfNamespace],
+            entities: [ApplicationSecretEnrollmentEntity, DeployTargetEntity, DeployableAppEntity, CodeSourceEntity, DeploymentEntity, DeployIntegrationEntity, ServiceRegistryEntity, ApplicationDeclarationEntity, ServiceEventEntity, MfNamespace],
             synchronize: true,
         });
         secrets = fakeSecrets();
@@ -528,6 +532,21 @@ describe("DeploymentOrchestrationService(Gate-2 语义)", () => {
         expect(await registration.get(app.appId)).toBeTruthy();
         expect(await directory.getRawByKey(key)).toBeTruthy();
         expect(await gate.find(app.appId, "prod")).toBeTruthy();
+    });
+
+    it("requires the managed environment to finish deploying before removing its declaration", async () => {
+        const { app, deployment, key } = await deployForRemoval();
+        const state = await discovery.status(key);
+        const stopped = await discovery.setEnabled(key, { expectedServiceId: state.serviceId, expectedRevision: state.serviceRevision }, false);
+        const baseline = { expectedServiceId: stopped.serviceId, expectedRevision: stopped.serviceRevision, expectedSourceRevision: stopped.sourceRevision };
+        const deployments = connection.getRepository(DeploymentEntity);
+        await deployments.update(deployment.deploymentId, { activeKey: `${app.appId}:prod` });
+        await expect(discovery.remove(key, baseline, "admin")).rejects.toThrow("APPLICATION_DEPLOYMENT_IN_PROGRESS");
+        await deployments.update(deployment.deploymentId, { activeKey: null });
+        await discovery.remove(key, baseline, "admin");
+        expect(await directory.getRawByKey(key)).toBeFalsy();
+        await expect(registration.remove(actor, app.appId)).resolves.toEqual({ removed: true, removedDirectoryCount: 0 });
+        expect((await orchestration.history(app.appId)).map(row => row.deploymentId)).toEqual([deployment.deploymentId]);
     });
 
     it("refuses active releases and preserves a manually registered service with a reused key", async () => {

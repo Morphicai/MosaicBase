@@ -1,4 +1,4 @@
-import { Body, Controller, Get, Header, HttpCode, NotFoundException, Param, Post, Put, Query, Req, UseGuards } from "@nestjs/common";
+import { Body, Controller, ForbiddenException, Get, Header, HttpCode, NotFoundException, Param, Post, Put, Query, Req, UseGuards } from "@nestjs/common";
 import { matches } from "@mosaic-base/permission";
 import { AnonymousAuth, ServiceAuth } from "../../shared/decorators/auth-mode.decorator";
 import { AllowNoPerm, Perm } from "../../shared/decorators/perm.decorator";
@@ -99,6 +99,15 @@ export class PublicMetadataController {
 @UseGuards(ServiceGrantGuard)
 export class AppMetadataController {
     constructor(private readonly metadata: MetadataService) {}
+
+    @Get("commerce/shared-candidates")
+    @ServiceAuth()
+    @RequireGrant("auth:introspect")
+    @Header("Cache-Control", "no-store")
+    async commerceSharedCandidates(@Req() request: { service: { key: string } }, @Query("locale") locale?: string) {
+        if (request.service.key !== "order-service") throw new ForbiddenException("Commerce service required");
+        return ResultData.ok(await this.metadata.referenceCandidates(undefined, locale));
+    }
 
     @Get("groups/:key")
     @ServiceAuth()

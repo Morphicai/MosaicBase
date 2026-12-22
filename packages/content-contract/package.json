@@ -5,6 +5,21 @@
   "license": "MIT",
   "main": "dist/index.js",
   "types": "dist/index.d.ts",
+  "exports": {
+    ".": {
+      "browser": "./dist/browser.js",
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./browser": "./dist/browser.js",
+    "./conformance": "./dist/conformance.js"
+  },
+  "typesVersions": {
+    "*": {
+      "browser": ["dist/browser.d.ts"],
+      "conformance": ["dist/conformance.d.ts"]
+    }
+  },
   "files": ["dist"],
   "scripts": {
     "build": "tsc",

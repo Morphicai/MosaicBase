@@ -203,6 +203,8 @@ if (import.meta.url === pathToFileURL(process.argv[1] || "").href) {
             for (const [producer, source] of [['shell','packages/shell'],['auth','packages/auth-sdk'],['content','packages/client-sdk']])
                 for (const runtime of ['browser', 'node'])
                     cpSync(join(process.cwd(), source, 'dist/mf', runtime), join(destination, 'mf/official', producer, runtime), { recursive: true });
+            cpSync(join(process.cwd(), 'packages/commerce-web-sdk/dist/mf/browser'),
+                join(destination, 'mf/official/commerce/browser'), { recursive: true });
         }
         packageNotices(process.cwd(), destination);
     }

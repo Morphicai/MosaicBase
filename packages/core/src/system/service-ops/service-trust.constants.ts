@@ -30,6 +30,14 @@ export const GRANT_CODES = [
     "cache:read",
     "cache:write",
     "order:create",
+    "order:verify",
+    "commerce:product-extensions:write",
+    "commerce:transaction:prepare",
+    "commerce:transaction:price",
+    "commerce:refund:request",
+    "commerce:fulfillment:report",
+    "commerce:provider-control",
+    "commerce:provider-events",
     "auth:introspect",
     // 仅 Remote Provider 显式获授；绝不能因 first-party 默认集合而自动拥有。
     "identity:assert",
@@ -52,6 +60,14 @@ export type GrantCode = (typeof GRANT_CODES)[number];
  * 新增这类 grant 时在这里登记，而不是依赖默认集合里的逐项排除。
  */
 const EXPLICIT_ONLY_GRANTS: readonly string[] = [
+    "order:verify",
+    "commerce:product-extensions:write",
+    "commerce:transaction:prepare",
+    "commerce:transaction:price",
+    "commerce:refund:request",
+    "commerce:fulfillment:report",
+    "commerce:provider-control",
+    "commerce:provider-events",
     "identity:assert",
     "shell-config:read",
     "content-model:define",

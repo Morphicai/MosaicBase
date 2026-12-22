@@ -115,6 +115,7 @@ export interface AuthInvalidationChannel {
 
 export interface AuthClientOptions {
   realmKey: string;
+  applicationKey?: string;
   transport: AuthHttpTransport;
   initialState?: AuthState;
   initialConfig?: AuthPublicConfig;

@@ -1,10 +1,11 @@
 "use client";
+import { ContentFieldOrder, ContentGallery, moveContentItem } from "../../../content-ui/src";
 import { useInterfaceLocale, useInterfaceText } from "@/components/providers";
 import { LanguagePicker, languageName } from "@/components/language-picker";
 import { useEffect, useMemo, useRef, useState, useTransition } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Braces, Eye, Globe2, ImagePlus, Languages, Loader2, Save, SendHorizonal, X } from "lucide-react";
+import { Braces, Eye, Globe2, ImagePlus, Languages, Loader2, Save, SendHorizonal } from "lucide-react";
 import { SystemContentValues } from "@/components/system-content-values";
 import type { EditableExtensionValue, ExtensionInput, SystemContentFields } from "@/lib/content-models-contract";
 import { MediaPicker } from "@/components/media-picker";
@@ -141,6 +142,22 @@ export function ArticleEditorForm({ mode, initial, categories, promotions, group
       value={form[path] ?? ""} onChange={value => set(path, value)}
       id={options.id} placeholder={options.placeholder} rows={options.rows} />;
   }
+  function moveCover(index: number, direction: -1 | 1) {
+    setForm(current => {
+      const metadataReferences = { ...current.metadataReferences };
+      const source = `coverImages.${index}`;
+      const destination = `coverImages.${index + direction}`;
+      const original = metadataReferences[source];
+      const next = metadataReferences[destination];
+      if (next) metadataReferences[source] = next;
+      else delete metadataReferences[source];
+      if (original) metadataReferences[destination] = original;
+      else delete metadataReferences[destination];
+      return { ...current, coverImages: moveContentItem(current.coverImages ?? [], index, direction), metadataReferences };
+    });
+    setDirty(true);
+  }
+
   function removeCover(index: number) {
     setForm(current => {
       const metadataReferences = current.metadataReferences && { ...current.metadataReferences };
@@ -437,16 +454,18 @@ export function ArticleEditorForm({ mode, initial, categories, promotions, group
                     <Button variant="ghost" type="button" onClick={() => { setPickerTarget("cover"); setPickerOpen(true); }} disabled={!canReadMedia || coverImages.length >= coverLimit} className="flex h-auto w-full items-center justify-start gap-3 whitespace-normal rounded-md border border-dashed bg-muted/20 px-4 py-3 text-left text-sm text-muted-foreground">
                       <ImagePlus className="size-4 shrink-0" />{text("admin.ui.chooseoruploadcoverimagesfromthe")}
                     </Button>
-                    {coverImages.map((src, index) => {
+                    <ContentGallery items={coverImages} itemKey={(_, index) => index} render={(src, index) => {
                       const path = `coverImages.${index}`;
-                      return <div key={index} className="flex min-w-0 items-start justify-between gap-2 rounded-md border p-2">
+                      return <>
                         <ContentReferenceField target={target(path, { type: "image" })} reference={references?.[path]} disabled={readOnly}
                           onReferenceChange={next => { if (!next && !src) removeCover(index); else setReference(path, next); }}>
                           {src && <img src={src} alt={text("admin.ui.cover", { value: index + 1 })} className="h-20 w-32 rounded-md border object-cover" />}
                         </ContentReferenceField>
-                        <Button variant="ghost" type="button" size="icon" aria-label={text("admin.ui.removecover")} disabled={readOnly} onClick={() => removeCover(index)}><X /></Button>
-                      </div>;
-                    })}
+                        {!readOnly && <ContentFieldOrder index={index} length={coverImages.length}
+                          labels={{ up: text("admin.content.builder.up"), down: text("admin.content.builder.down"), remove: text("admin.ui.removecover") }}
+                          onMove={direction => moveCover(index, direction)} onRemove={() => removeCover(index)} />}
+                      </>;
+                    }} />
                   </div>
                 </ContentReferenceField>
               </div>

@@ -3,6 +3,7 @@ import { AuthClientOptions, AuthHttpTransport, AuthInvalidationChannel, AuthPubl
 
 export type BrowserAuthClientOptions = {
   realmKey: string;
+  applicationKey?: string;
   initialState?: AuthState;
   initialConfig?: AuthPublicConfig;
 } & ({ transport: AuthHttpTransport } | { apiBaseUrl: string; fetch?: typeof fetch });
@@ -13,6 +14,7 @@ export function createBrowserAuthClient(options: BrowserAuthClientOptions): Auth
   const invalidation = createBrowserInvalidation(options.realmKey);
   const clientOptions: AuthClientOptions = {
     realmKey: options.realmKey,
+    applicationKey: options.applicationKey,
     transport: "transport" in options ? options.transport : createFetchTransport({ apiBaseUrl: options.apiBaseUrl, fetch: options.fetch, credentials: "include" }),
     initialState: options.initialState,
     initialConfig: options.initialConfig,

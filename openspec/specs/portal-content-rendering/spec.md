@@ -67,19 +67,34 @@
 - **THEN** 页面显示明确的故障反馈，不回退到写死的指标或功能清单充当真实内容
 
 ### Requirement: 通用品牌与固定导航
-官网通用品牌名称与 Logo SHALL 来自站点配置。壳的全局导航与页脚 SHALL 随业务启停联动；业务应用内部导航与页脚 SHALL 由应用维护。壳 SHALL only link to concrete registered entries, without synthesizing language prefixes or query parameters.
+官网通用品牌名称与 Logo SHALL 来自站点配置。Admin 的「站点 → 导航菜单」SHALL 保存有序的公开页头菜单，每项提供名称和链接。站内路径和 HTTPS 外链 SHALL 成为有效链接。默认站点与消费公开 Site SDK 菜单的应用 SHALL 按保存顺序显示同一份菜单。尚未保存菜单时，默认站点的页头 SHALL 沿用实际可达的已注册入口路径派生菜单，页脚 SHALL 保持既有入口规则。站点 SHALL 区分尚未配置与已保存的空菜单。应用 SHALL 维护其内部导航。
+
+Mosaic MCP SHALL 通过模型 `builtin.site.navigation` 的 `_singleton` 记录读写与 Admin 共用的菜单。读写 SHALL 分别检查 `platform:site:read`、`platform:site:write` 和调用者当前的文档读写权限。更新 SHALL 传入当前 revision 和完整有序列表。
+
+#### Scenario: 通过 MCP 保存站点菜单
+- **WHEN** 有站点写授权和文档写权限的用户通过 MCP 更新菜单，且 revision 匹配
+- **THEN** Admin 和公共 Site SDK 读回已保存的菜单，MCP 返回新 revision。
+
+#### Scenario: 站点菜单被并发修改
+- **WHEN** Admin 或 MCP 已更新菜单，调用者再用旧 revision 保存
+- **THEN** 更新返回 `SITE_MENU_CHANGED`，已保存菜单保持原样。
 
 #### Scenario: 修改品牌后生效
 - **WHEN** 已公开的品牌配置更新
 - **THEN** 默认站点显示更新后的名称和 Logo。
 
 #### Scenario: 站点内部链接保持语言
-- **WHEN** a Zone registers only a route requiring parameters
+- **WHEN** a Zone registers only a route requiring parameters and the site uses default navigation
 - **THEN** the default navigation does not invent a concrete URL for that route.
 
 #### Scenario: 启停联动
-- **WHEN** a Zone with a concrete entry is disabled
-- **THEN** its entry disappears from navigation.
+- **WHEN** a Zone with a concrete entry is disabled and the site uses default navigation
+- **THEN** its derived entry disappears from navigation.
+
+#### Scenario: 自定义页头菜单
+- **WHEN** 管理员首次编辑现有站点菜单
+- **THEN** 编辑器带出当前默认入口，管理员可添加、修改、移除或调整顺序
+- **AND** 保存后共享页头按保存的顺序渲染菜单，保存空列表时隐藏主导航
 
 ### Requirement: 参考应用通过基座契约消费能力
 

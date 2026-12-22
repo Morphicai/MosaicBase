@@ -1,35 +1,26 @@
 import { BadRequestException } from "@nestjs/common";
 import { PaymentProviderRegistry } from "./payment-provider-registry.service";
-import { IPaymentProvider, PaymentCallbackHeaders, PaymentCredential, PaymentQueryResult } from "../interfaces/payment-provider.interface";
-import { OrderEntity, OrderStatus } from "../entities/order.entity";
+import type { PaymentProvider } from "@mosaic-base/commerce-contract";
 
-const order = { orderNo: "order-1", status: OrderStatus.PENDING } as OrderEntity;
-
-const provider = (code: string, available = true): IPaymentProvider => ({
+const provider = (code: string, available = true): PaymentProvider => ({
     getProviderCode: () => code,
     isAvailable: () => available,
-    createPayment: async (): Promise<PaymentCredential> => ({ providerCode: code, status: "pending" }),
-    verifyCallback: async (_headers: PaymentCallbackHeaders, _body: Buffer) => ({
-        orderNo: order.orderNo,
-        uid: "user-1",
-        amount: 1,
-        payTime: new Date(),
-    }),
-    queryStatus: async (): Promise<PaymentQueryResult> => ({ providerCode: code, status: order.status }),
+    mode: "mock",
+    pay: async request => ({ ...request, status: "pending" }),
+    query: async request => ({ ...request, status: "pending" }),
 });
 
-const registry = (...providers: IPaymentProvider[]) => {
+const registry = (...providers: PaymentProvider[]) => {
     const instance = new PaymentProviderRegistry(providers);
     instance.onModuleInit();
     return instance;
 };
 
 describe("PaymentProviderRegistry", () => {
-    it("dispatches to the requested provider only", async () => {
+    it("dispatches to the requested provider only", () => {
         const first = provider("first");
         const second = provider("second");
-        const result = await registry(first, second).createPayment("second", order);
-        expect(result.providerCode).toBe("second");
+        expect(registry(first, second).getProvider("second")).toBe(second);
     });
 
     it("rejects an unknown provider instead of falling back", () => {
@@ -38,6 +29,15 @@ describe("PaymentProviderRegistry", () => {
 
     it("rejects an unavailable provider", () => {
         expect(() => registry(provider("mock", false)).getProvider("mock")).toThrow(BadRequestException);
+    });
+
+    it("does not use an in-process provider for a missing federated capability", () => {
+        const local = provider("mock");
+        const instance = registry(local);
+        const connection = { appKey: "demo", connectionId: "mock-shop", providerCode: "mock", mode: "mock" as const };
+        expect(instance.forConnection(connection)).toBe(local);
+        expect(() => instance.forConnection({ ...connection, capability: { serviceKey: "commerce-mock", scope: "commerce-provider-mock",
+            capabilityId: "app.commerce-mock.payment", contractMajor: 1 } })).toThrow("Dynamic payment providers are unavailable");
     });
 
     it("selects the only available provider when no code is given", () => {

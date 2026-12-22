@@ -1,0 +1,41 @@
+# Optional order service. Use alongside docker-compose.cms.yml.
+services:
+  core:
+    environment:
+      MOSAIC_COMMERCE_IDENTITY: "true"
+      MOSAIC_COMMERCE_PADDLE_SANDBOX_KEY_REF: ${MOSAIC_COMMERCE_PADDLE_SANDBOX_KEY_REF:-}
+    volumes:
+      - commerce-identity:/data/identities/order-service
+  order-service:
+    image: ${MOSAIC_COMMERCE_IMAGE:-mosaic/order-service:local}
+    build:
+      context: .
+      dockerfile: packages/order-service/Dockerfile
+    restart: unless-stopped
+    networks: [cms]
+    depends_on:
+      core: { condition: service_healthy }
+    environment:
+      NODE_ENV: ${MOSAIC_COMMERCE_ENV:-production}
+      DATABASE_PROVIDER: sqlite
+      SQLITE_DATABASE_PATH: /data/commerce.sqlite
+      MOSAIC_API_URL: http://core:8084/api
+      MOSAIC_SERVICE_KEY: order-service
+      SERVICE_IDENTITY_SECRET_FILE: /run/mosaic-identity/secret
+      GATEWAY_CONTEXT_SECRET_FILE: /run/mosaic-identity/gateway-secret
+      COMMERCE_APPS: ${MOSAIC_COMMERCE_APPS:-[]}
+      COMMERCE_SHOP_APP_KEY: ${MOSAIC_COMMERCE_SHOP_APP_KEY:-}
+      COMMERCE_SHOP_RETURN_PATHS: ${MOSAIC_COMMERCE_SHOP_RETURN_PATHS:-/}
+      COMMERCE_MOCK_ENABLED: ${MOSAIC_COMMERCE_MOCK_ENABLED:-false}
+      COMMERCE_MOCK_CHECKOUT: ${MOSAIC_COMMERCE_MOCK_CHECKOUT:-automatic}
+      COMMERCE_MOCK_REFUND_DELAY_MS: ${MOSAIC_COMMERCE_MOCK_REFUND_DELAY_MS:-0}
+      COMMERCE_MOCK_WEBHOOK_SECRET: ${MOSAIC_COMMERCE_MOCK_WEBHOOK_SECRET:-}
+      COMMERCE_MOCK_FAIL_FIRST: ${MOSAIC_COMMERCE_MOCK_FAIL_FIRST:-}
+      COMMERCE_PADDLE_CONNECTIONS: ${MOSAIC_COMMERCE_PADDLE_CONNECTIONS:-[]}
+      COMMERCE_PADDLE_SANDBOX_API_KEY_FILE: /run/mosaic-identity/paddle-sandbox-api-key
+    volumes:
+      - commerce-data:/data
+      - commerce-identity:/run/mosaic-identity:ro
+volumes:
+  commerce-data:
+  commerce-identity:

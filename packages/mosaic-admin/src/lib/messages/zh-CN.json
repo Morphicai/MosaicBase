@@ -481,6 +481,8 @@
     "gatewayTargets": "按请求类型指定转发到哪个已登记服务，并可指定应用内部的挂载路径。比如把 /api/notes/* 转给 Notes 的 /public/*。声明接入时由平台生成。"
   },
   "applicationDeclarationUi": {
+    "remove": "删除应用声明",
+    "removeHint": "删除后会释放此声明占用的网关路由和来源。部署记录和业务数据会保留。",
     "noCapabilities": "暂无已声明的可复用能力。",
     "readingCapabilities": "等待读取能力列表。",
     "previewUnavailable": "有能力包的说明暂时无法读取。",

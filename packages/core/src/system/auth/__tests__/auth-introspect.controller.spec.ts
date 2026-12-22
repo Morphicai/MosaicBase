@@ -28,6 +28,22 @@ describe("AuthIntrospectController", () => {
         expect(Reflect.getMetadata(REQUIRED_GRANT_KEY, descriptor?.value)).toBe("auth:introspect");
     });
 
+    it("returns live transaction draft grants only to the order service", async () => {
+        const getService = jest.fn()
+            .mockResolvedValueOnce({ enabled: true, grants: ["commerce:transaction:prepare", "commerce:transaction:price"] })
+            .mockResolvedValueOnce({ enabled: true, grants: ["commerce:transaction:prepare"] })
+            .mockResolvedValueOnce({ enabled: false, grants: ["commerce:transaction:prepare", "commerce:transaction:price"] });
+        const controller = mkController({ getService });
+        const request = { serviceKey: "dental-service", businessPricing: true };
+        await expect(controller.commerceDraftAuthorization(request, { service: { key: "other-service" } } as any))
+            .rejects.toThrow("Commerce service required");
+        expect(getService).not.toHaveBeenCalled();
+        const orderService = { service: { key: "order-service" } } as any;
+        expect((await controller.commerceDraftAuthorization(request, orderService)).data).toEqual({ authorized: true });
+        expect((await controller.commerceDraftAuthorization(request, orderService)).data).toEqual({ authorized: false });
+        expect((await controller.commerceDraftAuthorization(request, orderService)).data).toEqual({ authorized: false });
+    });
+
     it("空 token 返回 inactive", async () => {
         const c = mkController();
         const res = await c.introspect({ token: "", type: "admin" }, mkReq());

@@ -58,6 +58,8 @@ export function defaultComposition(env) {
     // The optional Compose example receives its dedicated identity. Its runtime
     // origin is registered and approved through application discovery.
     if (env.MOSAIC_NOTES_BASE_URL) identities.push("mosaic-notes");
+    if (env.MOSAIC_COMMERCE_IDENTITY === "true") identities.push("order-service");
+    if (env.MOSAIC_COMMERCE_MOCK_IDENTITY === "true") identities.push("commerce-mock");
     if (!env.MOSAIC_ZONE_CONTENT_BASE_URL) {
         const baseUrl = env.MOSAIC_CONTENT_BLOG_BASE_URL;
         identity(contentServiceKey, "Mosaic Blog", baseUrl);

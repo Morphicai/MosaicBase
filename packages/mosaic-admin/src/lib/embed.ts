@@ -114,7 +114,7 @@ export async function embedApi(
     });
 }
 const asset = (parts: string[]) =>
-    (["assets", "_next"].includes(parts[0]) || (parts.length === 1 && parts[0] === "admin-embed.js")) &&
+    ((parts.length === 4 && parts[0] === "_esmapp" && parts[1] === "assets" && parts[2] === "assets") || ["assets", "_next"].includes(parts[0]) || (parts.length === 1 && parts[0] === "admin-embed.js")) &&
     /\.(js|css|map|svg|png|jpg|webp|woff2?)$/.test(parts.at(-1) || "");
 const cors = (origin: string | null): Record<string, string> =>
     origin === "null"
@@ -214,6 +214,9 @@ export async function adminPlaneProxy(
     const search = new URL(request.url).search;
     const headers: Record<string, string> = {
         ...(token ? { Authorization: "Bearer " + token } : {}),
+        ...(parts.join("/") === "_esmapp/fragment" && request.headers.get("accept-language")
+            ? { "Accept-Language": request.headers.get("accept-language")! }
+            : {}),
         ...(request.headers.get("content-type")
             ? { "Content-Type": request.headers.get("content-type")! }
             : {}),

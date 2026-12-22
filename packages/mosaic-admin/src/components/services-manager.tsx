@@ -226,7 +226,7 @@ export function ServicesManager({
         if (r.status === 409) {
             if (result?.message === "APPLICATION_ORIGIN_ALREADY_REGISTERED") throw new Error(t.applicationOriginAlreadyRegistered);
             if (path.startsWith("application-declarations") && typeof result?.message === "string" &&
-                /^(?:MF_NAMESPACE_CONFLICT|APPLICATION_(?:MANUAL_ENTRY_EXISTS|KEY_IN_USE|ORIGIN_IN_USE|KEY_CHANGED))$/.test(result.message))
+                /^(?:MF_NAMESPACE_CONFLICT|APPLICATION_(?:MANUAL_ENTRY_EXISTS|KEY_IN_USE|ORIGIN_IN_USE|KEY_CHANGED|DIRECTORY_REFERENCED|DISABLE_BEFORE_REMOVAL|DEPLOYMENT_IN_PROGRESS))$/.test(result.message))
                 throw new Error(declarationError(result.message, zh));
             throw new Error(text("admin.applications.conflict"));
         }
@@ -457,6 +457,14 @@ export function ServicesManager({
                 : request(`services/${row.key}`, "PUT", { ...editable(row), enabled }),
             row.key, enabled ? t.resumeIntegrationHint : t.pauseIntegrationHint);
     }
+    function removeDeclaration(row: ApplicationDeclaration) {
+        const copy = messages.applicationDeclarationUi;
+        confirm(copy.remove, () => request(`application-declarations/${row.key}`, "DELETE", {
+            expectedRevision: row.serviceRevision,
+            expectedServiceId: row.serviceId,
+            expectedSourceRevision: row.sourceRevision,
+        }), row.key, copy.removeHint);
+    }
     const routeCount = (row: ServiceEntry) => routesFor(row).flatMap(route => serviceDestinations(route, t));
     function statusBadges(row: ServiceEntry, status?: ServiceStatus) {
         const declaration = declarationFor(row);
@@ -625,6 +633,10 @@ export function ServicesManager({
                                 <Button variant="outline" size="sm" disabled={busy} onClick={() => toggleAvailability(selected)}>
                                     {selected.enabled === false ? t.resumeIntegration : t.pauseIntegration}
                                 </Button>
+                                {selected.enabled === false && selectedDeclaration && <Button variant="outline" size="sm" className="text-destructive"
+                                    disabled={busy} onClick={() => removeDeclaration(selectedDeclaration)}>
+                                    {messages.applicationDeclarationUi.remove}
+                                </Button>}
                             </div>}
                         </div>
                         {canReadDeployments && selectedDeclaration?.deploymentAttempt && <Button variant="outline" size="sm" asChild>

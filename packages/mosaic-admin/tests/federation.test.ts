@@ -67,6 +67,21 @@ test('application settings forward only from a service writer and preserve the o
     assert.deepEqual(lastBody, input);
 });
 
+test('declaration removal requires a same-origin service writer and forwards the observed revisions', async () => {
+    const origin = 'http://admin.example', path = 'application-declarations/demo';
+    const input = { expectedServiceId: 2, expectedRevision: 7, expectedSourceRevision: 4 };
+    const remove = (from = origin) => new Request(origin + '/api/' + path, { method: 'DELETE',
+        headers: { Origin: from, 'Content-Type': 'application/json' }, body: JSON.stringify(input) });
+    const before = forwards;
+    const writer = { perms: ['platform:service:write'] };
+    await assert.rejects(serviceManagement(remove(), path, { perms: ['platform:service:read'] }, 'test', origin), { status: 403 });
+    await assert.rejects(serviceManagement(remove('http://other.example'), path, writer, 'test', origin), { status: 403 });
+    assert.equal(forwards, before);
+    const response = await serviceManagement(remove(), path, writer, 'test', origin);
+    assert.deepEqual(await response.json(), { route: '/api/system/' + path });
+    assert.deepEqual(lastBody, input);
+});
+
 test('application operations is a no-store read with an exact route and service-read permission', async () => {
     const origin = 'http://admin.example', route = 'service-applications/related-app/operations';
     const request = new Request(origin + '/api/' + route);

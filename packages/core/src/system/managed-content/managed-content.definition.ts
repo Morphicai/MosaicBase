@@ -1,3 +1,4 @@
+import { allowsEnumFilter, toContentField, addedRequiredField, fieldChange, matchesScalar, publicFields as selectPublicFields } from "@mosaic-base/content-engine";
 import { createHash } from "node:crypto";
 import { isDeepStrictEqual } from "node:util";
 import { ContentReferenceField, ContentReferenceValue, isContentReferenceValue } from "@mosaic-base/site-contract";
@@ -83,7 +84,6 @@ function field(input: unknown, index: number, locales: ContentLocales, extension
     const publicField = bool("public");
     const filterable = bool("filterable");
     if (localized && !LOCALIZABLE.includes(declared)) throw definitionError(`${path}.localized`, "此类型不能按语言填写");
-    if (filterable && !(declared === "select" && !localized && publicField)) throw definitionError(`${path}.filterable`, "只有共享的公开枚举字段可以筛选");
     const out: ContentFieldDefinition = {
         key: input.key,
         type: declared,
@@ -118,6 +118,9 @@ function field(input: unknown, index: number, locales: ContentLocales, extension
         out.maxLength = maxLength;
     } else if (input.maxLength !== undefined) {
         throw definitionError(`${path}.maxLength`, "该类型没有长度限制");
+    }
+    if (filterable && !allowsEnumFilter(toContentField(out))) {
+        throw definitionError(`${path}.filterable`, "只有共享的公开枚举字段可以筛选");
     }
     return out;
 }
@@ -191,7 +194,7 @@ export function definitionDigest(definition: ContentModelDefinition): string {
 }
 
 /** 候选字段是否可以进入公开投影。 */
-export const publicFields = (definition: ContentModelDefinition): ContentFieldDefinition[] => definition.fields.filter(item => item.public);
+export const publicFields = (definition: ContentModelDefinition): ContentFieldDefinition[] => selectPublicFields(definition.fields);
 
 function incompatible(reason: string, path: string, details?: Record<string, unknown>): ManagedContentError {
     return conflict("CONTENT_INCOMPATIBLE_DEFINITION", `内容定义不兼容：${path} ${reason}`, { reason, path, ...details });
@@ -207,11 +210,12 @@ export function activationConflict(active: ContentModelDefinition | null, candid
     const next = new Map(candidate.fields.map(item => [item.key, item] as const));
     for (const current of active.fields) {
         const replacement = next.get(current.key);
+        const change = fieldChange(current, replacement);
         if (!replacement) return incompatible("不能删除或重命名字段", current.key, { field: current.key });
-        if (replacement.type !== current.type) return incompatible("不能更改字段类型", current.key, { field: current.key });
-        if (replacement.localized !== current.localized) return incompatible("不能更改是否按语言区分", current.key, { field: current.key });
-        if (!current.required && replacement.required) return incompatible("可选字段不能改为必填", current.key, { field: current.key });
-        if (!current.public && replacement.public) {
+        if (change === "type") return incompatible("不能更改字段类型", current.key, { field: current.key });
+        if (change === "localized") return incompatible("不能更改是否按语言区分", current.key, { field: current.key });
+        if (change === "required") return incompatible("可选字段不能改为必填", current.key, { field: current.key });
+        if (change === "exposed") {
             return conflict("CONTENT_FIELD_BECOMES_PUBLIC", `已有私有字段不能随定义更新直接公开：${current.key}`, { field: current.key });
         }
         if ((replacement.maxLength ?? 0) < (current.maxLength ?? 0)) return incompatible("不能收窄长度限制", current.key, { field: current.key });
@@ -222,10 +226,9 @@ export function activationConflict(active: ContentModelDefinition | null, candid
             }
         }
     }
-    for (const item of candidate.fields) {
-        if (!active.fields.some(current => current.key === item.key) && item.required) {
-            return conflict("CONTENT_NEW_FIELD_REQUIRED", `新增字段必须可选：${item.key}`, { field: item.key });
-        }
+    const added = addedRequiredField(active.fields, candidate.fields);
+    if (added) {
+        return conflict("CONTENT_NEW_FIELD_REQUIRED", `新增字段必须可选：${added.key}`, { field: added.key });
     }
     return null;
 }
@@ -284,7 +287,7 @@ function sharedIssue(fieldDef: ContentFieldDefinition, value: unknown): { value:
             if (typeof value !== "string") return { value: null, issue: ["TYPE", "需为文本"] };
             const text = value.trim();
             if (!text) return fieldDef.required ? { value: null, issue: ["REQUIRED", "该字段必填"] } : { value: null };
-            if (text.length > (fieldDef.maxLength ?? TYPE_MAX_LENGTH[fieldDef.type])) return { value: null, issue: ["TOO_LONG", `超过 ${fieldDef.maxLength} 个字符`] };
+            if (!matchesScalar(text, fieldDef.type, fieldDef.maxLength ?? TYPE_MAX_LENGTH[fieldDef.type])) return { value: null, issue: ["TOO_LONG", `超过 ${fieldDef.maxLength} 个字符`] };
             return { value: text };
         }
         case "link": {
@@ -297,7 +300,7 @@ function sharedIssue(fieldDef: ContentFieldDefinition, value: unknown): { value:
             return isBoolean(value) ? { value } : { value: null, issue: ["TYPE", "需为布尔值"] };
         case "number": {
             const parsed = typeof value === "number" ? value : typeof value === "string" && value.trim() ? Number(value) : NaN;
-            return Number.isFinite(parsed) ? { value: parsed } : { value: null, issue: ["NUMBER", "需为有限数值"] };
+            return matchesScalar(parsed, "number") ? { value: parsed } : { value: null, issue: ["NUMBER", "需为有限数值"] };
         }
         case "select": {
             const text = typeof value === "string" ? value : "";

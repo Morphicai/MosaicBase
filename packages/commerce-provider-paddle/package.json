@@ -1,0 +1,31 @@
+{
+  "name": "@mosaic-base/commerce-provider-paddle",
+  "version": "0.1.0",
+  "description": "Paddle adapter for Mosaic Commerce",
+  "license": "MIT",
+  "files": ["dist"],
+  "exports": {
+    "./server": { "types": "./dist/server.d.ts", "default": "./dist/server.js" },
+    "./web": { "types": "./dist/web.d.ts", "default": "./dist/web.js" }
+  },
+  "typesVersions": {
+    "*": {
+      "server": ["dist/server.d.ts"],
+      "web": ["dist/web.d.ts"]
+    }
+  },
+  "scripts": {
+    "build": "tsc",
+    "test": "node --test test/*.test.cjs"
+  },
+  "dependencies": {
+    "@mosaic-base/commerce-contract": "workspace:*"
+  },
+  "devDependencies": {
+    "@types/node": "^22.0.0",
+    "typescript": "^5.0.0"
+  },
+  "engines": {
+    "node": ">=22"
+  }
+}

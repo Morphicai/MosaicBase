@@ -1,32 +1,49 @@
 import "reflect-metadata";
 import { NestFactory } from "@nestjs/core";
 import { NestExpressApplication } from "@nestjs/platform-express";
+import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { ValidationPipe, Logger } from "@nestjs/common";
-import { DocumentBuilder, SwaggerModule } from "@nestjs/swagger";
 import { ConfigService } from "@nestjs/config";
 import { verifyGatewayContext } from "@mosaic-base/server-sdk";
 import cookieParser from "cookie-parser";
 import { AppModule } from "./app.module";
 import { GatewayExceptionFilter } from "./shared/filters/gateway-exception.filter";
+import { CommerceAccess } from "./business/commerce/commerce.access";
+import { mountBuyerStorefront } from "./storefront";
 
 async function bootstrap() {
-  const app = await NestFactory.create<NestExpressApplication>(AppModule, { cors: true, rawBody: true });
+  for (const key of ["SERVICE_IDENTITY_SECRET", "GATEWAY_CONTEXT_SECRET"]) {
+    const path = process.env[`${key}_FILE`];
+    if (path) process.env[key] = readFileSync(path, "utf8").trim();
+  }
+  const app = await NestFactory.create<NestExpressApplication>(AppModule, { rawBody: true });
+  const serviceKey = process.env.MOSAIC_SERVICE_KEY || process.env.SERVICE_KEY || "order-service";
+  app.use(cookieParser());
   app.use((req, res, next) => {
-    if (process.env.NODE_ENV !== "production") return next();
+    if (req.method === "GET" && req.path === "/_ready") {
+      const local = ["127.0.0.1", "::ffff:127.0.0.1", "::1"].includes(req.socket.remoteAddress ?? "");
+      return res.sendStatus(local ? 204 : 404);
+    }
     const context = verifyGatewayContext(
       {
         context: headerValue(req.headers["x-mosaic-gateway-context"]),
         signature: headerValue(req.headers["x-mosaic-gateway-signature"]),
       },
-      process.env.SERVICE_TOKEN_SECRET,
-      { audience: "order-service" },
+      process.env.GATEWAY_CONTEXT_SECRET,
+      { audience: serviceKey },
     );
-    if (context) return next();
-    const internalSecret = process.env.MOSAIC_INTERNAL_CALL_SECRET;
-    const supplied = headerValue(req.headers["x-mosaic-internal-secret"]);
-    if (internalSecret && supplied === internalSecret && ["/health", "/metrics-lite", "/.well-known/mosaic-manifest"].includes(req.path)) {
+    const infrastructure = ["/health", "/metrics-lite", "/.well-known/mosaic-manifest", "/.well-known/mosaic-install"];
+    if (infrastructure.includes(req.path)) {
+      if (context?.plane === "internal") return next();
+    } else if (context?.plane === "page" && /^\/storefront(?:\/|$)/.test(req.path)
+        && (req.method === "GET" || req.method === "HEAD")) {
+      res.locals.commerceShopScope = context.scope;
       return next();
+    } else if (context?.scope === "commerce") {
+      if (context.plane === "publicApi" && req.path.startsWith("/public/v1/")) return next();
+      if (context.plane === "admin" && req.path.startsWith("/admin/")) return next();
+      if (context.plane === "internal" && req.path.startsWith("/v1/")) return next();
     }
     return res.status(404).json({ code: 404, msg: "Not found" });
   });
@@ -47,18 +64,22 @@ async function bootstrap() {
     next();
   });
 
-  // Nest 编译入口位于 dist/src；静态 admin 产物保留在包根 public/。
-  // Gateway 把 /admin/{scope}/admin-embed.js 改写为本地 /admin/admin-embed.js。
-  // 这里将这个局部前缀映射回 public 根的共享 embed SDK。
-  app.useStaticAssets(join(__dirname, "..", "..", "public"), { prefix: "/admin" });
-  app.useStaticAssets(join(__dirname, "..", "..", "public"));
-  const swagger = new DocumentBuilder().setTitle("Order Service").setVersion("0.0.1").addBearerAuth().build();
-  SwaggerModule.setup("docs", app, SwaggerModule.createDocument(app, swagger));
-  app.useGlobalPipes(new ValidationPipe({ transform: true, whitelist: true }));
+  app.useStaticAssets(join(process.cwd(), "dist/admin-workspace/browser/assets"), {
+    prefix: "/admin/_esmapp/assets/assets/",
+    dotfiles: "deny",
+    immutable: true,
+    maxAge: "1y",
+  });
+  app.useStaticAssets(join(process.cwd(), "dist/admin"), { prefix: "/admin/" });
+  app.getHttpAdapter().get("/admin/admin-embed.js", (_request, response) => {
+    response.sendFile(join(process.cwd(), "public/admin-embed.js"));
+  });
+  mountBuyerStorefront(app, app.get(CommerceAccess), app.get(ConfigService));
+  app.useGlobalPipes(new ValidationPipe({ transform: true, whitelist: true, forbidNonWhitelisted: true }));
   app.useGlobalFilters(new GatewayExceptionFilter());
-  app.use(cookieParser());
+  app.enableShutdownHooks();
   const port = app.get(ConfigService).get<string>("APP_PORT") || 8104;
-  await app.listen(port);
+  await app.listen(Number(port), "0.0.0.0");
   Logger.log(`订单服务启动成功: http://localhost:${port}`, "order-service");
 }
 

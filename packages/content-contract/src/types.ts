@@ -4,6 +4,7 @@ export type JsonValue = JsonPrimitive | JsonValue[] | { [key: string]: JsonValue
 export type ContentModelKind = "collection" | "singleton";
 export type ContentFieldKind =
   | "text"
+  | "link"
   | "longText"
   | "richText"
   | "number"
@@ -23,6 +24,10 @@ export interface ContentFieldDefinition {
   public?: boolean;
   filterable?: boolean;
   multiple?: boolean;
+  label?: string | Record<string, string>;
+  maxLength?: number;
+  mediaKind?: "image" | "video" | "audio" | "file";
+  enumLabels?: Record<string, Record<string, string>>;
   enumValues?: string[];
   relation?: { modelKey: string; many?: boolean; required?: boolean };
   fields?: ContentFieldDefinition[];
@@ -178,4 +183,22 @@ export interface ContentEngine {
   getPublished(model: ContentModelSelector, entryId: string, locale?: string): Promise<ContentProjection | null>;
   getPreview(model: ContentModelSelector, entryId: string, snapshotId: string, locale?: string): Promise<ContentPreview>;
   listPublished(query: ContentListQuery): Promise<ContentListResult>;
+}
+
+/** Common subset of persisted CMS and Commerce fields. Keys are opaque on read. */
+export interface ContentFieldRules {
+  key: string;
+  type: "text" | "textarea" | "richText" | "gallery" | "link" | "number" | "boolean" | "date" | "select" | "image" | "video" | "audio" | "file";
+  label?: string | Record<string, string>;
+  options?: readonly { key: string; label: Record<string, string> }[];
+  maxLength?: number;
+  filterable?: boolean;
+  localized: boolean;
+  required: boolean;
+  public: boolean;
+}
+
+export interface ContentBuckets<T> {
+  shared: Readonly<Record<string, T>>;
+  localized: Readonly<Record<string, Readonly<Record<string, T>>>>;
 }

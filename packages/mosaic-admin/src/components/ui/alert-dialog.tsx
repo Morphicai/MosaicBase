@@ -1,6 +1,7 @@
 "use client"
 
 import * as React from "react"
+import { OverlayContainer } from "./overlay-container"
 import { cn } from "./utils"
 import { AlertDialog as AlertDialogPrimitive } from "radix-ui"
 
@@ -52,7 +53,7 @@ function AlertDialogContent({
   size?: "default" | "sm"
 }) {
   return (
-    <AlertDialogPortal>
+    <AlertDialogPortal container={React.useContext(OverlayContainer)}>
       <AlertDialogOverlay />
       <AlertDialogPrimitive.Content
         data-slot="alert-dialog-content"

@@ -1,5 +1,6 @@
 import express from "express";
 import { mkdtemp, rename, rm } from "node:fs/promises";
+import { existsSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { once } from "node:events";
@@ -46,15 +47,18 @@ describe("central MF registry on fresh SQLite", () => {
         await expect(registry.submit("app.editor.x", foreign, invalidCapability, {})).rejects.toThrow("MF_CAPABILITY_RESERVED");
         await registry.importOfficial(root, true);
         const { browser, node } = await registry.projections(false);
-        expect(browser.revision).toBe(3);
+        const commercePackaged = existsSync(join(root, "packages/commerce-web-sdk/dist/mf/browser"));
+        expect(browser.revision).toBe(commercePackaged ? 4 : 3);
         expect(node.revision).toBe(browser.revision);
-        expect(Object.keys(browser.capabilities)).toHaveLength(10);
+        expect(Object.keys(browser.capabilities)).toHaveLength(commercePackaged ? 11 : 10);
         expect(Object.keys(node.capabilities)).toHaveLength(9);
         expect(browser.capabilities["content.articles"]).toMatchObject({ producer, target: "browser" });
         expect(node.capabilities["content.articles"]).toMatchObject({ producer, target: "node" });
         expect(browser.capabilities["content.entries"]).toMatchObject({ producer, target: "browser", expose: "./entries" });
         expect(node.capabilities["content.entries"]).toMatchObject({ producer, target: "node", expose: "./entries" });
-        await expect(registry.select(producer, null, 3, "admin")).rejects.toThrow("MF_OFFICIAL_RELEASE_ONLY");
+        if (commercePackaged) expect(browser.capabilities["commerce.buyer"]).toMatchObject({ producer: "platform.commerce", target: "browser" });
+        expect(node.capabilities["commerce.buyer"]).toBeUndefined();
+        await expect(registry.select(producer, null, browser.revision, "admin")).rejects.toThrow("MF_OFFICIAL_RELEASE_ONLY");
     });
 
     it("changes both ends and all same-package capabilities in one revision; keeps published files after rollback and reopen", async () => {

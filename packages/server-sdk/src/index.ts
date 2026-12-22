@@ -101,6 +101,11 @@ export interface IntrospectResult {
     service?: ServiceIdentity;
 }
 
+export interface ClientSessionIdentity {
+    realmKey: string;
+    userId: string;
+}
+
 export interface MosaicServerSdkOptions {
     /** 平台 API 地址,如 http://mosaic-core:8084/api */
     baseUrl: string;
@@ -133,6 +138,7 @@ export interface ServiceCallOptions extends Omit<RequestInit, "body"> {
     targetServiceKey: string;
     scope: string;
     path: string;
+    query?: Readonly<Record<string, string>>;
     body?: unknown;
     requestId?: string;
     traceparent?: string;
@@ -240,6 +246,24 @@ export class MosaicServerSdk {
         const body = await response.json().catch(() => null) as { code?: number; data?: T } | null;
         if (!response.ok || body?.code !== 200 || !body.data) throw Object.assign(new Error('Shell bootstrap request rejected'), { status: response.status });
         return body.data;
+    }
+
+    /** Resolve the Realm and buyer from a platform access cookie. */
+    async getClientSession(accessToken: string): Promise<ClientSessionIdentity | null> {
+        const response = await fetch(`${this.baseUrl}/auth/session`, {
+            headers: { Cookie: `clientAccessToken=${encodeURIComponent(accessToken)}` },
+            redirect: "error",
+            signal: AbortSignal.timeout(this.timeoutMs),
+        });
+        const body = await response.json() as {
+            code?: number;
+            data?: { authenticated?: boolean; realmKey?: unknown; user?: { userId?: unknown } };
+        };
+        if (!response.ok || body.code !== 200) throw new Error("Client session unavailable");
+        const session = body.data;
+        if (!session?.authenticated || typeof session.realmKey !== "string" || !session.realmKey ||
+            typeof session.user?.userId !== "string" || !session.user.userId) return null;
+        return { realmKey: session.realmKey, userId: session.user.userId };
     }
 
     /** Network failures throw; an invalid identity returns active:false. */
@@ -401,14 +425,16 @@ export class MosaicServiceClient {
         if (options.idempotencyKey) headers.set("Idempotency-Key", options.idempotencyKey);
         if (options.body !== undefined && !headers.has("Content-Type")) headers.set("Content-Type", "application/json");
 
-        const url = `${this.gatewayUrl}/internal/${options.scope}${options.path}`;
+        const { query, ...requestOptions } = options;
+        const url = new URL(`${this.gatewayUrl}/internal/${options.scope}${options.path}`);
+        if (query) url.search = new URLSearchParams(query).toString();
         let attempt = 0;
         while (true) {
             const controller = new AbortController();
             const timer = setTimeout(() => controller.abort(), this.timeoutMs);
             try {
                 const response = await fetch(url, {
-                    ...options,
+                    ...requestOptions,
                     method,
                     headers,
                     body: options.body === undefined ? undefined : JSON.stringify(options.body),

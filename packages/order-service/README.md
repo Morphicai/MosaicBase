@@ -1,15 +1,195 @@
 # Order Service
 
-Current status: **coming soon — not open yet.** A default install and startup do not register this business, and the admin console shows no entry for it. The source and its business data stay in the repository; it joins the platform after its own acceptance passes.
+Commerce is an optional built-in Mosaic service. The local acceptance covers one-time and monthly Mock purchases, fulfillment handoff and original-order refunds. The order image initializes its schema in its own database before opening its health endpoint. Use a fresh order volume for isolated acceptance. Manual and automatic Mock checkout, signed notifications and delayed refunds passed local acceptance. [Provider foundation evidence](../../openspec/changes/archive/2026-12-16-strengthen-commerce-provider-foundation/tasks.md) · [Prior acceptance evidence](../../openspec/changes/add-commerce-paddle-checkout/tasks.md#实施证据)
 
-An independent order domain: products, orders, payment providers and fulfillment. The mock purchase loop and a real payment-gateway acceptance are separate efforts; what remains is tracked in the [extract-order-service change](../../openspec/changes/extract-order-service/tasks.md).
+## Run Commerce with Mosaic
+
+Build the image from the repository root.
 
 ```sh
-pnpm --filter @mosaic-base/order-service migration:run
-pnpm --filter @mosaic-base/order-service dev
-pnpm --filter @mosaic-base/order-service test
+docker build -f packages/order-service/Dockerfile -t mosaic/order-service:local .
 ```
 
-Development port `8104`, admin frontend slot `8105`. Environment and database configuration are in the [environment guide](../../docs/ENVIRONMENT.md) and the [port registry](../../docs/PORT_ALLOCATION.md). The service catalog and the Gateway provide platform access — browsers never call a business service port directly.
+Platform operators publish the order image with the [Commerce overlay](../../docker-compose.commerce.yml) as part of the [CMS composition](../../docker-compose.cms.yml). Keep `/data` on a dedicated volume across image updates. Mosaic Admin handles service registration, Gateway approval and Commerce operations. Use `MOSAIC_COMMERCE_ENV=development` and `MOSAIC_COMMERCE_MOCK_ENABLED=true` for isolated Mock testing. `MOSAIC_COMMERCE_MOCK_FAIL_FIRST=demo/retry-pack` makes the first payment attempt for that sample product fail. Each retry references the failed attempt.
 
-More: [purchase loop](../../docs/history/ORDER_PURCHASE_LOOP.md) (Chinese), [platform architecture](../../ARCHITECTURE.md), [Gateway contract](../../docs/GATEWAY_SCOPE_ROUTING.md).
+Set `MOSAIC_COMMERCE_APPS` to a JSON array of enabled apps. The example uses the ID of an already authorized Mosaic administrator, the standard buyer Realm, the browser-facing Portal origin and the registered service key of the business backend.
+
+```json
+[
+  {
+    "appKey": "demo",
+    "realmKey": "default-client",
+    "publicOrigin": "http://localhost:8086",
+    "adminIds": ["1"],
+    "serviceKeys": ["my-business-api"]
+  }
+]
+```
+
+```sh
+docker compose -f docker-compose.cms.yml -f docker-compose.commerce.yml up -d --build
+```
+
+Mosaic creates the service's derived credentials in the private Compose volume. The service reads them from `SERVICE_IDENTITY_SECRET_FILE` and `GATEWAY_CONTEXT_SECRET_FILE`. Standalone installations can mount the equivalent derived credentials at those paths.
+
+The container checks readiness over its loopback address after applying its database migrations. Core checks `/health` and pulls the declaration through signed Internal Gateway requests. The declaration marks the separate installation hook as optional.
+
+In **Services**, register `order-service` at `http://order-service:8104` with scope `commerce`, the `auth:introspect` grant and the Internal target. Start with the entry type set to `none` so Core can pull the declaration through the Internal Gateway. When the declaration appears for review, approve it and configure the Public API and Admin targets.
+
+| Plane | Target base path |
+| --- | --- |
+| Public API | `/public` |
+| Admin | `/admin` |
+| Internal | Empty |
+
+All three targets use service key `order-service`. Choose an embedded Admin entry and set its allowed permission codes to `order-service:product:read`, `order-service:order:read` and `order-service:provider:read`. These codes let the host show Commerce to anyone who can read at least one workspace. To confirm the activation, open Commerce from Admin and load the buyer shop at `/api/commerce/v1/apps/demo/shop` on the Portal origin. Disabling the directory entry removes route access and keeps order storage.
+
+## Purchase and verification
+
+1. In Commerce Admin, select the app and create a product draft. For a local test, create and enable a Mock payment connection under **支付连接**. Open **渠道** on the draft, select that connection, enter a positive price in minor units and publish the product. Use `sample-receipt` for a local receipt or configure an authorized business delivery service.
+2. Open the buyer shop and sign in to the app's Realm. Select a channel returned by the product list, request a quote and show the buyer the subtotal, tax, total, currency and any billing interval. After confirmation, create the order with that `quoteId` and a buyer-generated `requestId`. Keep that pair together when retrying after a lost response. Request and confirm a fresh quote if the original offer expired or the binding changed.
+3. Confirm via `POST /api/commerce/v1/apps/demo/orders/{orderNo}/pay`. Use an empty JSON object for the initial confirmation or to resume an unknown result. For a confirmed failure, submit the failed `paymentId` in `retryOf`. Cookie-based writes use the registered Portal origin. Automatic Mock checkout returns the verified result immediately. Manual checkout returns a `checkout` action for the original payment attempt.
+4. Retrieve the same order in the buyer order API or Admin. The business backend reads `GET /internal/commerce/v1/apps/demo/orders/{orderNo}` using its verified service identity and an explicit `order:verify` grant. The app binding must also include that service key. For an individual attempt, append `/payments/{paymentId}`.
+
+The response includes the Mosaic order number, app, verified buyer identifier, immutable product snapshot, amount in minor units, currency, payment status and mode, and fulfillment status. The sample receipt identifies a simulated fulfillment. The application manages its own customer entitlements.
+
+### Mock checkout modes
+
+| Compose setting | Behavior |
+| --- | --- |
+| `MOSAIC_COMMERCE_MOCK_CHECKOUT=manual` | The shop opens a simulated checkout with the confirmed total. The buyer can confirm payment, close the dialog and resume, or cancel the original pending payment. |
+| `MOSAIC_COMMERCE_MOCK_CHECKOUT=automatic` | The default. The normal pay endpoint completes the Mock payment using the same simulated capture and order verification. |
+
+For manual checkout, use the `paymentId` in the server response to call `POST /api/commerce/v1/apps/{appKey}/orders/{orderNo}/payments/{paymentId}/checkout` with an empty JSON object. Append `/cancel` to close the unpaid attempt. An expired quote or stopped connection blocks checkout completion. The current order remains available for authorized verification.
+
+Set `MOSAIC_COMMERCE_MOCK_WEBHOOK_SECRET` only for local signed notification testing. Notifications enter through `POST /api/commerce/v1/webhooks/mock/{appKey}/{connectionId}`. The isolated acceptance test sends a signed event and verifies that the original payment is checked without browser participation. Administrators with order write permission can also use **核对付款** on the original order.
+
+### Buyer request bodies
+
+Request `POST /api/commerce/v1/apps/demo/products/{productCode}/quotes` using the `bindingId` from `GET /api/commerce/v1/apps/demo/products`. A supplier-priced channel needs a `billing` object with `email`, `countryCode` and, where applicable, `postalCode`. Prices shown in the shop are previews. The quote includes `quoteId`, `expiresAt`, `subtotalMinor`, `taxMinor`, `amountMinor` and `currency`.
+
+For example, a supplier-priced quote can return the following amounts. The catalog can list the channel with `price: null` until the buyer supplies billing information.
+
+```json
+{
+  "quoteId": "d1aec9c9-3473-4ca0-9267-19d0247a5388",
+  "subtotalMinor": 700,
+  "taxMinor": 62,
+  "amountMinor": 762,
+  "currency": "USD"
+}
+```
+
+Request and confirm a new quote when the server returns `409` for an expired or changed binding. A catalog failure on one supplier channel can be surfaced against that channel while preserving local-priced channels.
+
+Send `POST /api/commerce/v1/apps/demo/orders` with two fields.
+
+```json
+{
+  "quoteId": "d1aec9c9-3473-4ca0-9267-19d0247a5388",
+  "requestId": "purchase-2841"
+}
+```
+
+### Paddle catalog connection
+
+The order image includes the Paddle catalog and quote adapter and the browser checkout helper. For the self-managed sandbox, create a `sandbox` environment in Mosaic Admin secret management and save a shared Paddle API key there. Pass its `group/key` reference to Core as `MOSAIC_COMMERCE_PADDLE_SANDBOX_KEY_REF`. Core resolves the sandbox value at startup and writes it into the Commerce identity volume. The order service mounts that volume read-only and reads the key file on each Paddle operation.
+
+Provide the non-secret connection metadata via `MOSAIC_COMMERCE_PADDLE_CONNECTIONS` in Compose. Reserve `COMMERCE_PADDLE_SANDBOX_API_KEY` for this sandbox file. Other standalone connections can provide the environment variable named by `apiKeyEnv` or its `_FILE` counterpart. To apply a value rotated in Admin, restart Core with the same reference and recheck the merchant in the order service. Clearing the reference and restarting Core removes the projected sandbox key.
+
+```json
+[
+  {
+    "appKey": "demo",
+    "connectionId": "paddle-sandbox",
+    "mode": "sandbox",
+    "sellerId": "slr_01k1e8w9df9pz73s399svdkxtg",
+    "apiKeyEnv": "COMMERCE_PADDLE_SANDBOX_API_KEY"
+  }
+]
+```
+
+Use the same app, connection ID and environment in **支付连接**. The service checks the authenticated seller and environment before saving the connection. In **渠道**, read the supplier catalog, select an existing product and price, and use **核对商品和价格** to refresh the current terms. Register a new connection ID for a different seller or environment. [Mosaic secrets management](../../openspec/specs/secrets-management/spec.md) · [Paddle API identity](https://developer.paddle.com/api-reference/api-root/get-api-root/)
+
+Paddle sales remain disabled. The catalog and quote adapter use the same order service image. Paddle checkout, notification and refund integration remain scheduled separately. [Paddle follow-up](../../openspec/changes/add-commerce-paddle-checkout/tasks.md)
+
+### Business delivery and refunds
+
+With Mock enabled in an isolated development environment, find a paid Mock order in Commerce Admin and choose **发起模拟退款**. Enter the amount in the original payment currency's minor units and a reason. The Admin API is `POST /admin/commerce/v1/apps/{appKey}/orders/{orderNo}/refunds` and requires app access and `order-service:refund:write`.
+
+```json
+{
+  "requestId": "b78ca68a-5849-4ebd-988d-60be75d4b670",
+  "amountMinor": 200,
+  "reason": "Partial refund requested by buyer"
+}
+```
+
+Retry an interrupted request with the original `requestId`, amount and reason. The server uses the original payment's currency and rejects amounts above the remaining refundable balance. Mock approves immediately by default. Set `MOSAIC_COMMERCE_MOCK_REFUND_DELAY_MS` to a positive local delay to exercise pending approval. Use **核对退款** to refresh the original request. The order retains its original payment, and the buyer, Admin and authorized business service can query the refund on that order.
+
+The service identity with `order:verify` and the configured app binding can call `GET /internal/commerce/v1/apps/{appKey}/fulfillments` and `GET /internal/commerce/v1/apps/{appKey}/refund-changes`. Each response returns `items` and `nextCursor`. In the next request, send the cursor as `?cursor=…`. Save each endpoint's cursor after applying the page. Empty pages can be polled from the same position.
+
+Use the app and order number to deduplicate delivery. Use the app and refund ID to deduplicate approved refund changes. A refund may arrive after delivery has already been processed. The original order retains its payment and delivery history. The business service decides which entitlements to grant or recover.
+
+## Fixed-period subscriptions
+
+Set `purchaseType` to `subscription` and choose `month`, `quarter`, or `year` for `billingInterval`. In Admin, select **订阅** and then choose **每月**, **每季度**, or **每年**. Use a separate product code and a matching channel price for each interval. The purchase type and interval are fixed at creation. An updated price applies to new first purchases. The Mock provider uses the original subscription terms to generate renewal fixtures.
+
+In Admin, reuse the same optional subscription group key when creating mutually exclusive products, such as monthly and annual membership. The group is fixed at creation. Commerce reserves the group per application, realm and buyer before starting payment. A scheduled cancellation releases nothing until the provider confirms the subscription ended and its paid term has expired. Renewals and business fulfillment still use the original order and subscription snapshots.
+
+List groups with `GET /api/commerce/v1/apps/{appKey}/subscription-groups`. The public group directory includes only groups with sellable products. Pass `?subscriptionGroup=membership` to `GET /products` or the signed-in buyer's `GET /subscriptions`. An unknown group returns an empty list.
+
+Authorized business services can query the same resources under `/internal/commerce/v1/apps/{appKey}` with the existing `order:verify` grant and application binding. Internal subscription queries require both `realmKey` and `userId`; pass `subscriptionGroup` to scope the result to a group. The Internal and Admin group directories include groups configured on unpublished products for the authorized app.
+
+The buyer places and confirms the first order through the same purchase endpoints. After verification, the order links to a subscription and its first paid period. Each supplier renewal transaction has its own order and period. Its payment attempts are available in `payments` on that order. A pending or failed renewal retains its period and leaves `paidAt` empty. The service records the successful attempt's actual payment time alongside the supplier's period boundaries.
+
+| Plane | Subscription paths under `/commerce/v1/apps/{appKey}` | Authorization |
+| --- | --- | --- |
+| Public | `GET /subscriptions/{subscriptionId}`, `POST /subscriptions/{subscriptionId}/cancel` | The buyer's app, Realm and subscription ownership. Mutations use the configured Portal origin. |
+| Admin | `GET /subscriptions/{subscriptionId}`, `POST /subscriptions/{subscriptionId}/sync`, `POST /subscriptions/{subscriptionId}/cancel` | App binding and `order-service:order:read` to read, `order-service:order:write` to sync, or order read plus `order-service:subscription:cancel` to cancel. |
+| Internal | `GET /subscriptions/{subscriptionId}`, `GET /orders/{orderNo}` | Calling service binding for the app and `order:verify`. |
+
+Send an empty JSON object for buyer cancellation or Admin synchronization. Admin cancellation requires a nonempty `reason`. In Admin, open the original order to inspect subscription periods and payment attempts or use **同步供应商状态** to refresh the subscription. The independent Mock service advances test renewals in its own database and sends a notification for Commerce to verify. The in-process Mock fixture supports on-demand verification from the order volume. The subscription's `nextChargeAt` describes the provider schedule. `paidThrough` is the latest confirmed period end. Use the order's `period.periodId`, `period.paidAt`, and exact interval to verify delivery for an individual billing period. The cancellation time reflects the provider's confirmation, including when a previously issued renewal is settled later.
+
+## Buyer storefront
+
+Set `MOSAIC_COMMERCE_SHOP_APP_KEY` to an existing Commerce application in `MOSAIC_COMMERCE_APPS`. With the Commerce service registered as `order-service`, approve a Page Zone with pattern `/shop/*` and page target `{ serviceKey: "order-service", basePath: "/storefront" }`. Publish the platform Browser MF `commerce.buyer`. Portal serves the shop, product links and order pages from the same order image. The application's configured buyer origin must match Portal.
+
+Link from a business page using `/shop?product=<product-code>`. Use `returnTo` only for same-origin paths listed in `MOSAIC_COMMERCE_SHOP_RETURN_PATHS`, a comma-separated list of exact paths. A buyer can return to an existing order at `/shop/orders/<order-number>`. The shop presents payment verification and fulfillment separately. [Buyer SDK](../commerce-web-sdk/README.md)
+
+For local demonstration, use the independent Mock with one manual channel and one automatic channel. Publish a one-time product and subscription products in Commerce Admin, then open `/shop` on Portal. The independent Mock catalog includes monthly, quarterly and annual prices. Signed-in buyers can open `/shop/subscriptions` to view their subscriptions and request cancellation at the end of a billing period. The public API shop remains the original acceptance entry. To run the browser checks for the new page, build the Commerce and Core images with the buyer storefront and run:
+
+```sh
+MOSAIC_COMMERCE_TEST_PROVIDER=mf MOSAIC_COMMERCE_TEST_STOREFRONT=true \
+  pnpm --filter @mosaic-base/order-service verify:closed-loop
+```
+
+## Verification
+
+```sh
+pnpm --filter @mosaic-base/order-service test
+pnpm --filter @mosaic-base/order-service verify:closed-loop
+```
+
+The second command starts an isolated Compose project from built images and exercises the buyer and Admin interfaces. It advances the Mock fixture in the isolated order volume and verifies both one-time and subscription orders through the three Gateway planes. Set `MOSAIC_COMMERCE_TEST_CHECKOUT=manual` to exercise the checkout dialog, signed notification path and delayed refunds. The default run uses automatic payment. Set `MOSAIC_COMMERCE_TEST_IMAGE_CORE`, `MOSAIC_COMMERCE_TEST_IMAGE_PORTAL`, `MOSAIC_COMMERCE_TEST_IMAGE_ADMIN`, and `MOSAIC_COMMERCE_TEST_IMAGE_DEFAULT_SITE` for the platform images under test. It expects the current Core build with support for the Commerce service identity and `order:verify`, and uses `MOSAIC_COMMERCE_IMAGE` for the order-service image.
+
+Set `MOSAIC_COMMERCE_TEST_PROVIDER=mf` to verify the independent reference provider. The check activates both MF targets, signs into the existing storefront and Commerce Admin, and checks the same order through the Internal API. Build the separate Mock image and follow its registration guide for local development or CI. [Reference Mock provider](../commerce-provider-mock/README.md)
+
+### Commerce 后台工作区
+
+从 Mosaic Admin 的 Commerce 菜单进入。原单可使用 `/embed/order-service?app=<应用>&order=<订单号>` 直达，应用范围与读权限由订单服务复核。
+
+- **订单与审计**。通过 Admin Gateway 的 `GET /admin/commerce/v1/apps/:appKey/orders` 查询摘要。支持 `orderNo`、`from`、`through`（UTC 日期）、`status`、`mode`、`connectionId`、`limit`、`cursor`。响应包含 `items` 和 `nextCursor`。下一页继续使用原筛选条件。订单的工作区详情和审计分别位于 `orders/:orderNo/workspace` 与 `orders/:orderNo/events`。
+- **连接运维**。在 Services 中批准供应商能力与发行，在 Commerce 中录入商户、环境和批准的 Gateway scope。打开连接详情运行核验，从核验项查看阻塞原因。启售时重新核验已批准且实载的发行。发行变更后重新核验并启售。停售后继续从原单核对存量付款、订阅及退款。事件诊断提供脱敏编号、查证结果及授权补查。
+- **商品运营**。每个商品可按连接分别绑定 Mosaic 本地价格或供应商 Product / Price。复核已保存渠道时读取供应商现状。归档价格或商品、归属错误和周期冲突可在复核中发现。历史订单保留原报价。
+- **原单售后**。退款补查仅查询原申请。对已申请或结果未知的退款，从详情恢复原申请。能用同一键幂等提交的供应商可继续提交，未知金额继续占用可退余额。拥有 `order-service:subscription:cancel` 与订单读权限的客服可确认原订阅的期末取消，待核对结果沿原订阅同步。
+
+本地联验使用独立 Mock、Commerce 和现有 Admin 入口，运行 `MOSAIC_COMMERCE_TEST_PROVIDER=mf pnpm --filter @mosaic-base/order-service verify:closed-loop`。镜像、环境及其他参数沿用本文件的 Compose 验收说明。本机 Docker 默认地址池用尽时，可通过 `MOSAIC_COMMERCE_TEST_SUBNET` 为隔离验收指定空闲子网。
+
+### Commerce applications and markets
+
+The Commerce **App settings** tab uses `order-service:application:write`. Register a client-session Mosaic App and its Realm in Core, then approve a Page Zone pointing to the order service at `/storefront`, for example `/market-shop/*`. Enter that App, Realm, Portal origin, zone scope and path in Commerce. Configure the operators and service keys permitted to use the App. Commerce verifies the approved route and identity configuration before persisting changes. The existing `COMMERCE_APPS` settings initialize missing rows at startup. Subsequent edits use the stored App configuration.
+
+The product editor accepts localized names and descriptions for the App's configured languages. A quote retains the selected display text. The channel editor supports one legacy price or multiple price options. A Commerce price stores currency and an integer amount in minor units. A supplier option stores external references and resolves the amount when Commerce requests a quote. The order list can filter and summarize order amounts by currency.
+
+For isolated multi-App Mock runs, set `MOSAIC_COMMERCE_MOCK_APPS` to the permitted comma-separated App keys. The market acceptance mode `MOSAIC_COMMERCE_TEST_APP_MARKETS=true` loads `demo,market` and exercises two storefronts.
