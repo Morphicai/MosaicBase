@@ -48,7 +48,7 @@ describe("generic MCP tool contracts", () => {
         expect(new Set(cmsTools.map(tool => tool.name)).size).toBe(14);
         expect(registry.filterByScopes([...CONTENT_SCOPES, ...SITE_SCOPES])).toHaveLength(14);
         expect(registry.findByName("cms_get_guidance")?.description).toBe("获取指导作为 Agent 的指导。");
-        expect(registry.filterByScopes([...MCP_SCOPES]).filter(tool => tool.domain !== "setup")).toHaveLength(37);
+        expect(registry.filterByScopes([...MCP_SCOPES]).filter(tool => tool.domain !== "setup")).toHaveLength(42);
         expect(registry.filterByScopes(["platform:content:read"]).map(tool => tool.name)).toEqual([
             "cms_list_models", "cms_get_model", "cms_list_records", "cms_get_record", "cms_get_guidance",
         ]);

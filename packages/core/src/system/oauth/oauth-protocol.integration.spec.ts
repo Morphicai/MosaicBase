@@ -7,7 +7,7 @@ import { randomUUID } from "node:crypto";
 import { Connection, createConnection } from "typeorm";
 import { OAuthAdapter } from "./oauth.adapter";
 import { OAuthGrantEntity, OAuthModelEntity, OAuthQuotaEntity } from "./oauth.entity";
-import { CONTENT_SCOPES, DEPLOY_SCOPES, DEPLOY_APPROVAL_SCOPE, BOOTSTRAP_SCOPES, MCP_SCOPES, OAuthService } from "./oauth.service";
+import { AUTH_SETUP_SCOPES, CONTENT_SCOPES, DEPLOY_SCOPES, DEPLOY_APPROVAL_SCOPE, BOOTSTRAP_SCOPES, MCP_SCOPES, OAuthService } from "./oauth.service";
 import { OAuthLoginController } from "./oauth-login.controller";
 import { OAuthController } from "./oauth.controller";
 import { McpService } from "../mcp/mcp.service";
@@ -64,7 +64,7 @@ describe("OAuth protocol integration", () => {
         const interactions = new OAuthLoginController(oauth,
             { verifyToken: async () => ({ id: "1", purpose: "normal" }) } as any,
             { read: async () => ({ authMethod: "password" }) } as any);
-        mcpService = new McpService(new McpToolsRegistry(), { log: async () => undefined } as any, oauth, {} as any, {} as any, {} as any, {} as any, {} as any, {} as any);
+        mcpService = new McpService(new McpToolsRegistry(), { log: async () => undefined } as any, oauth, {} as any, {} as any, {} as any, {} as any, {} as any, {} as any, {} as any);
         app.use("/mcp", mcpService.bearerMiddleware());
         app.post("/mcp", (_req, res) => { res.status(204).end(); });
         app.use(oauth.protocolMiddleware());
@@ -350,13 +350,13 @@ describe("OAuth protocol integration", () => {
         }
     });
 
-    it("publishes all content, site and deploy scopes in OAuth metadata", async () => {
+    it("publishes all content, site, deployment and authentication scopes in OAuth metadata", async () => {
         const response = await request("/.well-known/oauth-authorization-server");
         expect(response.status).toBe(200);
         const body = await response.json();
         for (const scope of MCP_SCOPES) expect(body.scopes_supported).toContain(scope);
-        expect(body.scopes_supported).toEqual(expect.arrayContaining([...DEPLOY_SCOPES, ...BOOTSTRAP_SCOPES]));
-        expect(MCP_SCOPES).toHaveLength(10);
+        expect(body.scopes_supported).toEqual(expect.arrayContaining([...DEPLOY_SCOPES, ...BOOTSTRAP_SCOPES, ...AUTH_SETUP_SCOPES]));
+        expect(MCP_SCOPES).toHaveLength(12);
         const resource = await request("/.well-known/oauth-protected-resource");
         expect(resource.status).toBe(200);
         expect((await resource.json()).scopes_supported).toEqual(body.scopes_supported.filter((scope: string) => scope !== "openid"));
