@@ -6,28 +6,28 @@
 
 | 区域 | 接手入口 |
 | --- | --- |
-| 公共内容能力 | [content-contract](../../../packages/content-contract/src)、[content-engine](../../../packages/content-engine/src)、[content-ui](../../../packages/content-ui/src)。共享字段契约、校验规则和编辑组件。Core 管理 CMS 记录与共享元数据，Commerce 管理商品资料及发布。 |
-| 商品及交易 | [目录服务](../../../packages/order-service/src/business/commerce/commerce-catalog.service.ts)、[发布快照迁移](../../../packages/order-service/src/migrations/1797382800015-CommercePublishedContent.ts)、[Commerce 集成测试](../../../packages/order-service/src/business/commerce/commerce.integration.spec.ts)。分类决定默认商品类型，商品保存实际类型。草稿和已发布内容独立。报价和订单保留交易条款及购买时的展示快照，扩展字段按消费者命名空间存储。 |
-| 宿主与嵌入 | [Commerce 宿主路由](../../../packages/mosaic-admin/src/lib/commerce-route.ts)、[片段鉴权](../../../packages/order-service/src/business/commerce/commerce-admin-workspace.controller.ts)、[旧嵌入入口](../../../packages/mosaic-admin/src/components/embedded-service-page.tsx)。ESMApp beta.12 保留 Next 原生导航、共享 layout 与目标页鉴权。服务端片段提供启动数据和加载壳，Commerce 在浏览器渲染业务界面。预览使用 /commerce，旧 /embed/order-service 跳转到新路由，iframe 仍有独立接入分支。 |
+| 公共内容能力 | [content-contract](../../../../packages/content-contract/src)、[content-engine](../../../../packages/content-engine/src)、[content-ui](../../../../packages/content-ui/src)。共享字段契约、校验规则和编辑组件。Core 管理 CMS 记录与共享元数据，Commerce 管理商品资料及发布。 |
+| 商品及交易 | [目录服务](../../../../packages/order-service/src/business/commerce/commerce-catalog.service.ts)、[发布快照迁移](../../../../packages/order-service/src/migrations/1797382800015-CommercePublishedContent.ts)、[Commerce 集成测试](../../../../packages/order-service/src/business/commerce/commerce.integration.spec.ts)。分类决定默认商品类型，商品保存实际类型。草稿和已发布内容独立。报价和订单保留交易条款及购买时的展示快照，扩展字段按消费者命名空间存储。 |
+| 宿主与嵌入 | [Commerce 宿主路由](../../../../packages/mosaic-admin/src/lib/commerce-route.ts)、[片段鉴权](../../../../packages/order-service/src/business/commerce/commerce-admin-workspace.controller.ts)、[旧嵌入入口](../../../../packages/mosaic-admin/src/components/embedded-service-page.tsx)。ESMApp beta.12 保留 Next 原生导航、共享 layout 与目标页鉴权。服务端片段提供启动数据和加载壳，Commerce 在浏览器渲染业务界面。预览使用 /commerce，旧 /embed/order-service 跳转到新路由，iframe 仍有独立接入分支。 |
 
 商品页片段应要求商品读取权限。所有片段统一要求订单读取权限曾导致受限运营账号收到 403。修复按订单、商品、支付和设置路由分别授权，同时校验 App 归属。测试覆盖允许访问本 App 商品片段、拒绝跨 App 商品片段和拒绝订单片段。
 
-## 预览与复验
+## 原预览记录与复验
 
-- 本机 Admin 为 http://127.0.0.1:62227/commerce/product。店铺为 http://127.0.0.1:62226/shop，可加 `?app=market` 查看第二个 App。本次核对 Core、订单服务和 Admin 容器均健康。
+- 原预览 Admin 使用本机 62227 端口，店铺使用 62226 端口。原实例当前停用。重新验收使用隔离 Compose 预览及临时账号。
 - 验收镜像为 `mosaic/core:content-p4`（`e699f9102595`）、`mosaic/order-service:content-p4-scoped`（`7721598ab819`）及 `mosaic/admin-commerce:esmapp-beta12`。本地预览配置入口为 `.dev/commerce-admin-preview/images.json` 和 `compose.sh`。这些是本机地址及镜像标签，接手人在其他机器需要取得镜像或重新构建。
 - 预览迁移保留原数据卷。验证记录为 14 个商品、14 笔订单、2 笔退款、3 个 App，7 个在售商品成功回填发布快照。后续更新继续在隔离环境运行交易，切换预览镜像前备份并核验 SQLite。发布快照存在时迁移会拒绝向下回退，恢复前应先确认备份时点之后是否有新写入。
-- 预览只读冒烟已通过 Demo、Market 店铺卡片、轻量目录、商品详情及 Admin 登录入口。登录后冒烟由接手人使用已有的受限账号完成。旧临时验收凭据文件已不可用。分别进入商品目录，确认当前 App、已有已发布商品及预览入口可用。Market 账号还应确认 Demo 商品与订单页面权限拒绝。完整后台编辑及 Mock 交易已经在隔离环境验证。
+- 原预览只读冒烟已通过 Demo、Market 店铺卡片、轻量目录、商品详情及 Admin 登录入口。新版隔离预览可单独验收商品表单错误定位、两 App 登录后的目录和预览权限。
 
 运行本地测试和规范校验：
 
 ```sh
 pnpm --filter @mosaic-base/order-service test
 pnpm --filter @mosaic-base/commerce-web-sdk test
-openspec validate add-commerce-product-content --strict
+openspec validate commerce-product-content --type spec --strict
 ```
 
-浏览器和交易联验入口是 [verify:closed-loop](../../../packages/order-service/scripts/verify-closed-loop.mjs)。具备本地 Docker 镜像和 Playwright Edge 后，以如下配置运行。每个场景使用独立 Compose 项目和临时账号：
+浏览器和交易联验入口是 [verify:closed-loop](../../../../packages/order-service/scripts/verify-closed-loop.mjs)。具备本地 Docker 镜像和 Playwright Edge 后，以如下配置运行。每个场景使用独立 Compose 项目和临时账号：
 
 ```sh
 export MOSAIC_COMMERCE_IMAGE=mosaic/order-service:content-p4-scoped
@@ -42,6 +42,14 @@ MOSAIC_COMMERCE_TEST_STOREFRONT=true MOSAIC_COMMERCE_TEST_PRODUCT_CONTENT=true p
 MOSAIC_COMMERCE_TEST_STOREFRONT=true pnpm --filter @mosaic-base/order-service run verify:closed-loop
 MOSAIC_COMMERCE_TEST_TRANSACTION_ENGINE=true pnpm --filter @mosaic-base/order-service run verify:closed-loop
 ```
+
+商品表单和预览权限可使用同步构建的 Core、Admin、Portal、Default Site 及订单镜像单独验证：
+
+```sh
+MOSAIC_COMMERCE_TEST_ADMIN_PREVIEW=true pnpm --filter @mosaic-base/order-service run verify:closed-loop
+```
+
+测试镜像通过 `MOSAIC_COMMERCE_IMAGE` 和四个 `MOSAIC_COMMERCE_TEST_IMAGE_*` 变量指定。这个场景使用订单服务内置 Mock 销售方案，验证商品预览和发布，同一轮覆盖两个 App 的隔离边界。
 
 脚本留有等待 Core 认证限频恢复的间隔。多组并发前先确认 Docker 有足够的网络地址和资源。失败环境按脚本输出的项目名检查，避免误操作预览工程。
 
@@ -71,11 +79,25 @@ Dev 首先合入本地 `main`（`9224332d`），Core、Admin、Site Kit 定向�
 | Order | `order-service:final-dev-commerce-20261224` | `6632dc99bc9c` |
 | Mock | `commerce-provider-mock:dev-commerce-20261224` | `6b33d990dca6` |
 
-五项已完成 Commerce 变更已同步正式规范并归档。P4 保留 16/21，Paddle 保留 8/22，两项 strict 校验通过。全量 strict 的既有 `identity-source-method-application` 变更需要保留 Feishu Web 的两条邮箱授权场景，该问题已在 Dev 基线上复现。
+五项已完成 Commerce 变更已同步正式规范并归档。P4 验收为 21/21，Paddle 为 8/22。全量 strict 的既有 `identity-source-method-application` 变更需要保留 Feishu Web 的两条邮箱授权场景，该问题已在 Dev 基线上复现。[P4 验收对照](tasks.md#交接验收对照)。
+
+Admin 最后两项在独立 Compose 预览 `commerce-check-39d555f3` 通过。订单服务使用既有 ARM64 候选镜像及本轮编译产物，验收镜像 ID 为 `sha256:adec60743e7c081013f69516c10f6607e8314d22c3c10c8ab38ce47e33e18a7e`。浏览器通过真实 Admin 登录建立两个受限账号的会话。各账号只能读取和预览本 App 商品，跨 App 页面及无权接口拒绝。ESMApp 的真实发布校验把错误带回对应语言的输入框，保留另一种语言并可修正后发布。iframe 另验证了模拟保存失败时的富文本定位。
+
+## 2026-12-24 共享 Dev 验收
+
+共享 Dev 运行 `bfc2ec7d2db440966dc7569b712a6f9235f8fb51`。部署侧 7 个容器健康，9 项基础探测通过。部署所用 Linux AMD64 镜像 ID：
+
+| 镜像 | Image ID |
+| --- | --- |
+| CMS 单镜像 | `sha256:19b03911cd921ebca19f87477e072961fe27f61bb5069e7eff7e4487b93fab5d` |
+| 订单服务 | `sha256:90b9febfc3290678a4e77c4bae759e63e42783a6eacacb4f307534d0adea7ec3` |
+
+| 环境 | 已验证 |
+| --- | --- |
+| 共享 Dev，实际管理员只读 | 用户确认登录后打开「导航菜单」，已有条目正常显示。匿名菜单管理 API 返回 401。Portal 的中英文菜单 API 与首页 HTML 均包含 `/blog` 和 `/marketing`。 |
+| 同宿主、同版镜像的隔离实例 | 菜单写入和 Portal 渲染，受限账号拒绝，应用登记与读回，草稿隐藏，发布内容经 Portal Gateway 读回。 |
+| 部署数据和隔离恢复 | 订单 SQLite 迁移 2 → 16，完整性通过且原商品保留。两个 PostgreSQL 库与订单数据已在隔离副本恢复验证。 |
 
 ## 接手待办
 
-1. **部署并核对共享 Dev 的集成版本。** 在本地集成通过后按 [项目路线图](../../../ROADMAP.md#phases-and-completion-criteria) 验收共享 Dev，记录源码 SHA 与镜像摘要。上面的旧预览镜像来自 P4 原交付工作区。
-2. **完成预览登录后冒烟。** 使用已有授权账号执行上面的只读清单，记录两种账号的 App 可见范围和页面结果。
-3. **关闭 OpenSpec 原始条目后再归档。** 3.1、3.2 和 P0–P4 已记录验收。第 1、2 节的证据映射见 [验收对照](tasks.md#交接验收对照)。对剩余边界补专项证据，再同步正式 spec 并归档。
-4. **独立后续工作。** Paddle 沙箱仍是支付供应商验收项。纯客户端挂载属于单独架构评估。网关断线恢复专项需要单独复验。三者不属于本轮 Mock 交付闭环。
+Paddle 继续验证 Mosaic 原单结账、Webhook 和退款。纯客户端挂载仍是独立架构评估。

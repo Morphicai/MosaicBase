@@ -1,6 +1,6 @@
 import { ArgumentsHost, Catch, ExceptionFilter, HttpStatus } from "@nestjs/common";
 import type { HttpException } from "@nestjs/common";
-import { CategoryReferencesConflict } from "../../business/commerce/commerce-category-error";
+import { CategoryReferencesConflict, ProductFieldValidationError } from "../../business/commerce/commerce-category-error";
 import { CommerceBuyerError } from "../../business/commerce/commerce-buyer-error";
 
 /** 业务服务统一错误外形；5xx 不把堆栈/数据库/上游地址返回给调用方。 */
@@ -21,7 +21,9 @@ export class GatewayExceptionFilter implements ExceptionFilter {
         const reason = exception instanceof CommerceBuyerError ? exception.reason : undefined;
         const references = exception instanceof CategoryReferencesConflict
             ? { categoryKey: exception.categoryKey, productCodes: exception.productCodes } : undefined;
-        if (!response.headersSent) response.status(status).json({ code: status, msg: message, data: { requestId, reason, ...references } });
+        const field = exception instanceof ProductFieldValidationError
+            ? { field: exception.field, locale: exception.locale } : undefined;
+        if (!response.headersSent) response.status(status).json({ code: status, msg: message, data: { requestId, reason, ...references, ...field } });
     }
 }
 

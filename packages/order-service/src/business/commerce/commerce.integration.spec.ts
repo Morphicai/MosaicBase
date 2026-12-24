@@ -203,6 +203,24 @@ describe("Commerce with a brand-new SQLite database", () => {
             .toMatchObject({ typeKey: "voucher-copy", presentation });
     });
 
+    it("rejects a competing category move based on the same product version", async () => {
+        const category = { expectedRevision: 0, sortOrder: 0, fields: [] };
+        await catalog.saveCategory(app, "original", { ...category, name: "Original" });
+        await catalog.saveCategory(app, "first", { ...category, name: "First" });
+        await catalog.saveCategory(app, "second", { ...category, name: "Second" });
+        const item = await catalog.create(app, { ...product, categoryKey: "original" });
+
+        const first = catalog.update(app, item.productCode, { categoryKey: "first", expectedVersion: item.version });
+        const second = catalog.update(app, item.productCode, { categoryKey: "second", expectedVersion: item.version });
+        await Promise.all([
+            expect(first).resolves.toMatchObject({ categoryKey: "first", version: item.version + 1 }),
+            expect(second).rejects.toThrow("Product changed"),
+        ]);
+        expect(await catalog.list(app, false, undefined, undefined, undefined, "first"))
+            .toMatchObject([{ productCode: item.productCode, version: item.version + 1 }]);
+        expect(await catalog.list(app, false, undefined, undefined, undefined, "second")).toEqual([]);
+    });
+
     it("replays and rolls back the legacy category migration while preserving product values", async () => {
         const field = { key: "legacy_key_" + "x".repeat(49), label: "Details", type: "text" as const,
             localized: false, required: false, public: true };
@@ -235,15 +253,25 @@ describe("Commerce with a brand-new SQLite database", () => {
         const originalFetch = globalThis.fetch;
         let mediaReads = 0;
         let mediaPublished = true;
-        let metadataOffline = false;
+        let metadataStalled = false;
+        let metadataTimeout: string | undefined;
         const queryLog = jest.spyOn(connection.logger, "logQuery");
-        globalThis.fetch = (async () => {
+        globalThis.fetch = (async (_url, options) => {
             mediaReads++;
-            if (metadataOffline) throw new Error("Shared metadata unavailable");
+            if (metadataStalled) {
+                const signal = options?.signal;
+                if (!signal) throw new Error("Shared metadata fetch needs a timeout");
+                return new Promise<Response>((_resolve, reject) => {
+                    signal.addEventListener("abort", () => {
+                        metadataTimeout = signal.reason.name;
+                        reject(signal.reason);
+                    }, { once: true });
+                });
+            }
             return { ok: true, json: async () => ({ data: mediaPublished ? {
                 status: "ready", data: { photo: { url: "/api/proxy/file/dental.png", mimeType: "image/png", name: "Dental" } },
             } : { status: "missing" } }) };
-        }) as unknown as typeof fetch;
+        }) as typeof fetch;
         try {
             await database.transaction(manager => manager.insert(CommerceAppRecord, {
                 appKey: app, realmKey: buyer.realmKey, publicOrigin: "https://shop.example.com", adminIds: [],
@@ -293,11 +321,12 @@ describe("Commerce with a brand-new SQLite database", () => {
             expect(mediaReads).toBe(1);
             expect(detail?.presentation?.rich?.details).toMatchObject({ html: "<p>洁牙一次</p>" });
             expect(JSON.stringify(summary).length).toBeLessThan(JSON.stringify([detail]).length);
-            metadataOffline = true;
+            metadataStalled = true;
             const offlineDetail = await sdk.getProduct(code, "zh-CN");
+            expect(metadataTimeout).toBe("TimeoutError");
             expect(offlineDetail?.presentation?.rich?.details).toMatchObject({ html: "<p>洁牙一次</p>" });
             expect(offlineDetail?.presentation?.rich).not.toHaveProperty("gallery");
-            metadataOffline = false;
+            metadataStalled = false;
             const [binding] = await channels.bindings(app, code);
             const offer = await channels.createQuote(app, code, buyer, { bindingId: binding.bindingId, locale: "zh-CN" });
             const unaccepted = await channels.createQuote(app, code, buyer, { bindingId: binding.bindingId, locale: "zh-CN" });
@@ -315,7 +344,22 @@ describe("Commerce with a brand-new SQLite database", () => {
             await publish(revised);
             expect((await sdk.getProduct(code, "zh-CN"))?.name).toBe("洁牙卡新版");
             const fromOldQuote = await orders.create(app, buyer, { quoteId: unaccepted.quoteId, requestId: "dental-old-quote" });
-            expect(fromOldQuote.product).toMatchObject({ name: "洁牙卡", contentRevision: unaccepted.display!.contentRevision });
+            expect(fromOldQuote).toMatchObject({
+                amountMinor: 700, currency: "USD",
+                quote: { quoteId: unaccepted.quoteId, bindingId: binding.bindingId, bindingVersion: binding.version,
+                    connection: { connectionId: `mock:${app}` } },
+                product: {
+                    name: "洁牙卡", contentRevision: unaccepted.display!.contentRevision,
+                    fulfillmentServiceKey: service, purchaseType: "one_time",
+                    extensions: { dental: { version: 1, data: { visits: 1 } } },
+                },
+            });
+            expect(await payments.pay(app, fromOldQuote.orderNo, buyer)).toMatchObject({
+                status: "paid", payment: { amountMinor: 700, currency: "USD", providerCode: "mock" },
+            });
+            const handoff = { orderNo: fromOldQuote.orderNo, periodId: null, mode: "mock" };
+            expect((await delivery.fulfillmentPage(app, service)).items).toContainEqual(handoff);
+            expect((await delivery.fulfillmentPage(app, "other-delivery")).items).not.toContainEqual(handoff);
             const old = await orders.create(app, buyer, { quoteId: offer.quoteId, requestId: "dental-first" });
             expect(old.orderNo).toBe(order.orderNo);
             expect(old.product).toMatchObject({ name: "洁牙卡", locale: "zh-CN", contentRevision: offer.display!.contentRevision,
@@ -342,6 +386,49 @@ describe("Commerce with a brand-new SQLite database", () => {
             queryLog.mockRestore();
             globalThis.fetch = originalFetch;
         }
+    });
+
+    it("includes uncategorized products in the buyer catalog and omits them from category results", async () => {
+        await catalog.saveCategory(app, "passes", { expectedRevision: 0, sortOrder: 0, name: "Passes", fields: [] });
+        await createProduct(app, { ...product, productCode: "categorized", categoryKey: "passes" });
+        await createProduct(app, { ...product, productCode: "uncategorized" });
+
+        expect((await catalog.list(app, true)).map(item => item.productCode)).toEqual(["categorized", "uncategorized"]);
+        expect((await catalog.list(app, true, undefined, undefined, undefined, "passes")).map(item => item.productCode)).toEqual(["categorized"]);
+        expect(await catalog.list(app, true, undefined, undefined, undefined, undefined, false, "uncategorized"))
+            .toMatchObject([{ productCode: "uncategorized", categoryKey: null }]);
+    });
+
+    it("rejects an outstanding quote when the competing stop sale commits first", async () => {
+        await createProduct(app, product);
+        const offer = await quote(app, product.productCode);
+        const stopSale = catalog.update(app, product.productCode, { status: "inactive" });
+        const createOrder = orders.create(app, buyer, { quoteId: offer.quoteId, requestId: "stop-sale-first" });
+
+        await Promise.all([
+            expect(stopSale).resolves.toMatchObject({ status: "inactive" }),
+            expect(createOrder).rejects.toMatchObject({ reason: "quote_changed" }),
+        ]);
+        expect(await connection.getRepository(CommerceOrder).count({ appKey: app })).toBe(0);
+    });
+
+    it("preserves one idempotent order when creation commits before the competing stop sale", async () => {
+        await createProduct(app, product);
+        const offer = await quote(app, product.productCode);
+        const unusedOffer = await quote(app, product.productCode);
+        const input = { quoteId: offer.quoteId, requestId: "create-order-first" };
+        const [created, stopped] = await Promise.all([
+            orders.create(app, buyer, input),
+            catalog.update(app, product.productCode, { status: "inactive" }),
+        ]);
+
+        expect(stopped.status).toBe("inactive");
+        await expect(orders.create(app, buyer, input)).resolves.toMatchObject({ orderNo: created.orderNo });
+        await expect(orders.create(app, buyer, { quoteId: unusedOffer.quoteId, requestId: "new-purchase-after-stop" }))
+            .rejects.toMatchObject({ reason: "quote_changed" });
+        await expect(payments.pay(app, created.orderNo, buyer)).rejects.toThrow("Accepted quote is no longer available");
+        expect((await orders.get(app, created.orderNo, buyer)).payments).toEqual([]);
+        expect(await connection.getRepository(CommerceOrder).count({ appKey: app })).toBe(1);
     });
 
     it("purchases and refunds a categorized product after archiving and removing its category", async () => {

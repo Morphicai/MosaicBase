@@ -3,7 +3,7 @@ import { useLocation, useNavigate, useSearchParams } from "react-router";
 import { activateESMAppRouter } from "@norejs/esmapp/react-router";
 import { useESMAppHostData } from "@norejs/esmapp/react";
 import { OverlayContainer } from "@mosaic-admin/ui/overlay-container";
-import { App } from "./main.jsx";
+import { App, fetchResult } from "./main.jsx";
 import "./style.css";
 
 function Workspace({ context }) {
@@ -12,21 +12,14 @@ function Workspace({ context }) {
   const navigate = useNavigate();
   const snapshot = context.snapshot;
   const host = useESMAppHostData();
-  const request = useCallback(async (path, _token, method = "GET", body) => {
-    const result = await context.requestJSON(path, {
+  const request = useCallback(async (path, _token, method = "GET", body) =>
+    fetchResult(await context.request(path, {
       method,
       ...(body === undefined ? {} : {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(body),
       }),
-    });
-    if (result?.code !== 200) {
-      const error = new Error(result?.msg || "Commerce request failed");
-      error.details = result?.data;
-      throw error;
-    }
-    return result.data;
-  }, [context]);
+    })), [context]);
   const selection = { app: params.get("app") ?? snapshot.appKey, order: params.get("order") };
   function updateSearch(values, options = {}) {
     const next = new URLSearchParams(params);

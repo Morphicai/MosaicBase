@@ -5,7 +5,7 @@ import { ContentFieldOrder, ContentGallery, ContentRichText, moveContentItem } f
 import { Button } from "@mosaic-admin/ui/button";
 import { Choice } from "./workspace-ui";
 
-export function ProductRichText({ name, initial, t, id }) {
+export function ProductRichText({ name, initial, t, label, id, "aria-describedby": describedBy, "aria-invalid": invalid }) {
   const [html, setHtml] = useState(typeof initial === "string" ? initial : "");
   const editor = useEditor({
     immediatelyRender: false,
@@ -14,10 +14,17 @@ export function ProductRichText({ name, initial, t, id }) {
     editorProps: { attributes: {
       id,
       class: "rich-text-content min-h-32 rounded-md border bg-background px-3 py-2 outline-none focus-visible:ring-2",
-      "aria-label": t("商品图文详情", "Product description"),
+      role: "textbox",
+      "aria-multiline": "true",
+      "aria-label": label,
+      ...(invalid && { "aria-invalid": "true" }),
+      ...(describedBy && { "aria-describedby": describedBy }),
     } },
     onUpdate: ({ editor: current }) => setHtml(current.isEmpty ? "" : current.getHTML()),
   });
+  useEffect(() => {
+    if (invalid) editor?.commands.focus();
+  }, [editor, invalid]);
   return <ContentRichText chain={editor ? () => editor.chain() : undefined} labels={{
     bold: t("加粗", "Bold"), italic: t("斜体", "Italic"), list: t("项目列表", "Bullet list"),
   }}>
@@ -30,7 +37,7 @@ function referenceKey(ref) {
   return ref.group + "/" + ref.field;
 }
 
-export function ProductGallery({ name, initial, t, id, load }) {
+export function ProductGallery({ name, initial, t, label, id, load, ...fieldAttributes }) {
   const [items, setItems] = useState(Array.isArray(initial) ? initial : []);
   const [options, setOptions] = useState(null);
   const [failed, setFailed] = useState(false);
@@ -49,7 +56,7 @@ export function ProductGallery({ name, initial, t, id, load }) {
   }, [load, picking, items.length, attempt]);
 
   const available = (options ?? []).filter(option => !items.some(ref => referenceKey(ref) === referenceKey(option)));
-  return <div id={id} className="grid gap-2">
+  return <div id={id} role="group" aria-label={label} tabIndex={-1} {...fieldAttributes} className="grid gap-2">
     <input type="hidden" name={name} value={JSON.stringify(items)} />
     <ContentGallery items={items} itemKey={referenceKey} render={(ref, index) => {
         const preview = options?.find(option => referenceKey(ref) === referenceKey(option));

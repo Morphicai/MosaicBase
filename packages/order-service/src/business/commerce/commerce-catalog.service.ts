@@ -13,7 +13,7 @@ import { canReplace } from "./commerce-subscription-groups";
 import { CommerceAppRecord, CommerceOrder, CommerceProduct, CommerceProductCategory, CommerceProductType, CommerceSubscriptionGroup, ProductPresentation } from "./commerce.entity";
 import { cleanContentHtml } from "@mosaic-base/content-engine/server";
 import { isSharedImage, isSharedMetadataReference, matchesPresentationType, SharedMetadataReader } from "./commerce-shared-metadata";
-import { CategoryReferencesConflict } from "./commerce-category-error";
+import { CategoryReferencesConflict, ProductFieldValidationError } from "./commerce-category-error";
 import { CommerceAccess } from "./commerce.access";
 import type { CreateProductDto, SaveProductCategoryDto, SaveProductTypeDto, UpdateProductDto } from "./commerce.dto";
 
@@ -186,7 +186,7 @@ export class CommerceCatalogService {
                 const resolved = isSharedMetadataReference(value) ? await metadata.read(value, locale) : undefined;
                 if (!field || field.localized !== localized ||
                     !matchesPresentationType(isSharedMetadataReference(value) ? resolved?.value : value, field.type)) {
-                    throw new BadRequestException({ message: `Invalid or unavailable category field ${key}`, field: key });
+                    throw new ProductFieldValidationError(`Invalid or unavailable category field ${key}`, key, localized ? locale : undefined);
                 }
             }
         };
@@ -197,9 +197,10 @@ export class CommerceCatalogService {
         }
         if (active) {
             for (const field of schema.filter(entry => entry.required)) {
-                const value = field.localized ? presentation?.localized[app?.defaultLocale ?? "en"]?.[field.key] : presentation?.shared[field.key];
+                const locale = field.localized ? app?.defaultLocale ?? "en" : undefined;
+                const value = locale ? presentation?.localized[locale]?.[field.key] : presentation?.shared[field.key];
                 if (value === undefined || (typeof value === "string" && !value.trim())) {
-                    throw new BadRequestException({ message: "Missing required category field", field: field.key });
+                    throw new ProductFieldValidationError("Missing required category field", field.key, locale);
                 }
             }
         }

@@ -1,10 +1,9 @@
-# Commerce 商品内容
+# commerce-product-content Specification
 
 ## Purpose
-
 让运营在 Commerce 中按商品类型维护结构化商品资料、多语言和共享元数据引用，支持独立的交易配置及稳定的订单历史。
 
-## ADDED Requirements
+## Requirements
 
 ### Requirement: 商品分类组织目录并提供默认类型
 
@@ -43,6 +42,11 @@ Commerce SHALL 在自身存储中按 App 保存类型模型、分类、商品资
 
 - **WHEN** 运营把已公开的共享元数据绑定到兼容的商品字段
 - **THEN** 服务端 SHALL 核验作用域、使用授权及类型。私有 App 元数据、未公开的共享值及类型不符的引用 SHALL 被拒绝。已翻译的共享文案可直接复用，实际语言按共享元数据的回退结果报告。Commerce SHALL 保存稳定作用域、元数据键和适用的字段标识，编辑商品 SHALL 保持共享资源原值
+
+#### Scenario: 定位保存或发布时的商品字段错误
+
+- **WHEN** 保存或发布商品时，某个资料字段未通过校验
+- **THEN** 服务端 SHALL 返回字段标识，并在字段按语言填写时返回出错语言。商品表单 SHALL 在相应字段关联错误提示，保留已填资料，允许运营修正后重试
 
 ### Requirement: 买家商品接口返回统一公开展示
 

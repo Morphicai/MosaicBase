@@ -1,5 +1,5 @@
 import { SkeletonRegion, SkeletonRows } from "@mosaic-admin/ui/skeleton";
-import React, { cloneElement, useId } from "react";
+import React, { cloneElement, useEffect, useId } from "react";
 import { Alert, AlertDescription } from "@mosaic-admin/ui/alert";
 import { Button } from "@mosaic-admin/ui/button";
 import { Label } from "@mosaic-admin/ui/label";
@@ -14,19 +14,25 @@ export const billingIntervalLabels = {
   year: ["每年", "Annual"],
 };
 
-export function Field({ label, help, children }) {
+export function Field({ label, help, error, children }) {
   const id = useId();
   const helpId = help ? id + "-help" : undefined;
+  const errorId = error ? id + "-error" : undefined;
+  useEffect(() => {
+    if (error) document.getElementById(id)?.focus();
+  }, [error, id]);
   return <div className="grid min-w-0 gap-2">
     <Label htmlFor={id}>{label}</Label>
-    {cloneElement(children, { id, "aria-describedby": helpId })}
+    {cloneElement(children, { id, "aria-describedby": [helpId, errorId].filter(Boolean).join(" ") || undefined,
+      ...(error && { "aria-invalid": true }) })}
     {help && <p id={helpId} className="text-sm text-muted-foreground">{help}</p>}
+    {error && <p id={errorId} role="alert" className="text-sm text-destructive">{error}</p>}
   </div>;
 }
 
-export function Choice({ options, label, id, placeholder, "aria-describedby": describedBy, ...props }) {
+export function Choice({ options, label, id, placeholder, "aria-describedby": describedBy, "aria-invalid": invalid, ...props }) {
   return <Select {...props}>
-    <SelectTrigger id={id} aria-label={label} aria-describedby={describedBy} className="w-full min-w-28">
+    <SelectTrigger id={id} aria-label={label} aria-describedby={describedBy} aria-invalid={invalid} className="w-full min-w-28">
       <SelectValue placeholder={placeholder} />
     </SelectTrigger>
     <SelectContent>

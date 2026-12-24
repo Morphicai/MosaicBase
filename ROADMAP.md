@@ -19,7 +19,7 @@ commits, test counts or temporary branch state.
   from the selected micro-frontend.
 - **L2** — Commerce is an opt-in order service with an Admin workspace, buyer storefront and
   separate Mock payment provider. Partner and marketing remain deferred. The default installation
-  enables no Commerce service. [Commerce acceptance and follow-up](openspec/changes/add-commerce-product-content/handoff.md).
+  enables no Commerce service. [Commerce acceptance and follow-up](openspec/changes/archive/2026-12-24-add-commerce-product-content/handoff.md).
 - Better Auth runs as a standalone provider service; the platform identity model stays in Core.
   Deploying Core as an independent service is not implemented yet.
 - Data schemas are maintained by per-service TypeORM migrations. The mainline is SQLite/MySQL; the
@@ -35,14 +35,12 @@ snapshots live in the [document history](docs/history/README.md).
 The application delivery preview is public. Its scope and the remaining full release checks are
 recorded in the [Public Build requirements](docs/PUBLIC_BUILD_REQUIREMENTS.md#9-整体任务进度).
 
-1. Verify the integrated candidate on shared Dev. Record the deployed commit and image digests,
-   then exercise application registration, menu permissions and published content on the same build.
-2. Complete the Commerce preview smoke test with scoped operators and resolve the remaining P4
-   evidence. Run Paddle sandbox acceptance as a separate payment milestone.
-3. Use the separate Mosaic official site to demonstrate an actual application delivery. Verify
+1. Complete the Paddle sandbox milestone through Mosaic's original-order checkout, Webhooks and
+   refund path. [Paddle checklist](openspec/changes/add-commerce-paddle-checkout/tasks.md).
+2. Use the separate Mosaic official site to demonstrate an actual application delivery. Verify
    pages, content, translations and rollback before routing a public demo to it, then use it to
    collect feedback from developers following the self-hosting guide.
-4. Rehearse the Morphix AI cutover separately. It has existing users and its own applications, so map
+3. Rehearse the Morphix AI cutover separately. It has existing users and its own applications, so map
    identities and sessions, test data and route migration, and rehearse rollback before cutover.
 
 | Phase | Scope | Completion criteria |

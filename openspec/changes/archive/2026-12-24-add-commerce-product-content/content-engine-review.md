@@ -8,11 +8,11 @@
 
 | 已核对的实现 | 对公共化的影响 |
 | --- | --- |
-| [公共契约](../../../packages/content-contract/src/types.ts) 定义 collection、richText、media、multiple、草稿、快照和完整 ContentEngine。[根入口](../../../packages/content-contract/src/index.ts) 还导出依赖 node:assert 的 [conformance](../../../packages/content-contract/src/conformance.ts) | 类型声明不能证明运行时支持。先提供浏览器安全入口和独立测试入口，兼容既有导入。仓库源码检索未发现其他包按包名直接消费 |
-| [Core ContentEngine](../../../packages/core/src/system/content-engine/content-engine.service.ts) 管理 Payload 初始化、数据库会话和事务。[站点](../../../packages/core/src/system/site/site-content.store.ts) 与 [译文](../../../packages/core/src/system/i18n/i18n-store.ts) 已复用 | 这是 Core 内部的基础设施。同名公共接口要求 registerModel、saveDraft、publishEntry 等领域操作，现有类无法直接代入 |
-| [运行时模型](../../../packages/core/src/system/managed-content/managed-content.types.ts) 使用 multiple、textarea、select 和分类型媒体。[校验](../../../packages/core/src/system/managed-content/managed-content.definition.ts) 引入 Node 和元数据逻辑。[记录引擎](../../../packages/core/src/system/managed-content/managed-content.engine.ts) 提供显隐和修订 | 需适配字段、保留约束。显隐无法单独保证已发布内容与编辑草稿隔离 |
-| [字段控件](../../../packages/mosaic-admin/src/components/content-field-control.tsx)、[富文本编辑器](../../../packages/mosaic-admin/src/components/editor/rich-editor.tsx)、[媒体选择器](../../../packages/mosaic-admin/src/components/media-picker.tsx) 依赖 Admin 上下文或 Next 路由 | 提取受控视图，应用注入语言与操作。复用 [文章清理规则](../../../packages/core/src/system/article/utils/content-safety.ts) 时保留服务端执行 |
-| [商品字段表单](../../../packages/order-service/admin-app/src/catalog-fields.jsx) 已复用元数据视图。[目录服务](../../../packages/order-service/src/business/commerce/commerce-catalog.service.ts) 自管修订、引用和展示资料 | 保留现有领域入口，渐进替换重复字段处理。商品和 CMS 记录各自只有一个写入方，符合 [内容引擎规范](../../specs/content-engine/spec.md) |
+| [公共契约](../../../../packages/content-contract/src/types.ts) 定义 collection、richText、media、multiple、草稿、快照和完整 ContentEngine。[根入口](../../../../packages/content-contract/src/index.ts) 还导出依赖 node:assert 的 [conformance](../../../../packages/content-contract/src/conformance.ts) | 类型声明不能证明运行时支持。先提供浏览器安全入口和独立测试入口，兼容既有导入。仓库源码检索未发现其他包按包名直接消费 |
+| [Core ContentEngine](../../../../packages/core/src/system/content-engine/content-engine.service.ts) 管理 Payload 初始化、数据库会话和事务。[站点](../../../../packages/core/src/system/site/site-content.store.ts) 与 [译文](../../../../packages/core/src/system/i18n/i18n-store.ts) 已复用 | 这是 Core 内部的基础设施。同名公共接口要求 registerModel、saveDraft、publishEntry 等领域操作，现有类无法直接代入 |
+| [运行时模型](../../../../packages/core/src/system/managed-content/managed-content.types.ts) 使用 multiple、textarea、select 和分类型媒体。[校验](../../../../packages/core/src/system/managed-content/managed-content.definition.ts) 引入 Node 和元数据逻辑。[记录引擎](../../../../packages/core/src/system/managed-content/managed-content.engine.ts) 提供显隐和修订 | 需适配字段、保留约束。显隐无法单独保证已发布内容与编辑草稿隔离 |
+| [字段控件](../../../../packages/mosaic-admin/src/components/content-field-control.tsx)、[富文本编辑器](../../../../packages/mosaic-admin/src/components/editor/rich-editor.tsx)、[媒体选择器](../../../../packages/mosaic-admin/src/components/media-picker.tsx) 依赖 Admin 上下文或 Next 路由 | 提取受控视图，应用注入语言与操作。复用 [文章清理规则](../../../../packages/core/src/system/article/utils/content-safety.ts) 时保留服务端执行 |
+| [商品字段表单](../../../../packages/order-service/admin-app/src/catalog-fields.jsx) 已复用元数据视图。[目录服务](../../../../packages/order-service/src/business/commerce/commerce-catalog.service.ts) 自管修订、引用和展示资料 | 保留现有领域入口，渐进替换重复字段处理。商品和 CMS 记录各自只有一个写入方，符合 [内容引擎规范](../../../specs/content-engine/spec.md) |
 
 ## 分层与依赖方向
 
@@ -79,7 +79,7 @@ return catalog.publishIfCurrent(scope, productId, safe, input.expectedRevisions)
 
 直接要求所有服务实现完整 ContentEngine 会引入错误承诺。现有一致性用例允许带点的模型键和可筛选的文本、数字。Core 当前的键格式以及仅允许公开共享枚举筛选的规则会拒绝它们。公共接口的 runTransaction 提供事务对象，但内容写方法没有显式事务参数。接入前需证明写入确实加入调用方事务且异常可以整体回滚。
 
-本次执行 `pnpm --filter @mosaic-base/content-contract test`，1 项测试通过。该 [测试](../../../packages/content-contract/src/__tests__/content-contract.test.ts) 使用内存模拟适配器。实际数据库事务、跨 App 隔离、双端构建和真实商品发布仍待验证。
+本次执行 `pnpm --filter @mosaic-base/content-contract test`，1 项测试通过。该 [测试](../../../../packages/content-contract/src/__tests__/content-contract.test.ts) 使用内存模拟适配器。实际数据库事务、跨 App 隔离、双端构建和真实商品发布仍待验证。
 
 | 顺序 | 通过标准 | 失败时的处理 |
 | --- | --- | --- |
@@ -90,13 +90,13 @@ return catalog.publishIfCurrent(scope, productId, safe, input.expectedRevisions)
 
 ## 首轮实现复核（2026-12-22）
 
-[公共规则包](../../../packages/content-engine/src/index.ts) 已导出五个函数。Core 的 [模型检查](../../../packages/core/src/system/managed-content/managed-content.definition.ts) 和 [语言取值](../../../packages/core/src/system/managed-content/managed-content.values.ts) 与 Commerce 的 [目录服务](../../../packages/order-service/src/business/commerce/commerce-catalog.service.ts) 和 [元数据校验](../../../packages/order-service/src/business/commerce/commerce-shared-metadata.ts) 已实际调用。此前关于无消费方的结论仅适用于抽取前。规则包通过类型导入依赖契约，两端继续使用本地字段定义。
+[公共规则包](../../../../packages/content-engine/src/index.ts) 已导出五个函数。Core 的 [模型检查](../../../../packages/core/src/system/managed-content/managed-content.definition.ts) 和 [语言取值](../../../../packages/core/src/system/managed-content/managed-content.values.ts) 与 Commerce 的 [目录服务](../../../../packages/order-service/src/business/commerce/commerce-catalog.service.ts) 和 [元数据校验](../../../../packages/order-service/src/business/commerce/commerce-shared-metadata.ts) 已实际调用。此前关于无消费方的结论仅适用于抽取前。规则包通过类型导入依赖契约，两端继续使用本地字段定义。
 
 | 优先级 | 观察与影响 | 验收依据 |
 | --- | --- | --- |
 | P0 | Commerce 的 saveCategory 只用 fieldChange 和 addedRequiredField 判定不兼容，两者都未检查私有转公开。buyerListing 使用当前分类的公开字段投影旧资料。Core 的 activationConflict 有单独保护。静态检查发现历史私有值可能被直接公开，尚未在运行环境复现 | 有引用时默认拒绝直接放宽，收紧权限即时生效。移除再恢复、翻译和共享引用也要覆盖 |
-| P0 | [完整契约](../../../packages/content-contract/src/types.ts) 使用 kind，新增 ContentFieldRules 使用 type: string。两者只在部分类型上可直接对应。五个纯函数没有统一选项、媒体约束和查询权限 | 两个适配器运行同一批样例，逐字段验证无损转换。未知类型明确拒绝或保留旧控件 |
-| P1 | [包入口](../../../packages/content-contract/package.json) 按 browser 条件切换，默认根入口仍含 Node 测试工具。esbuild 冒烟不能证明 Next 和 Vite 的类型与运行时解析一致 | 前端使用明确的浏览器入口，Node 测试使用 conformance。干净构建并检查客户端依赖图 |
+| P0 | [完整契约](../../../../packages/content-contract/src/types.ts) 使用 kind，新增 ContentFieldRules 使用 type: string。两者只在部分类型上可直接对应。五个纯函数没有统一选项、媒体约束和查询权限 | 两个适配器运行同一批样例，逐字段验证无损转换。未知类型明确拒绝或保留旧控件 |
+| P1 | [包入口](../../../../packages/content-contract/package.json) 按 browser 条件切换，默认根入口仍含 Node 测试工具。esbuild 冒烟不能证明 Next 和 Vite 的类型与运行时解析一致 | 前端使用明确的浏览器入口，Node 测试使用 conformance。干净构建并检查客户端依赖图 |
 | P1 | 当前买家列表按商品读取分类和渠道，listPublicCategories 还经由完整列表投影。直接加入富文本与图集会放大列表成本 | 新增详情按需读取，分类查询避免解析正文与图集，保留旧 SDK 可见字段和可售过滤 |
 
 复核重跑公共契约 1 项和规则包 4 项通过。此前服务测试与类型检查的范围见 [任务记录](tasks.md)。完整存储适配依旧按第二个业务的实际需求评估。

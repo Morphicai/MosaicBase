@@ -21,7 +21,7 @@ export function ContentScalarInput({ Input, fieldType, limit, ...props }: {
     Input: ComponentType<InputHTMLAttributes<HTMLInputElement>>;
     fieldType: string;
     limit?: number;
-} & Pick<InputHTMLAttributes<HTMLInputElement>, "id" | "name" | "value" | "onChange" | "disabled">) {
+} & Pick<InputHTMLAttributes<HTMLInputElement>, "id" | "name" | "value" | "onChange" | "disabled" | "aria-describedby" | "aria-invalid">) {
     const type = fieldType === "link" ? "url" : fieldType === "date" || fieldType === "number" ? fieldType : "text";
     return <Input {...props} type={type} step={type === "number" ? "any" : undefined}
         maxLength={type === "text" ? limit : undefined} placeholder={type === "url" ? "https://" : undefined} />;

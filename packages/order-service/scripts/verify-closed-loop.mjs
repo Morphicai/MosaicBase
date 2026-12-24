@@ -68,6 +68,7 @@ const federated = process.env.MOSAIC_COMMERCE_TEST_PROVIDER === "mf";
 const storefront = process.env.MOSAIC_COMMERCE_TEST_STOREFRONT === "true";
 const appMarkets = process.env.MOSAIC_COMMERCE_TEST_APP_MARKETS === "true";
 assert(!appMarkets || federated, "Market acceptance requires the independent Mock");
+const adminPreview = process.env.MOSAIC_COMMERCE_TEST_ADMIN_PREVIEW === "true";
 const transactionEngine = process.env.MOSAIC_COMMERCE_TEST_TRANSACTION_ENGINE === "true";
 assert(!transactionEngine || federated, "Transaction engine acceptance requires the independent Mock");
 assert(!storefront || federated, "The buyer storefront requires the independent Mock");
@@ -91,7 +92,7 @@ const images = Object.fromEntries(roles.map(role => {
     const key = "MOSAIC_COMMERCE_TEST_IMAGE_" + role.toUpperCase().replaceAll("-", "_");
     return [role, { image: process.env[key] || `mosaic-base/${role}:local`, pull_policy: "never" }];
 }));
-if (esmappHistory) images.admin.environment = { MOSAIC_ORDER_WORKSPACE_PREVIEW: "esmapp" };
+if (esmappHistory || adminPreview) images.admin.environment = { MOSAIC_ORDER_WORKSPACE_PREVIEW: "esmapp" };
 const overlay = join(dir, "images.json");
 const subnet = process.env.MOSAIC_COMMERCE_TEST_SUBNET;
 await writeFile(overlay, JSON.stringify({ services: images,
@@ -927,9 +928,12 @@ try {
 
     const readerAccount = "commerce-reader";
     const readerId = String((await platform("register", "POST", { account: readerAccount, password })).id);
+    const marketAccount = "market-reader";
+    const marketId = adminPreview ? String((await platform("register", "POST", { account: marketAccount, password })).id) : undefined;
     env.MOSAIC_COMMERCE_APPS = JSON.stringify([
         { appKey: "demo", realmKey: "default-client", publicOrigin: portal, adminIds: [adminId, readerId], serviceKeys: ["commerce-consumer"] },
-        { appKey: "other", realmKey: "elsewhere", publicOrigin: portal, adminIds: [], serviceKeys: [] },
+        { appKey: adminPreview ? "market" : "other", realmKey: "elsewhere", publicOrigin: portal,
+            adminIds: marketId ? [adminId, marketId] : [], serviceKeys: [] },
     ]);
     await compose("up", "-d", "--no-build", "--wait", "--wait-timeout", "60", "order-service");
     await compose("exec", "-T", "order-service", "node", "-e", `
@@ -983,7 +987,12 @@ try {
     await platform("system/services", "POST", { key: "commerce-ungranted", name: "Commerce ungranted",
         baseUrl: "http://order-service:8104", enabled: true, trustLevel: "first-party", entryType: "none", grants: [] });
     const embed = (await platform("auth/embed/order-service/session", "POST", {})).token;
-    if (federated) {
+    if (adminPreview) {
+        browser = await chromium.launch({ channel: process.env.MOSAIC_COMMERCE_BROWSER || "msedge", headless: true });
+        const { verifyAdminPreview } = await import("./verify-admin-preview.mjs");
+        await verifyAdminPreview({ core, http, platform, adminOrigin, browser, embed, password, project,
+            operators: [{ app: "demo", account: readerAccount, id: readerId }, { app: "market", account: marketAccount, id: marketId }] });
+    } else if (federated) {
         await verifyFederated(embed, registration, readerAccount, readerId, adminId);
     } else {
     await http(core, apiRoot + "/provider-connections", { token: embed, method: "POST",

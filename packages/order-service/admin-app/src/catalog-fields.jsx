@@ -130,8 +130,8 @@ function referencePreview(candidates, reference, type) {
   };
 }
 
-function SharedReferencePreview({ result, t, id }) {
-  return <div id={id} role="status" className="grid min-w-0 gap-1 rounded-md border bg-muted/30 px-3 py-2 text-sm">
+function SharedReferencePreview({ result, t }) {
+  return <div role="status" className="grid min-w-0 gap-1 rounded-md border bg-muted/30 px-3 py-2 text-sm">
     {result.pending ? <span className="text-muted-foreground">{t("正在读取引用文案", "Loading referenced value")}</span> :
       result.failed || result.value === undefined ? <div className="flex flex-wrap items-center justify-between gap-2 text-destructive">
         <span>{t("此共享字段不可用", "Shared field unavailable")}</span>
@@ -143,7 +143,7 @@ function SharedReferencePreview({ result, t, id }) {
   </div>;
 }
 
-function ProductMetadataReference({ api, field, locale, locales, initial, name, t, id }) {
+function ProductMetadataReference({ api, field, locale, locales, initial, name, t, id, ...fieldAttributes }) {
   const [open, setOpen] = useState(false);
   const [reference, setReference] = useState(initial?.scope === "shared" ? { ...initial, kind: "ref" } : null);
   const [literal, setLiteral] = useState(initial == null || typeof initial === "object" ? "" : String(initial));
@@ -154,19 +154,19 @@ function ProductMetadataReference({ api, field, locale, locales, initial, name, 
     <div className="grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-1">
       <input type="hidden" name={name} value={reference ? `${reference.group}/${reference.field}` : ""} />
       {reference ? <div className="grid min-w-0 gap-1">
-        <SharedReferencePreview {...{ id, t }} result={preview} />
+        <SharedReferencePreview t={t} result={preview} />
         <span className="break-all text-xs text-muted-foreground">{reference.group}/{reference.field}</span>
       </div> :
         field.type === "boolean" ? <>
           <input type="hidden" name={literalName} value={literal} />
-          <Choice id={id} value={literal || "unset"} onValueChange={value => setLiteral(value === "unset" ? "" : value)} options={[
+          <Choice id={id} {...fieldAttributes} value={literal || "unset"} onValueChange={value => setLiteral(value === "unset" ? "" : value)} options={[
             { value: "unset", label: t("未填写", "Unspecified") }, { value: "true", label: t("是", "Yes") },
             { value: "false", label: t("否", "No") },
           ]} />
-        </> : <ContentScalarInput Input={Input} id={id} name={literalName} fieldType={field.type} limit={4000}
+        </> : <ContentScalarInput Input={Input} id={id} {...fieldAttributes} name={literalName} fieldType={field.type} limit={4000}
           value={literal} onChange={event => setLiteral(event.target.value)} />}
       <div className="actions">
-        <PopoverTrigger type="button" className={buttonVariants({ size: "icon", variant: "outline" })}
+        <PopoverTrigger type="button" {...(reference && { id, ...fieldAttributes })} className={buttonVariants({ size: "icon", variant: "outline" })}
           aria-label={reference ? t("更换共享元数据", "Replace shared metadata") : t("选择共享元数据", "Choose shared metadata")}>
           <Braces aria-hidden="true" />
         </PopoverTrigger>
@@ -202,20 +202,22 @@ function ProductMetadataDialog({ api, field, locale, locales, reference, t, onOp
   </>;
 }
 
-function ProductField({ api, field, locale, locales, presentation, t }) {
+function ProductField({ api, field, locale, locales, presentation, t, error }) {
   const name = `field:${locale}:${field.key}`;
   const value = (locale ? presentation?.localized?.[locale] : presentation?.shared)?.[field.key];
   const load = useCallback(() => loadSharedMetadataCandidates(api, locale || locales[0]), [api, locale, locales[0]]);
-  return <Field label={field.label + (locale ? ` (${locale})` : "")}>
-    {field.type === "richText" ? <ProductRichText {...{ name, t }} initial={value} /> :
-      field.type === "gallery" ? <ProductGallery {...{ name, t, load }} initial={value} /> :
+  const label = field.label + (locale ? ` (${locale})` : "");
+  return <Field label={label} error={error}>
+    {field.type === "richText" ? <ProductRichText {...{ name, t, label }} initial={value} /> :
+      field.type === "gallery" ? <ProductGallery {...{ name, t, label, load }} initial={value} /> :
       <ProductMetadataReference {...{ api, field, locale, locales, t }} name={`metadata:${locale}:${field.key}`} initial={value} />}
   </Field>;
 }
 
-export function ProductFields({ api, category, locales, presentation, t }) {
+export function ProductFields({ api, category, locales, presentation, t, fieldError }) {
   return <ContentFields fields={category.fields} locales={locales} render={(field, locale) =>
-    <ProductField {...{ api, field, locale, locales, presentation, t }} />} />;
+    <ProductField {...{ api, field, locale, locales, presentation, t }}
+      error={fieldError?.field === field.key && (fieldError.locale ?? "") === locale ? fieldError.message : undefined} />} />;
 }
 
 export function categoryPayload(category, values) {

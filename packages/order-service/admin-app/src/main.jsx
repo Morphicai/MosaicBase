@@ -43,7 +43,7 @@ async function requestIframe(path, token, method = "GET", body) {
   return fetchResult(response);
 }
 
-async function fetchResult(response) {
+export async function fetchResult(response) {
   const result = await response.json().catch(() => null);
   if (!response.ok || result?.code !== 200) {
     const error = new Error(result?.msg || `HTTP ${response.status}`);
@@ -112,7 +112,16 @@ function CatalogDialog({ title, close, busy, t, error, overlayRoot, children, co
   return <Dialog open onOpenChange={open => { if (!open && !busy) close(); }}>
     <DialogContent container={overlayRoot} className={compact ? "pointer-events-auto max-h-[85dvh] overflow-auto" : "pointer-events-auto max-h-[85dvh] w-[min(94vw,56rem)] overflow-auto"} aria-describedby={undefined}
       closeLabel={t("关闭", "Close")} closeDisabled={busy}
-      onCloseAutoFocus={event => { event.preventDefault(); opener.current?.focus(); }}>
+      onOpenAutoFocus={event => {
+        const field = event.currentTarget.querySelector('[aria-invalid="true"]');
+        if (!field) return;
+        event.preventDefault();
+        field.focus();
+      }}
+      onCloseAutoFocus={event => {
+        event.preventDefault();
+        if (!document.activeElement?.closest('[role="dialog"][data-state="open"]')) opener.current?.focus();
+      }}>
       <DialogTitle>{title}</DialogTitle>
       <Failure {...{ error, t }} />
       {children}
@@ -140,6 +149,7 @@ function Products({ api, canWrite, canManageTypes, money, t, locales, overlayRoo
   const setStatusFilter = value => route ? route.updateSearch({ productStatus: value }, { replace: true }) : setLocalStatusFilter(value);
   const [categoryConflict, setCategoryConflict] = useState(null);
   const [preview, setPreview] = useState(null);
+  const [fieldError, setFieldError] = useState(null);
   const [localCatalogTab, setLocalCatalogTab] = useState("products");
   const requestedTab = route ? route.params.get("productTab") : localCatalogTab;
   const catalogTab = ["categories", "groups", "types"].includes(requestedTab) ? requestedTab : "products";
@@ -171,17 +181,29 @@ function Products({ api, canWrite, canManageTypes, money, t, locales, overlayRoo
     return () => { active = false; };
   }, [api]);
 
-  const act = async action => {
+  const act = async (action, handleError) => {
     setBusy(true);
     setError("");
     setCategoryConflict(null);
     try { await action(); }
     catch (error) {
-      setError(error.message);
+      if (!handleError?.(error)) setError(error.message);
       if (error.details?.categoryKey && error.details.productCodes?.length) setCategoryConflict(error.details);
       if (error.status === 409) await Promise.allSettled([load(), loadCategories(), loadTypes()]);
     }
     finally { setBusy(false); }
+  };
+  const locateFieldError = (error, schema) => {
+    const { field, locale } = error.details ?? {};
+    const definition = schema?.fields.find(candidate => candidate.key === field);
+    if (!definition || (definition.localized ? !locales.includes(locale) : Boolean(locale))) return false;
+    setFieldError({ field, locale, message: error.message });
+    return true;
+  };
+  const closeProductEditor = () => {
+    setEditing(null);
+    setFieldError(null);
+    setError("");
   };
   const previewType = typeKey => {
     const next = types.find(item => item.typeKey === typeKey);
@@ -221,11 +243,19 @@ function Products({ api, canWrite, canManageTypes, money, t, locales, overlayRoo
           ...(item.categoryRevision && { categoryRevision: item.categoryRevision }),
           ...(item.typeRevision && { typeRevision: item.typeRevision }) });
         setPreview(null);
+      }, error => {
+        const category = categories.find(candidate => candidate.categoryKey === preview.categoryKey);
+        const type = types.find(candidate => candidate.typeKey === preview.typeKey);
+        if (!locateFieldError(error, type ?? category)) return false;
+        setPreview(null);
+        setEditing({ ...preview, category });
+        return true;
       })} /></CatalogDialog>}
     {channels && <CatalogDialog title={t("销售渠道", "Sales channels")} close={() => setChannels(null)} {...{ busy, t, error, overlayRoot }}><ProductChannels key={channels.productCode} item={channels} {...{ api, canWrite, money, t }}
       close={() => act(async () => { await load(); setChannels(null); })} /></CatalogDialog>}
-    {editing && <CatalogDialog title={editing.productCode ? t("编辑商品", "Edit product") : t("新建商品", "New product")} close={() => setEditing(null)} {...{ busy, t, error, overlayRoot }}><form ref={productForm} className="grid gap-3" onSubmit={event => {
+    {editing && <CatalogDialog title={editing.productCode ? t("编辑商品", "Edit product") : t("新建商品", "New product")} close={closeProductEditor} {...{ busy, t, error, overlayRoot }}><form ref={productForm} className="grid gap-3" onSubmit={event => {
         event.preventDefault();
+        setFieldError(null);
         const values = Object.fromEntries([...new FormData(event.currentTarget)].filter(([, value]) => value.trim()));
         act(async () => {
           const translations = Object.fromEntries(locales.flatMap(locale => {
@@ -247,8 +277,8 @@ function Products({ api, canWrite, canManageTypes, money, t, locales, overlayRoo
             setChannels(await api(path, "POST", input));
             await load();
           }
-          setEditing(null);
-        });
+          closeProductEditor();
+        }, error => locateFieldError(error, schema));
       }}>
         <Field label={t("商品代码", "Product code")}>
           <Input name="productCode" defaultValue={editing.productCode} disabled={Boolean(editing.productCode)} required />
@@ -266,6 +296,7 @@ function Products({ api, canWrite, canManageTypes, money, t, locales, overlayRoo
           <Choice value={editing.categoryKey ? "category:" + editing.categoryKey : "none"}
             onValueChange={value => {
               const next = categories.find(item => "category:" + item.categoryKey === value);
+              setFieldError(null);
               setEditing({ ...editing, category: next, categoryKey: next?.categoryKey ?? null,
                 typeKey: editing.productCode || editing.typeChosen ? editing.typeKey : next?.defaultTypeKey ?? (next?.fields.length ? undefined : "general"),
                 presentation: editing.typeKey ? editing.presentation : null });
@@ -285,12 +316,13 @@ function Products({ api, canWrite, canManageTypes, money, t, locales, overlayRoo
           <div className="actions">
             <Button type="button" disabled={typePreview.blocked.length > 0} onClick={() => {
               setEditing({ ...editing, typeChosen: true, typeKey: typePreview.next.typeKey, presentation: typePreview.presentation });
+              setFieldError(null);
               setTypePreview(null);
             }}>{t("应用类型", "Apply type")}</Button>
             <Button type="button" variant="outline" onClick={() => setTypePreview(null)}>{t("取消", "Cancel")}</Button>
           </div>
         </section>}
-        {schema && <ProductFields key={type?.typeKey ?? category.categoryKey} {...{ api, locales, t }} category={schema} presentation={editing.presentation} />}
+        {schema && <ProductFields key={type?.typeKey ?? category.categoryKey} {...{ api, locales, t, fieldError }} category={schema} presentation={editing.presentation} />}
         {editing.productCode ? <p>{t("购买类型", "Purchase type")} · {purchaseType[editing.purchaseType]}</p> :
           <Field label={t("购买类型", "Purchase type")}>
             <Choice value={editing.purchaseType} onValueChange={value => setEditing({ ...editing, purchaseType: value })}
@@ -305,7 +337,7 @@ function Products({ api, canWrite, canManageTypes, money, t, locales, overlayRoo
         </Field>}
         <div className="actions">
           <Button type="submit" disabled={busy}>{editing.productCode ? t("保存", "Save") : t("保存并配置渠道", "Save and configure channels")}</Button>
-          <Button type="button" variant="outline" onClick={() => setEditing(null)}>{t("取消", "Cancel")}</Button>
+          <Button type="button" variant="outline" onClick={closeProductEditor}>{t("取消", "Cancel")}</Button>
         </div>
       </form></CatalogDialog>}
         <div className="page-header">
