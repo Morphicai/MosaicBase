@@ -32,6 +32,18 @@ function Facts({ entries }) {
   </dl>;
 }
 
+export function OrderFulfillment({ order, t, children }) {
+  const scope = order.product?.fulfillmentServiceKey;
+  const status = order.fulfillment?.status;
+  return <section className={panel}>
+    <h2 className={heading}>{t("履约", "Fulfillment")}</h2>
+    <Facts entries={[[t("处理方", "Delivery handler"), scope || t("内置样例", "Built-in sample")],
+      [t("状态", "Status"), scope && order.deliveryPosition ? t("已进入业务交接", "Available to business service") : states[status] ? t(...states[status]) : status],
+      [t("交接位置", "Handoff position"), order.deliveryPosition], [t("凭据", "Receipt"), scope ? null : order.fulfillment?.receipt]]} />
+    {children}
+  </section>;
+}
+
 const filterKeys = ["orderNo", "from", "through", "currency", "connectionId", "mode", "status"];
 
 export function Orders({ api, can, i18n, orderNo, selectOrder, money, initialList, initialDetail, route, overlayRoot }) {
@@ -259,14 +271,10 @@ function OrderDetail({ api, can, i18n, orderNo, selectOrder, money, initialDetai
         {can("order:write") && order.payment && order.kind !== "subscription_renewal" &&
           <Button disabled={busy} variant="outline" onClick={() => act(() => api(path + "/sync", "POST", {}).then(() => t("已完成付款核对", "Payment check finished")))}>{t("核对付款", "Check payment")}</Button>}
       </section>
-      <section className={panel}>
-        <h2 className={heading}>{t("履约", "Fulfillment")}</h2>
-        <Facts entries={[[t("处理方", "Delivery handler"), scope || t("内置样例", "Built-in sample")],
-          [t("状态", "Status"), scope && order.deliveryPosition ? t("已进入业务交接", "Available to business service") : state(order.fulfillment?.status)],
-          [t("交接位置", "Handoff position"), order.deliveryPosition], [t("凭据", "Receipt"), scope ? null : order.fulfillment?.receipt]]} />
+      <OrderFulfillment order={order} t={t}>
         {!scope && can("order:write") && ["failed", "pending"].includes(order.fulfillment?.status) &&
           <Button variant="outline" disabled={busy} onClick={() => act(() => api(path + "/fulfillment/retry", "POST").then(() => ""))}>{t("重试履约", "Retry fulfillment")}</Button>}
-      </section>
+      </OrderFulfillment>
       <section className={panel}>
         <h2 className={heading}>{t("退款", "Refunds")}</h2>
         {order.payment?.status === "succeeded" && <p className="mb-3 text-sm">{t("可退余额", "Refundable balance")} {money({ ...order.payment, amountMinor: remaining })}</p>}

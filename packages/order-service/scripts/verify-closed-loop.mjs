@@ -69,6 +69,7 @@ const storefront = process.env.MOSAIC_COMMERCE_TEST_STOREFRONT === "true";
 const appMarkets = process.env.MOSAIC_COMMERCE_TEST_APP_MARKETS === "true";
 assert(!appMarkets || federated, "Market acceptance requires the independent Mock");
 const adminPreview = process.env.MOSAIC_COMMERCE_TEST_ADMIN_PREVIEW === "true";
+const adminWorkspace = process.env.MOSAIC_COMMERCE_TEST_ADMIN_WORKSPACE === "true";
 const transactionEngine = process.env.MOSAIC_COMMERCE_TEST_TRANSACTION_ENGINE === "true";
 assert(!transactionEngine || federated, "Transaction engine acceptance requires the independent Mock");
 assert(!storefront || federated, "The buyer storefront requires the independent Mock");
@@ -92,12 +93,13 @@ const images = Object.fromEntries(roles.map(role => {
     const key = "MOSAIC_COMMERCE_TEST_IMAGE_" + role.toUpperCase().replaceAll("-", "_");
     return [role, { image: process.env[key] || `mosaic-base/${role}:local`, pull_policy: "never" }];
 }));
-if (esmappHistory || adminPreview) images.admin.environment = { MOSAIC_ORDER_WORKSPACE_PREVIEW: "esmapp" };
+images.admin.environment = { MOSAIC_ORDER_WORKSPACE_PREVIEW: esmappHistory || adminPreview ? "esmapp" : "iframe" };
 const overlay = join(dir, "images.json");
 const subnet = process.env.MOSAIC_COMMERCE_TEST_SUBNET;
-await writeFile(overlay, JSON.stringify({ services: images,
+const writeOverlay = () => writeFile(overlay, JSON.stringify({ services: images,
     ...(subnet ? { networks: { cms: { ipam: { config: [{ subnet }] } } } } : {}),
 }));
+await writeOverlay();
 const compose = (...args) => run("docker", ["compose", "--env-file", "/dev/null", "--project-name", project,
     "-f", join(root, "docker-compose.cms.yml"), "-f", join(root, "docker-compose.commerce.yml"),
     ...(federated ? ["-f", join(root, "docker-compose.commerce-mock.yml")] : []),
@@ -169,6 +171,8 @@ async function sendMockNotification(event, valid = true) {
 const platform = (path, method, body) => http(core, "/api/" + path, { method, token: admin, body });
 const findService = async key => (await platform("system/services")).find(item => item.key === key);
 const baseline = row => ({ expectedServiceId: row.id, expectedRevision: row.configurationRevision });
+// The isolated runner shares Core's normal per-minute introspection budget across API and browser phases.
+const nextAuthWindow = () => delay(61_000);
 
 async function createBuyer(context, username = "commerce_" + randomBytes(6).toString("hex"), realm = "default-client") {
     const registration = await context.request.post(portal + `/api/auth/realms/${realm}/connections/username-password/register`, {
@@ -263,11 +267,6 @@ async function verifyFederated(embed, orderService, readerAccount, readerId, adm
     const adminApi = async (resource, method, body) => http(core, apiRoot + "/" + resource, {
         token: await adminSession(), method, body, retryAdminAuth: adminSession, retrySync: resource.endsWith("/sync"),
     });
-    const nextAuthWindow = async () => {
-        // The isolated runner shares Core's normal per-minute introspection budget across its API and browser scenarios.
-        // Let the previous batch expire before the next batch of buyer and Admin interactions.
-        await delay(61_000);
-    };
     const originalImage = (await compose("images", "-q", "order-service")).stdout.trim();
     assert.equal((await adminApi("provider-connections")).federated.length, 0);
     const { credential } = await operations("mf/identities", "POST", {
@@ -929,10 +928,15 @@ try {
     const readerAccount = "commerce-reader";
     const readerId = String((await platform("register", "POST", { account: readerAccount, password })).id);
     const marketAccount = "market-reader";
-    const marketId = adminPreview ? String((await platform("register", "POST", { account: marketAccount, password })).id) : undefined;
+    const marketId = adminPreview || adminWorkspace
+        ? String((await platform("register", "POST", { account: marketAccount, password })).id) : undefined;
+    const operatorAccount = "commerce-operator";
+    const operatorId = adminWorkspace
+        ? String((await platform("register", "POST", { account: operatorAccount, password })).id) : undefined;
     env.MOSAIC_COMMERCE_APPS = JSON.stringify([
-        { appKey: "demo", realmKey: "default-client", publicOrigin: portal, adminIds: [adminId, readerId], serviceKeys: ["commerce-consumer"] },
-        { appKey: adminPreview ? "market" : "other", realmKey: "elsewhere", publicOrigin: portal,
+        { appKey: "demo", realmKey: "default-client", publicOrigin: portal,
+            adminIds: [adminId, readerId, ...(operatorId ? [operatorId] : [])], serviceKeys: ["commerce-consumer"] },
+        { appKey: marketId ? "market" : "other", realmKey: adminWorkspace ? "market-buyers" : "elsewhere", publicOrigin: portal,
             adminIds: marketId ? [adminId, marketId] : [], serviceKeys: [] },
     ]);
     await compose("up", "-d", "--no-build", "--wait", "--wait-timeout", "60", "order-service");
@@ -950,7 +954,8 @@ try {
     const serviceKey = "order-service";
     const service = { name: "Commerce", baseUrl: "http://order-service:8104", enabled: true,
         entryType: "embed", scope: "commerce", healthPath: "/health", menuTitle: "Commerce",
-        permCodes: ["order-service:order:read", "order-service:product:read", "order-service:provider:read"], trustLevel: "first-party",
+        permCodes: ["order-service:order:read", "order-service:product:read", "order-service:provider:read", "order-service:application:write"],
+        trustLevel: "first-party",
         grants: ["auth:introspect", ...(federated ? ["shell-config:read", "commerce:provider-control"] : [])],
         gatewayTargets: { publicApi: { serviceKey: "order-service", basePath: "/public" },
             admin: { serviceKey: "order-service", basePath: "/admin" }, internal: { serviceKey: "order-service" } },
@@ -987,7 +992,18 @@ try {
     await platform("system/services", "POST", { key: "commerce-ungranted", name: "Commerce ungranted",
         baseUrl: "http://order-service:8104", enabled: true, trustLevel: "first-party", entryType: "none", grants: [] });
     const embed = (await platform("auth/embed/order-service/session", "POST", {})).token;
-    if (adminPreview) {
+    if (adminWorkspace) {
+        browser = await chromium.launch({ channel: process.env.MOSAIC_COMMERCE_BROWSER || "msedge", headless: true });
+        const { verifyAdminWorkspace } = await import("./verify-admin-workspace.mjs");
+        const switchMode = async mode => {
+            if (mode) images.admin.environment = { MOSAIC_ORDER_WORKSPACE_PREVIEW: mode };
+            else delete images.admin.environment;
+            await writeOverlay();
+            await compose("up", "-d", "--no-deps", "--no-build", "--wait", "--wait-timeout", "60", "admin");
+        };
+        await verifyAdminWorkspace({ adminOrigin, apiRoot, browser, compose, core, createBuyer, http, nextAuthWindow, password,
+            path, platform, portal, product, project, readerAccount, readerId, operatorAccount, operatorId, switchMode });
+    } else if (adminPreview) {
         browser = await chromium.launch({ channel: process.env.MOSAIC_COMMERCE_BROWSER || "msedge", headless: true });
         const { verifyAdminPreview } = await import("./verify-admin-preview.mjs");
         await verifyAdminPreview({ core, http, platform, adminOrigin, browser, embed, password, project,

@@ -8,6 +8,7 @@ import { canManageContentScope, contentMenus, contentModelsEnabled, contentScope
 import { visibleContentNavigation } from "@/lib/content-navigation";
 import { interfaceText } from "@/lib/interface-text";
 import { homeCopyPilotEnabled } from "@/lib/home-copy-pilot";
+import { orderWorkspaceEnabled } from "@/lib/order-workspace";
 
 export default async function WorkspaceLayout({ children }: { children: React.ReactNode }) {
   const [{ t, locale }, entry] = await Promise.all([dictionary(), requireAdmin()]);
@@ -40,5 +41,5 @@ export default async function WorkspaceLayout({ children }: { children: React.Re
   ));
   return <WorkspaceShell applications={applications} contentMenus={content} systemIcons={icons.status === "fulfilled" ? icons.value : {}}
     showContentCatalog={showContentCatalog} canManageContentModels={canManageContentModels} homeSettingsEnabled={homeSettingsEnabled}
-    user={entry.user} t={t} locale={locale}>{children}</WorkspaceShell>;
+    commerceEnabled={orderWorkspaceEnabled()} user={entry.user} t={t} locale={locale}>{children}</WorkspaceShell>;
 }

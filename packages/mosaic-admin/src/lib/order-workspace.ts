@@ -7,6 +7,10 @@ import { adminPlaneProxy, type EmbedSession } from "./embed";
 
 export const orderWorkspacePath = "/commerce";
 
+export function orderWorkspaceEnabled() {
+    return process.env.MOSAIC_ORDER_WORKSPACE_PREVIEW !== "iframe";
+}
+
 export async function orderWorkspaceSession(token: string) {
     const session = await core<EmbedSession>("auth/embed/order-service/session", token, "POST", {});
     if (session.entry.key !== "order-service" || session.entry.scope !== "commerce"

@@ -134,6 +134,7 @@ function Products({ api, canWrite, canManageTypes, money, t, locales, overlayRoo
   const [editing, setEditing] = useState(null);
   const [channels, setChannels] = useState(null);
   const [groups, setGroups] = useState([]);
+  const [retryCatalog, setRetryCatalog] = useState(0);
   const [editingGroup, setEditingGroup] = useState(null);
   const [types, setTypes] = useState([]);
   const [editingType, setEditingType] = useState(null);
@@ -175,11 +176,12 @@ function Products({ api, canWrite, canManageTypes, money, t, locales, overlayRoo
 
   useEffect(() => {
     let active = true;
+    setError("");
     Promise.all([api(path), api("subscription-groups"), api("product-categories"), api("product-types")]).then(([result, groupList, categoryList, typeList]) => {
       if (active) { setItems(result.items); setGroups(groupList.items); setCategories(categoryList.items); setTypes(typeList.items); }
     }, error => { if (active) setError(error.message); });
     return () => { active = false; };
-  }, [api]);
+  }, [api, retryCatalog]);
 
   const act = async (action, handleError) => {
     setBusy(true);
@@ -226,7 +228,7 @@ function Products({ api, canWrite, canManageTypes, money, t, locales, overlayRoo
     await load();
   };
   return <div className="app grid min-w-0 grid-cols-[minmax(0,1fr)] gap-4">
-    <Failure {...{ error, t }} retry={items ? undefined : () => act(load)} />
+    <Failure {...{ error, t }} retry={items ? undefined : () => setRetryCatalog(count => count + 1)} />
     {categoryConflict && <section className={panel} aria-label={t("受影响商品", "Affected products")}>
       <p className="break-words">{categoryConflict.productCodes.join("、")}</p>
       <Button type="button" variant="outline" onClick={() => {
@@ -476,10 +478,13 @@ function AppSettings({ request, token, t, onChange }) {
   const [editing, setEditing] = useState(null);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
-  const load = () => request("app-settings", token).then(result => setItems(result.items), reason => setError(reason.message));
+  const load = () => {
+    setError("");
+    return request("app-settings", token).then(result => setItems(result.items), reason => setError(reason.message));
+  };
   useEffect(() => { void load(); }, [token]);
   return <div className="app grid gap-3">
-    <Failure {...{ error, t }} />
+    <Failure {...{ error, t }} retry={items ? undefined : load} />
     {editing ? <form className={panel + " grid gap-3 sm:grid-cols-2"} onSubmit={async event => {
       event.preventDefault();
       const data = Object.fromEntries(new FormData(event.currentTarget));
@@ -583,12 +588,12 @@ export function App({ hostContext = null, route, request = requestIframe } = {})
   const api = useCallback((resource, method, body) =>
     request(`apps/${encodeURIComponent(appKey)}/${resource}`, token, method, body), [appKey, token, request]);
   useEffect(() => {
-    if (!appKey || !token) return;
+    if (view !== "products" || !appKey || !token) return;
     let active = true;
     setAppLocales([]);
     api("market-settings").then(settings => { if (active) setAppLocales(settings.locales); }).catch(() => {});
     return () => { active = false; };
-  }, [api, appKey, token]);
+  }, [api, appKey, token, view]);
   const select = (app, order) => {
     if (route) return route.select(app, order);
     const choice = { app, order };
@@ -618,7 +623,7 @@ export function App({ hostContext = null, route, request = requestIframe } = {})
         : <React.Fragment key={`${appKey}/${activeView}`}>
           {activeView === "orders" && <Orders {...{ api, can, i18n, money, route, overlayRoot: context?.overlayRoot }} orderNo={selection?.order} selectOrder={order => select(appKey, order)} />}
           {activeView === "products" && <Products {...{ api, money, t, route, locales: appLocales, overlayRoot: context?.overlayRoot }} canWrite={can("product:write")} canManageTypes={can("application:write")} />}
-          {activeView === "connections" && <div className="app"><Connections {...{ api, t }} canWrite={can("provider:write")} /></div>}
+          {activeView === "connections" && <div className="app"><Connections {...{ api, t }} canWrite={can("provider:write")} workspace={Boolean(route)} /></div>}
         </React.Fragment>}
   </>;
 }

@@ -91,7 +91,7 @@ const eventReasons = {
   lookup_unavailable: ["供应商查询暂不可用", "Provider lookup unavailable"],
 };
 
-export function Connections({ api, canWrite, t }) {
+export function Connections({ api, canWrite, t, workspace }) {
   const [data, setData] = useState(null);
   const [editing, setEditing] = useState(false);
   const [detail, setDetail] = useState(null);
@@ -109,9 +109,11 @@ export function Connections({ api, canWrite, t }) {
     <div className="page-header">
       <h1 className="text-lg font-semibold">{t("支付连接", "Payment connections")}</h1>
       <div className="actions">
-        <Button variant="link" onClick={() => window.parent.postMessage({ type: "mosaic:commerce-services" }, new URL(document.baseURI).origin)}>
+        {workspace ? <Button variant="link" asChild><a href="/services">
           {t("在 Services 管理发行", "Manage releases in Services")}
-        </Button>
+        </a></Button> : <Button variant="link" onClick={() => window.parent.postMessage({ type: "mosaic:commerce-services" }, new URL(document.baseURI).origin)}>
+          {t("在 Services 管理发行", "Manage releases in Services")}
+        </Button>}
         {canWrite && data && !editing && <Button onClick={() => setEditing(true)}>{t("新建连接", "New connection")}</Button>}
       </div>
     </div>

@@ -8,7 +8,7 @@ import {
     type EmbedEntry,
 } from "@/lib/embed";
 import { StatusPanel } from "@/components/status-panel";
-import { defaultOrderWorkspaceApp } from "@/lib/order-workspace";
+import { defaultOrderWorkspaceApp, orderWorkspaceEnabled } from "@/lib/order-workspace";
 import { EmbedHost } from "@/components/embed-host";
 export async function EmbeddedPage({
     params,
@@ -24,7 +24,6 @@ export async function EmbeddedPage({
     ]);
     const serviceKey = segments[0];
     const section = segments[1] ?? "order";
-    const childPath = "/commerce/" + section;
     if (!entry.user) return <StatusPanel t={t} />;
     let tree: EmbedEntry[];
     try {
@@ -47,12 +46,13 @@ export async function EmbeddedPage({
         ? order : undefined;
     const appKey = commerce && typeof app === "string" && /^[a-z][a-z0-9-]{0,49}$/.test(app)
         ? app : undefined;
-    if (serviceKey === "order-service" && process.env.MOSAIC_ORDER_WORKSPACE_PREVIEW === "esmapp") {
+    if (commerce && orderWorkspaceEnabled()) {
         const search = new URLSearchParams();
         for (const [key, value] of Object.entries(query)) {
             for (const entry of Array.isArray(value) ? value : value === undefined ? [] : [value]) search.append(key, entry);
         }
         if (segments.length > 2 || !["order", "product", "connection", "settings"].includes(section)) notFound();
+        const childPath = segments[1] || orderNo ? "/commerce/" + section : "/commerce";
         redirect(childPath + (search.size ? "?" + search : ""));
     }
     const iframeApp = appKey ?? (orderNo ? await defaultOrderWorkspaceApp((await sessionToken())!).catch(() => undefined) : undefined);

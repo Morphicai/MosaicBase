@@ -5,6 +5,7 @@ import { Button } from "@/components/ui/button";
 import { EntityIcon } from "@/components/ui/entity-icon";
 import { Sheet, SheetClose, SheetContent, SheetDescription, SheetHeader, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuGroup, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
@@ -13,6 +14,7 @@ import { matches } from "@mosaic-base/permission";
 import { Brand } from "./brand";
 import { Controls } from "./controls";
 import { commerceBase, CommerceRouteContext, type CommerceRouteApp } from "./commerce-navigation";
+import { commerceSections } from "@/lib/commerce-sections";
 import { DEMO_GROUPS, demoEntry } from "@/lib/demo-catalog";
 import type { AdminSelf } from "@/lib/contracts";
 import type { Dictionary } from "@/lib/dictionary";
@@ -22,7 +24,7 @@ import { allowsMessagingSection, MESSAGING_SECTIONS, messagingHref, type Messagi
 
 /** 由内容模型的定义声明的导航分组（标签已按界面语言选好）。 */
 export type ContentMenuEntry = { group: string; label: string; items: { href: string; label: string; icon?: string }[] };
-type Props = { user: AdminSelf; t: Dictionary; applications?: EmbedEntry[]; contentMenus?: ContentMenuEntry[]; systemIcons?: Record<string, string>; showContentCatalog?: boolean; canManageContentModels?: boolean; homeSettingsEnabled?: boolean; locale: string; children: React.ReactNode };
+type Props = { user: AdminSelf; t: Dictionary; applications?: EmbedEntry[]; contentMenus?: ContentMenuEntry[]; systemIcons?: Record<string, string>; showContentCatalog?: boolean; canManageContentModels?: boolean; homeSettingsEnabled?: boolean; commerceEnabled?: boolean; locale: string; children: React.ReactNode };
 type NavigationCopy = Dictionary["workspaceNav"];
 type NavItem = {
   href: string;
@@ -67,11 +69,12 @@ const NAV_GROUPS = [
   },
 ] as const satisfies readonly { label: keyof NavigationCopy["groups"]; items: readonly NavItem[] }[];
 
-export function WorkspaceShell({ applications = [], contentMenus = [], systemIcons = {}, showContentCatalog = false, canManageContentModels = false, homeSettingsEnabled = false, user, t, locale, children }: Props) {
+export function WorkspaceShell({ applications = [], contentMenus = [], systemIcons = {}, showContentCatalog = false, canManageContentModels = false, homeSettingsEnabled = false, commerceEnabled = false, user, t, locale, children }: Props) {
   const text = useInterfaceText();
   const pathname = usePathname(), router = useRouter();
   const searchParams = useSearchParams();
   const [commerceApp, setCommerceApp] = useState<CommerceRouteApp | null>(null);
+  const commerceRoute = pathname.startsWith(commerceBase + "/");
   const isDemo = pathname.startsWith("/demo");
   const fullWorkspace = pathname.startsWith("/embed/");
   const prefix = isDemo ? "/demo" : "";
@@ -139,10 +142,9 @@ export function WorkspaceShell({ applications = [], contentMenus = [], systemIco
           ? renderItem(`/embed/${entry.key}`, entry.menuTitle, entry.key === "order-service" ? ShoppingCart : Blocks, pathname.startsWith(`/embed/${entry.key}/`))
           : <p className="px-3 text-xs text-muted-foreground">{entry.menuTitle}</p>}
       </div>
-      {entry.key === "order-service" && <div className="ml-3 space-y-0.5 border-l pl-3">
-        {[
-          ["order", "订单管理"], ["product", "商品管理"], ["connection", "支付连接"], ["settings", "应用设置"],
-        ].map(([key, label]) => renderItem(`/commerce/${key}`, label, ShoppingCart, pathname === `/commerce/${key}`))}
+      {commerceEnabled && entry.key === "order-service" && entry.embedUrl && <div className="ml-3 space-y-0.5 border-l pl-3">
+        {commerceSections.filter(({ permission }) => user.perms.some(held => matches(held, `order-service:${permission}`)))
+          .map(({ key, label }) => renderItem(`/commerce/${key}`, label, ShoppingCart, pathname === `/commerce/${key}`))}
       </div>}
       {renderApplications(entry.children || [], depth + 1)}
     </div>);
@@ -236,6 +238,15 @@ export function WorkspaceShell({ applications = [], contentMenus = [], systemIco
           <p className="text-sm font-semibold">{heading}</p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
+          {commerceRoute && pathname !== commerceBase + "/settings" && commerceApp?.appKey && commerceApp.apps.length > 1 &&
+            <Select value={commerceApp.appKey} onValueChange={app => {
+              router.push(pathname + "?" + new URLSearchParams({ app }));
+            }}>
+              <SelectTrigger aria-label={locale.startsWith("zh") ? "Commerce 应用" : "Commerce application"} className="w-auto min-w-28">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>{commerceApp.apps.map(app => <SelectItem key={app} value={app}>{app}</SelectItem>)}</SelectContent>
+            </Select>}
           <Controls t={t} locale={locale} />
           <DropdownMenu>
             <DropdownMenuTrigger asChild>

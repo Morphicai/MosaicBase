@@ -54,12 +54,14 @@ export class CommerceAdminWorkspaceController {
                 const apps = await this.access.adminApplications(request);
                 const orderNo = permission === "order-service:order:read" ? selection.get("order") || null : null;
                 if (orderNo && !/^[a-f0-9-]{36}$/i.test(orderNo)) throw new BadRequestException("Invalid order number");
-                let appKey = selection.get("app");
+                const settings = target.address.pathname === "/settings";
+                let appKey = settings ? null : selection.get("app");
+                let detail: Awaited<ReturnType<CommerceOrderService["adminDetail"]>> | undefined;
                 if (!appKey && orderNo) {
                     for (const candidate of apps) {
                         await this.access.admin(candidate, request);
                         try {
-                            await this.orders.adminDetail(candidate, orderNo);
+                            detail = await this.orders.adminDetail(candidate, orderNo);
                             appKey = candidate;
                             break;
                         } catch (error) {
@@ -68,17 +70,28 @@ export class CommerceAdminWorkspaceController {
                     }
                     if (!appKey) return { kind: "not-found" };
                 }
-                appKey ||= apps[0];
-                if (!appKey) throw new NotFoundException("No authorized Commerce application");
-                await this.access.admin(appKey, request);
+                appKey ||= apps[0] ?? null;
+                if (!settings) {
+                    if (!appKey) throw new NotFoundException("No authorized Commerce application");
+                    await this.access.admin(appKey, request);
+                }
+                if (appKey && orderNo && !detail) {
+                    try {
+                        detail = await this.orders.adminDetail(appKey, orderNo);
+                    } catch (error) {
+                        if (!(error instanceof NotFoundException)) throw error;
+                    }
+                }
                 const locale = request.headers["accept-language"]?.startsWith("zh") ? "zh-CN" : "en-US";
-                // The fragment is the root of the complete Commerce application. The
-                // browser entry hydrates the existing app and uses the ESMApp request
-                // port for orders, products, connections, settings and App switching.
                 const loading = locale.startsWith("zh") ? "正在读取应用" : "Loading applications";
+                let html = `<div class="center" role="status">${loading}</div>`;
+                if (detail) {
+                    const { renderFulfillmentSummary } = await import(join(workspaceDirectory, "server/render.mjs"));
+                    html = renderFulfillmentSummary(detail, locale);
+                }
                 return {
                     kind: "rendered",
-                    html: `<div class="center" role="status">${loading}</div>`,
+                    html,
                     snapshot: {
                         locale, theme: request.headers["x-mosaic-theme"] === "dark" ? "dark" : "light",
                         appKey, commerceSelection: { app: appKey, order: orderNo },
