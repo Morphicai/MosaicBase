@@ -255,5 +255,6 @@ export async function verifyAppMarkets({ core, portal, browser, createBuyer, pla
         }
         console.log("PASS: scoped Market operator and two category defaults in Mosaic Admin");
     }
+    await Promise.all([firstContext.close(), secondContext.close()]);
     console.log(JSON.stringify({ appMarkets: evidence, pauseAndIsolation: true, renewalNo, subscriptionId: paid.subscriptionId }, null, 2));
 }

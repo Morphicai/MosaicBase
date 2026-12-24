@@ -45,9 +45,37 @@ MOSAIC_COMMERCE_TEST_TRANSACTION_ENGINE=true pnpm --filter @mosaic-base/order-se
 
 脚本留有等待 Core 认证限频恢复的间隔。多组并发前先确认 Docker 有足够的网络地址和资源。失败环境按脚本输出的项目名检查，避免误操作预览工程。
 
+## 2026-12-24 Dev 与 Commerce 本地集成
+
+Dev 首先合入本地 `main`（`9224332d`），Core、Admin、Site Kit 定向测试及四个生产构建通过，浏览器菜单验收覆盖三种权限场景。Commerce 在该基线上独立评审，冻结安装、权限对账和生产构建通过。Commerce 候选测试结果为 Core 278 项通过、7 项跳过，订单服务 72、Admin 141、Site Kit 182、买家 SDK 6、内容引擎 7 项通过。
+
+隔离 Compose 验收记录（订单服务最终镜像补入默认 iframe 导航修复，双 App 和通用 MF 在最终镜像上复跑）：
+
+| 场景 | 项目 | 结果 |
+| --- | --- | --- |
+| 自管业务交易 | `commerce-check-d24de163` | 付款、发券进程退出与恢复、并发重放幂等、退款及季度订阅通过 |
+| P4 商品内容 | `commerce-check-de75916c` | 共享元数据、分类、洁牙卡支付与履约、双语发布、下架、原单部分退款通过 |
+| 双 App | `commerce-check-435ca94a` | 最终订单镜像复跑，三币种原单退款、跨 App 隔离、续费恢复、受限运营、分类默认类型、双语发布与旧订单快照通过 |
+| 买家店铺 | `commerce-check-6cab569e` | 登录返回、丢失建单响应、恢复结账、唯一交接、月/季/年订阅、主题与语言、店铺停用通过 |
+| 通用 MF | `commerce-check-9e163cf1` | 买家网关故障恢复、独立 Node MF、原单付款与部分退款、默认 iframe 的连接诊断及价格复核、订阅取消重试、发行 1.0.0 → 1.0.1 → 1.0.0 与原交易一致性通过 |
+
+本机 Linux ARM64 验收镜像标识（image ID 的前 12 位）如下。发布时需记录实际部署的镜像摘要和源码 SHA。
+
+| 服务 | `mosaic-local/` 下的镜像标签 | Image ID |
+| --- | --- | --- |
+| Core | `core:final-dev-commerce-20261224` | `ee93c14b5832` |
+| Admin | `admin:dev-commerce-20261224` | `79c9f47776a3` |
+| Portal | `portal:dev-commerce-20261224` | `35e73f524ac9` |
+| Default Site | `default-site:dev-commerce-20261224` | `e86e329a0072` |
+| Order | `order-service:dev-commerce-20261224`（首次） | `788fa6c4a356` |
+| Order | `order-service:final-dev-commerce-20261224` | `6632dc99bc9c` |
+| Mock | `commerce-provider-mock:dev-commerce-20261224` | `6b33d990dca6` |
+
+五项已完成 Commerce 变更已同步正式规范并归档。P4 保留 16/21，Paddle 保留 8/22，两项 strict 校验通过。全量 strict 的既有 `identity-source-method-application` 变更需要保留 Feishu Web 的两条邮箱授权场景，该问题已在 Dev 基线上复现。
+
 ## 接手待办
 
-1. **从交付分支评审。** 本次交付在 `delivery/commerce-p4-handoff`，分支基于 `2b4f650d`。使用包含本交接文档的提交构建和评审。上面的预览镜像来自验收时的源码工作区，镜像标签与源码提交分别记录。
+1. **部署并核对共享 Dev 的集成版本。** 在本地集成通过后按 [项目路线图](../../../ROADMAP.md#phases-and-completion-criteria) 验收共享 Dev，记录源码 SHA 与镜像摘要。上面的旧预览镜像来自 P4 原交付工作区。
 2. **完成预览登录后冒烟。** 使用已有授权账号执行上面的只读清单，记录两种账号的 App 可见范围和页面结果。
 3. **关闭 OpenSpec 原始条目后再归档。** 3.1、3.2 和 P0–P4 已记录验收。第 1、2 节的证据映射见 [验收对照](tasks.md#交接验收对照)。对剩余边界补专项证据，再同步正式 spec 并归档。
 4. **独立后续工作。** Paddle 沙箱仍是支付供应商验收项。纯客户端挂载属于单独架构评估。网关断线恢复专项需要单独复验。三者不属于本轮 Mock 交付闭环。

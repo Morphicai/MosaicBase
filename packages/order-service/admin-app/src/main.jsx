@@ -499,6 +499,7 @@ export function App({ hostContext = null, route, request = requestIframe } = {})
   });
   const [appLocales, setAppLocales] = useState([]);
   const [iframeSelection, setSelection] = useState(null);
+  const [iframeView, setIframeView] = useState("orders");
   const [loadError, setLoadError] = useState("");
   const [reload, setReload] = useState(0);
   const pathView = pathname => ({
@@ -507,7 +508,7 @@ export function App({ hostContext = null, route, request = requestIframe } = {})
     "/connection": "connections",
     "/settings": "settings",
   }[pathname] || "orders");
-  const view = pathView(route?.pathname);
+  const view = route ? pathView(route.pathname) : iframeView;
   const selection = route?.selection ?? iframeSelection;
   const selectionRef = useRef(null);
   const token = context?.token;
@@ -571,6 +572,14 @@ export function App({ hostContext = null, route, request = requestIframe } = {})
   if (!apps) return <div className="app"><LoadingRows label={t("正在读取应用", "Loading applications")} /></div>;
   if (!activeView || (!apps.length && !can("application:write"))) return <div className="app" role="alert">{t("没有已授权的应用", "No authorized applications")}</div>;
   return <>
+      {!route && <nav className="app flex flex-wrap gap-2" aria-label={t("Commerce 导航", "Commerce navigation")}>
+        {Object.keys(permissions).filter(key => can(permissions[key])).map(key => <Button key={key} type="button"
+          variant={activeView === key ? "default" : "outline"} aria-pressed={activeView === key}
+          onClick={() => {
+            if (key !== "orders" && selection?.order) select(appKey, null);
+            setIframeView(key);
+          }}>{labels[key]}</Button>)}
+      </nav>}
       {activeView === "settings" ? <AppSettings {...{ request, token, t }} onChange={() => setReload(value => value + 1)} /> :
       !apps.includes(appKey) || selection?.order && !can("order:read")
         ? <div className="app" role="alert">{t("无权查看此应用或订单", "Application or order access denied")}</div>
