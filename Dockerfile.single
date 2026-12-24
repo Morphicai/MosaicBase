@@ -46,7 +46,7 @@ RUN --mount=type=cache,id=pnpm-store,target=/pnpm/store \
     pnpm install --frozen-lockfile --store-dir=/pnpm/store --network-concurrency 8 --fetch-timeout 120000 --fetch-retries 5 \
     --filter @mosaic-base/core... --filter @mosaic-base/brand... --filter @mosaic-base/cache-contract... --filter @mosaic-base/cache-redis... --filter @mosaic-base/common... \
     --filter @mosaic-base/database-config... --filter @mosaic-base/permission... --filter @mosaic-base/platform-permissions... --filter @mosaic-base/site-contract... \
-    --filter @mosaic-base/auth-sdk... --filter @mosaic-base/auth-ui... --filter @mosaic-base/client-sdk... \
+    --filter @mosaic-base/auth-sdk... --filter @mosaic-base/auth-ui... --filter @mosaic-base/client-sdk... --filter @mosaic-base/commerce-web-sdk... \
     --filter @mosaic-base/portal... --filter @mosaic-base/admin... --filter @mosaic-base/auth-provider-contract... --filter @mosaic-base/notes-example... \
     --filter @mosaic-base/default-site...
 
