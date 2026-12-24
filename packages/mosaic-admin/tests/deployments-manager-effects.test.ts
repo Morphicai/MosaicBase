@@ -131,7 +131,7 @@ test("deploy dialog: REPO_PREVIEW_STALE discards the old SHA, drops command reus
     const target = { targetId: "1", name: "prod-target", state: "active", lastProbeOk: true } as never;
     const deployBodies: { expectedCommitSha?: string; clientCommandId?: string }[] = [];
     let previewCalls = 0;
-    const calls = await mount(dom, (url, init) => {
+    await mount(dom, (url, init) => {
       if (url.endsWith("/apps/from-repository/preview")) { previewCalls += 1; return ok({ commitSha: previewCalls === 1 ? "b".repeat(40) : "c".repeat(40), manifestDigest: "digest-1", manifest: {}, domainConflicts: [] }); }
       if (url.endsWith("/pull-access?targetId=1")) return ok({ state: "not-managed", repositoryId: null });
       if (url.endsWith("/origin-preview")) return originOk(init, ["seven.example.test"]);
@@ -583,12 +583,10 @@ test("sync adopts D2 with changed domains: the D1 origin preview is discarded an
     const originBodies: { envName: string; targetId: string }[] = [];
     const deployBodies: { manifestDigest: string; envName: string }[] = [];
     let appsReads = 0;
-    let previewCalls = 0;
     await mount(dom, (url, init) => {
       if (url.endsWith("/pull-access?targetId=1")) return ok({ state: "not-managed", repositoryId: null });
       if (url.endsWith("/apps/7/integration")) return ok([]);
       if (url.endsWith("/apps/from-repository/preview")) {
-        previewCalls += 1;
         return ok({ commitSha: "b".repeat(40), manifestDigest: "digest-tip", manifest: {}, domainConflicts: [] });
       }
       if (url.endsWith("/apps/7/manifest/sync") && init?.method === "POST") {
@@ -644,7 +642,6 @@ test("sync adopts D2 that removed the selected environment: the selection is dis
   try {
     const { initial } = staleFixture();
     initial.apps[0] = { ...initial.apps[0], manifest: { ...initial.apps[0].manifest, domains: { prod: ["seven.example.test"], staging: ["stage.example.test"] } } } as never;
-    const d1 = "digest-old";
     const d2 = "digest-new-no-prod";
     const syncBodies: { expectedManifestDigest: string }[] = [];
     const originBodies: { envName: string }[] = [];
@@ -703,7 +700,6 @@ test("origin preview refused because the declaration moved (D1 shown, D2 stored)
   const dom = await installAdminDom("http://localhost/deployments?app=7&env=prod");
   try {
     const { initial } = staleFixture();
-    const d1 = "digest-old";
     const d2 = "digest-other-session-d2";
     const deployBodies: { manifestDigest: string }[] = [];
     const previewBodies: { repositoryId: string; branch: string }[] = [];
@@ -1341,7 +1337,7 @@ test("repository A branches hang, the user switches to B, then A resolves: B is 
 test("a healthy Target whose SHA was never recorded says so instead of claiming it was never healthy", async () => {
   const dom = await installAdminDom("http://localhost/deployments?app=7&env=prod");
   try {
-    const { app, initial } = staleFixture();
+    const { initial } = staleFixture();
     const base = { supplierAppId: null, supplierDeploymentRef: null, manifestDigest: null, supplierConsoleUrl: null, failureSummary: null,
       resolvedUrl: null, stateRaw: null, checkedAt: null, isStale: false, isDeploying: false, startedBy: null, createdAt: "2026-12-14T00:00:00.000Z" };
     const deployments = [
