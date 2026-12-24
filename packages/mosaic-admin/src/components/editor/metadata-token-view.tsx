@@ -6,7 +6,6 @@ import { closeHistory } from "@tiptap/pm/history";
 import { isTranslationReference, type MetadataReference, type TranslationReference } from "@mosaic-base/site-contract";
 import { MetadataPicker } from "@/components/editor/metadata-picker";
 import { MetadataReferenceActions } from "@/components/editor/metadata-reference-actions";
-import { useInterfaceText } from "@/components/providers";
 import { isMetadataReference, referenceLabel, type ReferenceTarget } from "@/lib/content-references";
 import { useMetadataProjection } from "@/lib/metadata-references-client";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
@@ -67,7 +66,6 @@ export function MetadataTokenPreviews({ editor, target, disabled, children }: {
 }
 
 export function MetadataTokenView({ node, editor, getPos }: NodeViewProps) {
-  const t = useInterfaceText();
   const { target, values, pending, disabled } = useContext(TokenContext);
   const [pickerOpen, setPickerOpen] = useState(false);
   const { name: type } = node.type;

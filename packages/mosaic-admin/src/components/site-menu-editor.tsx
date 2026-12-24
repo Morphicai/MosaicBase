@@ -44,7 +44,7 @@ export function SiteMenuEditor({ initial, revision, canWrite, locale, languages 
         event.preventDefault();
         if (disabled || notice === "conflict") return;
         let items: SiteMenuItem[];
-        try { items = parseSiteMenuItems(rows.map(({ id, ...item }) => item)); }
+        try { items = parseSiteMenuItems(rows.map(({ id: _id, ...item }) => item)); }
         catch { setNotice("invalid"); return; }
         setSaving(true);
         setNotice(undefined);

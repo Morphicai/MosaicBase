@@ -108,7 +108,7 @@ export function UsersManager({ initial, roles, currentUserId, isSuperAdmin, canW
 
   async function request(url: string, options: RequestInit = {}, kind: "create" | "update" | "status" | "reset" | "delete" = "update") {
     setError(""); setNotice("");
-    const response = await fetch(url, { ...options, headers: { "Content-Type": "application/json", ...(options.headers || {}) } });
+    const response = await fetch(url, { ...options, headers: { "Content-Type": "application/json", ...options.headers } });
     const payload = await response.json().catch(() => ({}));
     if (!response.ok) throw new Error(payload.message || payload.error || `${kind} failed`);
     return payload;

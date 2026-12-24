@@ -1,8 +1,8 @@
 import { Metadata } from "next";
-import { Activity, Clock, DatabaseBackup, History, Plus, RefreshCw, RotateCw, ScanSearch, Wrench } from "lucide-react";
+import { Clock, DatabaseBackup, Plus, RefreshCw, RotateCw, ScanSearch, Wrench } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardContent } from "@/components/ui/card";
 import { DemoBadge, LegacyNote } from "@/components/demo-core";
 
 export const metadata: Metadata = { title: "系统" };

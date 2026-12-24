@@ -37,7 +37,7 @@ export function DataTable({ head, children }: { head: string[]; children: React.
       <Table>
         <TableHeader>
           <TableRow>
-            {head.map((h, i) => (
+            {head.map((h) => (
               <TableHead key={h} className="whitespace-nowrap">{h}</TableHead>
             ))}
           </TableRow>

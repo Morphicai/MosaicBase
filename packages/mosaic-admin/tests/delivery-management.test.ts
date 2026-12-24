@@ -66,7 +66,7 @@ test("syncs a managed declaration only with a full commit SHA and the current di
 test("repository preview returns the declaration digest beside the commit for the deploy pre-check", async t => {
   const route = "deploy/apps/from-repository/preview";
   const data = { commitSha: "c".repeat(40), manifestDigest: "d".repeat(64), manifest: { name: "sample" }, domainConflicts: [], manifestYaml: "name: sample" };
-  const mock = t.mock.method(globalThis, "fetch", async () => Response.json({ code: 200, data }));
+  t.mock.method(globalThis, "fetch", async () => Response.json({ code: 200, data }));
   const response = await deployManagement(request(route, "POST", { repositoryId: repository, branch: "main" }), route, write, token, origin);
   assert.deepEqual(await response.json(), data);
 });

@@ -189,10 +189,6 @@ function stringField(value: unknown, max: number) {
   if (typeof value !== "string" || !value.trim() || value.length > max) throw new CoreError("validation", 400);
   return value.trim();
 }
-function optionalString(value: unknown, max: number) {
-  if (value === undefined || value === null || value === "") return undefined;
-  return stringField(value, max);
-}
 function nameField(value: unknown) {
   const name = stringField(value, 64);
   if (!nameRe.test(name)) throw new CoreError("validation", 400);
@@ -340,11 +336,11 @@ function integrationView(value: unknown): IntegrationRow {
     approvalDeploymentId: typeof row.approvalDeploymentId === "string" && new RegExp(`^${id}$`).test(row.approvalDeploymentId) ? row.approvalDeploymentId : null,
     domainsApproved: (row.domainsApproved && typeof row.domainsApproved === "object" ? row.domainsApproved : {}) as Record<string, string[]>,
     declaredDomains: (row.declaredDomains && typeof row.declaredDomains === "object" ? row.declaredDomains : {}) as Record<string, string[]>,
-    pendingReason: pending
-      ? {
-          ...(Array.isArray(pending.domainsAdded) ? { domainsAdded: stringArray(pending.domainsAdded, 200) } : {}),
-        }
-      : null,
+    pendingReason: pending && (
+      Array.isArray(pending.domainsAdded)
+        ? { domainsAdded: stringArray(pending.domainsAdded, 200) }
+        : {}
+    ),
     deployedDigest: typeof row.deployedDigest === "string" ? row.deployedDigest : null,
     approvedBy: row.approvedBy == null ? null : String(row.approvedBy),
     approvedAt: typeof row.approvedAt === "string" ? row.approvedAt : null,
@@ -506,6 +502,7 @@ export async function deployManagement(request: Request, route: string, user: { 
     else if (route.startsWith("deploy/apps/from-repository")) {
       const repositoryId = stringField(input.repositoryId, 36);
       const branch = stringField(input.branch, 255);
+      // oxlint-disable-next-line no-control-regex -- Reject C0 controls and DEL in branch names.
       if (!/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/.test(repositoryId) || /[\s\x00-\x1f\x7f]/.test(branch))
         throw new CoreError("validation", 400);
       body = { repositoryId, branch };

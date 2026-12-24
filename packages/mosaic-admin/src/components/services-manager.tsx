@@ -1,5 +1,4 @@
 "use client";
-import { Checkbox } from "@/components/ui/checkbox";
 import { FederationManager } from './federation-manager';
 import { ApplicationDeclarationDetails } from './application-declarations-manager';
 import { useInterfaceText } from "@/components/providers";
@@ -266,7 +265,7 @@ export function ServicesManager({
                     setData(next);
                     setPollError(false);
                 }
-            } catch (e) {
+            } catch {
                 if (
                     active &&
                     generation === generationRef.current &&

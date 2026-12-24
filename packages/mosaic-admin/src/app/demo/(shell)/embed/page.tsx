@@ -1,5 +1,5 @@
 import { Metadata } from "next";
-import { CircleCheck, CircleOff, PlugZap, RotateCw, X } from "lucide-react";
+import { CircleCheck, CircleOff, PlugZap, RotateCw } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -7,11 +7,6 @@ import { DemoBadge, LegacyNote } from "@/components/demo-core";
 import { demoEmbedServices } from "@/lib/demo-data";
 
 export const metadata: Metadata = { title: "子应用" };
-
-const states = [
-  { key: "ok", label: "正常", variant: "default" as const, desc: "嵌入连接正常" },
-  { key: "degraded", label: "异常", variant: "destructive" as const, desc: "嵌入失败或 manifest 拉取不到" },
-];
 
 export default function DemoEmbed() {
   const ok = demoEmbedServices.filter(s => s.health === "ok");

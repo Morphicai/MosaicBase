@@ -26,7 +26,7 @@ import type { SecretBindingView } from "@/lib/secrets-management";
 import { DEFAULT_MESSAGING_SECTION, MESSAGING_SECTIONS, messagingHref, type MessagingSection } from "@/lib/messaging-navigation";
 import { formatMessagingCode, parseMessagingCode, type DirectMessage } from "@/lib/messaging-code";
 import type {
-  messagingWorkspace, MessageConnection, MessageDriver, MessageField, MessageDirectRoute, MessageRecord,
+  messagingWorkspace, MessageConnection, MessageDriver, MessageField, MessageRecord,
 } from "@/lib/messaging-management";
 
 type Workspace = Awaited<ReturnType<typeof messagingWorkspace>>;
