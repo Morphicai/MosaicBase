@@ -17,36 +17,36 @@
     "order": {
       "purpose": "Order queries, creation and payment status",
       "actions": {
-        "read": { "source": "derived" },
-        "write": { "source": "derived" }
+        "read": { "source": "explicit" },
+        "write": { "source": "explicit" }
       }
     },
     "refund": {
       "purpose": "Request refunds on confirmed original payments",
       "actions": {
-        "write": { "source": "derived" }
+        "write": { "source": "explicit" }
       }
     },
     "subscription": {
       "purpose": "Schedule cancellation on the original subscription",
-      "actions": { "cancel": { "source": "derived" } }
+      "actions": { "cancel": { "source": "explicit" } }
     },
     "provider": {
       "purpose": "Payment connections",
       "actions": {
-        "read": { "source": "derived" },
-        "write": { "source": "derived" }
+        "read": { "source": "explicit" },
+        "write": { "source": "explicit" }
       }
     },
     "application": {
       "purpose": "Configure registered Commerce applications",
-      "actions": { "write": { "source": "derived" } }
+      "actions": { "write": { "source": "explicit" } }
     },
     "product": {
       "purpose": "Product catalog and listing status",
       "actions": {
-        "read": { "source": "derived" },
-        "write": { "source": "derived" }
+        "read": { "source": "explicit" },
+        "write": { "source": "explicit" }
       }
     }
   },

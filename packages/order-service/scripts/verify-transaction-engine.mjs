@@ -1,11 +1,14 @@
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
+import { execFile } from "node:child_process";
 import { join } from "node:path";
 import { randomUUID } from "node:crypto";
 import { setTimeout as delay } from "node:timers/promises";
+import { promisify } from "node:util";
 import { MosaicServiceClient } from "@mosaic-base/server-sdk";
 import { CommerceServiceSdk } from "../../commerce-server-sdk/dist/index.js";
 import { CommerceBuyerSdk } from "../../commerce-web-sdk/dist/index.js";
+
+const run = promisify(execFile);
 
 export async function verifyTransactionEngine({ core, portal, context, cookie, identity, serviceSdk, adminApi, dir, revokeDraftGrant, restoreDraftGrant, nextAuthWindow }) {
     const service = new CommerceServiceSdk(new MosaicServiceClient({ gatewayUrl: core, sdk: serviceSdk }), "demo");
@@ -28,20 +31,23 @@ export async function verifyTransactionEngine({ core, portal, context, cookie, i
     let fulfillmentCursor;
     let refundCursor;
     const voucherLedger = join(dir, "business-vouchers.sqlite");
-    function issueVoucher(orderNo, kind) {
-        return JSON.parse(execFileSync(process.execPath, ["--no-warnings", "-e", `
+    async function issueVoucher(orderNo, kind, interruptBeforeReport = false) {
+        const { stdout } = await run(process.execPath, ["--no-warnings", "-e", `
             const { DatabaseSync } = require("node:sqlite");
-            const [path, orderNo, kind] = process.argv.slice(1);
+            const [path, orderNo, kind, interrupt] = process.argv.slice(1);
             const db = new DatabaseSync(path);
+            db.exec("PRAGMA busy_timeout = 5000");
             db.exec("CREATE TABLE IF NOT EXISTS voucher (order_no TEXT PRIMARY KEY, receipt TEXT NOT NULL)");
             const issued = db.prepare("INSERT OR IGNORE INTO voucher VALUES (?, ?)").run(orderNo, kind + ":" + orderNo).changes;
             const { receipt } = db.prepare("SELECT receipt FROM voucher WHERE order_no = ?").get(orderNo);
-            console.log(JSON.stringify({ issued, receipt }));
             db.close();
-        `, voucherLedger, orderNo, kind], { encoding: "utf8" }));
+            console.log(JSON.stringify({ issued, receipt }));
+            if (interrupt === "true") process.exitCode = 17;
+        `, voucherLedger, orderNo, kind, String(interruptBeforeReport)]);
+        return JSON.parse(stdout);
     }
     const evidence = [];
-    for (const item of catalog) {
+    for (const [index, item] of catalog.entries()) {
         // This is the business application's own catalog and fulfillment policy.
         const extension = { [item.kind]: { version: 1, data: { label: item.name, ruleRef: item.productCode }, buyerFields: ["label"] } };
         const input = {
@@ -56,12 +62,23 @@ export async function verifyTransactionEngine({ core, portal, context, cookie, i
         assert.equal(quote.amountMinor, item.amountMinor);
         assert.deepEqual(quote.orderExtensions, { [item.kind]: { version: 1, data: { label: item.name } } });
 
-        const order = await browserSdk.confirmTransaction(draft.quoteId);
+        const [order, concurrentOrder] = await Promise.all([
+            browserSdk.confirmTransaction(draft.quoteId), browserSdk.confirmTransaction(draft.quoteId),
+        ]);
+        assert.equal(order.status, "pending");
+        assert.equal(concurrentOrder.orderNo, order.orderNo);
         assert.equal((await browserSdk.confirmTransaction(draft.quoteId)).orderNo, order.orderNo);
+        if (index === 0) {
+            const orderPath = `/api/commerce/v1/apps/demo/orders/${order.orderNo}`;
+            assert.equal((await fetch(portal + orderPath, { redirect: "manual" })).status, 401);
+            assert.equal((await context.request.get(portal + orderPath.replace("/demo/", "/other/"), { headers })).status(), 403);
+        }
         const payment = await browserSdk.startPayment(order.orderNo);
         assert.equal(payment.order.status, "paid");
         const captured = await service.getOrder(order.orderNo);
         assert.equal(captured.payment.status, "succeeded");
+        assert.equal(captured.payments.length, 1);
+        assert.equal(captured.fulfillment.status, "pending");
         assert.deepEqual(captured.extensions, extension);
 
         const handoff = await service.listFulfillments(fulfillmentCursor);
@@ -70,12 +87,27 @@ export async function verifyTransactionEngine({ core, portal, context, cookie, i
         const task = handoff.items.find(row => row.orderNo === order.orderNo);
         assert(task);
         // The issuer process exits after committing but before Commerce gets a report.
-        const first = issueVoucher(task.orderNo, item.kind);
-        assert.equal(first.issued, 1);
-        const restarted = issueVoucher(task.orderNo, item.kind);
-        assert.deepEqual(restarted, { issued: 0, receipt: first.receipt });
-        assert.equal((await service.reportFulfillment(task.orderNo, restarted.receipt)).status, "succeeded");
-        assert.equal((await service.reportFulfillment(task.orderNo, restarted.receipt)).attempts, 1);
+        const receipt = `${item.kind}:${task.orderNo}`;
+        await assert.rejects(() => issueVoucher(task.orderNo, item.kind, true), error => {
+            assert.equal(error.code, 17);
+            assert.deepEqual(JSON.parse(error.stdout), { issued: 1, receipt });
+            return true;
+        });
+        assert.equal((await service.getOrder(order.orderNo)).fulfillment.status, "pending");
+        assert.deepEqual(await service.listFulfillments(fulfillmentCursor), handoff);
+
+        const restarted = await Promise.all(Array.from({ length: 2 }, async () => {
+            const voucher = await issueVoucher(task.orderNo, item.kind);
+            assert.deepEqual(voucher, { issued: 0, receipt });
+            return service.reportFulfillment(task.orderNo, voucher.receipt);
+        }));
+        assert.equal(restarted[0].status, "succeeded");
+        assert.equal(restarted[0].attempts, 1);
+        assert.deepEqual(restarted[1], restarted[0]);
+        assert.deepEqual(await service.reportFulfillment(task.orderNo, receipt), restarted[0]);
+        const { items: events } = await adminApi(`orders/${order.orderNo}/events`);
+        const fulfillmentSuccessEvents = events.filter(event => event.type === "fulfillment_succeeded").length;
+        assert.equal(fulfillmentSuccessEvents, 1);
         fulfillmentCursor = handoff.nextCursor;
 
         const refundInput = { requestId: randomUUID(), amountMinor: 200, reason: "Partial business refund" };
@@ -99,7 +131,9 @@ export async function verifyTransactionEngine({ core, portal, context, cookie, i
         assert.equal(staff.status, "paid");
         assert.deepEqual(staff.extensions, extension);
         evidence.push({ productCode: item.productCode, orderNo: order.orderNo, paymentId: captured.payment.paymentId,
-            amountMinor: captured.amountMinor, refundId: refund.refundId, refundMinor: 200 });
+            amountMinor: captured.amountMinor, paymentAttempts: captured.payments.length,
+            fulfillmentAttempts: restarted[0].attempts, fulfillmentSuccessEvents, voucherWrites: 1,
+            refundId: refund.refundId, refundMinor: 200 });
     }
     console.log("PASS: dental and campaign purchases, handoff replay and original partial refunds");
     await nextAuthWindow();

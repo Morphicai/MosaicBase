@@ -14,7 +14,6 @@ import { ApplicationDiscoveryService, DEPLOYMENT_IDENTITY_HEADER, digestDeployme
 import { ServiceRegistryEntity } from "../../service-registry.entity";
 import { ServiceRegistryService } from "../../service-registry.service";
 import { ServiceEventEntity } from "../../entities/service-event.entity";
-import { DeployIntegrationEntity } from "../../../deploy/entities/deploy-integration.entity";
 
 describe("application declaration discovery over HTTP", () => {
     let db: Connection, server: Server, origin: string;
@@ -306,6 +305,7 @@ describe("application declaration discovery over HTTP", () => {
         if (managed) {
             const owner = await registry.upsert(key, { name: "Managed Notes", baseUrl: origin }, "admin", { expectedRevision: 0 });
             proof = "a".repeat(64);
+            await db.getRepository(DeploymentEntity).insert({ deploymentId: "8", appId: "1", targetId: "1", envName: "sandbox" });
             await db.transaction(manager => read.configure(manager, owner.id, origin, {
                 deploymentAttempt: "8", runtimeProof: digestDeploymentIdentity(proof!),
             }));

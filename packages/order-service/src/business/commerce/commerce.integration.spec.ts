@@ -1417,14 +1417,21 @@ describe("Commerce with a brand-new SQLite database", () => {
 
         await connection.close();
         await connect();
-        jest.spyOn(fulfillment as unknown as { mockReceipt: () => string }, "mockReceipt").mockImplementationOnce(() => { throw new Error("Demo error"); });
-        await expect(fulfillment.deliver("demo", order.orderNo)).resolves.toMatchObject({ status: "failed" });
-        expect((await orders.get("demo", order.orderNo)).status).toBe("paid");
+        const issueReceipt = jest.spyOn(fulfillment as unknown as { mockReceipt: () => string }, "mockReceipt")
+            .mockImplementationOnce(() => { throw new Error("Demo error"); });
+        await expect(fulfillment.deliver("demo", order.orderNo)).resolves.toMatchObject({ status: "failed", attempts: 1, receipt: null });
+        expect(await orders.get("demo", order.orderNo)).toMatchObject({ status: "paid", fulfillment: { status: "failed" } });
         await Promise.all([fulfillment.deliver("demo", order.orderNo, true, "test-operator"),
             fulfillment.deliver("demo", order.orderNo, true, "test-operator")]);
+        await expect(fulfillment.deliver("demo", order.orderNo, true, "test-operator")).resolves.toMatchObject({
+            status: "succeeded", attempts: 2, receipt: `mock:${order.orderNo}`,
+        });
+        expect(issueReceipt.mock.results.map(result => result.type)).toEqual(["throw", "return"]);
         expect(await orders.get("demo", order.orderNo)).toMatchObject({ status: "paid", payment: { paymentId: observed!.paymentId },
             fulfillment: { status: "succeeded", attempts: 2, receipt: `mock:${order.orderNo}` } });
-        const results = (await orders.audit("demo", order.orderNo)).filter(event => event.type === "fulfillment_succeeded");
+        const fulfillmentEvents = await orders.audit("demo", order.orderNo);
+        expect(fulfillmentEvents.filter(event => event.type === "fulfillment_failed")).toHaveLength(1);
+        const results = fulfillmentEvents.filter(event => event.type === "fulfillment_succeeded");
         expect(results).toHaveLength(1);
         expect(results[0]).toMatchObject({ actorId: "test-operator", orderNo: order.orderNo });
     });

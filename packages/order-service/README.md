@@ -131,6 +131,13 @@ The service identity with `order:verify` and the configured app binding can call
 
 Use the app and order number to deduplicate delivery. Use the app and refund ID to deduplicate approved refund changes. A refund may arrive after delivery has already been processed. The original order retains its payment and delivery history. The business service decides which entitlements to grant or recover.
 
+#### Delivery status and recovery
+
+The order starts `pending`. Verified Mock capture sets the order to `paid` and its payment attempt to `succeeded`. Read the current order with `GET /api/commerce/v1/apps/{appKey}/orders/{orderNo}` using the buyer session for that app, realm and order. The buyer SDK shows `delivery: "delivered"` after successful fulfillment. An operator can read the order and its `/events` from `/admin/commerce/v1/apps/{appKey}/orders/{orderNo}` with app access and `order-service:order:read`.
+
+- **Built-in Mock receipt.** The paid order's fulfillment can remain `pending` until processed. A sample receipt error records `failed` while the order stays `paid`. To retry, use `POST /admin/commerce/v1/apps/{appKey}/orders/{orderNo}/fulfillment/retry` with app access and `order-service:order:write`. A successful retry records `succeeded`. Repeated retries return the existing success without adding an attempt or another success event.
+- **Business service delivery.** Read the original `GET /internal/commerce/v1/apps/{appKey}/fulfillments` page with the authorized service identity, apply the task idempotently in the business system, then send `PUT /internal/commerce/v1/apps/{appKey}/orders/{orderNo}/fulfillment` with `{ "receipt": "…" }`. Reporting also requires `commerce:fulfillment:report` and the order's assigned service. If the process stops after issuing the entitlement, Commerce remains `pending` until a report arrives. Replay the saved cursor and return the existing receipt for that order. Concurrent or repeated identical reports return the first `succeeded` result with the same attempt count. A different receipt after success returns `409`.
+
 ## Fixed-period subscriptions
 
 Set `purchaseType` to `subscription` and choose `month`, `quarter`, or `year` for `billingInterval`. In Admin, select **订阅** and then choose **每月**, **每季度**, or **每年**. Use a separate product code and a matching channel price for each interval. The purchase type and interval are fixed at creation. An updated price applies to new first purchases. The Mock provider uses the original subscription terms to generate renewal fixtures.
@@ -172,6 +179,8 @@ pnpm --filter @mosaic-base/order-service verify:closed-loop
 ```
 
 The second command starts an isolated Compose project from built images and exercises the buyer and Admin interfaces. It advances the Mock fixture in the isolated order volume and verifies both one-time and subscription orders through the three Gateway planes. Set `MOSAIC_COMMERCE_TEST_CHECKOUT=manual` to exercise the checkout dialog, signed notification path and delayed refunds. The default run uses automatic payment. Set `MOSAIC_COMMERCE_TEST_IMAGE_CORE`, `MOSAIC_COMMERCE_TEST_IMAGE_PORTAL`, `MOSAIC_COMMERCE_TEST_IMAGE_ADMIN`, and `MOSAIC_COMMERCE_TEST_IMAGE_DEFAULT_SITE` for the platform images under test. It expects the current Core build with support for the Commerce service identity and `order:verify`, and uses `MOSAIC_COMMERCE_IMAGE` for the order-service image.
+
+For the business delivery scenario, set `MOSAIC_COMMERCE_TEST_PROVIDER=mf`, `MOSAIC_COMMERCE_TEST_TRANSACTION_ENGINE=true` and `MOSAIC_COMMERCE_MOCK_IMAGE` to the independent Mock fixture image. Build the Commerce browser and server SDKs in the same checkout first. The scenario creates a synthetic buyer and service identity, confirms the same quote concurrently, and stops the local voucher issuer after its first write. It then replays the fulfillment page and reports the receipt concurrently. Check the output for one payment attempt, one voucher write, one recorded fulfillment attempt and one success event per order.
 
 Set `MOSAIC_COMMERCE_TEST_PROVIDER=mf` to verify the independent reference provider. The check activates both MF targets, signs into the existing storefront and Commerce Admin, and checks the same order through the Internal API. Build the separate Mock image and follow its registration guide for local development or CI. [Reference Mock provider](../commerce-provider-mock/README.md)
 

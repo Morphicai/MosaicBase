@@ -102,7 +102,6 @@ describe("DeploymentOrchestrationService(Gate-2 语义)", () => {
     let orchestration: DeploymentOrchestrationService;
     let gate: DeployIntegrationService;
     let registration: AppRegistrationService;
-    let discovery: ApplicationDiscoveryService;
     let targetService: DeployTargetService;
     let targetId: string;
 
