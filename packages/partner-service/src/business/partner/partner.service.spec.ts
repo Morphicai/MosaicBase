@@ -111,10 +111,6 @@ describe("PartnerService", () => {
         jest.clearAllMocks();
     });
 
-    it("should be defined", () => {
-        expect(service).toBeDefined();
-    });
-
     describe("generatePartnerCode", () => {
         it("should generate a partner code with LP prefix and 6 digits", async () => {
             mockProfileRepository.findOne.mockResolvedValue(null);

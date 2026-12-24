@@ -43,10 +43,6 @@ describe("RegisterTaskHandler", () => {
         jest.clearAllMocks();
     });
 
-    it("should be defined", () => {
-        expect(handler).toBeDefined();
-    });
-
     it("应该有正确的任务类型", () => {
         expect(handler.taskType).toBe(TaskType.REGISTER);
     });

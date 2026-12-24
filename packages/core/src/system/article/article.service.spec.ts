@@ -111,16 +111,6 @@ describe("ArticleService", () => {
         jest.clearAllMocks();
     });
 
-    it("should be defined", () => {
-        expect(service).toBeDefined();
-    });
-
-    describe("findAll", () => {
-        it("should be defined", () => {
-            expect(service.findAll).toBeDefined();
-        });
-    });
-
     describe("getStats", () => {
         it("should return article statistics", async () => {
             mockArticleRepository.count

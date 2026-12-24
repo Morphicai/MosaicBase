@@ -31,7 +31,7 @@ const platformGuards: [RegExp, string][] = [
   [new RegExp(`^PUT ${SYSTEM_MODEL}/candidate$`), CONTENT_MODEL_DEFINE],
   [new RegExp(`^POST ${SYSTEM_MODEL}/activate$`), CONTENT_MODEL_ACTIVATE],
   [new RegExp(`^\\w+ ${SITE_MODEL}/(?:activate|deactivate|access)$`), CONTENT_MODEL_ACTIVATE],
-  [new RegExp(`^\\w+ site/grants(?:$|\/[0-9]{1,20}$)`), CONTENT_MODEL_GRANT],
+  [new RegExp(`^\\w+ site/grants(?:$|/[0-9]{1,20}$)`), CONTENT_MODEL_GRANT],
 ];
 
 const QUERY_KEYS = new Set(["locale", "cursor", "limit", "state", "modelKey"]);

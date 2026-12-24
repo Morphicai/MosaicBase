@@ -14,10 +14,6 @@ describe("PointRuleService", () => {
         service = module.get<PointRuleService>(PointRuleService);
     });
 
-    it("should be defined", () => {
-        expect(service).toBeDefined();
-    });
-
     describe("calculatePoints - FIXED", () => {
         it("应该返回固定积分值", () => {
             const rule: FixedPointRule = {

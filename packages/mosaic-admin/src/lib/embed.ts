@@ -145,6 +145,7 @@ export async function adminPlaneProxy(
         !/^[a-z][a-z0-9-]{0,49}$/.test(scope) ||
         parts.some(
             (s) =>
+                // oxlint-disable-next-line no-control-regex -- Reject C0 controls in embedded path segments.
                 !s || s === "." || s === ".." || /[\\/%\u0000-\u001f]/.test(s),
         )
     )

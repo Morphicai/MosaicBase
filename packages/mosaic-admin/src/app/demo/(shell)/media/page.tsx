@@ -10,7 +10,6 @@ import { DemoBadge, LegacyNote } from "@/components/demo-core";
 
 
 import { demoMedia } from "@/lib/demo-data";
-import type { DemoMedia } from "@/lib/demo-data";
 
 export const metadata: Metadata = { title: "媒体库" };
 

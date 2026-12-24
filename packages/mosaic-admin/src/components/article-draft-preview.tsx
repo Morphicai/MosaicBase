@@ -44,6 +44,7 @@ function PreviewArticle({ draft, coverLimit }: { draft: ArticleInput; coverLimit
   const { data } = projection;
   const covers = refs?.coverImages ? data?.coverImages : coverPaths.map((path, index) => refs?.[path] ? data?.[path] : coverImages[index]);
   const images = Array.isArray(covers) ? covers.filter((url): url is string => typeof url === "string" &&
+    // oxlint-disable-next-line no-control-regex -- Reject C0 controls in preview image URLs.
     /^(https?:\/\/|\/(?!\/))/i.test(url) && !/[\x00-\x1f\\]/.test(url)) : [];
   const title = typeof data?.title === "string" && data.title ? data.title : t("admin.ui.untitled");
   return <article className="space-y-5 px-6 pb-8 sm:px-9" lang={language}>

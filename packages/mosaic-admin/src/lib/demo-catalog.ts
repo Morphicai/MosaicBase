@@ -19,12 +19,10 @@ import {
   KeyRound,
   Layers,
   Link2,
-  Logs,
   Puzzle,
   Save,
   ScanSearch,
   Users,
-  ShieldCheck,
   Settings2,
   TableProperties,
 } from "lucide-react";

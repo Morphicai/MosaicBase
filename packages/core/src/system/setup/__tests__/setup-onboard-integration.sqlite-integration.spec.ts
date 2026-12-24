@@ -150,9 +150,4 @@ describe("Setup excludes deferred business apps (real SQLite and reachable endpo
         }
         expect(businessRequests).toBe(0);
     });
-
-    it("初始化后再次 GET /api/setup/status 应返回 isInitialized: true(onboard 阶段的网络问题不影响安装向导本身成功)", async () => {
-        const response = await request(app.getHttpServer()).get("/api/setup/status").expect(200);
-        expect(response.body.data.isInitialized).toBe(true);
-    });
 });

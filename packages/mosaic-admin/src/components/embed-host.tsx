@@ -176,7 +176,7 @@ export function EmbedHost({
                             payload: { token: value.token, perms: value.perms },
                         });
                     }
-                } catch (e) {
+                } catch {
                     if (active) {
                         sessionRef.current = null;
                         send({

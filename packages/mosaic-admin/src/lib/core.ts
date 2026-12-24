@@ -185,8 +185,6 @@ export async function articleCreateTranslation(token: string, id: string, langua
   return contentWrite(`article/${id}/translations`, token, "POST", { commandId, sourceVersionId, language });
 }
 
-function invalid(message: string) { const e = new CoreError("validation", 400); e.message = message; return e; }
-
 /** 按译文组取同组文章（语言状态对照）。 */
 export async function articleByGroup(token: string, group: string): Promise<ArticleDraft[]> {
   if (!group) return [];
@@ -340,9 +338,6 @@ export async function siteResolved(token: string, language: string): Promise<Res
 
 // ── T08：用户 / 角色 / C 端用户 / 认证来源 ─────────────────────────
 
-/** Core 的 ResultData 包裹解出 data；分页对象 items+total+page+pageSize 被 TransformInterceptor 摊到顶层。 */
-type CoreListShape<T> = { items: T[]; total: number; page: number; pageSize: number; totalPages?: number };
-
 export async function adminUserList(token: string, q: { page?: number; size?: number; account?: string; fullName?: string; status?: 0 | 1; roleId?: string }): Promise<AdminUserPage> {
   const params = new URLSearchParams();
   if (q.page) params.set("page", String(q.page));
@@ -491,6 +486,7 @@ export async function i18nImport(token: string, dto: I18nImportInput & I18nImpor
 // 这里转发给 Core 的 /proxy/file。是否公开由 Core 判定（accessType=public），BFF 不放宽权限。
 
 export async function publicFile(fileKey: string): Promise<Response> {
+  // oxlint-disable-next-line no-control-regex -- Reject C0 controls and DEL in file keys.
   if (!fileKey || fileKey.length > 1024 || [".", ".."].includes(fileKey) || /[\x00-\x1f\x7f]/.test(fileKey) || Buffer.from(fileKey, "utf8").toString("utf8") !== fileKey) throw new CoreError("validation", 400);
   const base = (process.env.MOSAIC_API_URL || "http://localhost:8084/api").replace(/\/$/, "");
   let res: Response;

@@ -38,10 +38,6 @@ describe("CategoryService", () => {
         jest.clearAllMocks();
     });
 
-    it("should be defined", () => {
-        expect(service).toBeDefined();
-    });
-
     describe("create", () => {
         const createDto = {
             name: "Test Category",

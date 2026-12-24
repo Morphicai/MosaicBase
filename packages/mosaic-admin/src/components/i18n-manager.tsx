@@ -73,7 +73,9 @@ export function I18nManager({ t, enabledLanguages, defaultLanguage, namespaces, 
   function navigate(extra: Record<string, string>) {
     if (extra.keyword !== undefined) setKeyword(extra.keyword);
     const q = new URLSearchParams({ namespace: currentNamespace, keyword, locale: currentLocale, page: "1", ...extra });
-    for (const [key, value] of [...q]) if (!value) q.delete(key);
+    // Deleting an entry while iterating URLSearchParams can skip the next entry.
+    const entries = [...q];
+    for (const [key, value] of entries) if (!value) q.delete(key);
     startBrowse(() => router.push(`/i18n?${q}`));
   }
   async function request<T>(url: string, method = "GET", body?: unknown): Promise<T> {

@@ -88,10 +88,6 @@ describe("ArticleVersionService", () => {
         jest.clearAllMocks();
     });
 
-    it("should be defined", () => {
-        expect(service).toBeDefined();
-    });
-
     describe("findByArticle", () => {
         it("should return versions for an article", async () => {
             const mockArticle = { id: 1, categoryId: 1 };

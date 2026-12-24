@@ -381,7 +381,9 @@ export async function handleApi(request: Request, route: string): Promise<Respon
       if (!form.get("accessType")) form.set("accessType", "private");
       if (!["public", "private"].includes(String(form.get("accessType")))) throw new CoreError("validation", 400);
       if (!["media", "article-image", "site-brand"].includes(String(form.get("purpose")))) throw new CoreError("validation", 400);
-      for (const key of [...form.keys()]) if (!["file", "business", "accessType", "purpose", "uploadId", "needThumbnail", "width", "height", "quality"].includes(key)) form.delete(key);
+      // Use a snapshot so deleting a field cannot skip the following field.
+      const submittedKeys = [...form.keys()];
+      for (const key of submittedKeys) if (!["file", "business", "accessType", "purpose", "uploadId", "needThumbnail", "width", "height", "quality"].includes(key)) form.delete(key);
       return json(await mediaUpload(token!, form));
     }
     // 媒体删除（无 body，引用校验由 Core 处理）

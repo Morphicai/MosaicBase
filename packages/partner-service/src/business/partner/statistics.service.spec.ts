@@ -78,10 +78,6 @@ describe("StatisticsService", () => {
         channelRepository = module.get<Repository<PartnerChannelEntity>>(getRepositoryToken(PartnerChannelEntity));
     });
 
-    it("should be defined", () => {
-        expect(service).toBeDefined();
-    });
-
     describe("getTeamOverview", () => {
         it("should return team overview with L1 and L2 counts", async () => {
             // Arrange

@@ -2,7 +2,7 @@ import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Metadata } from "next";
-import { FileText, Globe2, Image as ImageIcon, ShieldCheck, TrendingDown, TrendingUp } from "lucide-react";
+import { FileText, Globe2, Image as ImageIcon, TrendingDown, TrendingUp } from "lucide-react";
 
 
 

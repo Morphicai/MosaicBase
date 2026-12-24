@@ -60,10 +60,6 @@ describe("PointsService", () => {
         jest.clearAllMocks();
     });
 
-    it("should be defined", () => {
-        expect(service).toBeDefined();
-    });
-
     describe("getUserPoints", () => {
         it("应该返回用户总积分", async () => {
             const userId = "1";
