@@ -313,6 +313,8 @@ T14理念博客与T15开发者文档已交付。T16已完成仓库内六阶段�
 
 **2026-12-14 应用交付预发布**。[Mosaic Base v1.2.0](https://github.com/Morphicai/MosaicBase/releases/tag/v1.2.0) 已公开，单镜像 `ghcr.io/morphicai/mosaic:1.2.0` 支持 amd64 和 arm64。[单镜像冒烟测试](https://github.com/Morphicai/MosaicBase/actions/runs/49271623960)已通过，安装与交付文档可从发布页访问。A-01–A-12 整版验收和官方只读演示仍按原计划推进。
 
+**2026-12-24 本地集成**。Dev CMS 的生产构建和权限菜单浏览器回归已通过，共享 Dev 的同版验收见 [待办](../TASKS.md#in-flight-changes)。Commerce 通过独立部署配置启用，P4 的预览验证及 Paddle 沙箱分别追踪。完整 Public Build 仍按 A-01–A-12 验收。[Commerce 交接](../openspec/changes/add-commerce-product-content/handoff.md) · [Paddle 任务](../openspec/changes/add-commerce-paddle-checkout/tasks.md)。
+
 **2026-12-08 公开状态只读复核**：`Morphicai/MosaicBase` 为 PUBLIC，`main` 为 `5f4b4c0f`；Git 标签已有 `v1.0.0`–`v1.1.10`，其中 `main` 比 `v1.1.10` 前进 2 个提交，GitHub Releases 仍为空。GHCR 的单镜像与四个分角色镜像均可匿名读取 `latest`、`sha-5f4b4c0fe0b6`、`1.0.0` 和 `1.1.10`；镜像版本标签不带 `v` 前缀，`v1.0.0`/`v1.1.10` 形式的镜像标签返回 404。当前单镜像 `latest` 与 `sha-5f4b4c0fe0b6` manifest 相同，均含 amd64/arm64；[main 单镜像 CI](https://github.com/Morphicai/MosaicBase/actions/runs/48044277234) 的构建和 smoke 均成功。Private Vulnerability Reporting 仍为 disabled。`portal.dev.example.test` 与 `admin.dev.example.test/login` 匿名 GET 为 200，Setup 状态显示已初始化；它们是开发体验站，不是已通过 T11 同版只读验收的官方演示。上述事实分别证明源码可见、标签/镜像可读取和开发站可访问，不合并冒充完整 Public Build。
 
 | 任务 | 可交付结果 | 依赖 | 当前状态 | 剩余范围 / 限制 | 依据 |

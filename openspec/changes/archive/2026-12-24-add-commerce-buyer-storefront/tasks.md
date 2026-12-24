@@ -23,7 +23,7 @@
 
 ## 本地验收记录
 
-`commerce-check-a5dbf483` 使用订单镜像 `mosaic/order-service:buyer-storefront` 和独立 Mock 镜像 `mosaic/commerce-provider-mock:admin-review-preview` 完成浏览器验收。Core 使用本地验收基础镜像叠加当前注册表、导航和 SDK 制品。完整 Core 镜像构建待验证。复跑命令和页面注册方式见 [订单服务接入文档](../../../packages/order-service/README.md#buyer-storefront)。
+`commerce-check-a5dbf483` 使用订单镜像 `mosaic/order-service:buyer-storefront` 和独立 Mock 镜像 `mosaic/commerce-provider-mock:admin-review-preview` 完成浏览器验收。Core 使用本地验收基础镜像叠加当前注册表、导航和 SDK 制品。完整 Core 镜像构建待验证。复跑命令和页面注册方式见 [订单服务接入文档](../../../../packages/order-service/README.md#buyer-storefront)。
 
 | 场景 | 验收证据 |
 | --- | --- |

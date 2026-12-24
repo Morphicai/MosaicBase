@@ -1,6 +1,6 @@
 # Commerce 多 App、多币种与多语言产品需求
 
-状态：需求基线。实施规划见 [OpenSpec](../../openspec/changes/expand-commerce-app-and-market-settings/proposal.md)。
+状态：需求基线。实施规划见 [OpenSpec](../../openspec/changes/archive/2026-12-24-expand-commerce-app-and-market-settings/proposal.md)。
 
 ## 前置闭环
 

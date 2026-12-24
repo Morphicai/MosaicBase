@@ -22,4 +22,4 @@
 
 ## Impact
 
-涉及订单服务、Commerce 契约、买家 SDK 和新增的服务端 SDK。复用独立 Mock、原交易退款及可恢复履约读取接口。[产品需求](../../../docs/public-build/COMMERCE_EXTENSIBLE_TRANSACTION_REQUIREMENTS.md)
+涉及订单服务、Commerce 契约、买家 SDK 和新增的服务端 SDK。复用独立 Mock、原交易退款及可恢复履约读取接口。[产品需求](../../../../docs/public-build/COMMERCE_EXTENSIBLE_TRANSACTION_REQUIREMENTS.md)

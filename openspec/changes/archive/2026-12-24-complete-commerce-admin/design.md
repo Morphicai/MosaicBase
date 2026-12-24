@@ -2,7 +2,7 @@
 
 ## Context
 
-Commerce Admin 通过 `/embed/order-service` 载入 `/admin/commerce/`，在 iframe 内使用短期身份访问 Admin API。商品、渠道、订单、订阅和退款接口已经存在。订单列表当前返回最新 100 条完整记录，详情和审计分别有读取接口。动态供应商已能按批准的 MF 快照加载，但 Commerce 连接目前主要显示启售开关。独立 Mock 可供应目录、结账和售后事实，并通过 Internal Gateway 投递归一化事件。 [提案](proposal.md) · [后台路由](../../../docs/public-build/COMMERCE_ADMIN_ROADMAP.md#本期后台入口)
+Commerce Admin 通过 `/embed/order-service` 载入 `/admin/commerce/`，在 iframe 内使用短期身份访问 Admin API。商品、渠道、订单、订阅和退款接口已经存在。订单列表当前返回最新 100 条完整记录，详情和审计分别有读取接口。动态供应商已能按批准的 MF 快照加载，但 Commerce 连接目前主要显示启售开关。独立 Mock 可供应目录、结账和售后事实，并通过 Internal Gateway 投递归一化事件。 [提案](proposal.md) · [后台路由](../../../../docs/public-build/COMMERCE_ADMIN_ROADMAP.md#本期后台入口)
 
 ## Goals / Non-Goals
 
@@ -12,7 +12,7 @@ Commerce Admin 通过 `/embed/order-service` 载入 `/admin/commerce/`，在 ifr
 
 ### 1. 入口与界面
 
-保留服务目录上的 Commerce 入口和现有 iframe 握手。Commerce Admin 继续随订单镜像构建，采用与 Mosaic Admin 一致的 shadcn 组件和语义主题，使用现有语言及主题上下文。以宿主 `/embed/order-service` 加受控的 `app` 与 `order` 查询参数作为原单深链方案。宿主只将已识别的业务选择传入 Commerce 入口，Commerce 按相同的应用绑定与业务权限读取原单。 iframe 内的三个工作区负责导航和页面状态。 [管理入口协议](../../specs/admin-embed-protocol/spec.md) · [Admin 组件来源](../../../packages/mosaic-admin/src/components/ui/SOURCE.md)
+保留服务目录上的 Commerce 入口和现有 iframe 握手。Commerce Admin 继续随订单镜像构建，采用与 Mosaic Admin 一致的 shadcn 组件和语义主题，使用现有语言及主题上下文。以宿主 `/embed/order-service` 加受控的 `app` 与 `order` 查询参数作为原单深链方案。宿主只将已识别的业务选择传入 Commerce 入口，Commerce 按相同的应用绑定与业务权限读取原单。 iframe 内的三个工作区负责导航和页面状态。 [管理入口协议](../../../specs/admin-embed-protocol/spec.md) · [Admin 组件来源](../../../../packages/mosaic-admin/src/components/ui/SOURCE.md)
 
 ### 2. 权限与菜单
 
@@ -39,7 +39,7 @@ Commerce Admin 通过 `/embed/order-service` 载入 `/admin/commerce/`，在 ifr
 
 列表端以应用和授权环境为查询边界，先按条件查询摘要，再按 `createdAt` 与 `orderNo` 做稳定分页。分页位置绑定应用、环境和筛选条件，详情沿用已有原单及事件读取路径。对超过旧 100 条上限的数据验证翻页和精确查单。原单详情合并付款尝试、核验、退款、订阅账期与交接信息，来源和状态分别显示。续费异常同步从其原订阅入口进入。
 
-从已有事件收件记录、原交易回查及订单审计生成连接诊断。追加记录已接收、暂未关联、回查失败、已核验和确定拒绝的结果及原因。支付回查显式返回处理结论，事件处理器依据结论写审计。遇到另一连接或确定的证据归属冲突时结束该事件的成功路径，允许授权运营沿原单检查。暂不可关联时保留待处理。已留下的历史审计仍可作为当时的记录查看，新诊断展示核验结论。 [当前事件处理](../../../packages/order-service/src/business/commerce/commerce-notifications.ts) · [原付款核对](../../../packages/order-service/src/business/commerce/commerce-payment.service.ts)
+从已有事件收件记录、原交易回查及订单审计生成连接诊断。追加记录已接收、暂未关联、回查失败、已核验和确定拒绝的结果及原因。支付回查显式返回处理结论，事件处理器依据结论写审计。遇到另一连接或确定的证据归属冲突时结束该事件的成功路径，允许授权运营沿原单检查。暂不可关联时保留待处理。已留下的历史审计仍可作为当时的记录查看，新诊断展示核验结论。 [当前事件处理](../../../../packages/order-service/src/business/commerce/commerce-notifications.ts) · [原付款核对](../../../../packages/order-service/src/business/commerce/commerce-payment.service.ts)
 
 ### 5. 售后恢复
 

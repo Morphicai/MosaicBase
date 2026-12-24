@@ -1,6 +1,6 @@
 # Commerce 管理后台闭环路线图
 
-本阶段沿用 Mosaic Admin 的 iframe 入口，用本地独立 Mock 打通供应商接入、商品运营、售后和异常处理。后台微前端的宿主路由和挂载方案留待 Commerce 验收后单独分析。Paddle 实际支付沿后续接入计划推进。 [管理后台实施规范](../../openspec/changes/complete-commerce-admin/proposal.md) · [现有 Mock 验收](../../openspec/changes/archive/2026-12-16-add-commerce-provider-mf-loop/tasks.md#验收证据) · [Paddle 后续工作](../../openspec/changes/add-commerce-paddle-checkout/tasks.md)
+本阶段沿用 Mosaic Admin 的 iframe 入口，用本地独立 Mock 打通供应商接入、商品运营、售后和异常处理。后台微前端的宿主路由和挂载方案留待 Commerce 验收后单独分析。Paddle 实际支付沿后续接入计划推进。 [管理后台实施规范](../../openspec/changes/archive/2026-12-24-complete-commerce-admin/proposal.md) · [现有 Mock 验收](../../openspec/changes/archive/2026-12-16-add-commerce-provider-mf-loop/tasks.md#验收证据) · [Paddle 后续工作](../../openspec/changes/add-commerce-paddle-checkout/tasks.md)
 
 ## 当前后台
 

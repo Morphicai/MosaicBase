@@ -22,4 +22,4 @@ Commerce 的交易引擎与两种目录接入方式已通过 Mock 验证。下�
 
 ## Impact
 
-涉及 Commerce 后台、应用配置存储、Gateway 店铺映射、商品目录、价格适配契约、双端 SDK 和 Mock 验收。沿用订单状态机、供应商适配和退款交接。 [产品需求](../../../docs/public-build/COMMERCE_LOCALIZED_MULTI_APP_REQUIREMENTS.md)
+涉及 Commerce 后台、应用配置存储、Gateway 店铺映射、商品目录、价格适配契约、双端 SDK 和 Mock 验收。沿用订单状态机、供应商适配和退款交接。 [产品需求](../../../../docs/public-build/COMMERCE_LOCALIZED_MULTI_APP_REQUIREMENTS.md)

@@ -17,32 +17,32 @@ commits, test counts or temporary branch state.
 - **L1** — platform API, admin authentication, C-site broker/RCAM/session, permissions, service
   catalog and Gateway. Auth SDK and Auth UI ship as separate packages; domain runtime SDKs come
   from the selected micro-frontend.
-- **L2** — partner, marketing and order source code is retained, but the businesses themselves are
-  deferred: not open, not registered by default, not shown in the console. Each one reconnects only
-  after its own acceptance.
+- **L2** — Commerce is an opt-in order service with an Admin workspace, buyer storefront and
+  separate Mock payment provider. Partner and marketing remain deferred. The default installation
+  enables no Commerce service. [Commerce acceptance and follow-up](openspec/changes/add-commerce-product-content/handoff.md).
 - Better Auth runs as a standalone provider service; the platform identity model stays in Core.
   Deploying Core as an independent service is not implemented yet.
 - Data schemas are maintained by per-service TypeORM migrations. The mainline is SQLite/MySQL; the
   PostgreSQL runtime still has gaps.
-- The retained order code contains a product → order → mock payment → demo fulfillment chain. It is
-  not an open capability. Real payment and cloud-provider capabilities are verified per
-  combination — mock and fixture results never stand in for production conclusions.
+- The Commerce acceptance path covers catalog, order, Mock payment and fulfillment. Paddle sandbox
+  and real payment acceptance are tracked separately. [Paddle checklist](openspec/changes/add-commerce-paddle-checkout/tasks.md).
 
 Completed changes are archived in the [OpenSpec history](openspec/changes/archive); process
 snapshots live in the [document history](docs/history/README.md).
 
 ## Phases and completion criteria
 
-The next delivery sequence is:
+The application delivery preview is public. Its scope and the remaining full release checks are
+recorded in the [Public Build requirements](docs/PUBLIC_BUILD_REQUIREMENTS.md#9-整体任务进度).
 
-1. Finish fresh-install acceptance of the default three services. Keep the blank installation for
-   manual review, settle which seeds ship, make both the image and source entry reproducible, and
-   align live documentation and the release tests with that boundary.
-2. Deploy one verified Mosaic Base version for our use. Connect the separate Mosaic official site
-   as a consumer of that environment and verify its public content and translations.
-3. Prepare the public source release and stable versioned images. Continue with subdomain routing
-   and monitoring after the release baseline is known.
-4. Plan Morphix AI onboarding separately. It has existing users and its own applications, so map
+1. Verify the integrated candidate on shared Dev. Record the deployed commit and image digests,
+   then exercise application registration, menu permissions and published content on the same build.
+2. Complete the Commerce preview smoke test with scoped operators and resolve the remaining P4
+   evidence. Run Paddle sandbox acceptance as a separate payment milestone.
+3. Use the separate Mosaic official site to demonstrate an actual application delivery. Verify
+   pages, content, translations and rollback before routing a public demo to it, then use it to
+   collect feedback from developers following the self-hosting guide.
+4. Rehearse the Morphix AI cutover separately. It has existing users and its own applications, so map
    identities and sessions, test data and route migration, and rehearse rollback before cutover.
 
 | Phase | Scope | Completion criteria |
@@ -78,7 +78,7 @@ released are checked separately per the [release guide](docs/RELEASING.md).
 
 ## Deferred scope
 
-The three businesses, AI translation and full backup/restore are explicitly deferred. Native SMS,
+Partner and marketing, AI translation and full backup/restore are explicitly deferred. Native SMS,
 anonymous and scan-code extensions, optional provider OAuth management, standalone Auth Core
 deployment, the PostgreSQL runtime, real channels and the module micro-frontend all need explicit
 implementation conditions before they start. The backup deferral must be aligned with the original
