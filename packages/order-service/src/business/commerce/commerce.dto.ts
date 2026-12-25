@@ -215,7 +215,7 @@ export class SaveCommerceAppDto {
     @IsArray() @ArrayMinSize(1) @ArrayMaxSize(20) @ArrayUnique()
     @Matches(/^[a-z]{2,3}(?:-[A-Za-z0-9]{2,8}){0,3}$/, { each: true }) locales: string[];
     @IsString() @Length(2, 35) defaultLocale: string;
-    @IsArray() @ArrayMinSize(1) @ArrayMaxSize(30) @ArrayUnique() @Matches(/^[A-Z]{3}$/, { each: true }) currencies: string[];
+    @IsArray() @ArrayMaxSize(30) @ArrayUnique() @Matches(/^[A-Z]{3}$/, { each: true }) currencies: string[];
     @Matches(/^[A-Z]{3}$/) defaultCurrency: string;
     @IsBoolean() salesEnabled: boolean;
 }

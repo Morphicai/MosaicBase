@@ -11,6 +11,7 @@ import { Choice, Failure, Field, LoadingRows, panel, Records } from "./workspace
 import { matches } from "@mosaic-base/permission";
 import { Connections, ProductChannels } from "./channels";
 import { Orders } from "./orders";
+import { StorefrontSetup } from "./storefront-setup";
 import { CategoryForm, ProductFields, categoryPayload } from "./catalog-fields";
 import "./style.css";
 
@@ -473,7 +474,11 @@ const settingsFields = [
 ];
 const settingsArrays = ["adminIds", "serviceKeys", "locales", "currencies"];
 
-function AppSettings({ request, token, t, onChange }) {
+function AppSettings({ request, token, t, onChange, nativeWorkspace }) {
+  const [setupOptions, setSetupOptions] = useState(null);
+  const [setupStatus, setSetupStatus] = useState(nativeWorkspace ? "loading" : "unavailable");
+  const [setupReload, setSetupReload] = useState(0);
+  const [setupItem, setSetupItem] = useState(undefined);
   const [items, setItems] = useState(null);
   const [editing, setEditing] = useState(null);
   const [error, setError] = useState("");
@@ -483,8 +488,25 @@ function AppSettings({ request, token, t, onChange }) {
     return request("app-settings", token).then(result => setItems(result.items), reason => setError(reason.message));
   };
   useEffect(() => { void load(); }, [token]);
+  useEffect(() => {
+    if (!nativeWorkspace) return;
+    let active = true;
+    setSetupStatus("loading");
+    request("storefront-setup", token).then(options => {
+      if (!active) return;
+      setSetupOptions(options);
+      setSetupStatus("ready");
+    }, reason => {
+      if (!active) return;
+      setSetupOptions(null);
+      setSetupStatus([403, 404].includes(reason.status) ? "unavailable" : "failed");
+    });
+    return () => { active = false; };
+  }, [nativeWorkspace, request, token, setupReload]);
   return <div className="app grid gap-3">
     <Failure {...{ error, t }} retry={items ? undefined : load} />
+    {setupStatus === "failed" && <Failure error={t("暂时无法读取店铺开通选项", "Storefront setup options could not be loaded")}
+      t={t} retry={() => setSetupReload(value => value + 1)} />}
     {editing ? <form className={panel + " grid gap-3 sm:grid-cols-2"} onSubmit={async event => {
       event.preventDefault();
       const data = Object.fromEntries(new FormData(event.currentTarget));
@@ -505,21 +527,31 @@ function AppSettings({ request, token, t, onChange }) {
     }}>
       {settingsFields.map(([key, zh, en]) => <Field key={key} label={t(zh, en)} help={settingsArrays.includes(key) ? t("用逗号分隔", "Comma-separated") : undefined}>
         <Input name={key} defaultValue={Array.isArray(editing[key]) ? editing[key].join(", ") : editing[key] ?? ""}
-          readOnly={key === "appKey" && !!editing.appKey} required={!["adminIds", "serviceKeys"].includes(key)} />
+          readOnly={key === "appKey" && !!editing.appKey} required={!(["adminIds", "serviceKeys"].includes(key) ||
+            key === "currencies" && editing.currencies?.length === 0)} />
       </Field>)}
       <label><input name="salesEnabled" type="checkbox" defaultChecked={editing.salesEnabled ?? true} /> {t("允许新交易", "Enable new sales")}</label>
       <div className="actions"><Button disabled={busy}>{t("保存", "Save")}</Button>
         <Button type="button" variant="outline" onClick={() => setEditing(null)}>{t("取消", "Cancel")}</Button></div>
     </form> : <>
-      <Button className="justify-self-start" onClick={() => setEditing({ locales: ["en", "zh-CN"], defaultLocale: "en", currencies: ["USD"], defaultCurrency: "USD" })}>
-        {t("开通应用", "Enable application")}
-      </Button>
+      <div className="actions">
+        <Button disabled={setupStatus === "loading"} onClick={() => setupOptions ? setSetupItem(null) :
+          setEditing({ locales: ["en", "zh-CN"], defaultLocale: "en", currencies: ["USD"], defaultCurrency: "USD" })}>
+          {t("开通应用", "Enable application")}
+        </Button>
+      </div>
       {items ? <Records title={t("Commerce 应用", "Commerce applications")} labels={[t("应用", "App"), t("店铺", "Storefront"), t("状态", "Status"), t("操作", "Actions")]}>
         {items.map(item => <TableRow key={item.appKey}><TableCell>{item.appKey}</TableCell><TableCell>{item.shopPath || "—"}</TableCell>
           <TableCell>{item.salesEnabled ? t("可售", "Active") : t("暂停", "Paused")}</TableCell>
-          <TableCell><Button variant="link" onClick={() => setEditing(item)}>{t("配置", "Configure")}</Button></TableCell></TableRow>)}
+          <TableCell><div className="actions">
+            {setupOptions && <Button variant="link" onClick={() => setSetupItem(item)}>{t("店铺设置", "Storefront setup")}</Button>}
+            <Button variant="link" onClick={() => setEditing(item)}>{t("配置", "Configure")}</Button>
+          </div></TableCell></TableRow>)}
       </Records> : !error && <LoadingRows label={t("正在读取应用设置", "Loading application settings")} />}
     </>}
+    {setupOptions && setupItem !== undefined && <StorefrontSetup item={setupItem} options={setupOptions}
+      {...{ request, token, t }} close={() => { setSetupItem(undefined); void load(); }}
+      onSaved={onChange} />}
   </div>;
 }
 
@@ -617,7 +649,7 @@ export function App({ hostContext = null, route, request = requestIframe } = {})
             setIframeView(key);
           }}>{labels[key]}</Button>)}
       </nav>}
-      {activeView === "settings" ? <AppSettings {...{ request, token, t }} onChange={() => setReload(value => value + 1)} /> :
+      {activeView === "settings" ? <AppSettings {...{ request, token, t }} nativeWorkspace={!!hostContext} onChange={() => setReload(value => value + 1)} /> :
       !apps.includes(appKey) || selection?.order && !can("order:read")
         ? <div className="app" role="alert">{t("无权查看此应用或订单", "Application or order access denied")}</div>
         : <React.Fragment key={`${appKey}/${activeView}`}>

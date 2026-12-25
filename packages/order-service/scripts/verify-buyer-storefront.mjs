@@ -5,13 +5,84 @@ import { setTimeout as delay } from "node:timers/promises";
 import { execFile as spawn } from "node:child_process";
 import { promisify } from "node:util";
 
+async function approveStorefront({ platform, http, portal, browser, password, findService, adminOrigin, readerAccount, readerId, adminSession, core }) {
+    const setupPath = "/api/workspaces/order-service/v1/storefront-setup";
+    const appSettings = async () => (await http(core, "/admin/commerce/v1/app-settings", { token: await adminSession() })).items;
+    const storefrontEntry = async () => (await platform("system/services")).find(entry => entry.pathPattern === "/shop/*");
+    const before = (await appSettings()).find(app => app.appKey === "demo");
+    const role = await platform("role", "POST", { name: "Commerce settings" });
+    await platform(`role/${role.id}/perms`, "PUT", { menuCodes: ["order-service:application:write"] });
+    await platform("user/role/update", "POST", { userIds: [readerId], roleId: String(role.id), type: "create" });
+    const approval = { appKey: "demo", applicationKey: "client-app", realmKey: "default-client", shopPath: "/shop",
+        expectedRevision: before.revision, approved: true };
+    const admin = await browser.newContext({ locale: "en-US" });
+    const reader = await browser.newContext({ locale: "en-US" });
+    const post = (context, data, origin = adminOrigin) => context.request.post(adminOrigin + setupPath, {
+        headers: { Origin: origin }, data,
+    });
+    try {
+        for (const [context, account] of [[admin, "admin"], [reader, readerAccount]]) {
+            assert.equal((await context.request.post(adminOrigin + "/api/session", {
+                headers: { Origin: adminOrigin }, data: { account, password },
+            })).status(), 200);
+        }
+        assert.equal((await reader.request.get(adminOrigin + "/api/workspaces/order-service/v1/app-settings")).status(), 200);
+        assert.equal((await post(reader, approval)).status(), 403);
+        assert.equal((await post(admin, approval, portal)).status(), 403);
+        assert.equal((await post(admin, { ...approval, approved: false })).status(), 400, "explicit storefront approval is required");
+        assert.equal((await post(admin, { ...approval, shopPath: "/internal" })).status(), 400, "Gateway-reserved paths cannot be storefronts");
+        assert.equal((await post(admin, { ...approval, expectedRevision: 0 })).status(), 409, "stale App settings cannot open a storefront");
+        assert.equal((await post(admin, { ...approval, realmKey: "unknown-realm" })).status(), 400, "unregistered Realm cannot open a storefront");
+        assert.equal(await storefrontEntry(), undefined);
+        const page = await admin.newPage();
+        await page.goto(adminOrigin + "/commerce/settings");
+        await page.getByRole("row").filter({ hasText: "demo" }).getByRole("button", { name: /^(店铺设置|Storefront setup)$/ }).click({ timeout: 90_000 });
+        const dialog = page.getByRole("dialog", { name: /^(开通买家店铺|Set up buyer storefront)$/ });
+        await dialog.getByText(portal + "/shop → order-service:/storefront").waitFor();
+        await http(portal, "/shop/config.json?app=demo", { expected: 404 });
+        assert.equal(await storefrontEntry(), undefined);
+
+        const conflict = await platform("system/services", "POST", {
+            key: "reserved-shop", name: "Reserved shop", baseUrl: "http://order-service:8104",
+            entryType: "zone", pathPattern: "/shop/*", enabled: false,
+        });
+        const rejected = await post(admin, approval);
+        assert.equal(rejected.status(), 409);
+        assert.equal((await rejected.json()).msg, "routeConflict");
+        assert.equal((await findService(conflict.key)).enabled, false);
+        assert.deepEqual((await appSettings()).find(app => app.appKey === "demo"), before);
+        await platform("system/services/" + conflict.key, "DELETE", {
+            expectedRevision: conflict.configurationRevision, expectedServiceId: conflict.id,
+        });
+
+        await dialog.getByRole("button", { name: /^(批准并开通|Approve and enable)$/ }).click();
+        const url = portal + "/shop?app=demo";
+        await dialog.getByRole("link", { name: url }).waitFor({ timeout: 30_000 });
+        const after = (await appSettings()).find(app => app.appKey === "demo");
+        assert.deepEqual(after, { ...before, applicationKey: "client-app", shopScope: "shop", shopPath: "/shop", revision: before.revision + 1 });
+        const zone = await storefrontEntry();
+        assert.deepEqual(zone.gatewayTargets, { page: { serviceKey: "order-service", basePath: "/storefront" } });
+        assert.deepEqual(zone.grants, []);
+        assert.equal(zone.menuTitle, undefined);
+        assert.equal((await post(admin, approval)).status(), 200);
+        assert.equal((await findService(zone.key)).configurationRevision, zone.configurationRevision);
+        assert.equal((await appSettings()).find(app => app.appKey === "demo").revision, after.revision);
+
+        const second = { ...approval, appKey: "second-shop", expectedRevision: 0 };
+        assert.equal((await post(admin, second)).status(), 200);
+        const created = (await appSettings()).find(app => app.appKey === second.appKey);
+        assert.equal(created.salesEnabled, false);
+        assert.equal((await findService(zone.key)).configurationRevision, zone.configurationRevision);
+        console.log("PASS: storefront approval, authorization, conflict, existing App preservation and route reuse");
+        return zone;
+    } finally {
+        await Promise.all([admin.close(), reader.close()]);
+    }
+}
+
 export async function verifyBuyerStorefront({ compose, platform, http, core, portal, browser, createBuyer, password,
-    root, dir, adminApi, findService, tokenFor, path }) {
-    const orderOrigin = "http://order-service:8104";
-    const pageEntry = { key: "commerce-shop", name: "Shop", menuTitle: "Shop", baseUrl: orderOrigin,
-        entryType: "zone", pathPattern: "/shop/*", enabled: true, trustLevel: "first-party",
-        gatewayTargets: { page: { serviceKey: "order-service", basePath: "/storefront" } } };
-    await platform("system/services", "POST", pageEntry);
+    root, dir, adminApi, findService, tokenFor, path, adminOrigin, readerAccount, readerId, adminSession }) {
+    const pageEntry = await approveStorefront({ platform, http, portal, browser, password, findService, adminOrigin, readerAccount, readerId, adminSession, core });
     const browserRegistry = await http(portal, "/api/public/mf/registry");
     assert.equal(browserRegistry.capabilities["commerce.buyer"].producer, "platform.commerce");
     assert.equal(browserRegistry.capabilities["commerce.buyer"].contractMajor, 1);
@@ -88,8 +159,18 @@ export async function verifyBuyerStorefront({ compose, platform, http, core, por
     const shop = portal + "/shop";
     const deadline = Date.now() + 70_000;
     for (;;) {
-        const response = await fetch(shop + "/config.json", { signal: AbortSignal.timeout(5000) });
-        if (response.ok) break;
+        const response = await fetch(shop + "/config.json?app=demo", { signal: AbortSignal.timeout(5000) });
+        if (response.ok) {
+            const config = await response.json();
+            assert.equal(config.appKey, "demo");
+            assert.equal(config.applicationKey, "client-app");
+            assert.equal(config.realmKey, "default-client");
+            assert.equal(config.shopPath, "/shop");
+            const second = await fetch(shop + "/config.json?app=second-shop");
+            assert.equal(second.status, 200);
+            assert.equal((await second.json()).appKey, "second-shop");
+            break;
+        }
         assert(Date.now() < deadline, "Portal did not activate the approved storefront route");
         await delay(1000);
     }
@@ -417,7 +498,9 @@ export async function verifyBuyerStorefront({ compose, platform, http, core, por
 
         await http(portal, path + "/shop", { expected: 200 });
         const registered = await findService(pageEntry.key);
-        await platform("system/services/" + pageEntry.key, "PUT", { ...pageEntry, enabled: false,
+        await platform("system/services/" + pageEntry.key, "PUT", {
+            name: pageEntry.name, baseUrl: pageEntry.baseUrl, entryType: pageEntry.entryType,
+            pathPattern: pageEntry.pathPattern, gatewayTargets: pageEntry.gatewayTargets, enabled: false,
             expectedServiceId: registered.id, expectedRevision: registered.configurationRevision });
         await compose("restart", "portal");
         await compose("up", "-d", "--no-build", "--wait", "--wait-timeout", "60", "portal");

@@ -160,11 +160,11 @@ Send an empty JSON object for buyer cancellation or Admin synchronization. Admin
 
 ## Buyer storefront
 
-Set `MOSAIC_COMMERCE_SHOP_APP_KEY` to an existing Commerce application in `MOSAIC_COMMERCE_APPS`. With the Commerce service registered as `order-service`, approve a Page Zone with pattern `/shop/*` and page target `{ serviceKey: "order-service", basePath: "/storefront" }`. Publish the platform Browser MF `commerce.buyer`. Portal serves the shop, product links and order pages from the same order image. The application's configured buyer origin must match Portal.
+With Commerce registered as `order-service`, approve the buyer path in **Commerce → App settings → Storefront setup**. Publish the platform Browser MF `commerce.buyer`. Portal serves the shop, product links and order pages from the same order image. `MOSAIC_COMMERCE_SHOP_APP_KEY` is optional and selects the default Commerce App when several Apps share a store.
 
 Link from a business page using `/shop?product=<product-code>`. Use `returnTo` only for same-origin paths listed in `MOSAIC_COMMERCE_SHOP_RETURN_PATHS`, a comma-separated list of exact paths. A buyer can return to an existing order at `/shop/orders/<order-number>`. The shop presents payment verification and fulfillment separately. [Buyer SDK](../commerce-web-sdk/README.md)
 
-For local demonstration, use the independent Mock with one manual channel and one automatic channel. Publish a one-time product and subscription products in Commerce Admin, then open `/shop` on Portal. The independent Mock catalog includes monthly, quarterly and annual prices. Signed-in buyers can open `/shop/subscriptions` to view their subscriptions and request cancellation at the end of a billing period. The public API shop remains the original acceptance entry. To run the browser checks for the new page, build the Commerce and Core images with the buyer storefront and run:
+For local demonstration, use the independent Mock with one manual channel and one automatic channel. Publish a one-time product and subscription products in Commerce Admin, then open `/shop` on Portal. The independent Mock catalog includes monthly, quarterly and annual prices. Signed-in buyers can open `/shop/subscriptions` to view their subscriptions and request cancellation at the end of a billing period. The public API shop remains the original acceptance entry. Build the Admin, Commerce and Core images to verify storefront approval and buyer checkout in the browser:
 
 ```sh
 MOSAIC_COMMERCE_TEST_PROVIDER=mf MOSAIC_COMMERCE_TEST_STOREFRONT=true \
@@ -197,7 +197,9 @@ Set `MOSAIC_COMMERCE_TEST_PROVIDER=mf` to verify the independent reference provi
 
 ### Commerce applications and markets
 
-The Commerce **App settings** tab uses `order-service:application:write`. Register a client-session Mosaic App and its Realm in Core, then approve a Page Zone pointing to the order service at `/storefront`, for example `/market-shop/*`. Enter that App, Realm, Portal origin, zone scope and path in Commerce. Configure the operators and service keys permitted to use the App. Commerce verifies the approved route and identity configuration before persisting changes. The existing `COMMERCE_APPS` settings initialize missing rows at startup. Subsequent edits use the stored App configuration.
+In **Commerce → App settings**, open **Storefront setup** for an existing Commerce App or select **Enable application** to create one. A super administrator with service catalog and Commerce write access can confirm the Portal path (default `/shop`) and select a registered client-session Mosaic App and buyer Realm. **Approve and enable** registers or reuses a Page Zone forwarding to the order service at `/storefront` and saves the App binding. Portal route discovery may take up to a minute. Use **Configure** for operating permissions, markets and the new sales switch. New Commerce Apps start with sales paused.
+
+Administrators can also register a Page Zone in Service management and bind it in Commerce with `order-service:application:write`. Commerce verifies the approved route and identity configuration before saving. `COMMERCE_APPS` initializes missing rows at startup. Subsequent edits use the stored App configuration.
 
 The product editor accepts localized names and descriptions for the App's configured languages. A quote retains the selected display text. The channel editor supports one legacy price or multiple price options. A Commerce price stores currency and an integer amount in minor units. A supplier option stores external references and resolves the amount when Commerce requests a quote. The order list can filter and summarize order amounts by currency.
 

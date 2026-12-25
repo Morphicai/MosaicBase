@@ -82,7 +82,7 @@ Object.assign(env, {
     MOSAIC_COMMERCE_ENV: "development", MOSAIC_COMMERCE_MOCK_ENABLED: "true", MOSAIC_COMMERCE_MOCK_FAIL_FIRST: "demo/retry-pack",
     MOSAIC_COMMERCE_MOCK_CHECKOUT: checkoutMode, MOSAIC_COMMERCE_MOCK_REFUND_DELAY_MS: String(refundDelay),
     MOSAIC_COMMERCE_MOCK_WEBHOOK_SECRET: webhookSecret,
-    ...(storefront || appMarkets ? { MOSAIC_COMMERCE_SHOP_APP_KEY: "demo" } : {}),
+    ...(appMarkets ? { MOSAIC_COMMERCE_SHOP_APP_KEY: "demo" } : {}),
     ...(appMarkets ? { MOSAIC_COMMERCE_MOCK_APPS: "demo,market" } : {}),
     MOSAIC_COMMERCE_IMAGE: process.env.MOSAIC_COMMERCE_IMAGE || "mosaic/order-service:local",
     ...(federated ? { MOSAIC_COMMERCE_MOCK_IMAGE: process.env.MOSAIC_COMMERCE_MOCK_IMAGE || "mosaic/commerce-provider-mock:local",
@@ -93,7 +93,7 @@ const images = Object.fromEntries(roles.map(role => {
     const key = "MOSAIC_COMMERCE_TEST_IMAGE_" + role.toUpperCase().replaceAll("-", "_");
     return [role, { image: process.env[key] || `mosaic-base/${role}:local`, pull_policy: "never" }];
 }));
-images.admin.environment = { MOSAIC_ORDER_WORKSPACE_PREVIEW: esmappHistory || adminPreview ? "esmapp" : "iframe" };
+images.admin.environment = { MOSAIC_ORDER_WORKSPACE_PREVIEW: esmappHistory || adminPreview || storefront ? "esmapp" : "iframe" };
 const overlay = join(dir, "images.json");
 const subnet = process.env.MOSAIC_COMMERCE_TEST_SUBNET;
 const writeOverlay = () => writeFile(overlay, JSON.stringify({ services: images,
@@ -303,7 +303,8 @@ async function verifyFederated(embed, orderService, readerAccount, readerId, adm
         await platform("auth/control/connections/username-password/status", "POST", { enabled: true });
         await platform("auth/control/realms/default-client/connections/username-password", "POST", { enabled: true, isDefault: true });
         browser = await chromium.launch({ channel: process.env.MOSAIC_COMMERCE_BROWSER || "msedge", headless: true });
-        await verifyBuyerStorefront({ compose, platform, http, core, portal, browser, createBuyer, password, root, dir, adminApi, findService, tokenFor, path });
+        await verifyBuyerStorefront({ compose, platform, http, core, portal, browser, createBuyer, password, root, dir,
+            adminApi, findService, tokenFor, path, adminOrigin, readerAccount, readerId, adminSession });
         return;
     }
     if (appMarkets) {

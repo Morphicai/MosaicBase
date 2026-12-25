@@ -105,10 +105,16 @@ export class CommerceAccess {
 
     async saveConfiguration(appKey: string, input: SaveCommerceAppDto, actor: string) {
         const { expectedRevision, ...configuration } = input;
-        if (!/^[a-z][a-z0-9-]{0,49}$/.test(appKey) || !configuration.locales.includes(configuration.defaultLocale) ||
-            !configuration.currencies.includes(configuration.defaultCurrency)) throw new BadRequestException("Invalid Commerce App settings");
+        if (!/^[a-z][a-z0-9-]{0,49}$/.test(appKey) || !configuration.locales.includes(configuration.defaultLocale)) {
+            throw new BadRequestException("Invalid Commerce App settings");
+        }
         const current = await this.db!.read(manager => manager.findOne(CommerceAppRecord, { appKey }));
         if ((current?.revision ?? 0) !== expectedRevision) throw new ConflictException("Commerce App changed");
+        const retainsUnrestrictedCurrencies = current?.currencies.length === 0 && input.currencies.length === 0 &&
+            current.defaultCurrency === input.defaultCurrency;
+        if (!retainsUnrestrictedCurrencies && !input.currencies.includes(input.defaultCurrency)) {
+            throw new BadRequestException("Invalid Commerce App currencies");
+        }
         if (current && (current.realmKey !== input.realmKey || (current.applicationKey && current.applicationKey !== input.applicationKey))) {
             throw new ConflictException("App identity binding is fixed");
         }
