@@ -167,8 +167,9 @@ export function Orders({ api, can, i18n, orderNo, selectOrder, money, initialLis
   </>;
 }
 
-function Confirm({ title, description, amount, confirm, close, busy, error, t }) {
+function Confirm({ title, description, amount, money, confirmLabel, confirm, close, busy, error, t }) {
   const previousFocus = useRef(document.activeElement);
+  const example = amount && { ...amount, amountMinor: Math.min(200, amount.amountMinor) };
   return <AlertDialog open onOpenChange={open => { if (!open && !busy) close(); }}>
     <AlertDialogContent onCloseAutoFocus={event => {
       event.preventDefault();
@@ -182,7 +183,9 @@ function Confirm({ title, description, amount, confirm, close, busy, error, t })
         const form = new FormData(event.currentTarget);
         confirm({ reason: String(form.get("reason") ?? "").trim(), amountMinor: Number(form.get("amountMinor")) });
       }}>
-        {amount && <Field label={`${t("退款金额", "Refund amount")} (${amount.currency})`}>
+        {amount && <Field label={`${t("退款金额", "Refund amount")} (${amount.currency} · ${t("最小货币单位", "minor units")})`}
+          help={t(`例如，输入 ${example.amountMinor} 表示退款 ${money(example)}。`,
+            `For example, enter ${example.amountMinor} to refund ${money(example)}.`)}>
           <Input type="number" name="amountMinor" min={1} max={amount.amountMinor} step={1} required />
         </Field>}
         <Field label={amount ? t("退款原因", "Refund reason") : t("取消原因", "Cancellation reason")}>
@@ -190,7 +193,7 @@ function Confirm({ title, description, amount, confirm, close, busy, error, t })
         </Field>
         <AlertDialogFooter>
           <AlertDialogCancel type="button" disabled={busy}>{t("返回", "Back")}</AlertDialogCancel>
-          <Button disabled={busy} type="submit">{amount ? t("确认模拟退款", "Confirm Mock refund") : t("确认期末取消", "Confirm cancellation")}</Button>
+          <Button disabled={busy} type="submit">{confirmLabel}</Button>
         </AlertDialogFooter>
       </form>
     </AlertDialogContent>
@@ -328,9 +331,11 @@ function OrderDetail({ api, can, i18n, orderNo, selectOrder, money, initialDetai
         </Records>
       </section>
     </>}
-    {modal && <Confirm {...{ error, busy, t }} close={() => { setModal(null); setError(""); }}
+    {modal && <Confirm {...{ error, busy, t, money }} close={() => { setModal(null); setError(""); }}
       title={modal === "refund" ? (order.mode === "mock" ? t("发起模拟退款", "Request Mock refund") :
         t("发起沙箱退款", "Request sandbox refund")) : t("申请期末取消", "Schedule cancellation")}
+      confirmLabel={modal === "refund" ? (order.mode === "mock" ? t("确认模拟退款", "Confirm Mock refund") :
+        t("确认沙箱退款", "Confirm sandbox refund")) : t("确认期末取消", "Confirm cancellation")}
       amount={modal === "refund" ? { amountMinor: remaining, currency: order.payment.currency } : null}
       description={modal === "refund" ? orderNo :
         `${subscription.subscriptionId} · ${subscription.connectionId} · ${t("已付有效期", "Paid through")} ${displayTime(subscription.paidThrough)}`}
