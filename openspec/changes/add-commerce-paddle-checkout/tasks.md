@@ -48,6 +48,8 @@
 
 ## 实施证据
 
+- 2026-12-25 共享 Dev 发布付款运行时代码 `6fb48798`。Core 与订单服务的前后探针、Admin ESMApp 静态资源、SQLite 迁移及无签名通知拒绝均通过，部署前已验证 PostgreSQL 和 Commerce SQLite 备份。Paddle Sandbox 正式通知目标成功投递测试草稿的 `transaction.created` 和 `transaction.canceled`，草稿无买家和付款尝试。此证据验证真实签名投递。店铺 Page Zone、测试渠道、Mosaic 原单入账和 Admin 部分退款仍待验收。
+
 - 本地候选通过订单服务 63 项、Paddle 适配器 6 项、买家 SDK 6 项、凭据投影 4 项测试。新增回归覆盖建单回包丢失、已签名通知重放、原交易恢复和签发收银台前发现实收。订单服务镜像内核对了迁移、正式店铺和 Admin ESMApp 产物。
 - 2026-12-25 候选通过真实 Paddle Sandbox 建单预检。使用隔离测试买家和现有一次性测试 Price，经候选适配器生成的交易为 `billed`，报价一致，未产生付款尝试。交易随后取消，经原商户回读为 `canceled`，没有实收。本次为供应商预检，正式 Mosaic 原单的签名投递、付款和退款仍待联验。
 - 同日回读共享 Dev 配置。订单服务具有所需的 Sandbox 建单、退款、付款方式读取权限，商户关闭了保存付款方式。`demo` 尚未绑定正式店铺且 `/shop/config.json?app=demo` 返回 404，现有 Paddle 连接保持停购。正式店铺和 Paddle 通知目标、密钥需在联验部署中配齐。
