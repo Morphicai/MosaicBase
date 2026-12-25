@@ -130,9 +130,9 @@ export class PaddleCatalog implements ProviderCatalog {
     async validateSandboxCheckout(connection: ConnectionRef) {
         if (connection.mode !== "sandbox") throw new PaddleProviderError("configuration", "This checkout only supports Paddle Sandbox");
         const account = this.account(connection);
-        const permissions = await this.verifyAccount(account);
+        const grantedPaddleScopes = new Set(await this.verifyAccount(account));
         if (["transaction.write", "customer.write", "address.write", "payment_method.read", "adjustment.write"]
-            .some(permission => !permissions.includes(permission))) {
+            .some(scope => !grantedPaddleScopes.has(scope))) {
             throw new PaddleProviderError("configuration", "Paddle sandbox checkout is missing required API permissions");
         }
         const { data } = await this.read<{ saved_payment_methods_enabled: boolean }>(connection, "/settings/checkout-features");
