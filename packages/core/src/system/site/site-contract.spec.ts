@@ -10,7 +10,9 @@ const config = (patch: Record<string, unknown>) => ({ ...defaultSiteConfig("http
 
 describe("site config slim contract", () => {
     it("keeps the declared language baseline on a fresh default config", () => {
-        const parsed = parseSiteConfig(defaultSiteConfig());
+        const publicUrl = "https://example.test";
+        const parsed = parseSiteConfig(defaultSiteConfig(publicUrl));
+        expect(parsed.publicUrl).toBe(publicUrl);
         expect(parsed.defaultLanguage).toBe("en-US");
         expect(parsed.enabledLanguages).toEqual(["en-US", "zh-CN"]);
         // 默认语言必须有文案——它是所有回退的终点。

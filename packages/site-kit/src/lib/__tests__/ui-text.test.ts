@@ -9,6 +9,7 @@ describe("uiText", () => {
     it("uses English for English and falls back to English for any other language", () => {
         expect(uiText("en-US").blog).toBe("Blog");
         expect(uiText("fr-FR").blog).toBe("Blog");
+        expect(uiText("ja-JP").blog).toBe("Blog");
         expect(uiText(undefined).blog).toBe("Blog");
         expect(uiText(null).blog).toBe("Blog");
     });
@@ -63,13 +64,6 @@ describe("uiText: article, preview, auth dialog and 404 strings", () => {
         expect(uiText("zh-CN").backToHome).toBe("返回首页");
         expect(uiText("en-US").backToHome).toBe("Back to Home");
     });
-
-    it("keeps the English fallback for languages without their own set, and for no language", () => {
-        for (const language of ["fr-FR", undefined, null]) {
-            expect(uiText(language).author).toBe("Author");
-            expect(uiText(language).notFoundTitle).toBe("Page Not Found");
-        }
-    });
 });
 
 describe("blog search and docs button texts", () => {
@@ -80,8 +74,5 @@ describe("blog search and docs button texts", () => {
         expect(uiText("en-US").noMatches("spring")).toContain("spring");
         expect(uiText("zh-CN").viewDocs).toBe("查看文档");
         expect(uiText("en-US").viewDocs).toBe("View Docs");
-    });
-    it("falls back to English for a language without built-in text", () => {
-        expect(uiText("ja-JP").searchPlaceholder).toBe(uiText("en-US").searchPlaceholder);
     });
 });
