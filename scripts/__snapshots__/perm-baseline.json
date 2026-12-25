@@ -1,6 +1,6 @@
 {
   "counts": {
-    "total": 664,
+    "total": 665,
     "admin": 355,
     "codes": 72
   },
@@ -2196,6 +2196,7 @@
       "order-service POST /public/v1/apps/:appKey/orders/:orderNo/pay",
       "order-service POST /public/v1/apps/:appKey/orders/:orderNo/payments/:paymentId/checkout",
       "order-service POST /public/v1/apps/:appKey/orders/:orderNo/payments/:paymentId/checkout/cancel",
+      "order-service POST /public/v1/apps/:appKey/orders/:orderNo/payments/:paymentId/paddle-checkout",
       "order-service POST /public/v1/apps/:appKey/products/:code/quotes",
       "order-service POST /public/v1/apps/:appKey/subscriptions/:subscriptionId/cancel",
       "partner-service GET /channels",
