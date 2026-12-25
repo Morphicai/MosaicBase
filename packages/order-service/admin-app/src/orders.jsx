@@ -290,8 +290,9 @@ function OrderDetail({ api, can, i18n, orderNo, selectOrder, money, initialDetai
           </TableRow>)}
         </Records>}
         <div className="mt-2 flex gap-2">
-          {can("refund:write") && order.payment?.status === "succeeded" && order.mode === "mock" && remaining > 0 &&
-            <Button disabled={busy} onClick={() => setModal("refund")}>{t("发起模拟退款", "Request Mock refund")}</Button>}
+          {can("refund:write") && order.payment?.status === "succeeded" && remaining > 0 &&
+            (order.mode === "mock" || order.mode === "sandbox" && order.payment.providerCode === "paddle") &&
+            <Button disabled={busy} onClick={() => setModal("refund")}>{order.mode === "mock" ? t("发起模拟退款", "Request Mock refund") : t("发起沙箱退款", "Request sandbox refund")}</Button>}
           {can("order:write") && pendingRefunds.length > 0 && <Button variant="outline" disabled={busy}
             onClick={() => act(() => api(path + "/refunds/sync", "POST", {}).then(() => ""))}>{t("核对退款", "Check refunds")}</Button>}
         </div>
@@ -328,7 +329,8 @@ function OrderDetail({ api, can, i18n, orderNo, selectOrder, money, initialDetai
       </section>
     </>}
     {modal && <Confirm {...{ error, busy, t }} close={() => { setModal(null); setError(""); }}
-      title={modal === "refund" ? t("发起模拟退款", "Request Mock refund") : t("申请期末取消", "Schedule cancellation")}
+      title={modal === "refund" ? (order.mode === "mock" ? t("发起模拟退款", "Request Mock refund") :
+        t("发起沙箱退款", "Request sandbox refund")) : t("申请期末取消", "Schedule cancellation")}
       amount={modal === "refund" ? { amountMinor: remaining, currency: order.payment.currency } : null}
       description={modal === "refund" ? orderNo :
         `${subscription.subscriptionId} · ${subscription.connectionId} · ${t("已付有效期", "Paid through")} ${displayTime(subscription.paidThrough)}`}

@@ -4,6 +4,7 @@ services:
     environment:
       MOSAIC_COMMERCE_IDENTITY: "true"
       MOSAIC_COMMERCE_PADDLE_SANDBOX_KEY_REF: ${MOSAIC_COMMERCE_PADDLE_SANDBOX_KEY_REF:-}
+      MOSAIC_COMMERCE_PADDLE_SANDBOX_WEBHOOK_SECRET_REF: ${MOSAIC_COMMERCE_PADDLE_SANDBOX_WEBHOOK_SECRET_REF:-}
     volumes:
       - commerce-identity:/data/identities/order-service
   order-service:
@@ -33,6 +34,7 @@ services:
       COMMERCE_MOCK_FAIL_FIRST: ${MOSAIC_COMMERCE_MOCK_FAIL_FIRST:-}
       COMMERCE_PADDLE_CONNECTIONS: ${MOSAIC_COMMERCE_PADDLE_CONNECTIONS:-[]}
       COMMERCE_PADDLE_SANDBOX_API_KEY_FILE: /run/mosaic-identity/paddle-sandbox-api-key
+      COMMERCE_PADDLE_SANDBOX_WEBHOOK_SECRET_FILE: /run/mosaic-identity/paddle-sandbox-webhook-secret
     volumes:
       - commerce-data:/data
       - commerce-identity:/run/mosaic-identity:ro

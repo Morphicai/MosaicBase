@@ -122,6 +122,9 @@ export class CommercePayment {
     @Column("varchar", { length: 10 }) status: PaymentStatus;
     @Column("varchar", { name: "external_ref", length: 192, nullable: true }) externalRef: string | null;
     @Column("varchar", { name: "external_attempt_id", length: 192, nullable: true }) externalAttemptId: string | null;
+    @Column("varchar", { name: "provider_creation_started_at", length: 24, nullable: true }) providerCreationStartedAt?: string | null;
+    @Column("varchar", { name: "provider_checkout_released_at", length: 24, nullable: true }) providerCheckoutReleasedAt?: string | null;
+    @Column("simple-json", { name: "provider_checkout_identity", nullable: true }) providerCheckoutIdentity?: { customerId: string; addressId: string };
     @Column("simple-json", { name: "receipt_evidence", nullable: true }) receiptEvidence?: ReceiptEvidence;
     @Column("varchar", { length: 10, nullable: true }) verification?: "pending" | "confirmed" | "review";
 }

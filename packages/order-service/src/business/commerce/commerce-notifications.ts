@@ -52,7 +52,7 @@ export class CommerceNotifications implements OnModuleInit, OnModuleDestroy {
             throw new UnauthorizedException("Paddle notification could not be verified");
         }
         const source = { appKey, connectionId, accountId: connection.accountId, providerCode: "paddle", mode: connection.mode };
-        const transactionEvents = ["transaction.paid", "transaction.completed"];
+        const transactionEvents = ["transaction.created", "transaction.paid", "transaction.completed", "transaction.canceled"];
         if (event.event_type && transactionEvents.includes(event.event_type)) {
             const binding = event.data?.custom_data?.mosaic;
             const externalRef = event.data?.id;

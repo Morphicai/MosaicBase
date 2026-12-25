@@ -307,12 +307,15 @@ export interface PaymentRequest extends Money {
     externalRef?: string;
     quote?: OrderQuote;
     billing?: BillingContact;
+    providerCreationStartedAt?: string;
+    providerCheckoutIdentity?: { customerId: string; addressId: string };
 }
 
 export interface PaymentResult extends PaymentRequest {
     status: PaymentStatus;
     externalRef?: string;
     evidence?: ReceiptEvidence;
+    verification?: "review";
     checkout?: CheckoutAction;
     initialSubscription?: { subscription: ProviderSubscription; transaction: ProviderSubscriptionTransaction };
 }

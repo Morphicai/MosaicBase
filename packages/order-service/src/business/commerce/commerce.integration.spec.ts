@@ -1,3 +1,4 @@
+import { CommerceProviderCreation1797382800016 } from "../../migrations/1797382800016-CommerceProviderCreation";
 import { PERM_CODE_KEY } from "../../shared/decorators/auth.decorators";
 import { CommerceAdminController } from "./commerce.controller";
 import { CommerceBuyerSdk } from "@mosaic-base/commerce-web-sdk";
@@ -43,6 +44,7 @@ import { CommerceRefundsService } from "./commerce-refunds.service";
 import { CommerceNotifications } from "./commerce-notifications";
 import { CommerceMockProvider, MockProviderFixture } from "./mock-payment.provider";
 import { CommerceSubscriptionService } from "./commerce-subscription.service";
+import { PaddlePaymentProvider } from "./paddle-payment.provider";
 
 const buyer = { realmKey: "default-client", userId: "buyer-1" };
 const product = { productCode: "test-pack", name: "Sample pack", fulfillmentKey: "sample-receipt" };
@@ -77,6 +79,7 @@ describe("Commerce with a brand-new SQLite database", () => {
     let fulfillment: CommerceFulfillmentService;
     let events: OrderEventService;
     let provider: CommerceMockProvider;
+    let paddle: PaddlePaymentProvider;
     let subscriptions: CommerceSubscriptionService;
     let delivery: CommerceDeliveryService;
     let refunds: CommerceRefundsService;
@@ -91,7 +94,7 @@ describe("Commerce with a brand-new SQLite database", () => {
             entities: commerceEntities, migrations: [CommerceInitial1797382800000, CommerceRefundApplication1797382800001,
                 CommerceMockCheckout1797382800002, CommerceProviderCapability1797382800003, CommerceAdminWorkspace1797382800004,
                 CommerceSalesRevision1797382800005, CommerceSubscriptionGroups1797382800006,
-                CommerceProductExtensions1797382800007, CommerceExternalPurchases1797382800008, CommerceAppMarkets1797382800009, CommerceSharedShop1797382800010, CommerceSalesPlans1797382800011, CommerceContentApp1797382800012, CommerceProductCategories1797382800013, CommerceProductTypes1797382800014, CommercePublishedContent1797382800015],
+                CommerceProductExtensions1797382800007, CommerceExternalPurchases1797382800008, CommerceAppMarkets1797382800009, CommerceSharedShop1797382800010, CommerceSalesPlans1797382800011, CommerceContentApp1797382800012, CommerceProductCategories1797382800013, CommerceProductTypes1797382800014, CommercePublishedContent1797382800015, CommerceProviderCreation1797382800016],
             migrationsRun: true, synchronize: false });
         const db = database = new CommerceDatabase(connection);
         delivery = new CommerceDeliveryService(db, new ConfigService({ NODE_ENV: "test", GATEWAY_CONTEXT_SECRET: "test-cursor-key" }));
@@ -100,7 +103,8 @@ describe("Commerce with a brand-new SQLite database", () => {
         provider = new CommerceMockProvider(new ConfigService({ NODE_ENV: "test", COMMERCE_MOCK_ENABLED: "true",
             COMMERCE_MOCK_FIXTURE_DIR: join(dir, "supplier"),
             COMMERCE_MOCK_FAIL_FIRST: "demo/retry-pack", ...settings }));
-        const registry = new PaymentProviderRegistry([provider, supplier]);
+        paddle = new PaddlePaymentProvider(new ConfigService(settings));
+        const registry = new PaymentProviderRegistry([provider, supplier, paddle]);
         registry.onModuleInit();
         refunds = new CommerceRefundsService(db, registry);
         channels = new CommerceChannelsService(db, registry);
@@ -1473,6 +1477,81 @@ describe("Commerce with a brand-new SQLite database", () => {
         } finally {
             submit.mockRestore();
             query.mockRestore();
+        }
+    });
+
+    it.each([true, false])("recovers a signed Paddle creation once with checkout released: %s", async released => {
+        const connectionId = "paddle-sandbox";
+        const checkoutOrigin = "https://shop.example.com";
+        const merchant = "slr_" + "a".repeat(26);
+        const secret = "fixture-notification-secret";
+        const externalRef = "txn_" + "b".repeat(26);
+        const identity = { customerId: "ctm_" + "c".repeat(26), addressId: "add_" + "d".repeat(26) };
+        await configureMock({
+            COMMERCE_PADDLE_CONNECTIONS: JSON.stringify([{ appKey: app, connectionId, mode: "sandbox", sellerId: merchant,
+                apiKeyEnv: "COMMERCE_PADDLE_SANDBOX_API_KEY", webhookSecretEnv: "COMMERCE_PADDLE_SANDBOX_WEBHOOK_SECRET",
+                clientToken: "test_fixture" }]),
+            COMMERCE_PADDLE_SANDBOX_WEBHOOK_SECRET: secret,
+        });
+        Object.assign(paddle.catalog, supplier.catalog);
+        jest.spyOn(paddle, "inspectConnection").mockResolvedValue({ accountId: merchant });
+        jest.spyOn(paddle, "validateSales").mockResolvedValue();
+        jest.spyOn(paddle, "quote").mockImplementation(supplier.quote!);
+        const submit = jest.fn().mockRejectedValue(new Error("Paddle create response lost"));
+        jest.spyOn(paddle, "preparePayment").mockResolvedValue({ identity, submit });
+        let captured = false;
+        const query = jest.spyOn(paddle, "query").mockImplementation(async request => ({
+            ...request, externalRef, status: captured ? "succeeded" : "pending",
+            evidence: { amountMinor: request.amountMinor, currency: request.currency, externalTransactionId: externalRef,
+                externalAttemptId: captured ? "capture" : null, state: captured ? "captured" : "pending",
+                providerStatus: captured ? "completed" : "billed", capturedAt: captured ? new Date().toISOString() : null },
+        }));
+        await database.transaction(manager => manager.insert(CommerceAppRecord, {
+            appKey: app, realmKey: buyer.realmKey, publicOrigin: checkoutOrigin, shopPath: "/shop",
+            adminIds: [], serviceKeys: [], locales: ["en"], defaultLocale: "en", currencies: ["USD", "EUR"],
+            defaultCurrency: "USD", salesEnabled: true, revision: 1,
+        }));
+        await createProduct(app, product);
+        await channels.createConnection(app, { connectionId, providerCode: "paddle", mode: "sandbox",
+            accountLabel: "Paddle sandbox", checkoutOrigin, salesEnabled: true });
+        const binding = await channels.saveBinding(app, product.productCode, { connectionId, enabled: true, source: "provider",
+            externalProductId: externalProduct.externalProductId, externalPriceId: externalPrice.externalPriceId }, "test-admin");
+        const quote = await channels.createQuote(app, product.productCode, buyer, { bindingId: binding.bindingId,
+            billing: { email: "checkout@example.com", countryCode: "FR" } });
+        const order = await orders.create(app, buyer, { quoteId: quote.quoteId, requestId: "paddle-lost-reply" });
+        await expect(payments.pay(app, order.orderNo, buyer)).rejects.toThrow("create response lost");
+        const payment = (await orders.get(app, order.orderNo)).payment!;
+        const send = async (type: string, key: string) => {
+            const body = Buffer.from(JSON.stringify({ event_id: "evt_" + key.repeat(26), event_type: type,
+                data: { id: externalRef, custom_data: { mosaic: { appId: app, attemptId: payment.paymentId } } } }));
+            const ts = Math.floor(Date.now() / 1000);
+            const digest = createHmac("sha256", secret).update(ts + ":").update(body).digest("hex");
+            await notifications.receivePaddle(app, connectionId, body, `ts=${ts};h1=${digest}`);
+        };
+        await send("transaction.created", "a");
+        await send("transaction.created", "a");
+        await notifications.processBatch();
+        expect(query).toHaveBeenCalledWith(expect.objectContaining({ externalRef, providerCheckoutIdentity: identity }));
+        expect(await payments.pay(app, order.orderNo, buyer)).toMatchObject({ status: "pending",
+            checkout: { type: "redirect", paymentId: payment.paymentId } });
+        expect(submit).toHaveBeenCalledTimes(1);
+        await expect(payments.paddleCheckout(app, order.orderNo, payment.paymentId, { ...buyer, userId: "other" }))
+            .rejects.toThrow("Order not found");
+        if (released) {
+            await expect(payments.paddleCheckout(app, order.orderNo, payment.paymentId, buyer)).resolves.toMatchObject({
+                type: "paddle", transactionId: externalRef, origin: checkoutOrigin,
+            });
+        }
+        captured = true;
+        await send("transaction.completed", "b");
+        await notifications.processBatch();
+        if (released) {
+            expect(await orders.get(app, order.orderNo)).toMatchObject({ status: "paid", payment: { externalRef } });
+        } else {
+            expect(await orders.get(app, order.orderNo)).toMatchObject({ status: "pending", verification: "review" });
+            const pending = await connection.manager.findOne(CommercePayment, { paymentId: payment.paymentId });
+            expect(pending?.receiptEvidence).toMatchObject({ state: "captured", externalTransactionId: externalRef });
+            await expect(payments.paddleCheckout(app, order.orderNo, payment.paymentId, buyer)).rejects.toThrow("Checkout not found");
         }
     });
 

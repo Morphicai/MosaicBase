@@ -9,5 +9,5 @@ export default defineConfig({
   resolve: { dedupe: ["react", "react-dom", "radix-ui", "lucide-react", "class-variance-authority", "tailwind-merge", "clsx"] },
   css: { postcss: { plugins: [tailwind()] } },
   build: { outDir: resolve(import.meta.dirname, "../dist/shop"), emptyOutDir: true,
-    commonjsOptions: { include: [/node_modules/, /packages[\\/](shell|commerce-web-sdk|brand|site-contract)[\\/]/] } },
+    commonjsOptions: { include: [/node_modules/, /packages[\\/](shell|commerce-web-sdk|commerce-provider-paddle|brand|site-contract)[\\/]/] } },
 });

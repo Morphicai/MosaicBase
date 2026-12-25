@@ -42,6 +42,22 @@ describe("Commerce sandbox secret delivery", () => {
         await expect(stat(output)).rejects.toMatchObject({ code: "ENOENT" });
     });
 
+    it("projects the sandbox webhook secret separately and clears it when its reference is removed", async () => {
+        const webhook = join(root, "order-service", "paddle-sandbox-webhook-secret");
+        process.env.MOSAIC_COMMERCE_PADDLE_SANDBOX_WEBHOOK_SECRET_REF = "commerce/paddleWebhook";
+        resolve.mockResolvedValueOnce("fixture-key").mockResolvedValueOnce("fixture-webhook");
+        await service.onApplicationBootstrap();
+        expect(resolve).toHaveBeenCalledWith("commerce/paddleWebhook", "sandbox", "commerce:sandbox");
+        expect(await readFile(webhook, "utf8")).toBe("fixture-webhook");
+        expect((await stat(webhook)).mode & 0o777).toBe(0o600);
+
+        delete process.env.MOSAIC_COMMERCE_PADDLE_SANDBOX_WEBHOOK_SECRET_REF;
+        resolve.mockResolvedValueOnce("fixture-key");
+        await service.onApplicationBootstrap();
+        await expect(stat(webhook)).rejects.toMatchObject({ code: "ENOENT" });
+        expect(await readFile(output, "utf8")).toBe("fixture-key");
+    });
+
     it("leaves other platform installations outside the projection", async () => {
         process.env.MOSAIC_COMMERCE_IDENTITY = "false";
         await service.onApplicationBootstrap();

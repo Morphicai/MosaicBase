@@ -2,7 +2,7 @@ import { ConflictException, Injectable, NotFoundException, ServiceUnavailableExc
 import { randomUUID } from "node:crypto";
 import type { Buyer, CheckoutConfirmation, ConnectionRef, PaymentProvider, PaymentRequest, PaymentResult } from "@mosaic-base/commerce-contract";
 import { isMoney, supportsSubscriptions } from "@mosaic-base/commerce-contract";
-import type { EntityManager } from "typeorm";
+import { IsNull, type EntityManager } from "typeorm";
 import { OrderEventService } from "../order/services/order-event.service";
 import { PaymentProviderRegistry } from "../order/services/payment-provider-registry.service";
 import { canSellInEnvironment, CommerceChannelsService, requireConnection } from "./commerce-channels.service";
@@ -15,6 +15,7 @@ import { CommerceOrderService, paymentView, requireOrder } from "./commerce-orde
 import { bindInitialSubscription } from "./commerce-subscription-evidence";
 import { currencyAllowed, matchesQuotedProduct } from "./commerce-markets";
 import { settlePayment, SUCCESSFUL_PAYMENT_SLOT } from "./commerce-settlement";
+import { PaddlePaymentProvider } from "./paddle-payment.provider";
 
 const FIRST_ATTEMPT = "initial";
 const PENDING_SLOT = 1;
@@ -25,12 +26,15 @@ function paymentRequest(order: CommerceOrder, payment: CommercePayment, accepted
         productCode: order.product.productCode, buyer: { realmKey: order.realmKey, userId: order.userId },
         ...(order.product.billingInterval ? { billingInterval: order.product.billingInterval } : {}),
         ...(accepted ? { quote: accepted.snapshot, billing: accepted.billing ?? undefined } : {}),
-        ...(payment.externalRef ? { externalRef: payment.externalRef } : {}) };
+        ...(payment.externalRef ? { externalRef: payment.externalRef } : {}),
+        ...(payment.providerCreationStartedAt ? { providerCreationStartedAt: payment.providerCreationStartedAt } : {}),
+        ...(payment.providerCheckoutIdentity ? { providerCheckoutIdentity: payment.providerCheckoutIdentity } : {}) };
 }
 
 interface Reservation {
     request: PaymentRequest;
     provider: PaymentProvider;
+    connection: CommerceProviderConnection;
     existing: boolean;
     canCheckout: boolean;
 }
@@ -52,10 +56,12 @@ export class CommercePaymentService {
 
         let checkout: PaymentResult["checkout"];
         if (reservation) {
-            const { provider, request, existing, canCheckout } = reservation;
+            const { provider, request, connection, existing, canCheckout } = reservation;
             let result: PaymentResult;
             try {
-                result = existing ? await provider.query(request) : await provider.pay(request);
+                result = provider instanceof PaddlePaymentProvider
+                    ? await this.payPaddle(reservation, provider)
+                    : existing ? await provider.query(request) : await provider.pay(request);
                 const resumeAutomatic = result.checkout?.type === "mock" && result.checkout.execution === "automatic";
                 if (existing && canCheckout && request.mode === "mock" && result.status === "pending" &&
                     (resumeAutomatic || (!request.externalRef && !result.externalRef))) {
@@ -67,7 +73,9 @@ export class CommercePaymentService {
                 throw error;
             }
             await this.confirm(request.paymentId, result);
-            checkout = result.checkout;
+            checkout = provider instanceof PaddlePaymentProvider && canCheckout && provider.checkoutAction(connection, result)
+                ? await this.paddleRedirect(connection, request)
+                : result.checkout;
         }
         const order = await this.orderAfterPayment(appKey, orderNo, buyer);
         if (checkout && (checkout.type === "browser-mf" || checkout.type === "redirect" || checkout.type === "mock" && checkout.execution === "manual") &&
@@ -79,6 +87,72 @@ export class CommercePaymentService {
             return { ...order, checkout };
         }
         return order;
+    }
+
+    private async payPaddle({ request, connection, canCheckout }: Reservation, provider: PaddlePaymentProvider) {
+        if (!canCheckout || request.externalRef || request.providerCreationStartedAt) return provider.query(request);
+        const url = await this.paddleOrderUrl(connection, request.orderNo);
+        if (!url) throw new ConflictException("Paddle requires a trusted Commerce shop");
+        await provider.validateSales(connection);
+        const prepared = await provider.preparePayment(request, url.href);
+        const claimed = await this.db.transaction(async manager => {
+            const order = await requireOrder(manager, request.appKey, request.orderNo, request.buyer);
+            const accepted = await this.originalQuote(manager, order);
+            const current = await this.originalConnection(manager, accepted);
+            if (order.status !== "pending" || current.checkoutOrigin !== connection.checkoutOrigin ||
+                !(await this.quoteAvailable(manager, accepted, current))) return false;
+            const result = await manager.update(CommercePayment, { paymentId: request.paymentId, status: "pending",
+                externalRef: IsNull(), providerCreationStartedAt: IsNull() },
+            { providerCreationStartedAt: new Date().toISOString(), providerCheckoutIdentity: prepared.identity });
+            return !!result.affected;
+        });
+        // A lost response leaves the original attempt reserved. The retry path only reads Paddle.
+        return claimed ? prepared.submit() : provider.query(request);
+    }
+
+    private async paddleOrderUrl(connection: CommerceProviderConnection, orderNo: string) {
+        const app = await this.db.read(manager => manager.findOne(CommerceAppRecord, { appKey: connection.appKey }));
+        if (!app?.shopPath || app.publicOrigin !== connection.checkoutOrigin || !app.publicOrigin.startsWith("https://")) return;
+        const url = new URL(`${app.shopPath}/orders/${encodeURIComponent(orderNo)}`, app.publicOrigin);
+        if (url.origin !== app.publicOrigin) return;
+        url.searchParams.set("app", connection.appKey);
+        return url;
+    }
+
+    private async paddleRedirect(connection: CommerceProviderConnection, request: PaymentRequest) {
+        const url = await this.paddleOrderUrl(connection, request.orderNo);
+        if (!url || !request.quote) return;
+        url.searchParams.set("paddleCheckout", request.paymentId);
+        return { type: "redirect" as const, paymentId: request.paymentId, origin: url.origin,
+            expiresAt: request.quote.expiresAt, url: url.href };
+    }
+
+    async paddleCheckout(appKey: string, orderNo: string, paymentId: string, buyer: Buyer) {
+        const { request, connection } = await this.db.snapshot(async manager => {
+            const order = await requireOrder(manager, appKey, orderNo, buyer);
+            const payment = await manager.findOne(CommercePayment, { appKey, orderNo, paymentId });
+            if (!payment?.externalRef || payment.status !== "pending" || payment.verification === "review") {
+                throw new NotFoundException("Checkout not found");
+            }
+            const accepted = await this.originalQuote(manager, order);
+            const connection = await this.originalConnection(manager, accepted);
+            if (connection.mode !== "sandbox" || !(await this.quoteAvailable(manager, accepted, connection))) {
+                throw new ConflictException("Checkout is no longer available");
+            }
+            return { request: paymentRequest(order, payment, accepted), connection };
+        });
+        const provider = await this.registry.forConnection(connection);
+        if (!(provider instanceof PaddlePaymentProvider) || !(await this.paddleOrderUrl(connection, orderNo))) {
+            throw new NotFoundException("Checkout not found");
+        }
+        await provider.validateSales(connection);
+        const result = await provider.query(request);
+        await this.confirm(paymentId, result);
+        const action = provider.checkoutAction(connection, result);
+        if (!action || !(await this.checkoutAllowed(appKey, orderNo, buyer, paymentId, action.origin, action.transactionId))) {
+            throw new ConflictException("Checkout is no longer available");
+        }
+        return action;
     }
 
     async checkout(appKey: string, orderNo: string, paymentId: string, buyer: Buyer, close = false): Promise<CheckoutConfirmation> {
@@ -122,7 +196,10 @@ export class CommercePaymentService {
             return paymentRequest(order, payment, accepted);
         });
         if (typeof attempt === "string") return attempt;
-        const result = await (await this.registry.forConnection(attempt.quote!.connection)).query(attempt);
+        const provider = await this.registry.forConnection(attempt.quote!.connection);
+        const candidate = provider instanceof PaddlePaymentProvider && attempt.providerCreationStartedAt &&
+            attempt.providerCheckoutIdentity && !attempt.externalRef ? scope?.externalRef : undefined;
+        const result = await provider.query(candidate ? { ...attempt, externalRef: candidate } : attempt);
         if (scope?.externalRef && scope.externalRef !== result.externalRef) throw new ServiceUnavailableException("Event transaction is not yet verified");
         await this.confirm(attempt.paymentId, result);
         await this.orderAfterPayment(appKey, orderNo, attempt.buyer);
@@ -138,15 +215,28 @@ export class CommercePaymentService {
         return order;
     }
 
-    private checkoutAllowed(appKey: string, orderNo: string, buyer: Buyer, paymentId: string, redirectOrigin?: string) {
-        return this.db.snapshot(async manager => {
+    private checkoutAllowed(appKey: string, orderNo: string, buyer: Buyer, paymentId: string, redirectOrigin?: string, releasedRef?: string) {
+        const check = async (manager: EntityManager) => {
             const order = await requireOrder(manager, appKey, orderNo, buyer);
             const payment = await manager.findOne(CommercePayment, { orderNo, paymentId, status: "pending" });
             if (!payment || !payment.externalRef || payment.verification === "review") return false;
             const accepted = await this.originalQuote(manager, order);
             const connection = await this.originalConnection(manager, accepted);
-            return (!redirectOrigin || connection.checkoutOrigin === redirectOrigin) && this.quoteAvailable(manager, accepted, connection);
-        });
+            if ((redirectOrigin && connection.checkoutOrigin !== redirectOrigin) ||
+                !(await this.quoteAvailable(manager, accepted, connection))) return false;
+            if (!releasedRef) return true;
+            if (payment.externalRef !== releasedRef) return false;
+            // Retain the first release time so an earlier capture can never be confirmed on a later replay.
+            const release = await manager.createQueryBuilder().update(CommercePayment)
+                .set({ providerCheckoutReleasedAt: () => "COALESCE(provider_checkout_released_at, :releasedAt)" })
+                .where("payment_id = :paymentId AND status = :status AND external_ref = :releasedRef", {
+                    paymentId, status: "pending", releasedRef,
+                })
+                .andWhere("(verification IS NULL OR verification <> :review)", { review: "review" })
+                .setParameter("releasedAt", new Date().toISOString()).execute();
+            return !!release.affected;
+        };
+        return releasedRef ? this.db.transaction(check) : this.db.snapshot(check);
     }
 
     private async originalQuote(manager: EntityManager, order: CommerceOrder) {
@@ -211,7 +301,7 @@ export class CommercePaymentService {
             const provider = await this.registry.forConnection(connection);
             const canCheckout = await this.quoteAvailable(manager, accepted, connection);
             if (latest?.status === "pending") {
-                return { request: paymentRequest(order, latest, accepted), provider, existing: true, canCheckout };
+                return { request: paymentRequest(order, latest, accepted), provider, connection, existing: true, canCheckout };
             }
             if (!canCheckout) throw new ConflictException("Accepted quote is no longer available");
 
@@ -223,7 +313,7 @@ export class CommercePaymentService {
             };
             await manager.insert(CommercePayment, payment);
             await this.events.record({ orderNo, paymentId: payment.paymentId, eventType: "payment_requested", success: true }, manager);
-            return { request: paymentRequest(order, payment, accepted), provider, existing: false, canCheckout };
+            return { request: paymentRequest(order, payment, accepted), provider, connection, existing: false, canCheckout };
         });
     }
 
@@ -280,12 +370,20 @@ export class CommercePaymentService {
             const captured = usableReceipt && evidence!.state === "captured" && typeof evidence!.capturedAt === "string" &&
                 Number.isFinite(Date.parse(evidence!.capturedAt)) && typeof evidence!.externalAttemptId === "string" &&
                 /^[a-zA-Z0-9_:-]{1,192}$/.test(evidence!.externalAttemptId);
-            if (!claimed || (evidence && (!usableReceipt || evidence.amountMinor !== payment.amountMinor || evidence.currency !== payment.currency)) ||
+            const prematureCapture = payment.providerCode === "paddle" && captured &&
+                (!payment.providerCheckoutReleasedAt || Date.parse(evidence!.capturedAt!) < Date.parse(payment.providerCheckoutReleasedAt));
+            if (result.verification === "review" || prematureCapture || !claimed || (evidence && (!usableReceipt || evidence.amountMinor !== payment.amountMinor || evidence.currency !== payment.currency)) ||
                 (status === "succeeded" && !captured) || (status === "failed" && externalRef && evidence?.state !== "failed")) {
                 await manager.update(CommercePayment, { paymentId, status: "pending" }, { verification: "review",
                     ...(claimed && usableReceipt ? { externalRef, receiptEvidence: evidence } : {}) });
                 await this.events.record({ orderNo: order.orderNo, paymentId, eventType: "payment_rejected",
                     success: false, reason: "Provider transaction or capture does not match the accepted order" }, manager);
+                return "rejected";
+            }
+            if (payment.verification === "review") {
+                if (captured) await manager.update(CommercePayment, { paymentId }, { externalRef, receiptEvidence: evidence });
+                await this.events.record({ orderNo: order.orderNo, paymentId, eventType: "payment_unconfirmed",
+                    success: false, reason: "Payment requires operator review" }, manager);
                 return "rejected";
             }
             if (captured) {

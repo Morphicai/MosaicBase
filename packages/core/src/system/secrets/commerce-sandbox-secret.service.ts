@@ -14,9 +14,12 @@ export class CommerceSandboxSecretService implements OnApplicationBootstrap {
         const identityRoot = process.env.MOSAIC_BOOTSTRAP_IDENTITY_DIR;
         if (!identityRoot) return;
         const directory = join(identityRoot, "order-service");
-        const destination = join(directory, "paddle-sandbox-api-key");
-        const ref = process.env.MOSAIC_COMMERCE_PADDLE_SANDBOX_KEY_REF;
+        await this.project(directory, "paddle-sandbox-api-key", process.env.MOSAIC_COMMERCE_PADDLE_SANDBOX_KEY_REF);
+        await this.project(directory, "paddle-sandbox-webhook-secret", process.env.MOSAIC_COMMERCE_PADDLE_SANDBOX_WEBHOOK_SECRET_REF);
+    }
 
+    private async project(directory: string, filename: string, ref?: string): Promise<void> {
+        const destination = join(directory, filename);
         try {
             if (!ref) {
                 await rm(destination, { force: true });
@@ -29,7 +32,7 @@ export class CommerceSandboxSecretService implements OnApplicationBootstrap {
             const value = await this.secrets.resolve(ref, "sandbox", "commerce:sandbox");
             const staging = await mkdtemp(join(directory, ".paddle-key-"));
             try {
-                const pending = join(staging, "paddle-sandbox-api-key");
+                const pending = join(staging, filename);
                 await writeFile(pending, value, { mode: 0o600, flag: "wx" });
                 await rename(pending, destination);
             } finally {

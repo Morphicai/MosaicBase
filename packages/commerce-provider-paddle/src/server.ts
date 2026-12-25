@@ -6,8 +6,12 @@ type PaddleTransaction = {
     id: string;
     status: string;
     currency_code: string;
-    custom_data?: { mosaic?: { appId?: string; orderId?: string; attemptId?: string } };
-    details?: { totals?: { grand_total: string }; line_items?: { id: string }[] };
+    origin?: string;
+    collection_mode?: string;
+    customer_id?: string;
+    address_id?: string;
+    custom_data?: { mosaic?: { appId?: string; orderId?: string; attemptId?: string; connectionId?: string } };
+    details?: { totals?: { grand_total: string; subtotal: string; tax: string; discount: string; credit: string }; line_items?: { id: string; price_id: string; quantity: number; product?: { id: string } }[] };
     payments?: { status: string; amount: string; payment_attempt_id: string; captured_at: string }[];
 };
 type PaddleAdjustment = {
@@ -15,6 +19,8 @@ type PaddleAdjustment = {
     reason: string; status: string; totals: { total: string };
 };
 
+type PaddleCustomer = { id: string; email: string; status: string; custom_data?: { mosaicBuyer?: string } };
+type PaddleAddress = { id: string; customer_id: string; country_code: string; postal_code: string | null };
 type PaddleMode = "sandbox" | "live";
 type PaddleStatus = "active" | "archived";
 type PaddleProduct = { id: string; name: string; status: PaddleStatus };
@@ -31,7 +37,7 @@ type PaddlePreview = {
     };
 };
 type Resource = "products" | "prices";
-type Key = "pro" | "pri" | "txn" | "txnitm" | "adj";
+type Key = "pro" | "pri" | "txn" | "txnitm" | "adj" | "ctm" | "add";
 type ResponseData<T> = { data: T; meta?: { pagination?: { has_more: boolean; next: string | null } } };
 
 export interface PaddleAccount {
@@ -66,27 +72,165 @@ function status(value: PaddleStatus): PaddleStatus {
 }
 
 export class PaddleCatalog implements ProviderCatalog {
+    async preparePayment(request: PaymentRequest, checkoutUrl: string) {
+        const connection = this.paymentConnection(request);
+        const { billing, quote } = request;
+        const price = quote?.pricing;
+        if (connection.mode !== "sandbox" || request.externalRef || request.billingInterval || !billing || !quote || price?.source !== "provider") {
+            throw new PaddleProviderError("invalid", "Paddle checkout supports one-time sandbox purchases");
+        }
+        const origin = new URL(checkoutUrl);
+        if (origin.protocol !== "https:" || origin.username || origin.password) {
+            throw new PaddleProviderError("configuration", "Paddle checkout requires a trusted HTTPS page");
+        }
+        const current = await this.quote({ connection, price, billing });
+        if (current.amountMinor !== request.amountMinor || current.currency !== request.currency ||
+            current.taxMinor !== quote.taxMinor || current.subtotalMinor !== quote.subtotalMinor) {
+            throw new PaddleProviderError("invalid", "Paddle price or tax changed after the buyer confirmed the quote");
+        }
+
+        const customer = await this.checkoutCustomer(connection, request, billing.email);
+        const address = { country_code: billing.countryCode, ...(billing.postalCode && { postal_code: billing.postalCode }) };
+        const { data: savedAddress } = await this.read<PaddleAddress>(connection, `/customers/${customer}/addresses`, address);
+        if (savedAddress.customer_id !== customer || savedAddress.country_code !== billing.countryCode ||
+            (billing.postalCode && savedAddress.postal_code !== billing.postalCode)) {
+            throw new PaddleProviderError("unavailable", "Paddle returned a different billing address");
+        }
+        const addressId = id(savedAddress.id, "add");
+        await this.validateSandboxCheckout(connection);
+        const { data: methods } = await this.read<unknown[]>(connection, `/customers/${customer}/payment-methods`);
+        if (!Array.isArray(methods) || methods.length) {
+            throw new PaddleProviderError("invalid", "Paddle sandbox checkout requires a buyer without saved payment methods");
+        }
+        const identity = { customerId: customer, addressId };
+        const submit = async (): Promise<PaymentResult> => {
+            let data: PaddleTransaction;
+            try {
+                ({ data } = await this.read<PaddleTransaction>(connection, "/transactions", {
+                    items: [{ price_id: id(price.externalPriceId, "pri"), quantity: 1 }],
+                    customer_id: customer, address_id: addressId, collection_mode: "automatic", status: "billed",
+                    checkout: { url: origin.href },
+                    custom_data: { mosaic: { appId: request.appKey, orderId: request.orderNo, attemptId: request.paymentId,
+                        connectionId: connection.connectionId } },
+                }));
+            } catch (error) {
+                // Paddle rejected this create request before issuing a transaction.
+                if (error instanceof PaddleProviderError && error.kind === "invalid") return { ...request, status: "failed" };
+                throw error;
+            }
+            const result = this.paymentResult({ ...request, providerCheckoutIdentity: identity }, data);
+            if (data.status !== "billed" || data.payments?.length) {
+                return { ...result, status: "pending", verification: "review" };
+            }
+            return result;
+        };
+        return { identity, submit };
+    }
+
+    async validateSandboxCheckout(connection: ConnectionRef) {
+        if (connection.mode !== "sandbox") throw new PaddleProviderError("configuration", "This checkout only supports Paddle Sandbox");
+        const account = this.account(connection);
+        const permissions = await this.verifyAccount(account);
+        if (["transaction.write", "customer.write", "address.write", "payment_method.read", "adjustment.write"]
+            .some(permission => !permissions.includes(permission))) {
+            throw new PaddleProviderError("configuration", "Paddle sandbox checkout is missing required API permissions");
+        }
+        const { data } = await this.read<{ saved_payment_methods_enabled: boolean }>(connection, "/settings/checkout-features");
+        if (data.saved_payment_methods_enabled !== false) {
+            throw new PaddleProviderError("configuration", "Turn off saved payment methods for the Paddle sandbox integration");
+        }
+    }
+
     async lookupPayment(request: PaymentRequest): Promise<PaymentResult> {
+        const connection = this.paymentConnection(request);
+        const transaction = request.externalRef ? await this.transaction(connection, request.externalRef) :
+            await this.findCreatedTransaction(connection, request);
+        return transaction ? this.paymentResult(request, transaction) : { ...request, status: "pending" };
+    }
+
+    private paymentConnection(request: PaymentRequest): ConnectionRef {
         const connection = request.quote?.connection;
         if (!connection || connection.appKey !== request.appKey || connection.mode !== request.mode) {
             throw new PaddleProviderError("invalid", "Paddle payment has no matching original connection");
         }
-        if (!request.externalRef) return { ...request, status: "pending" };
-        const transaction = await this.transaction(connection, request.externalRef);
+        return connection;
+    }
+
+    private async checkoutCustomer(connection: ConnectionRef, request: PaymentRequest, email: string) {
+        const owner = createHash("sha256").update(JSON.stringify([request.appKey, request.buyer.realmKey, request.buyer.userId])).digest("hex");
+        const search = new URLSearchParams({ email });
+        const { data: matches } = await this.read<PaddleCustomer[]>(connection, `/customers?${search}`);
+        if (matches.length > 1) throw new PaddleProviderError("invalid", "Paddle customer identity is ambiguous");
+        const customer = matches[0] ?? (await this.read<PaddleCustomer>(connection, "/customers", {
+            email, custom_data: { mosaicBuyer: owner },
+        })).data;
+        if (customer.email.toLowerCase() !== email.toLowerCase() || customer.status !== "active" ||
+            customer.custom_data?.mosaicBuyer !== owner) {
+            throw new PaddleProviderError("invalid", "Use the billing email of this Mosaic sandbox buyer");
+        }
+        return id(customer.id, "ctm");
+    }
+
+    private belongsToAttempt(request: PaymentRequest, transaction: PaddleTransaction) {
         const binding = transaction.custom_data?.mosaic;
-        if (binding?.appId !== request.appKey || binding.orderId !== request.orderNo || binding.attemptId !== request.paymentId ||
-            transaction.currency_code !== request.currency || money(transaction.details?.totals?.grand_total ?? "") !== request.amountMinor) {
+        const identity = request.providerCheckoutIdentity;
+        return (!request.providerCreationStartedAt || !!identity) &&
+            (!identity || (transaction.customer_id === identity.customerId && transaction.address_id === identity.addressId)) &&
+            transaction.origin === "api" && transaction.collection_mode === "automatic" &&
+            binding?.appId === request.appKey && binding.orderId === request.orderNo && binding.attemptId === request.paymentId &&
+            binding.connectionId === request.quote?.connection.connectionId;
+    }
+
+    private async findCreatedTransaction(connection: ConnectionRef, request: PaymentRequest) {
+        if (!request.providerCreationStartedAt) return;
+        const started = Date.parse(request.providerCreationStartedAt);
+        const query = new URLSearchParams({ origin: "api", per_page: "50",
+            "created_at[GTE]": new Date(started - 60_000).toISOString(),
+            "created_at[LTE]": new Date(started + 5 * 60_000).toISOString() });
+        let match: PaddleTransaction | undefined;
+        const cursors = new Set<string>();
+        for (let page = 0; page < 5; page++) {
+            const { data, meta } = await this.read<PaddleTransaction[]>(connection, `/transactions?${query}`);
+            for (const candidate of data) {
+                if (!this.belongsToAttempt(request, candidate)) continue;
+                if (match && match.id !== candidate.id) {
+                    throw new PaddleProviderError("unavailable", "Multiple Paddle transactions match this payment");
+                }
+                match = candidate;
+            }
+            if (!meta?.pagination?.has_more) return match && this.transaction(connection, match.id);
+            const after = new URL(meta.pagination.next ?? "", "https://api.paddle.com").searchParams.get("after");
+            if (!after || cursors.has(after)) break;
+            cursors.add(id(after, "txn"));
+            query.set("after", after);
+        }
+        throw new PaddleProviderError("unavailable", "Paddle recovery could not verify a unique transaction");
+    }
+
+    private paymentResult(request: PaymentRequest, transaction: PaddleTransaction): PaymentResult {
+        if (!this.belongsToAttempt(request, transaction)) {
             throw new PaddleProviderError("unavailable", "Paddle transaction does not match the original payment");
         }
+        const externalRef = id(transaction.id, "txn");
+        const price = request.quote?.pricing;
+        const items = transaction.details?.line_items;
+        const totals = transaction.details?.totals;
         const capture = this.capture(transaction);
-        if (!capture && transaction.status !== "canceled") return { ...request, status: "pending" };
+        const amountMinor = money(capture?.amount ?? transaction.details?.totals?.grand_total ?? "");
+        const matches = price?.source === "provider" && items?.length === 1 && items[0].price_id === price.externalPriceId &&
+            items[0].quantity === 1 && items[0].product?.id === price.externalProductId &&
+            amountMinor === request.amountMinor && !!totals && money(totals.grand_total) === request.amountMinor &&
+            money(totals.subtotal) === request.quote?.subtotalMinor && money(totals.tax) === request.quote?.taxMinor &&
+            money(totals.credit) === 0 && money(totals.discount) === 0 && transaction.currency_code === request.currency;
+        const failed = transaction.status === "canceled" && !capture;
+        const confirmed = transaction.status === "completed" && !!capture;
         return {
-            ...request, status: capture ? "succeeded" : "failed",
+            ...request, externalRef, status: matches && confirmed ? "succeeded" : matches && failed ? "failed" : "pending",
+            ...(!matches && { verification: "review" as const }),
             evidence: {
-                amountMinor: request.amountMinor, currency: request.currency,
-                externalTransactionId: transaction.id, externalAttemptId: capture?.payment_attempt_id ?? null,
-                state: capture ? "captured" : "failed", providerStatus: transaction.status,
-                capturedAt: capture?.captured_at ?? null,
+                amountMinor, currency: transaction.currency_code, externalTransactionId: externalRef,
+                externalAttemptId: capture?.payment_attempt_id ?? null, state: capture ? "captured" : failed ? "failed" : "pending",
+                providerStatus: transaction.status, capturedAt: capture?.captured_at ?? null,
             },
         };
     }
@@ -96,7 +240,7 @@ export class PaddleCatalog implements ProviderCatalog {
         const capture = this.capture(transaction);
         const items = transaction.details?.line_items;
         if (transaction.status !== "completed" || !capture || transaction.currency_code !== request.currency ||
-            !Number.isSafeInteger(request.amountMinor) || request.amountMinor <= 0 ||
+            money(capture.amount) !== money(transaction.details?.totals?.grand_total ?? "") || !Number.isSafeInteger(request.amountMinor) || request.amountMinor <= 0 ||
             request.amountMinor > money(capture.amount) || items?.length !== 1) {
             throw new PaddleProviderError("invalid", "Paddle refund does not match a completed single-item payment");
         }
@@ -136,11 +280,11 @@ export class PaddleCatalog implements ProviderCatalog {
     }
 
     private capture(transaction: PaddleTransaction) {
-        if (!["paid", "completed"].includes(transaction.status)) return undefined;
         const captures = transaction.payments?.filter(payment => payment.status === "captured");
         const capture = captures?.[0];
+        if (!captures?.length && transaction.status !== "completed") return undefined;
         if (captures?.length !== 1 || !capture?.payment_attempt_id || !Number.isFinite(Date.parse(capture.captured_at)) ||
-            money(capture.amount) <= 0 || money(capture.amount) !== money(transaction.details?.totals?.grand_total ?? "")) {
+            money(capture.amount) <= 0) {
             throw new PaddleProviderError("unavailable", "Paddle capture evidence is incomplete");
         }
         return capture;
@@ -166,7 +310,7 @@ export class PaddleCatalog implements ProviderCatalog {
     private readonly validated = new Map<string, Promise<void>>();
 
     constructor(private readonly resolveAccount: (connection: ConnectionRef) => PaddleAccount | undefined,
-        private readonly fetcher: typeof fetch = fetch) {}
+        private readonly fetcher: typeof fetch = (input, init) => fetch(input, init)) {}
 
     async inspectConnection(connection: ConnectionRef) {
         const account = this.account(connection);
@@ -275,7 +419,7 @@ export class PaddleCatalog implements ProviderCatalog {
             account.sellerId, account.apiKey])).digest("hex");
         let verified = this.validated.get(scope);
         if (!verified) {
-            verified = this.verifyAccount(account).catch(error => { this.validated.delete(scope); throw error; });
+            verified = this.verifyAccount(account).then(() => undefined).catch(error => { this.validated.delete(scope); throw error; });
             this.validated.set(scope, verified);
         }
         await verified;
@@ -283,11 +427,12 @@ export class PaddleCatalog implements ProviderCatalog {
     }
 
     private async verifyAccount(account: PaddleAccount & { mode: PaddleMode }) {
-        const { data } = await this.request<{ api: { environment: string }; caller: { auth_type: string; account: { id: string } | null } }>(account, "/");
+        const { data } = await this.request<{ api: { environment: string }; caller: { auth_type: string; account: { id: string } | null; permissions?: string[] } }>(account, "/");
         if (data.api.environment !== (account.mode === "live" ? "production" : "sandbox") ||
             data.caller.auth_type !== "api_key" || data.caller.account?.id !== account.sellerId) {
             throw new PaddleProviderError("configuration", "Paddle credentials do not match the configured account or environment");
         }
+        return data.caller.permissions ?? [];
     }
 
     private async request<T>(account: PaddleAccount & { mode: PaddleMode }, path: string, body?: object): Promise<ResponseData<T>> {

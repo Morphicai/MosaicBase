@@ -1,3 +1,4 @@
+import { openPaddleCheckout } from "@mosaic-base/commerce-provider-paddle/web";
 import { createBrowserLocaleHost, createModuleLoader, readPublicBootstrap, startShell } from "@mosaic-base/shell/bootstrap";
 
 const apiBaseUrl = new URL("/api", location.origin).href;
@@ -70,4 +71,29 @@ export function pendingPurchase(config, userId) {
     save(value) { sessionStorage.setItem(key, JSON.stringify(value)); },
     clear() { sessionStorage.removeItem(key); },
   };
+}
+
+
+let paddleScript;
+function loadPaddle() {
+  paddleScript ??= new Promise((resolve, reject) => {
+    const script = document.createElement("script");
+    script.src = "https://cdn.paddle.com/paddle/v2/paddle.js";
+    script.onload = () => window.Paddle ? resolve(window.Paddle) : reject(new Error("Paddle checkout unavailable"));
+    script.onerror = () => reject(new Error("Paddle checkout unavailable"));
+    document.head.append(script);
+  }).catch(error => { paddleScript = undefined; throw error; });
+  return paddleScript;
+}
+
+export async function openOriginalPaddleCheckout(appKey, orderNo, paymentId, signal, onComplete) {
+  const path = [appKey, orderNo, paymentId].map(encodeURIComponent);
+  const response = await fetch(`/api/commerce/v1/apps/${path[0]}/orders/${path[1]}/payments/${path[2]}/paddle-checkout`, {
+    method: "POST", credentials: "same-origin", cache: "no-store", signal,
+  });
+  if (!response.ok) throw new Error("Paddle checkout unavailable");
+  const { code, data } = await response.json();
+  if (code !== 200 || data?.type !== "paddle" || data.mode !== "sandbox") throw new Error("Paddle checkout unavailable");
+  const paddle = await loadPaddle();
+  if (!signal.aborted) openPaddleCheckout(paddle, data, location.origin, onComplete);
 }

@@ -11,17 +11,20 @@ const price = { id: priceId, product_id: productId, name: "EU price", status: "a
     billing_cycle: null, trial_period: null, unit_price: { amount: "800", currency_code: "EUR" } };
 const demo = { appKey: "demo", connectionId: "checkout", providerCode: "paddle", mode: "sandbox" };
 const account = { apiKey: "synthetic-server-key", sellerId };
-const identity = { data: { api: { environment: "sandbox" }, caller: { auth_type: "api_key", account: { id: sellerId } } } };
+const identity = { data: { api: { environment: "sandbox" }, caller: { auth_type: "api_key", account: { id: sellerId },
+    permissions: ["transaction.write", "customer.write", "address.write", "payment_method.read", "adjustment.write"] } } };
 
 test("Paddle verifies a bound capture and recovers the original adjustment without resubmitting", async () => {
     const transactionId = "txn_" + "d".repeat(26);
     const lineId = "txnitm_" + "e".repeat(26);
     const adjustmentId = "adj_" + "f".repeat(26);
     const request = { appKey: "demo", orderNo: "original-order", paymentId: "original-attempt",
-        mode: "sandbox", currency: "EUR", amountMinor: 800, externalRef: transactionId, quote: { connection: demo } };
-    const transaction = { id: transactionId, status: "completed", currency_code: "EUR",
-        custom_data: { mosaic: { appId: request.appKey, orderId: request.orderNo, attemptId: request.paymentId } },
-        details: { totals: { grand_total: "800" }, line_items: [{ id: lineId }] },
+        mode: "sandbox", currency: "EUR", amountMinor: 800, externalRef: transactionId, quote: { connection: demo, subtotalMinor: 780, taxMinor: 20,
+            pricing: { source: "provider", externalProductId: productId, externalPriceId: priceId } } };
+    const transaction = { id: transactionId, status: "completed", currency_code: "EUR", origin: "api", collection_mode: "automatic",
+        custom_data: { mosaic: { appId: request.appKey, orderId: request.orderNo, attemptId: request.paymentId,
+            connectionId: demo.connectionId } },
+        details: { totals: { grand_total: "800", subtotal: "780", tax: "20", credit: "0", discount: "0" }, line_items: [{ id: lineId, price_id: priceId, quantity: 1, product: { id: productId } }] },
         payments: [{ status: "captured", amount: "800", payment_attempt_id: "capture",
             captured_at: "2026-12-20T10:00:00Z" }] };
     const refund = { connection: demo, refundId: "refund-1", externalTransactionId: transactionId,
@@ -137,4 +140,80 @@ test("web entry only opens the approved transaction on its HTTPS origin", () => 
     event({ name: "checkout.completed", data: { transaction_id: action.transactionId } });
     assert.deepEqual(calls, ["sandbox", action.clientToken, action.transactionId]);
     assert.equal(refreshes, 1);
+});
+
+test("Paddle recovers a billed transaction after a lost response and verifies the final capture", async () => {
+    const transactionId = "txn_" + "d".repeat(26);
+    const customerId = "ctm_" + "c".repeat(26);
+    const addressId = "add_" + "e".repeat(26);
+    const billing = { email: "sandbox-buyer@example.com", countryCode: "FR" };
+    const pricing = { source: "provider", externalProductId: productId, externalPriceId: priceId };
+    const request = { appKey: "demo", orderNo: "sandbox-order", paymentId: "sandbox-payment", mode: "sandbox",
+        buyer: { realmKey: "sandbox", userId: "buyer" }, amountMinor: 816, currency: "EUR", billing,
+        quote: { connection: demo, pricing, subtotalMinor: 800, taxMinor: 16 } };
+    const line = { id: "txnitm_" + "e".repeat(26), price_id: priceId, quantity: 1, product: { id: productId } };
+    const totals = { subtotal: "800", tax: "16", total: "816", grand_total: "816", discount: "0", credit: "0", currency_code: "EUR" };
+    let transaction;
+    let storedMethods = [];
+    let writes = 0;
+    let otherMatch;
+    const paddle = new PaddleCatalog(() => account, async (input, options) => {
+        const url = new URL(input);
+        const path = url.pathname;
+        const body = options.body && JSON.parse(options.body);
+        if (path === "/") return Response.json(identity);
+        if (path === "/settings/checkout-features") return Response.json({ data: { saved_payment_methods_enabled: false } });
+        if (path === "/customers" && options.method === "GET") {
+            assert.equal(url.searchParams.get("email"), billing.email);
+            return Response.json({ data: [] });
+        }
+        if (path === "/customers") return Response.json({ data: { id: customerId, email: body.email, status: "active", custom_data: body.custom_data } });
+        if (path === `/customers/${customerId}/addresses`) {
+            return Response.json({ data: { id: addressId, customer_id: customerId, country_code: body.country_code } });
+        }
+        if (path === `/customers/${customerId}/payment-methods`) return Response.json({ data: storedMethods });
+        if (path === "/transactions/preview") {
+            return Response.json({ data: { currency_code: "EUR", details: { totals, line_items: [line] } } });
+        }
+        if (path === "/transactions" && options.method === "POST") {
+            writes++;
+            assert.equal(body.status, "billed");
+            assert.equal(body.customer_id, customerId);
+            assert.equal(body.address_id, addressId);
+            assert.deepEqual(body.items, [{ price_id: priceId, quantity: 1 }]);
+            transaction = { id: transactionId, origin: "api", collection_mode: body.collection_mode, status: body.status,
+                customer_id: customerId, address_id: addressId, custom_data: body.custom_data, currency_code: "EUR",
+                details: { totals, line_items: [line] }, payments: [] };
+            throw new Error("response lost after creation");
+        }
+        if (path === "/transactions") {
+            assert.equal(url.searchParams.get("origin"), "api");
+            assert.ok(url.searchParams.get("created_at[GTE]"));
+            return Response.json({ data: otherMatch ? [transaction, otherMatch] : [transaction] });
+        }
+        assert.equal(path, `/transactions/${transactionId}`);
+        return Response.json({ data: transaction });
+    });
+    storedMethods = [{}];
+    await assert.rejects(paddle.preparePayment(request, "https://shop.example.com/shop"), /without saved payment methods/);
+    storedMethods = [];
+    const { identity: checkoutIdentity, submit } = await paddle.preparePayment(request, "https://shop.example.com/shop");
+    await assert.rejects(submit(), /could not be reached/);
+    const recovering = { ...request, providerCreationStartedAt: new Date().toISOString(), providerCheckoutIdentity: checkoutIdentity };
+    assert.equal((await paddle.lookupPayment(recovering)).externalRef, transactionId);
+    assert.equal(writes, 1);
+    otherMatch = { ...transaction, id: "txn_" + "f".repeat(26) };
+    await assert.rejects(paddle.lookupPayment(recovering), /Multiple Paddle transactions/);
+    otherMatch = undefined;
+    transaction.status = "paid";
+    transaction.payments = [{ status: "captured", amount: "816", payment_attempt_id: "capture", captured_at: new Date().toISOString() }];
+    assert.equal((await paddle.lookupPayment(recovering)).status, "pending");
+    transaction.status = "completed";
+    const paid = await paddle.lookupPayment(recovering);
+    assert.equal(paid.status, "succeeded");
+    transaction.payments[0].amount = "820";
+    const disputed = await paddle.lookupPayment(recovering);
+    assert.equal(disputed.verification, "review");
+    assert.equal(disputed.evidence.amountMinor, 820);
+    assert.equal(disputed.status, "pending");
 });

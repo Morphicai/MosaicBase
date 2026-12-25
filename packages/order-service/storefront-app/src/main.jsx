@@ -8,7 +8,7 @@ import { browserCheckoutHost } from "@mosaic-base/commerce-web-sdk/browser";
 import { ThemeProvider, useTheme } from "../../../site-kit/src/design-system/ThemeProvider";
 import { SiteButton as Button } from "../../../site-kit/src/components/layout/SiteButton";
 import { Logo } from "../../../site-kit/src/components/Logo";
-import { openBuyerSdk, pendingPurchase, safeReturn, startStorefront } from "./runtime";
+import { openBuyerSdk, openOriginalPaddleCheckout, pendingPurchase, safeReturn, startStorefront } from "./runtime";
 import "./style.css";
 
 const siteName = "Mosaic Base";
@@ -264,6 +264,24 @@ function Buyer({ runtime, userId, t, locale }) {
     }, error => { if (keep) setIssue(error.code || "transport"); });
     return () => { keep = false; };
   }, [sdk, orderNo, userId]);
+
+  useEffect(() => {
+    if (!sdk || !orderNo || !userId) return;
+    const url = new URL(location.href);
+    const paymentId = url.searchParams.get("paddleCheckout");
+    if (!/^[a-f0-9-]{36}$/.test(paymentId ?? "")) return;
+    url.searchParams.delete("paddleCheckout");
+    // Paddle.js treats this parameter as a request to open a checkout immediately.
+    url.searchParams.delete("_ptxn");
+    history.replaceState(history.state, "", url);
+    const signal = lifetime.current.signal;
+    setBusy(true);
+    openOriginalPaddleCheckout(runtime.config.appKey, orderNo, paymentId, signal, () => {
+      if (signal.aborted) return;
+      void follow(orderNo, signal, 10).catch(error => { if (!signal.aborted) setIssue(error.code || "transport"); });
+    }).catch(() => { if (!signal.aborted) setIssue("checkout_unavailable"); })
+      .finally(() => { if (!signal.aborted) setBusy(false); });
+  }, [sdk, orderNo, userId, runtime.config.appKey]);
 
   useEffect(() => {
     if (!sdk || !order?.subscriptionId) { setSubscription(null); return; }
@@ -622,7 +640,13 @@ function SubscriptionDetails({ subscription, sdk, onChange, t, locale }) {
 function OrderCard({ current, subscription, sdk, setSubscription, t, locale, busy, back, pay, refresh }) {
   const paid = current.status === "paid";
   const failed = current.payment?.status === "failed";
-  const state = paid ? t("Payment confirmed", "支付已确认") : failed ? t("Payment failed", "支付失败") :
+  const review = current.verification === "review";
+  const refundStatus = {
+    requested: t("Refund requested", "已申请退款"), unknown: t("Checking refund", "核对退款中"),
+    pending_approval: t("Awaiting refund approval", "退款待审批"), approved: t("Refund approved", "退款已批准"),
+    rejected: t("Refund rejected", "退款被拒绝"), failed: t("Refund failed", "退款失败"),
+  };
+  const state = review ? t("Payment under review", "付款待核对") : paid ? t("Payment confirmed", "支付已确认") : failed ? t("Payment failed", "支付失败") :
     current.payment ? t("Awaiting confirmation", "等待付款确认") : t("Awaiting payment", "等待付款");
   const delivery = {
     delivered: t("Sample delivery completed", "样例交付已完成"),
@@ -638,6 +662,9 @@ function OrderCard({ current, subscription, sdk, setSubscription, t, locale, bus
       <div><dt>{t("Order number", "订单号")}</dt><dd>{current.orderNo}</dd></div>
       <div><dt>{t("Amount", "金额")}</dt><dd>{money(current, locale)} {current.currency}{periodSuffix(current.product, t)}</dd></div>
       {paid && <div><dt>{t("Paid at", "确认付款时间")}</dt><dd>{date(current.paidAt)}</dd></div>}
+      {current.refunds?.map(refund => <div key={refund.refundId}>
+        <dt>{refundStatus[refund.status] ?? refund.status}</dt><dd>{money(refund, locale)} {refund.currency}</dd>
+      </div>)}
       {delivery && <div><dt>{t("Fulfillment", "交付进度")}</dt><dd>{delivery}</dd></div>}
       {current.period && <div><dt>{t("Billing period", "账期")}</dt><dd>{date(current.period.startsAt)} – {date(current.period.endsAt)}</dd></div>}
 
@@ -646,7 +673,7 @@ function OrderCard({ current, subscription, sdk, setSubscription, t, locale, bus
       <SubscriptionDetails key={subscription.subscriptionId} {...{ subscription, sdk, t, locale }} onChange={setSubscription} />}
     {(current.payment?.mode ?? current.quote?.mode) === "mock" && <p className="shop-mode">{t("Simulated payment", "模拟支付")}</p>}
     <div className="shop-actions">
-      {!paid && current.kind !== "subscription_renewal" && <Button data-checkout-trigger disabled={busy} onClick={pay}>
+      {!paid && !review && current.kind !== "subscription_renewal" && <Button data-checkout-trigger disabled={busy} onClick={pay}>
         {failed ? t("Retry payment", "重试支付") : t("Continue payment", "继续支付")}</Button>}
       <Button disabled={busy} variant="outline" onClick={refresh}>{t("Refresh status", "刷新状态")}</Button>
       {back && <Button variant="ghost" asChild><a href={back}>{t("Return to application", "返回业务页面")}</a></Button>}

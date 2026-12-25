@@ -1,6 +1,6 @@
 # Design
 
-> 此稿记录内置 Paddle 适配器的设计。后续接入前，以供应商服务与动态 MF 方案复核发布、连接、结账和通知的接入边界。 [现行设计讨论](../../../docs/public-build/COMMERCE_PROVIDER_MF_DESIGN.md)
+> Paddle 作为静态适配器随订单服务发布。首期在共享 Dev 验证一次性 Sandbox 收款、订单入账与 Admin 原单退款。 [现行设计讨论](../../../docs/public-build/COMMERCE_PROVIDER_MF_DESIGN.md)
 
 阶段三已用本地 Gateway 和独立订单镜像验收 Mock 支付与退款，并用报价夹具验证供应商定价。本设计保留给后续 Paddle 接入，Mock 已完成异步核单和退款的本地验收。恢复 Paddle 实施时，依照已验收的契约和业务入口复核本设计，再接通一次性收款及原单退款。 [供应商底座设计](../archive/2026-12-16-strengthen-commerce-provider-foundation/design.md) · [阶段三验收与后续任务](tasks.md)
 
@@ -8,7 +8,7 @@
 
 阶段二的商品快照同时保存商品与固定价，付款按 `providerCode` 分发。订单服务已经拥有商品、付款、订阅账期、幂等确认和 Gateway 下的三种身份入口。阶段三把可售渠道及报价从目录固定价中拆出，复用本地确认事务。 [现有订单服务](../../../packages/order-service/README.md) · [阶段二设计](../archive/2026-12-16-add-commerce-mock-subscriptions/design.md)
 
-Paddle 适配器已有目录分页、明细、报价和打开指定交易的浏览器辅助方法。`pay` 与 `query` 尚未接通。现有买家支付 API 返回订单核单结果，现有退款申请由 Mock 处理。未来 Paddle 适配复用由 Mock 先验收的结账动作、通知、查证及退款变化。 [Paddle 适配器](../../../packages/order-service/src/business/commerce/paddle-payment.provider.ts) · [买家付款服务](../../../packages/order-service/src/business/commerce/commerce-payment.service.ts) · [退款服务](../../../packages/order-service/src/business/commerce/commerce-refunds.service.ts)
+Paddle 适配器复用 Mock 已验收的结账、通知、查证及退款底座。首期通过 `redirect` 进入受控店铺原单页，适配器保留商户 API、交易和退款证据的映射。 [Paddle 适配器](../../../packages/order-service/src/business/commerce/paddle-payment.provider.ts) · [买家付款服务](../../../packages/order-service/src/business/commerce/commerce-payment.service.ts) · [退款服务](../../../packages/order-service/src/business/commerce/commerce-refunds.service.ts)
 
 ## Goals / Non-Goals
 
@@ -105,13 +105,13 @@ sequenceDiagram
 ```
 
 1. 用商品允许的渠道请求服务端报价。Paddle 使用绑定的 Price 和买家账单信息出价。买家只提交待确认报价 ID 与购买请求 ID，订单服务按买家、应用、绑定版本、有效期和金额明细验收。渠道轮换或重新报价先更新确认界面。 [Paddle 交易预览](https://developer.paddle.com/api-reference/transactions/preview-transaction-create/)
-2. 先保存报价快照、订单及付款操作标识，再请求 Paddle 创建自动收款交易。读取服务器创建的交易，核对连接、买家关联、单项 Price、数量、币种和确认总额。使用受信域名上的 Commerce 结账页及 Paddle.js 打开已落库的 `transactionId`。首选在释放结账前用 Paddle 文档支持的 `billed` 锁定条款。本地实现及夹具验收可先行，连接保持停购。沙箱统一验收时，确认可锁定、可恢复结账，以及批准前不会对已有付款方式发起扣款。发生冲突时保持停购，按验收证据修订报价或结账策略。 [已有交易结账](https://developer.paddle.com/build/transactions/pass-transaction-checkout/) · [默认付款链接](https://developer.paddle.com/build/transactions/default-payment-link/)
+2. 先保存报价快照、订单及付款操作标识，再请求 Paddle 创建自动收款交易。读取服务器创建的交易，核对连接、买家关联、单项 Price、数量、币种和确认总额。使用受信域名上的 Commerce 结账页及 Paddle.js 打开已落库的 `transactionId`。首选在释放结账前用 Paddle 文档支持的 `billed` 锁定条款。本地实现及夹具验收可先行，验收前保持停购。首期限定 Sandbox，只有绑定当前 Mosaic 买家且能确认未保存付款方式的 Paddle 客户才能发起自动收款交易，商户须关闭保存付款方式。沙箱验收确认锁价、可恢复结账及确认前零扣款。发生冲突时保持停购，按验收证据修订报价或结账策略。 [已有交易结账](https://developer.paddle.com/build/transactions/pass-transaction-checkout/) · [默认付款链接](https://developer.paddle.com/build/transactions/default-payment-link/)
 3. 收银台入口只接受和原订单、买家、连接绑定的短期结账上下文。通过环境对应的公开客户端凭据初始化 Paddle.js，限制返回地址和来源。浏览器完成事件刷新原单；订单服务从原连接读取交易终态与收款。Paddle 确认使用 `completed`、`captured` 付款记录和已核实的交易明细；`paid` 过渡态、`billed` 或余额字段单独出现时仅记录各自事实。已确认报价对照原交易的应付与捕获金额，手续费、打款币种、调整后总额分别保留各自含义。 [交易生命周期](https://developer.paddle.com/build/transactions/create-transaction/) · [Paddle 交易明细及付款尝试](https://developer.paddle.com/api-reference/transactions/get-transaction/)
 4. 报价过期、金额变化或无法保证条款时，停止发放结账动作并检查原交易。已知原交易的补查及已实收确认不受报价过期或停购影响。续发收银台动作须重新校验原报价、有效渠道和结账来源。已暴露给买家的原结账只有在供应商确认交易不可再收款且无实收后，才可释放替代购买。不能取消或取消结果未知的交易仍需跟踪和补查。保持原订单快照。 [Paddle 交易更新与取消条件](https://developer.paddle.com/api-reference/transactions/update-transaction/)
 
 ### 接收通知、补查与确认
 
-通知走现有公网 Gateway 的独立子路径，例如 `/api/commerce/v1/webhooks/paddle/{destinationKey}`。转发须保留原始请求体和签名头。配置的通知目标确定环境、连接和验签密钥。验签后写入通知接收记录再应答，处理器从原账号查询权威交易、订阅或退款。如处理崩溃，重启恢复本地队列，运营也可按原对象补查。浏览器和供应商均无直接修改订单状态的接口。 [Paddle 验签](https://developer.paddle.com/webhooks/about/signature-verification/) · [通知投递与去重](https://developer.paddle.com/webhooks/about/how-webhooks-work/)
+通知走现有公网 Gateway 的独立子路径，`/api/commerce/v1/webhooks/paddle/{appKey}/{connectionId}`。转发须保留原始请求体和签名头。配置的通知目标确定环境、连接和验签密钥。验签后写入通知接收记录再应答，处理器从原账号查询权威交易、订阅或退款。如处理崩溃，重启恢复本地队列，运营也可按原对象补查。浏览器和供应商均无直接修改订单状态的接口。 [Paddle 验签](https://developer.paddle.com/webhooks/about/signature-verification/) · [通知投递与去重](https://developer.paddle.com/webhooks/about/how-webhooks-work/)
 
 ```text
 reconcile(connection, externalRef):
@@ -138,7 +138,7 @@ reconcile(connection, externalRef):
 本地退款从 Admin 对原订单调用 `POST /admin/commerce/v1/apps/{appKey}/orders/{orderNo}/refunds`。请求包含金额（最小货币单位）、原因和稳定的 UUID。服务端从原付款取币种和渠道，在同一事务锁定订单并校验已确认付款、剩余可退金额及重复申请。隔离环境的 Mock 对已核实的收款同步确认。订单服务同事务保存申请人、原因、退款和独立游标位置。业务先消费履约，再从退款变化列表读到批准退款，自行处理权益。
 
 - Paddle 订阅首购绑定 `sub_…` 与经核实的初期。续费通过 `subscription_recurring` 等已核实的交易来源定位原订阅，按供应商原账期保存各期订单和付款尝试。按原订阅的 Price、币种和周期核对商品条款，用该期供应商证据核对税费及实收。期末取消传给原供应商，按供应商确认的生效时间显示。 [续费事件](https://developer.paddle.com/webhooks/simulator/subscription-renewed/) · [Paddle 期末取消](https://developer.paddle.com/build/subscriptions/cancel-subscriptions/)
-- 退款按原单和稳定请求标识幂等保存，先在事务内锁定该原收款的退款额度并保留待确认占用，初始允许外部退款 ID 为空。供应商调用在提交之后完成。Paddle 将全额及部分退款转换为原交易 Adjustment 和原交易项目，实际退款与税额取自供应商结果。若申请响应未知，按已知 Adjustment ID 或原交易的退款记录补查，缺少唯一对应证据时保留占用和待核对状态。Paddle 后台发生的退款也按 Adjustment ID 同步。审批状态与消费者到账状态分别记录。 [Paddle 退款与审批](https://developer.paddle.com/build/transactions/create-transaction-adjustments/)
+- 退款按原单和稳定请求标识幂等保存，先在事务内锁定该原收款的退款额度并保留待确认占用，初始允许外部退款 ID 为空。供应商调用在提交之后完成。Paddle 将全额及部分退款转换为原交易 Adjustment 和原交易项目，实际退款与税额取自供应商结果。若申请响应未知，按已知 Adjustment ID 或原交易的退款记录补查，缺少唯一对应证据时保留占用和待核对状态。Paddle 后台直接发起的退款同步另行交付。审批状态与消费者到账状态分别记录。 [Paddle 退款与审批](https://developer.paddle.com/build/transactions/create-transaction-adjustments/)
 - 通知和补查按原连接处理已发生的付款、订阅和退款。供应商负责续费排期及自动扣款。订单服务的后台处理用于恢复通知等已收到的工作。
 - `GET /internal/commerce/v1/apps/{appKey}/refund-changes?cursor=…` 供原订单指定的业务服务读取已批准退款。复用履约交接的授权与安全续读方式，使用独立游标。首次核实批准时给原退款记录分配续读位置，与审批落库同事务，业务以应用和退款 ID 去重。待审批或拒绝记录仍可按原单查询。
 

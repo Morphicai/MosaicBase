@@ -2,7 +2,7 @@ import { BadRequestException, ConflictException, Injectable, NotFoundException, 
 import { ConfigService } from "@nestjs/config";
 import { readFileSync } from "node:fs";
 import { createHmac, timingSafeEqual } from "node:crypto";
-import type { ConnectionRef, PaymentProvider, PaymentRequest, PaymentResult, PriceSource, ProviderCatalog, ProviderQuoteRequest } from "@mosaic-base/commerce-contract";
+import type { CheckoutAction, ConnectionRef, PaymentProvider, PaymentRequest, PaymentResult, PriceSource, ProviderCatalog, ProviderConnection, ProviderQuoteRequest } from "@mosaic-base/commerce-contract";
 import { PaddleCatalog, PaddleProviderError } from "@mosaic-base/commerce-provider-paddle/server";
 
 interface PaddleDeploymentConnection {
@@ -12,6 +12,7 @@ interface PaddleDeploymentConnection {
     sellerId: string;
     apiKeyEnv: string;
     webhookSecretEnv?: string;
+    clientToken?: string;
 }
 
 @Injectable()
@@ -64,12 +65,35 @@ export class PaddlePaymentProvider implements PaymentProvider {
         return this.call(() => this.paddle.quote(request));
     }
 
-    async validateSales(): Promise<void> {
-        throw new ConflictException("Paddle checkout is pending sandbox acceptance");
+    async validateSales(connection: ProviderConnection): Promise<void> {
+        const entry = this.accounts.get(this.connectionKey(connection));
+        if (!entry || connection.mode !== "sandbox" || !connection.checkoutOrigin?.startsWith("https://") ||
+            !entry.clientToken?.startsWith("test_") || !entry.webhookSecretEnv) {
+            throw new ConflictException("Paddle sandbox checkout and notifications must be configured");
+        }
+        await this.call(async () => {
+            if (!this.readCredential(this.config, entry.webhookSecretEnv!)) {
+                throw new PaddleProviderError("configuration", "Paddle sandbox webhook secret is unavailable");
+            }
+            await this.paddle.validateSandboxCheckout(connection);
+        });
+    }
+
+    async preparePayment(request: PaymentRequest, checkoutUrl: string) {
+        const prepared = await this.call(() => this.paddle.preparePayment(request, checkoutUrl));
+        return { identity: prepared.identity, submit: () => this.call(prepared.submit) };
     }
 
     async pay(): Promise<PaymentResult> {
-        throw new ConflictException("Paddle checkout is pending sandbox acceptance");
+        throw new ConflictException("Paddle payment requires a reserved checkout");
+    }
+
+    checkoutAction(connection: ProviderConnection, result: PaymentResult): Extract<CheckoutAction, { type: "paddle" }> | undefined {
+        const clientToken = this.accounts.get(this.connectionKey(connection))?.clientToken;
+        if (connection.mode !== "sandbox" || !clientToken?.startsWith("test_") || !connection.checkoutOrigin ||
+            !result.externalRef || result.verification === "review" || result.status !== "pending" ||
+            result.evidence?.state !== "pending" || result.evidence.providerStatus !== "billed") return;
+        return { type: "paddle", transactionId: result.externalRef, clientToken, mode: "sandbox", origin: connection.checkoutOrigin };
     }
 
     query(request: PaymentRequest): Promise<PaymentResult> {

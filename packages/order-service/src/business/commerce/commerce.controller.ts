@@ -108,6 +108,15 @@ export class CommerceBuyerController {
         return ResultData.ok(await this.payments.checkout(appKey, orderNo, paymentId, await this.access.buyer(appKey, request)));
     }
 
+    @Post("orders/:orderNo/payments/:paymentId/paddle-checkout")
+    @ClientUserAuth()
+    @HttpCode(200)
+    @Header("Cache-Control", "private, no-store")
+    async paddleCheckout(@Param("appKey") appKey: string, @Param("orderNo") orderNo: string, @Param("paymentId") paymentId: string,
+        @Req() request: CommerceRequest) {
+        return ResultData.ok(await this.payments.paddleCheckout(appKey, orderNo, paymentId, await this.access.buyer(appKey, request)));
+    }
+
     @Post("orders/:orderNo/payments/:paymentId/checkout/cancel")
     @ClientUserAuth()
     @HttpCode(200)

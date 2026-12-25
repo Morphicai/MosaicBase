@@ -1,3 +1,4 @@
+import { CommerceProviderCreation1797382800016 } from "./migrations/1797382800016-CommerceProviderCreation";
 import { CommerceProductCategories1797382800013 } from "./migrations/1797382800013-CommerceProductCategories";
 import { CommerceProductTypes1797382800014 } from "./migrations/1797382800014-CommerceProductTypes";
 import { CommercePublishedContent1797382800015 } from "./migrations/1797382800015-CommercePublishedContent";
@@ -26,7 +27,7 @@ export function commerceDatabaseConfig(): TypeOrmModuleOptions {
         entities: [...commerceEntities, ServiceInstallEntity],
         migrations: [CommerceInitial1797382800000, CommerceRefundApplication1797382800001, CommerceMockCheckout1797382800002,
             CommerceProviderCapability1797382800003, CommerceAdminWorkspace1797382800004, CommerceSalesRevision1797382800005, CommerceSubscriptionGroups1797382800006,
-                CommerceProductExtensions1797382800007, CommerceExternalPurchases1797382800008, CommerceAppMarkets1797382800009, CommerceSharedShop1797382800010, CommerceSalesPlans1797382800011, CommerceContentApp1797382800012, CommerceProductCategories1797382800013, CommerceProductTypes1797382800014, CommercePublishedContent1797382800015],
+                CommerceProductExtensions1797382800007, CommerceExternalPurchases1797382800008, CommerceAppMarkets1797382800009, CommerceSharedShop1797382800010, CommerceSalesPlans1797382800011, CommerceContentApp1797382800012, CommerceProductCategories1797382800013, CommerceProductTypes1797382800014, CommercePublishedContent1797382800015, CommerceProviderCreation1797382800016],
         synchronize: false,
         fallbackSqlitePath: "./data/commerce.sqlite",
     });
