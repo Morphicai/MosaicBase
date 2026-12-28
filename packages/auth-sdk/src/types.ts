@@ -120,6 +120,10 @@ export interface AuthClientOptions {
   initialState?: AuthState;
   initialConfig?: AuthPublicConfig;
   invalidation?: AuthInvalidationChannel;
+  siteSession?: {
+    restore(signal: AbortSignal): Promise<boolean>;
+    signIn(returnTo: string): void;
+  };
 }
 
 export interface PasswordSignInInput {

@@ -381,15 +381,26 @@ export function ServicesManager({
         ["installed", t.installSucceeded],
         ["failed", t.installFailed],
     ]);
-    const serviceRows = data.entries.filter(row => row.declarationOwnerId == null);
-    const declaredRoutes = new Map<number, ServiceEntry[]>();
+    const byKey = new Map(data.entries.map(row => [row.key, row]));
+    const routeOwner = (row: ServiceEntry) => {
+        if (row.declarationOwnerId != null) return row.declarationOwnerId;
+        const target = row.pageTargetServiceKey && byKey.get(row.pageTargetServiceKey);
+        return target && target.declarationOwnerId == null && !target.pageTargetServiceKey ? target.id : undefined;
+    };
+    const serviceRows: ServiceEntry[] = [];
+    const ownedRoutes = new Map<number, ServiceEntry[]>();
     for (const row of data.entries) {
-        if (row.declarationOwnerId == null) continue;
-        const routes = declaredRoutes.get(row.declarationOwnerId) ?? [];
+        const owner = routeOwner(row);
+        if (owner == null) {
+            serviceRows.push(row);
+            continue;
+        }
+        const routes = ownedRoutes.get(owner) ?? [];
         routes.push(row);
-        declaredRoutes.set(row.declarationOwnerId, routes);
+        ownedRoutes.set(owner, routes);
     }
-    const routesFor = (row: ServiceEntry) => [row, ...(row.id == null ? [] : declaredRoutes.get(row.id) ?? [])]
+    const childrenOf = (row: ServiceEntry) => row.id == null ? [] : ownedRoutes.get(row.id) ?? [];
+    const routesFor = (row: ServiceEntry) => [row, ...childrenOf(row)]
         .filter(route => serviceDestinations(route, t).length > 0);
     const statuses = new Map(data.statuses.map(status => [status.key, status]));
     const declarations = new Map(data.declarations.map(row => [row.serviceId, row]));
@@ -409,10 +420,10 @@ export function ServicesManager({
         return declaration && !declaration.activeFingerprint ? "pending" : "enabled";
     };
     const healthFor = (row: ServiceEntry, status: ServiceStatus | undefined): HealthStatus | undefined =>
-        row.enabled === false ? undefined : !status ? "unprobed" : status.ok ? "healthy" : "unavailable";
+        row.enabled === false || row.pageTargetServiceKey ? undefined : !status ? "unprobed" : status.ok ? "healthy" : "unavailable";
     const query = listView.query.trim().toLocaleLowerCase(locale);
     const visibleRows = serviceRows.filter(row =>
-        (!query || [row.name, row.key, appKeyFor(row)].some(value => value.toLocaleLowerCase(locale).includes(query))) &&
+        (!query || [row.name, row.key, appKeyFor(row), row.pathPattern ?? "", ...childrenOf(row).flatMap(route => [route.name, route.key, route.pathPattern ?? ""])].some(value => value.toLocaleLowerCase(locale).includes(query))) &&
         (listView.trust === "all" || serviceTrustLevel(row) === listView.trust) &&
         (listView.integration === "all" || integrationFor(row) === listView.integration) &&
         (listView.health === "all" || healthFor(row, statusFor(row)) === listView.health));
@@ -427,13 +438,14 @@ export function ServicesManager({
             return (listView.sort === "name-desc" ? -nameOrder : nameOrder) || byName.compare(a.key, b.key);
         });
     }
-    const selected = serviceRows.find(row => row.id === selection?.id && row.key === selection?.key);
+    const selected = data.entries.find(row => row.declarationOwnerId == null && row.id === selection?.id && row.key === selection?.key);
+    const selectedTarget = selected?.pageTargetServiceKey ? byKey.get(selected.pageTargetServiceKey) : undefined;
     const selectedDeclaration = selected && declarationFor(selected);
-    const selectedManifest = selected && !selectedDeclaration && data.manifests.find(row =>
+    const selectedManifest = selected && !selected.pageTargetServiceKey && !selectedDeclaration && data.manifests.find(row =>
         row.key === selected.key && (row.hasManifest || row.pending || row.error));
     const selectedStatus = selected && statusFor(selected);
     const selectedEvents = selected ? data.events.filter(event => {
-        const keys = [selected.key, ...(declaredRoutes.get(selected.id ?? -1) ?? []).map(row => row.key)];
+        const keys = [selected.key, ...childrenOf(selected).map(row => row.key)];
         const target = event.payload && typeof event.payload === "object" && "key" in event.payload ? event.payload.key : event.source;
         return typeof target === "string" && keys.includes(target);
     }) : [];
@@ -467,7 +479,7 @@ export function ServicesManager({
     const routeCount = (row: ServiceEntry) => routesFor(row).flatMap(route => serviceDestinations(route, t));
     function statusBadges(row: ServiceEntry, status?: ServiceStatus) {
         const declaration = declarationFor(row);
-        const install = row.installStatus && installLabels.get(row.installStatus);
+        const install = !row.pageTargetServiceKey && row.installStatus && installLabels.get(row.installStatus);
         const integration = integrationFor(row);
         const health = healthFor(row, status);
         return <div className="flex flex-wrap items-center gap-1.5">
@@ -479,7 +491,7 @@ export function ServicesManager({
             {row.enabled !== false && declaration && declaration.state !== "active" &&
                 (declaration.activeFingerprint || declaration.state !== "pending") &&
                 <span className="text-xs text-muted-foreground">{declarationLabel(declaration, zh)}</span>}
-            {!declaration && !!manifests.get(row.key)?.error && <span className="text-xs text-muted-foreground">
+            {!row.pageTargetServiceKey && !declaration && !!manifests.get(row.key)?.error && <span className="text-xs text-muted-foreground">
                 {t.declarationUnavailable}
             </span>}
             {install && <Badge variant={row.installStatus === "failed" ? "destructive" : "outline"}>{install}</Badge>}
@@ -489,6 +501,7 @@ export function ServicesManager({
         <div className="space-y-6">
             <WorkspacePageHeading title={t.services} description={t.description} actions={
                 <div className="flex flex-wrap gap-2">
+                    <Button asChild variant="outline"><Link href="/services/domains"><Route aria-hidden="true" />{zh ? "域名映射" : "Domain mappings"}</Link></Button>
                     {canReadMf && <Button asChild variant="outline"><Link href="/services/mf"><Blocks aria-hidden="true" />{t.federation}</Link></Button>}
                     {canWrite && <Button id="service-add" disabled={busy} onClick={() => { setError(""); setOriginDraft({ origin: "" }); }}>
                         <Plus aria-hidden="true" />{t.addApplication}
@@ -616,7 +629,9 @@ export function ServicesManager({
                         title.focus({ preventScroll: true });
                     }}
                     onCloseAutoFocus={event => {
-                        const last = document.getElementById(`service-detail-trigger-${selected.key}`) ?? document.getElementById("service-list-search");
+                        const last = document.getElementById(`service-detail-trigger-${selected.key}`) ??
+                            (selectedTarget && document.getElementById(`service-detail-trigger-${selectedTarget.key}`)) ??
+                            document.getElementById("service-list-search");
                         if (last) { event.preventDefault(); last.focus(); }
                     }}>
                     <SheetHeader className="border-b px-5 pr-12 sm:px-6">
@@ -632,6 +647,13 @@ export function ServicesManager({
                                 <Button variant="outline" size="sm" disabled={busy} onClick={() => toggleAvailability(selected)}>
                                     {selected.enabled === false ? t.resumeIntegration : t.pauseIntegration}
                                 </Button>
+                                {selected.pageTargetServiceKey && selected.gatewayRollbackAvailable &&
+                                    <Button variant="outline" size="sm" disabled={busy} onClick={() => confirm(
+                                        t.rollBackGatewayConfiguration, () => request(`services/${selected.key}/gateway/rollback`, "POST", baseline(selected)), selected.key,
+                                    )}>{t.rollback}</Button>}
+                                {selected.pageTargetServiceKey && <Button variant="outline" size="sm" className="text-destructive" disabled={busy} onClick={() => confirm(
+                                    t.removeServiceRegistration, () => request(`services/${selected.key}`, "DELETE", baseline(selected)), selected.key,
+                                )}>{t.remove}</Button>}
                                 {selected.enabled === false && selectedDeclaration && <Button variant="outline" size="sm" className="text-destructive"
                                     disabled={busy} onClick={() => removeDeclaration(selectedDeclaration)}>
                                     {messages.applicationDeclarationUi.remove}
@@ -654,11 +676,25 @@ export function ServicesManager({
                         <section className="space-y-2 border-b pb-4">
                             <h3 className="text-sm font-medium">{t.serviceAccess}</h3>
                             {routesFor(selected).length ? <div className="flex flex-wrap gap-1">
-                                {routesFor(selected).map(route => <ServiceRouting key={route.key} service={route} t={t} />)}
+                                {routesFor(selected).map(route => route !== selected && route.pageTargetServiceKey ? (
+                                    <div key={route.key} className="flex w-full flex-wrap items-center gap-2" data-testid={`service-page-entry-${route.key}`}>
+                                        <ServiceRouting service={route} t={t} />
+                                        <Badge variant="outline">{route.enabled === false ? t.integrationDisabled : t.integrationEnabled}</Badge>
+                                        <Button variant="ghost" size="sm" onClick={() => select(route)}>{t.showDetails}</Button>
+                                    </div>
+                                ) : <ServiceRouting key={route.key} service={route} t={t} />)}
                             </div> : <p className="text-sm text-muted-foreground">{t.noEntrances}</p>}
                             {selected.enabled === false && <p className="text-xs text-muted-foreground">{t.pauseIntegrationHint}</p>}
                         </section>
-                        <section className="space-y-2 border-b pb-4" data-testid={`service-status-${selected.key}`}>
+                        {selected.pageTargetServiceKey ? <section className="space-y-2 border-b pb-4">
+                            <h3 className="text-sm font-medium">{zh ? "目标服务" : "Target service"}</h3>
+                            {selectedTarget && !selectedTarget.pageTargetServiceKey && selectedTarget.declarationOwnerId == null
+                                ? <div className="flex flex-wrap items-center gap-2">
+                                    <Button variant="outline" size="sm" onClick={() => select(selectedTarget)}>{selectedTarget.name}</Button>
+                                    {selectedTarget.enabled === false && <Badge variant="outline">{t.integrationDisabled}</Badge>}
+                                </div>
+                                : <p className="text-sm text-muted-foreground">{selected.pageTargetServiceKey} · {zh ? "目标无法关联" : "Target unavailable"}</p>}
+                        </section> : <section className="space-y-2 border-b pb-4" data-testid={`service-status-${selected.key}`}>
                             <h3 className="text-sm font-medium">{t.runtime}</h3>
                             {selectedStatus ? <div className="space-y-2 text-sm">
                                 <dl className="flex flex-wrap gap-x-6 gap-y-2">
@@ -679,7 +715,7 @@ export function ServicesManager({
                                 <Badge variant={selected.installStatus === "failed" ? "destructive" : "outline"}>{installLabels.get(selected.installStatus)}</Badge>
                                 {selected.installError && <p className="text-xs break-words text-destructive">{selected.installError}</p>}
                             </div>}
-                        </section>
+                        </section>}
                         <section className="space-y-2 border-b pb-4">
                             <h3 className="text-sm font-medium">{t.trustAndGrants}</h3>
                             <ServiceTrust service={selected} t={t} />

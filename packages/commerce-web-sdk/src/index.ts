@@ -1,6 +1,49 @@
-import type { BillingContact, BillingPeriodView, BuyerCommerceTransaction, BuyerSubscriptionSummary, BrowserCheckoutAction, ChannelOption, CheckoutAction, CheckoutConfirmation,
+import type { BillingContact, BillingPeriodView, BuyerCommerceTransaction, BuyerOrderSummary, BuyerSubscriptionSummary, BrowserCheckoutAction, ChannelOption, CheckoutAction, CheckoutConfirmation, CheckoutCreateResult, CheckoutLink,
+    CheckoutSnapshot, PaddleCheckoutAction, PaddlePaymentAction,
     Money, OrderVerification, PaymentMode, Product, PurchaseQuote, SubscriptionView } from "@mosaic-base/commerce-contract";
 import type { HttpClient } from "@mosaic-base/shell";
+import { CheckoutFlow, normalizeCheckoutStart, type CheckoutExecutionAdapter, type CheckoutStartRequest } from "./checkout-flow";
+
+export type {
+    BuyerOrderSummary,
+    CheckoutChannelOption,
+    CheckoutCreateResult,
+    CheckoutErrorCode,
+    CheckoutExecutionMode,
+    CheckoutHandoff,
+    CheckoutKind,
+    CheckoutLink,
+    CheckoutOperation,
+    CheckoutOrderSummary,
+    CheckoutPayAction,
+    CheckoutPayPreference,
+    CheckoutPayResult,
+    CheckoutPaymentSummary,
+    CheckoutPhase,
+    CheckoutQuoteView,
+    CheckoutReference,
+    CheckoutSnapshot,
+    CheckoutStartInput,
+    CheckoutUnavailableReason,
+    RestrictedCheckoutReceipt,
+} from "@mosaic-base/commerce-contract";
+export { isRestrictedCheckout } from "@mosaic-base/commerce-contract";
+export {
+    CheckoutFlow,
+    createCheckoutStorage,
+    validateCheckoutPayAction,
+    type CheckoutAdapterExecutionResult,
+    type CheckoutExecutionAdapter,
+    type CheckoutExecutionContext,
+    type CheckoutFlowHandoffOptions,
+    type CheckoutFlowPayOptions,
+    type CheckoutFlowState,
+    type CheckoutStartRequest,
+    type CheckoutStorage,
+    type CheckoutValidationTarget,
+    type KeyValueStorage,
+    type StoredCheckoutIntent,
+} from "./checkout-flow";
 
 export type BuyerProduct = Pick<Product, "productCode" | "name" | "purchaseType" | "billingInterval" | "subscriptionGroup" | "extensions" | "description" | "locale"> & {
     categoryKey?: string;
@@ -10,9 +53,21 @@ export type BuyerProduct = Pick<Product, "productCode" | "name" | "purchaseType"
         fieldLocales: Record<string, string>;
         labels?: Record<string, string>;
     };
-    channels: Pick<ChannelOption, "bindingId" | "priceOptionId" | "billingInterval" | "label" | "mode" | "price" | "displayPrice">[];
+    channels: Pick<ChannelOption, "bindingId" | "priceOptionId" | "billingInterval" | "label" | "mode" | "price" | "displayPrice" |
+        "checkoutPrice" | "demoBilling">[];
 };
 export type BuyerQuote = Omit<PurchaseQuote, "providerCode">;
+export interface BuyerQuoteInput {
+    bindingId: string;
+    priceOptionId?: string;
+    locale?: string;
+    /** Requested currency. The server checks availability for the selected channel. */
+    currency?: string;
+    /** Billing details collected or resolved by the storefront. */
+    billing?: BillingContact;
+    /** Use the service's test billing details on an eligible sandbox channel. */
+    demoBilling?: boolean;
+}
 export type BuyerPeriod = Omit<BillingPeriodView, "externalTransactionId">;
 export type BuyerSubscription = Pick<SubscriptionView,
     "subscriptionId" | "status" | "nextChargeAt" | "cancelEffectiveAt" | "paidThrough"> & { periods: BuyerPeriod[] };
@@ -26,6 +81,8 @@ export type BuyerOrder = Money & Pick<OrderVerification,
 };
 
 export type CommerceErrorCode = "sign_in" | "forbidden" | "not_found" | "quote_changed" | "unavailable" |
+    "channel_unavailable" | "service_unavailable" |
+    "revision_conflict" | "checkout_expired" |
     "subscription_group_occupied" | "conflict" | "invalid_request" | "checkout_unavailable" | "transport" | "session_changed";
 
 export class CommerceError extends Error {
@@ -51,6 +108,16 @@ export interface PaymentSession {
 export interface PurchaseIntent {
     quoteId: string;
     requestId: string;
+}
+
+/** Terms explicitly displayed when the buyer invokes a pay action. */
+export type DisplayedPurchase = Money & Pick<BuyerQuote, "productCode" | "bindingId" | "priceOptionId" | "billingInterval" | "mode">;
+
+export function matchesPurchaseQuote(quote: BuyerQuote, displayed: DisplayedPurchase, now = Date.now()): boolean {
+    return quote.productCode === displayed.productCode && quote.bindingId === displayed.bindingId &&
+        quote.priceOptionId === displayed.priceOptionId && (quote.billingInterval ?? null) === (displayed.billingInterval ?? null) &&
+        quote.amountMinor === displayed.amountMinor && quote.currency === displayed.currency &&
+        quote.mode === displayed.mode && Date.parse(quote.expiresAt) > now;
 }
 
 declare module "@mosaic-base/shell" {
@@ -96,22 +163,38 @@ function buyerOrder(order: OrderVerification): BuyerOrder {
 function serviceError(status: number | undefined, reason?: string): CommerceError {
     if (reason === "subscription_group_occupied") return new CommerceError("subscription_group_occupied", status);
     if (reason === "quote_changed") return new CommerceError("quote_changed", status);
-    if (reason === "channel_unavailable") return new CommerceError("unavailable", status);
+    if (reason === "revision_conflict") return new CommerceError("revision_conflict", status);
+    if (reason === "checkout_expired") return new CommerceError("checkout_expired", status);
+    if (reason === "checkout_unavailable") return new CommerceError("checkout_unavailable", status);
+    if (reason === "channel_unavailable") return new CommerceError("channel_unavailable", status);
     if (status === 401) return new CommerceError("sign_in", status);
     if (status === 403) return new CommerceError("forbidden", status);
     if (status === 404) return new CommerceError("not_found", status);
     if (status === 409) return new CommerceError("conflict", status);
-    if (status === 429 || status === 503) return new CommerceError("unavailable", status);
+    if (status === 429 || status === 503) return new CommerceError("service_unavailable", status);
     return new CommerceError(status && status < 500 ? "invalid_request" : "transport", status);
+}
+
+function checkedRedirect(raw: string, origin: string | undefined, current?: string) {
+    let url: URL;
+    try { url = new URL(raw); } catch { throw new CommerceError("checkout_unavailable"); }
+    const loopback = url.origin === current && url.protocol === "http:" && ["localhost", "127.0.0.1"].includes(url.hostname);
+    if ((origin !== undefined && url.origin !== origin) || url.username || url.password || (url.protocol !== "https:" && !loopback))
+        throw new CommerceError("checkout_unavailable");
+    return url;
 }
 
 export class CommerceBuyerSdk {
     private readonly root: string;
+    private readonly v2Root: string;
+    private readonly appKey: string;
     private readonly lifetime = new AbortController();
 
     constructor(private readonly http: Transport, appKey: string, signal?: AbortSignal) {
         if (!slug.test(appKey)) throw new CommerceError("invalid_request");
+        this.appKey = appKey;
         this.root = `/commerce/v1/apps/${appKey}`;
+        this.v2Root = `/commerce/v2/apps/${appKey}/checkouts`;
         this.signal = signal ? AbortSignal.any([signal, this.lifetime.signal]) : this.lifetime.signal;
     }
 
@@ -121,10 +204,34 @@ export class CommerceBuyerSdk {
         this.lifetime.abort();
     }
 
-    private async request<T>(path: string, body?: object): Promise<T> {
+    async checkout(input: CheckoutStartRequest): Promise<CheckoutFlow> {
+        const payload = normalizeCheckoutStart(input);
+        const result = await this.requestAt<CheckoutCreateResult>(this.v2Root, "", payload);
+        return new CheckoutFlow({
+            request: (path, body) => this.requestAt(this.v2Root, path, body),
+            signal: this.signal,
+        }, result);
+    }
+
+    async resumeCheckout(checkoutId: string): Promise<CheckoutFlow> {
+        if (!/^[a-fA-F0-9]{8}-(?:[a-fA-F0-9]{4}-){3}[a-fA-F0-9]{12}$/.test(checkoutId)) {
+            throw new CommerceError("invalid_request");
+        }
+        const snap = await this.requestAt<CheckoutSnapshot>(this.v2Root, `/${encodeURIComponent(checkoutId)}`);
+        return new CheckoutFlow({
+            request: (path, body) => this.requestAt(this.v2Root, path, body),
+            signal: this.signal,
+        }, snap);
+    }
+
+    private request<T>(path: string, body?: object): Promise<T> {
+        return this.requestAt<T>(this.root, path, body);
+    }
+
+    private async requestAt<T>(base: string, path: string, body?: object): Promise<T> {
         try {
             this.signal.throwIfAborted();
-            const url = this.root + path;
+            const url = base + path;
             const options = { signal: this.signal };
             const result = body === undefined ? await this.http.get<Envelope<T>>(url, options) :
                 await this.http.post<Envelope<T>>(url, body, options);
@@ -150,8 +257,9 @@ export class CommerceBuyerSdk {
         return items.map(product => ({ ...buyerProduct(product),
             ...(product.categoryKey && { categoryKey: product.categoryKey }),
             ...(product.presentation && { presentation: product.presentation }),
-            channels: product.channels.map(({ bindingId, label, mode, price, displayPrice, priceOptionId, billingInterval }) => ({
+            channels: product.channels.map(({ bindingId, label, mode, price, displayPrice, checkoutPrice, demoBilling, priceOptionId, billingInterval }) => ({
                 bindingId, label, mode, price, billingInterval, ...(priceOptionId && { priceOptionId }), ...(displayPrice && { displayPrice }),
+                ...(checkoutPrice && { checkoutPrice }), ...(demoBilling !== undefined && { demoBilling }),
             })) }));
     }
 
@@ -160,8 +268,18 @@ export class CommerceBuyerSdk {
         return product ?? null;
     }
 
-    async quote(productCode: string, input: { bindingId: string; priceOptionId?: string; locale?: string; currency?: string; billing?: BillingContact }): Promise<BuyerQuote> {
+    async quote(productCode: string, input: BuyerQuoteInput): Promise<BuyerQuote> {
         return buyerQuote(await this.request<PurchaseQuote>(`/products/${encodeURIComponent(productCode)}/quotes`, input));
+    }
+
+    /** Choose a channel and confirm the price on the hosted checkout page. */
+    async createCheckout(input: { productCode: string; requestId: string }): Promise<CheckoutLink> {
+        const link = await this.request<CheckoutLink>("/checkouts", input);
+        if (!link || !/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/.test(link.sessionId) || !(Date.parse(link.expiresAt) > Date.now()))
+            throw new CommerceError("checkout_unavailable");
+        const url = checkedRedirect(link.url, undefined, globalThis.location?.origin);
+        if (url.search || url.hash || !url.pathname.endsWith("/" + link.sessionId)) throw new CommerceError("checkout_unavailable");
+        return { sessionId: link.sessionId, url: url.href, expiresAt: link.expiresAt };
     }
 
     async createOrder({ quoteId, requestId }: PurchaseIntent): Promise<BuyerOrder> {
@@ -180,6 +298,13 @@ export class CommerceBuyerSdk {
 
     async getOrder(orderNo: string): Promise<BuyerOrder> {
         return buyerOrder(await this.request<OrderVerification>(this.orderPath(orderNo)));
+    }
+
+    async listOrders(input: { cursor?: string; limit?: number } = {}): Promise<{ items: BuyerOrderSummary[]; nextCursor: string | null }> {
+        const query = new URLSearchParams();
+        if (input.cursor !== undefined) query.set("cursor", input.cursor);
+        if (input.limit !== undefined) query.set("limit", String(input.limit));
+        return this.request("/orders" + (query.size ? "?" + query : ""));
     }
 
     async listProductCategories(): Promise<{ categoryKey: string; name: string; sortOrder: number }[]> {
@@ -223,6 +348,64 @@ export class CommerceBuyerSdk {
         return this.paymentSession(result);
     }
 
+    /** Opens a validated v1 Paddle payment action (e.g. subscription initial payment) through the browser execution adapter. */
+    async openPaddleOrderPayment(
+        orderNo: string,
+        paymentId: string,
+        host: CheckoutExecutionAdapter,
+        onReturn: () => void,
+    ): Promise<void> {
+        const order = await this.getOrder(orderNo);
+        const raw = await this.request<PaddleCheckoutAction>(
+            `${this.orderPath(orderNo)}/payments/${encodeURIComponent(paymentId)}/paddle-checkout`,
+            {},
+        );
+        if (!raw || raw.type !== "paddle" || !order.payment || order.payment.paymentId !== paymentId) {
+            throw new CommerceError("checkout_unavailable");
+        }
+        const expiresAt = raw.expiresAt ?? order.quote?.expiresAt ?? new Date(Date.now() + 60_000).toISOString();
+        const checkoutId = raw.checkoutId ?? orderNo;
+        const action: PaddlePaymentAction = {
+            type: "paddle",
+            checkoutId,
+            orderNo,
+            paymentId,
+            expiresAt,
+            origin: raw.origin,
+            transactionId: raw.transactionId,
+            clientToken: raw.clientToken,
+            mode: raw.mode,
+        };
+        const snapshot: CheckoutSnapshot = {
+            checkoutId,
+            revision: 1,
+            expiresAt,
+            allowedOperations: ["pay", "refresh"],
+            appKey: this.appKey,
+            kind: "order",
+            phase: "awaitingBuyer",
+            expired: false,
+            productCode: order.product.productCode,
+            name: order.product.name,
+            order: {
+                orderNo: order.orderNo,
+                status: order.status,
+                verification: order.verification ?? "pending",
+                paidAt: order.paidAt,
+                amountMinor: order.amountMinor,
+                currency: order.currency,
+                payment: {
+                    paymentId: order.payment.paymentId,
+                    mode: order.payment.mode,
+                    status: order.payment.status,
+                    amountMinor: order.amountMinor,
+                    currency: order.currency,
+                },
+            },
+        };
+        await host.execute(action, { checkoutId: snapshot.checkoutId, snapshot, signal: this.signal, onReturn });
+    }
+
     private paymentSession(result: CheckoutConfirmation): PaymentSession {
         const action = result.checkout;
         return {
@@ -245,13 +428,9 @@ export class CommerceBuyerSdk {
                 binding.contractMajor !== action.contractMajor) throw new CommerceError("checkout_unavailable");
             return host.browser(action, onReturn);
         }
-        if (action.type === "redirect") {
-            let url: URL;
-            try { url = new URL(action.url); } catch { throw new CommerceError("checkout_unavailable"); }
-            if (url.protocol === "https:" && url.origin === action.origin && !url.username && !url.password) {
-                host.redirect(url);
-                return;
-            }
+        if (action.type === "redirect" && action.origin) {
+            host.redirect(checkedRedirect(action.url, action.origin, host.origin));
+            return;
         }
         if (action.type === "mock" && action.execution === "manual" && payment.mode === "mock" && host.mock) {
             const path = `${this.orderPath(order.orderNo)}/payments/${encodeURIComponent(payment.paymentId)}/checkout`;

@@ -49,7 +49,7 @@ export class ApplicationOperationsService {
                 services.push({ key, relation, configuration: "missing" });
                 continue;
             }
-            const probeStatus = row.enabled === false ? undefined : health.get(key);
+            const probeStatus = row.enabled === false || row.pageTargetServiceKey ? undefined : health.get(key);
             const manifest = manifestStatus.get(key);
             const gateway = row.scope
                 ? await Promise.all(
@@ -73,6 +73,7 @@ export class ApplicationOperationsService {
                 serviceId: row.id,
                 entryType: row.entryType,
                 pathPattern: row.pathPattern ?? null,
+                pageTargetServiceKey: row.pageTargetServiceKey,
                 scope: row.scope ?? null,
                 health: row.enabled === false
                     ? { state: "disabled" }
@@ -164,6 +165,11 @@ export class ApplicationOperationsService {
                             state: "skipped",
                             reason: row.enabled === false ? "disabled" : "incomplete",
                         };
+                        return;
+                    }
+                    if (row.pageTargetServiceKey) {
+                        services[index] = { key, relation, state: "skipped", reason: "page_entry",
+                            pageTargetServiceKey: row.pageTargetServiceKey };
                         return;
                     }
                     const raw = await this.registry.getRawByKey(key);

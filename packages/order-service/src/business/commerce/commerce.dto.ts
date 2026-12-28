@@ -119,6 +119,7 @@ export class CreateQuoteDto {
     @IsOptional() @Matches(/^[a-zA-Z0-9_-]{1,64}$/) priceOptionId?: string;
     @IsUUID("4") bindingId: string;
     @IsOptional() @ValidateNested() @Type(() => BillingContactDto) billing?: BillingContactDto;
+    @IsOptional() @IsBoolean() demoBilling?: boolean;
 }
 
 export class PrepareTransactionDto {
@@ -137,6 +138,11 @@ export class PrepareTransactionDto {
     @IsOptional() @IsObject() orderExtensions?: CommerceExtensions;
 }
 
+export class ExecutionOriginDto {
+    @IsUrl({ protocols: ["https"], require_protocol: true }) @Length(1, 255) origin: string;
+    @IsOptional() @IsString() @Length(1, 255) recoveryPath?: string | null;
+}
+
 export class CreateConnectionDto {
     @Matches(/^[a-z0-9][a-z0-9:-]{0,79}$/) connectionId: string;
     @Matches(/^[a-z][a-z0-9-]{0,49}$/) providerCode: string;
@@ -145,11 +151,19 @@ export class CreateConnectionDto {
     @IsOptional() @Matches(/^[A-Za-z0-9._:-]{1,96}$/) accountId?: string;
     @IsOptional() @ValidateNested() @Type(() => ProviderCapabilityDto) capability?: ProviderCapabilityDto;
     @IsOptional() @IsUrl({ protocols: ["https"], require_protocol: true }) @Length(1, 255) checkoutOrigin?: string;
+    @IsOptional() @IsArray() @ArrayMaxSize(16) @ValidateNested({ each: true }) @Type(() => ExecutionOriginDto)
+    executionOrigins?: ExecutionOriginDto[];
     @IsBoolean() salesEnabled: boolean;
 }
 
 export class UpdateConnectionDto {
     @IsBoolean() salesEnabled: boolean;
+}
+
+export class UpdateConnectionExecutionOriginsDto {
+    @IsArray() @ArrayMaxSize(16) @ValidateNested({ each: true }) @Type(() => ExecutionOriginDto)
+    executionOrigins: ExecutionOriginDto[];
+    @IsOptional() @IsInt() @Min(0) expectedSalesRevision?: number;
 }
 
 export class ChannelOptionInputDto {
@@ -187,7 +201,12 @@ export class CreateRefundDto {
 
 export class SubscriptionActionDto {}
 
-export class AdminOrdersQueryDto {
+export class OrdersPageQueryDto {
+    @IsOptional() @Type(() => Number) @IsInt() @Min(1) @Max(100) limit?: number;
+    @IsOptional() @Matches(/^[A-Za-z0-9_-]{1,300}$/) cursor?: string;
+}
+
+export class AdminOrdersQueryDto extends OrdersPageQueryDto {
     @IsOptional() @Matches(/^[A-Z]{3}$/) currency?: string;
     @IsOptional() @IsUUID("4") orderNo?: string;
     @IsOptional() @Matches(/^\d{4}-\d\d-\d\d$/) from?: string;
@@ -195,8 +214,6 @@ export class AdminOrdersQueryDto {
     @IsOptional() @IsIn(["pending", "paid"]) status?: "pending" | "paid";
     @IsOptional() @IsIn(["mock", "sandbox", "live"]) mode?: PaymentMode;
     @IsOptional() @Matches(/^[a-z0-9][a-z0-9:-]{0,79}$/) connectionId?: string;
-    @IsOptional() @Type(() => Number) @IsInt() @Min(1) @Max(100) limit?: number;
-    @IsOptional() @Matches(/^[A-Za-z0-9_-]{1,300}$/) cursor?: string;
 }
 
 export class AdminCancelSubscriptionDto {
@@ -208,8 +225,10 @@ export class SaveCommerceAppDto {
     @Matches(/^[a-z][a-z0-9-]{0,63}$/) applicationKey: string;
     @Matches(/^[a-z][a-z0-9-]{0,63}$/) realmKey: string;
     @Matches(/^https?:\/\/[a-zA-Z0-9.:-]+$/) @Length(1, 255) publicOrigin: string;
-    @Matches(/^[a-z][a-z0-9-]{0,49}$/) shopScope: string;
-    @Matches(/^\/[a-z][a-z0-9-]{0,49}$/) shopPath: string;
+    @IsOptional() @Matches(/^[a-z][a-z0-9-]{0,49}$/) shopScope?: string | null;
+    @IsOptional() @Matches(/^\/[a-z][a-z0-9-]{0,49}$/) shopPath?: string | null;
+    @IsOptional() @Matches(/^\/[a-z][a-z0-9-]{0,49}$/) checkoutPath?: string | null;
+    @IsOptional() @IsString() @Length(1, 255) checkoutReturnPath?: string | null;
     @IsArray() @ArrayMaxSize(100) @ArrayUnique() @Matches(/^\d{1,128}$/, { each: true }) adminIds: string[];
     @IsArray() @ArrayMaxSize(100) @ArrayUnique() @Matches(/^[a-z][a-z0-9-]{0,49}$/, { each: true }) serviceKeys: string[];
     @IsArray() @ArrayMinSize(1) @ArrayMaxSize(20) @ArrayUnique()
@@ -218,4 +237,18 @@ export class SaveCommerceAppDto {
     @IsArray() @ArrayMaxSize(30) @ArrayUnique() @Matches(/^[A-Z]{3}$/, { each: true }) currencies: string[];
     @Matches(/^[A-Z]{3}$/) defaultCurrency: string;
     @IsBoolean() salesEnabled: boolean;
+    @IsOptional() @IsBoolean() legacyOneTimeEnabled?: boolean;
+}
+
+export class ProductCheckoutDto {
+    @Matches(/^[A-Za-z0-9._:-]{1,128}$/) requestId: string;
+    @Matches(/^[A-Z0-9][A-Z0-9_-]{0,79}$/i) productCode: string;
+}
+
+export class DraftCheckoutDto {
+    @IsUUID("4") quoteId: string;
+}
+
+export class CheckoutPaymentDto {
+    @IsUUID("4") paymentId: string;
 }

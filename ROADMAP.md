@@ -24,8 +24,9 @@ commits, test counts or temporary branch state.
   Deploying Core as an independent service is not implemented yet.
 - Data schemas are maintained by per-service TypeORM migrations. The mainline is SQLite/MySQL; the
   PostgreSQL runtime still has gaps.
-- The Commerce acceptance path covers catalog, order, Mock payment and fulfillment. Paddle sandbox
-  and real payment acceptance are tracked separately. [Paddle checklist](openspec/changes/add-commerce-paddle-checkout/tasks.md).
+- Commerce acceptance covers catalog, orders, Mock payment and fulfillment. Paddle Sandbox has
+  verified one-time payment, signed notifications and a partial refund on the original Mosaic
+  order. [Paddle checklist](openspec/changes/add-commerce-paddle-checkout/tasks.md).
 
 Completed changes are archived in the [OpenSpec history](openspec/changes/archive); process
 snapshots live in the [document history](docs/history/README.md).
@@ -35,13 +36,12 @@ snapshots live in the [document history](docs/history/README.md).
 The application delivery preview is public. Its scope and the remaining full release checks are
 recorded in the [Public Build requirements](docs/PUBLIC_BUILD_REQUIREMENTS.md#9-整体任务进度).
 
-1. Complete the Paddle sandbox milestone through Mosaic's original-order checkout, Webhooks and
-   refund path. [Paddle checklist](openspec/changes/add-commerce-paddle-checkout/tasks.md).
-2. Use the separate Mosaic official site to demonstrate an actual application delivery. Verify
-   pages, content, translations and rollback before routing a public demo to it, then use it to
-   collect feedback from developers following the self-hosting guide.
-3. Rehearse the Morphix AI cutover separately. It has existing users and its own applications, so map
-   identities and sessions, test data and route migration, and rehearse rollback before cutover.
+Mosaic Base supports multiple approved hostnames on one Portal, with a default application
+and configurable path mounts per host. The shared Header opens the preferred Blog and Shop entry points and links the brand to the main site. A signed-in buyer completed a Paddle Sandbox purchase on the Shop subdomain in shared Dev.
+[Multi-domain acceptance](openspec/changes/archive/2026-12-26-add-portal-domain-mappings/tasks.md) · [Navigation and site login acceptance](openspec/changes/archive/2026-12-27-implement-portal-site-navigation/tasks.md).
+
+Rehearse the Morphix AI cutover separately. It has existing users and its own applications, so map
+identities and sessions, test data and route migration, and rehearse rollback before cutover.
 
 | Phase | Scope | Completion criteria |
 | --- | --- | --- |
@@ -75,6 +75,8 @@ released are checked separately per the [release guide](docs/RELEASING.md).
    surface; it does not define a fixed business acceptance engine.
 
 ## Deferred scope
+
+Independent Mosaic official site delivery resumes after the Morphix-facing platform is stable.
 
 Partner and marketing, AI translation and full backup/restore are explicitly deferred. Native SMS,
 anonymous and scan-code extensions, optional provider OAuth management, standalone Auth Core

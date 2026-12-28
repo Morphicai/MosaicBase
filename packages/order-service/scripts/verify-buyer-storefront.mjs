@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { execFile as spawn } from "node:child_process";
 import { promisify } from "node:util";
+import { expect } from "playwright/test";
 
 async function approveStorefront({ platform, http, portal, browser, password, findService, adminOrigin, readerAccount, readerId, adminSession, core }) {
     const setupPath = "/api/workspaces/order-service/v1/storefront-setup";
@@ -73,7 +74,17 @@ async function approveStorefront({ platform, http, portal, browser, password, fi
         const created = (await appSettings()).find(app => app.appKey === second.appKey);
         assert.equal(created.salesEnabled, false);
         assert.equal((await findService(zone.key)).configurationRevision, zone.configurationRevision);
-        console.log("PASS: storefront approval, authorization, conflict, existing App preservation and route reuse");
+        await page.goto(adminOrigin + "/services");
+        const commerce = page.getByTestId("service-row-order-service");
+        await commerce.getByRole("button", { name: "Commerce", exact: true }).click();
+        const nested = page.getByTestId("service-page-entry-" + zone.key);
+        await nested.getByText("/shop/*", { exact: true }).waitFor();
+        assert.equal(await page.getByTestId("service-row-" + zone.key).count(), 0);
+        await nested.getByRole("button", { name: /^(查看详情|View details|Show details)$/i }).click();
+        await page.getByRole("heading", { name: /^(目标服务|Target service)$/ }).waitFor();
+        assert.equal(await page.getByTestId("service-status-" + zone.key).count(), 0);
+        assert.equal(await page.getByTestId("service-manifest-" + zone.key).count(), 0);
+        console.log("PASS: storefront approval, authorization, route reuse and service grouping");
         return zone;
     } finally {
         await Promise.all([admin.close(), reader.close()]);
@@ -214,7 +225,7 @@ export async function verifyBuyerStorefront({ compose, platform, http, core, por
             await page.getByRole("region", { name: "Confirmed quote" }).getByText("$6.00 USD", { exact: true }).waitFor();
             const createdOrder = page.waitForResponse(response => response.url() === portal + path + "/orders" &&
                 response.request().method() === "POST" && response.ok());
-            await page.getByRole("button", { name: "Confirm and pay" }).click();
+            await page.getByRole("button", { name: "Confirm purchase" }).click();
             const orderNo = (await (await createdOrder).json()).data.orderNo;
             await page.getByRole("dialog", { name: "Simulated checkout" }).getByRole("button", { name: "Pay $6.00" }).click();
             await page.getByText("Payment confirmed", { exact: true }).waitFor();
@@ -271,8 +282,34 @@ export async function verifyBuyerStorefront({ compose, platform, http, core, por
         await page.locator("[data-site-brand]").first().waitFor();
         const brand = await page.locator("[data-site-brand]").first().innerText();
         await page.screenshot({ path: join(dir, "site-home.png") });
+        const menu = await platform("site/menu");
+        await platform("site/menu", "PUT", { expectedRevision: menu.revision, items: [
+            { label: "External project", href: "https://example.com/project" }, { label: "Mosaic home", href: "/" },
+        ] });
+        let resumeShop;
+        const heldRegistry = new Promise(resolve => { resumeShop = resolve; });
+        const registryPath = "**/api/public/mf/registry";
+        await page.route(registryPath, async route => {
+            await heldRegistry;
+            await route.continue();
+        }, { times: 1 });
         assert.equal((await page.goto(shop)).status(), 200);
-        await page.getByRole("heading", { name: "Token Pack", exact: true }).waitFor();
+        const header = page.locator(".site-header");
+        try {
+            await header.getByRole("link", { name: "External project" }).waitFor();
+            await page.getByRole("status", { name: "Loading the shop" }).waitFor();
+            const loadedHeader = await header.elementHandle();
+            resumeShop();
+            await page.getByRole("heading", { name: "Token Pack", exact: true }).waitFor();
+            assert(await loadedHeader.evaluate(element => element.isConnected), "Shop startup must not replace the shared Header");
+        } finally {
+            resumeShop();
+        }
+
+        const navigation = page.getByRole("navigation", { name: "Site navigation" });
+        await navigation.getByRole("link", { name: "External project" }).waitFor();
+        assert.deepEqual(await navigation.getByRole("link").evaluateAll(links => links.map(link => link.getAttribute("href"))),
+            ["https://example.com/project", "/"]);
         for (const { name, amount } of plans) {
             const card = page.getByRole("article").filter({ has: page.getByRole("heading", { name, exact: true }) });
             const price = new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" }).format(amount / 100);
@@ -283,32 +320,65 @@ export async function verifyBuyerStorefront({ compose, platform, http, core, por
         const buyToken = page.getByRole("button", { name: "Buy Token Pack", exact: true });
         await buyToken.click();
         const purchase = page.getByRole("dialog", { name: "Token Pack", exact: true });
-        await purchase.getByRole("link", { name: "Sign in to buy" }).waitFor();
+        await purchase.getByRole("button", { name: "Sign in to buy" }).waitFor();
         await page.keyboard.press("Escape");
         await purchase.waitFor({ state: "hidden" });
         assert(await buyToken.evaluate(button => button === document.activeElement));
         await page.goto(entry);
-        const loginConfig = page.waitForResponse(response => new URL(response.url()).pathname === "/api/auth/realms/default-client/public-config");
-        await page.getByRole("link", { name: "Sign in to buy" }).click();
-        assert((await loginConfig).ok());
-        const lookup = page.locator("form").filter({ has: page.locator('input[type="email"]') }).first();
-        await lookup.locator('input[type="email"]').pressSequentially("commerce-acceptance@example.com");
+        const start = page.url();
+        const documentStart = await page.evaluate(() => performance.timeOrigin);
+        const purchaseSignIn = page.getByRole("button", { name: "Sign in to buy" });
+        await purchaseSignIn.click();
+        const auth = page.getByRole("dialog", { name: "Sign in", exact: true });
+        await auth.waitFor();
+        const lookup = auth.locator("form").filter({ has: page.locator('input[type="email"]') }).first();
+        let releaseDiscovery;
+        const held = new Promise(resolve => { releaseDiscovery = resolve; });
+        await page.route(/\/api\/auth\/discover(?:\?|$)/, async route => {
+            await held;
+            await route.fulfill({ json: { code: 200, data: {
+                mode: "sso", enforced: true, realmKey: "default-client", connectionKey: "cancelled-auth-dialog", displayName: "Delayed provider",
+            } } });
+        }, { times: 1 });
+        await lookup.locator('input[type="email"]').fill("disabled-redirect@example.invalid");
+        const requested = page.waitForRequest(request => new URL(request.url()).pathname === "/api/auth/discover");
+        await lookup.locator('button[type="submit"]').click();
+        await requested;
+        let staleBegins = 0;
+        page.on("request", request => {
+            if (request.method() === "POST" && (request.postData() ?? "").includes('"cancelled-auth-dialog"')) staleBegins++;
+        });
+        const staleDiscovery = page.waitForResponse(response => new URL(response.url()).pathname === "/api/auth/discover");
+        try {
+            await page.keyboard.press("Escape");
+            await auth.waitFor({ state: "hidden" });
+            await purchase.waitFor();
+            assert(await purchaseSignIn.evaluate(button => button === document.activeElement));
+        } finally { releaseDiscovery(); }
+        assert((await staleDiscovery).ok());
+        await purchaseSignIn.click();
+        await lookup.locator('input[type="email"]').fill("commerce-acceptance@example.com");
         const discovery = page.waitForResponse(response => new URL(response.url()).pathname === "/api/auth/discover");
         await lookup.locator('button[type="submit"]').click();
         assert((await discovery).ok());
-        const login = page.locator("form").filter({ has: page.locator('input[type="password"]') }).first();
+        const login = auth.locator("form").filter({ has: page.locator('input[type="password"]') }).first();
         await login.locator('input[type="text"], input[autocomplete="username"]').first().fill(buyerAccount);
         await login.locator('input[type="password"]').fill(password);
         await login.locator('button[type="submit"]').first().click();
+        await auth.waitFor({ state: "hidden" });
+        assert.equal(staleBegins, 0);
+        assert.equal(page.url(), start);
+        assert.equal(await page.evaluate(() => performance.timeOrigin), documentStart);
         await page.waitForURL(url => url.pathname === "/shop" && url.searchParams.get("product") === "shop-token-pack");
         await page.getByRole("combobox", { name: "Payment option" }).click();
         await page.getByRole("option", { name: /^Dynamic manual(?: · USD)?$/ }).click();
         const review = purchase.getByRole("button", { name: "Review quote" });
         const quote = page.getByRole("region", { name: "Confirmed quote" });
         await quote.getByText("$6.00 USD", { exact: true }).waitFor();
+        assert.deepEqual(await http(portal, path + "/orders", { headers: await cookieHeader() }), { items: [], nextCursor: null });
         await adminApi("products/shop-token-pack/channels", "PUT", { connectionId: "dynamic-manual", enabled: true, source: "mosaic",
             amountMinor: 700, currency: "USD" });
-        await page.getByRole("button", { name: "Confirm and pay" }).click();
+        await page.getByRole("button", { name: "Confirm purchase" }).click();
         await page.getByRole("alert").getByText("This quote has changed. Review a new quote to continue.", { exact: true }).waitFor();
         await review.click();
         await quote.getByText("$7.00 USD", { exact: true }).waitFor();
@@ -322,7 +392,7 @@ export async function verifyBuyerStorefront({ compose, platform, http, core, por
             committedOrder = (await reply.json()).data.orderNo;
             await route.abort("connectionreset");
         }, { times: 1 });
-        await page.getByRole("button", { name: "Confirm and pay" }).click();
+        await page.getByRole("button", { name: "Confirm purchase" }).click();
         await page.getByRole("alert").waitFor();
         assert(committedOrder);
         await page.reload();
@@ -338,7 +408,7 @@ export async function verifyBuyerStorefront({ compose, platform, http, core, por
         await dialog.getByRole("button", { name: "Pay $7.00" }).waitFor();
         await page.keyboard.press("Escape");
         await dialog.waitFor({ state: "hidden" });
-        assert(await continuePay.evaluate(button => button === document.activeElement));
+        await expect(continuePay).toBeFocused();
         await continuePay.click();
         await dialog.getByRole("button", { name: "Pay $7.00" }).click();
         await page.getByText("Payment confirmed", { exact: true }).waitFor();
@@ -359,6 +429,22 @@ export async function verifyBuyerStorefront({ compose, platform, http, core, por
         await page.screenshot({ path: join(dir, "storefront-result.png") });
         console.log("PASS: sign-in return, lost order response, manual checkout resumption and original fulfillment handoff");
 
+        await http(portal, path + "/orders", { expected: 401 });
+        const separateBuyer = await browser.newContext();
+        try {
+            const cookie = await createBuyer(separateBuyer);
+            const headers = { Cookie: "clientAccessToken=" + cookie };
+            assert.deepEqual(await http(portal, path + "/orders", { headers }), { items: [], nextCursor: null });
+            await http(portal, path + "/orders/" + committedOrder, { headers, expected: 404 });
+        } finally { await separateBuyer.close(); }
+        await page.goto(shop);
+        await page.getByRole("link", { name: "My orders", exact: true }).click();
+        await page.getByRole("heading", { name: "My orders", exact: true }).waitFor();
+        const originalOrder = page.getByRole("link", { name: "Token Pack", exact: true });
+        assert.equal(await originalOrder.getAttribute("href"), "/shop/orders/" + committedOrder);
+        await originalOrder.click();
+        await page.getByText(committedOrder, { exact: true }).waitFor();
+        console.log("PASS: My orders lists the buyer's orders and opens the original detail, with anonymous and second-buyer isolation");
 
         await delay(61_000);
         const paidPlans = [];
@@ -372,7 +458,7 @@ export async function verifyBuyerStorefront({ compose, platform, http, core, por
             const total = new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" }).format(amount / 100);
             const perPeriod = `${total} USD / ${interval}`;
             await quote.getByText(perPeriod, { exact: true }).waitFor();
-            await purchase.getByRole("button", { name: "Confirm and pay" }).click();
+            await purchase.getByRole("button", { name: "Confirm purchase" }).click();
             const result = page.getByRole("dialog", { name: "Order details", exact: true });
             await result.getByText("Payment confirmed", { exact: true }).waitFor();
             await result.getByText("Sample delivery completed", { exact: true }).waitFor();
@@ -433,7 +519,7 @@ export async function verifyBuyerStorefront({ compose, platform, http, core, por
         await blocked.getByLabel("Billing email").fill("commerce-acceptance@example.com");
         await blocked.getByLabel("Country code").fill("US");
         await blocked.getByRole("button", { name: "Review quote" }).click();
-        await blocked.getByRole("button", { name: "Confirm and pay" }).click();
+        await blocked.getByRole("button", { name: "Confirm purchase" }).click();
         await blocked.getByRole("alert").getByText(/already have a subscription or a checkout in this group/).waitFor();
 
         await page.goto(shop + "/orders/" + paidPlans.at(-1).orderNo);
@@ -461,11 +547,16 @@ export async function verifyBuyerStorefront({ compose, platform, http, core, por
         } finally { await stranger.close(); }
 
         await page.setViewportSize({ width: 360, height: 800 });
+        const mobileMenu = page.getByRole("button", { name: "Open menu" });
+        await mobileMenu.click();
+        await page.getByRole("menuitem", { name: "External project" }).waitFor();
+        await page.keyboard.press("Escape");
         assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
         await page.screenshot({ path: join(dir, "storefront-mobile-light.png") });
-        await page.getByRole("button", { name: "Toggle theme" }).click();
-        await page.getByRole("combobox", { name: "Language" }).click();
-        await page.getByRole("option", { name: /中文/ }).click();
+        await page.getByRole("button", { name: "Appearance" }).click();
+        await page.getByRole("menuitemradio", { name: "Dark", exact: true }).click();
+        await page.getByRole("button", { name: /^Language:/ }).click();
+        await page.getByRole("menuitemradio", { name: /中文/ }).click();
         await page.getByRole("heading", { name: "订单详情" }).waitFor();
         assert(await page.locator("html").evaluate(element => element.classList.contains("dark")));
         assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));

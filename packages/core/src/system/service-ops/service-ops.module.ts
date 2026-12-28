@@ -15,6 +15,9 @@ import { PublicZoneRoutesController } from "./public-zone-routes.controller";
 import { ApplicationDeclarationEntity } from "./manifest/application-declaration.entity";
 import { ApplicationDiscoveryService } from "./manifest/application-discovery.service";
 import { ApplicationDiscoveryController } from "./manifest/application-discovery.controller";
+import { PortalDomainController } from "./portal-domain.controller";
+import { PortalDomainRequest, PortalDomainRevision } from "./portal-domain.entity";
+import { PortalDomainService } from "./portal-domain.service";
 
 /** 服务治理:目录(op_sys_service_registry 专表)是唯一事实源,这里管接入面、探测、事件 */
 @Module({
@@ -24,9 +27,10 @@ import { ApplicationDiscoveryController } from "./manifest/application-discovery
             ServiceRegistryEntity,
             ServiceManifestHistoryEntity,
             ApplicationDeclarationEntity, MfNamespace,
+            PortalDomainRevision, PortalDomainRequest,
         ]),
     ],
-    controllers: [ServiceOpsController, PublicZoneRoutesController, ApplicationDiscoveryController],
+    controllers: [ServiceOpsController, PublicZoneRoutesController, ApplicationDiscoveryController, PortalDomainController],
     providers: [
         ServiceEventService,
         ServiceProbeService,
@@ -35,6 +39,7 @@ import { ApplicationDiscoveryController } from "./manifest/application-discovery
         ServiceInstallReconcilerService,
         ApplicationOperationsService,
         ApplicationDiscoveryService,
+        PortalDomainService,
     ],
     // ServiceManifestService 导出给 RoleModule:授权目录汇总接口(9.1)要读
     // 各子应用声明了什么资源,`listStatus().resources` 正是现成的形状,
@@ -44,6 +49,6 @@ import { ApplicationDiscoveryController } from "./manifest/application-discovery
     // fetchOne()+reconcileOne() 这条快路径(与 Discovery_Anchor 复用同一实现)。
     // ServiceProbeService 导出给 WorkbenchModule:异常服务来源复用节拍面板,
     // 不为工作台另起一套探测。
-    exports: [ServiceRegistryService, ServiceManifestService, ServiceInstallReconcilerService, ServiceProbeService, ApplicationDiscoveryService],
+    exports: [ServiceRegistryService, ServiceManifestService, ServiceInstallReconcilerService, ServiceProbeService, ApplicationDiscoveryService, PortalDomainService],
 })
 export class ServiceOpsModule {}

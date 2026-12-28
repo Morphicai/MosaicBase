@@ -9,7 +9,7 @@ import type { PublicSiteCopy } from '@mosaic-base/site-contract';
 import { useContentView } from './ContentLayout';
 
 export function BlogView({ initial, keyword, fixedLanguage }: { initial: ContentView; keyword: string; fixedLanguage?: string }) {
-  const { view, copy, nav } = useContentView(initial);
+  const { view, copy, nav, homeHref } = useContentView(initial);
   if (!view) return <div className="site-container publication-shell">
     <Empty title={copy['content.notFound']} heading />
   </div>;
@@ -22,7 +22,7 @@ export function BlogView({ initial, keyword, fixedLanguage }: { initial: Content
   const pageHref = (number: number) => listHref + '?' + new URLSearchParams({ ...(keyword ? { q: keyword } : {}), page: String(number) });
   return <div className={`site-container publication-shell${data.kind === 'detail' ? ' publication-detail-shell' : ''}`}>
     {(data.kind === 'detail' || listHref !== base) && <nav className="publication-crumbs" aria-label={copy['nav.breadcrumb']}>
-      <AppLink href="/"><SiteText copy={copy} label="content.home" /></AppLink><span aria-hidden="true">/</span>
+      <AppLink href={homeHref}><SiteText copy={copy} label="content.home" /></AppLink><span aria-hidden="true">/</span>
       <AppLink href={base}>{view.sectionLabel}</AppLink>
     </nav>}
     {data.kind === 'detail' ? <>
@@ -53,7 +53,7 @@ export function BlogView({ initial, keyword, fixedLanguage }: { initial: Content
           const icons = { 'book-open': BookOpen, newspaper: Newspaper, megaphone: Megaphone, 'file-text': FileText };
           const CategoryIcon = category.icon && Object.hasOwn(icons, category.icon) ? icons[category.icon as keyof typeof icons] : FolderOpen;
           return <li key={category.id}>
-            <AppLink className="publication-category" href={base + '/' + category.id}>
+            <AppLink className="publication-category" href={(base === '/' ? '' : base) + '/' + category.id}>
               <span className="publication-category-icon"><CategoryIcon size={21} aria-hidden /></span>
               <div><h2>{category.name}</h2>{category.description && <p>{category.description}</p>}</div>
               <ArrowUpRight size={18} aria-hidden className="rtl:-scale-x-100" />

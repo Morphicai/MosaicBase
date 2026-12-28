@@ -1,0 +1,27 @@
+.site-auth-page { inline-size: min(100%, 28rem); margin-inline: auto; }
+.site-auth-surface {
+  padding: clamp(1.25rem, 5vw, 2rem);
+  border: 1px solid var(--border);
+  border-radius: 1rem;
+  background: var(--card);
+  color: var(--card-foreground);
+  overflow-wrap: anywhere;
+}
+.site-auth-footer { margin-block-start: 1rem; font-size: .875rem; color: var(--muted-foreground); }
+.site-auth-footer a { text-underline-offset: .2em; }
+.site-auth-footer a:hover { color: var(--foreground); text-decoration: underline; }
+.site-auth-overlay { position: fixed; inset: 0; z-index: 65; background: rgb(0 0 0 / 50%); }
+.site-auth-dialog {
+  position: fixed;
+  inset-block-start: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  z-index: 70;
+  inline-size: min(calc(100% - 2rem), 28rem);
+  max-block-size: calc(100dvh - 2rem);
+  overflow: auto;
+  border-radius: 1rem;
+  box-shadow: 0 1.5rem 4rem rgb(0 0 0 / 20%);
+}
+.site-auth-dialog .site-auth-surface { padding-block-start: 3rem; }
+.site-auth-close { position: absolute; inset-block-start: .5rem; inset-inline-end: .5rem; inline-size: 2.25rem; block-size: 2.25rem; padding: 0; border-radius: 999px; }

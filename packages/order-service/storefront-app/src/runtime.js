@@ -1,8 +1,16 @@
-import { openPaddleCheckout } from "@mosaic-base/commerce-provider-paddle/web";
+import { PUBLIC_SITE_NAMESPACE, parsePublicSiteMenu, parseResolvedSiteConfig, resolvePublicSiteCopy } from "@mosaic-base/site-contract";
+import { joinPortalPath } from "@mosaic-base/common/dist/utils/portal-origin";
+import { createCheckoutStorage } from "@mosaic-base/commerce-web-sdk";
 import { createBrowserLocaleHost, createModuleLoader, readPublicBootstrap, startShell } from "@mosaic-base/shell/bootstrap";
 
 const apiBaseUrl = new URL("/api", location.origin).href;
 const loader = createModuleLoader({ target: "browser" });
+const mountedPath = document.querySelector('meta[name="mosaic-shop-path"]')?.content;
+export const shopPath = mountedPath === "/__MOSAIC_SHOP_MOUNT__" ? "/" : mountedPath || "/";
+export const shopRoute = suffix => joinPortalPath(shopPath, suffix);
+
+const initialLocale = JSON.parse(document.getElementById("mosaic-shop-locale")?.textContent || "null");
+export const shopLocale = createBrowserLocaleHost(initialLocale?.supportedLocales?.length ? initialLocale : undefined);
 
 async function read(path, envelope = true) {
   const response = await fetch(path, { cache: "no-store", signal: AbortSignal.timeout(10_000) });
@@ -13,27 +21,46 @@ async function read(path, envelope = true) {
   return body.data;
 }
 
+function safeLink(href) {
+  if (typeof href !== "string") return false;
+  try {
+    const url = new URL(href, location.origin);
+    return !url.username && !url.password && (url.protocol === "https:" ||
+      url.protocol === "http:" && location.protocol === "http:");
+  } catch { return false; }
+}
+
+export async function readStorefrontChrome(locale) {
+  const language = new URLSearchParams({ language: locale });
+  const messages = new URLSearchParams({ locale });
+  const [site, menu, navigation, dictionary] = await Promise.all([
+    read("/api/public/site?" + language).then(parseResolvedSiteConfig).catch(() => null),
+    read("/api/public/site/menu?" + language).then(parsePublicSiteMenu).catch(() => null),
+    read("/api/public/site-navigation?chrome=1").catch(() => null),
+    read("/api/i18n/" + PUBLIC_SITE_NAMESPACE + "?" + messages).catch(() => undefined),
+  ]);
+  const links = items => (items || []).filter(item => safeLink(item.href));
+  const nav = links(Array.isArray(navigation) ? navigation : navigation?.items);
+  const homeHref = safeLink(navigation?.homeHref) ? navigation.homeHref : "/";
+  return { site, menu: menu && links(menu), nav, homeHref, copy: resolvePublicSiteCopy(locale, dictionary) };
+}
+
 export async function startStorefront() {
   const app = new URLSearchParams(location.search).get("app");
   const query = app ? "?" + new URLSearchParams({ app }) : "";
-  const [config, bootstrap] = await Promise.all([read(`/${location.pathname.split("/")[1]}/config.json${query}`, false), readPublicBootstrap("commerce-storefront")]);
-  const locale = createBrowserLocaleHost();
+  const [config, bootstrap] = await Promise.all([read(shopRoute("/config.json") + query, false), readPublicBootstrap("commerce-storefront")]);
   const shell = await startShell({ bootstrap, loader, host: {
     apiBaseUrl,
     storageArea: localStorage,
     contractMajors: { "auth.client": 1 },
     httpPolicies: { "auth.client": { credentials: "same-origin" } },
-    capabilityOptions: { "auth.client": { realmKey: config.realmKey }, "platform.locale": locale },
+    capabilityOptions: { "auth.client": { realmKey: config.realmKey, applicationKey: config.applicationKey }, "platform.locale": shopLocale },
   } });
   try {
-    const auth = await shell.getSdk("auth.client");
-    const [nav] = await Promise.all([
-      read("/api/public/site-navigation").catch(() => []),
-      locale.initialize().catch(() => {}),
-      auth.getUser(),
-    ]);
-    const safeLinks = nav.filter(link => typeof link.href === "string" && /^\/(?!\/)[a-zA-Z0-9/_-]+$/.test(link.href));
-    return { config, bootstrap, loader, auth, locale, nav: safeLinks, shell };
+    const auth = config.publicOnly ? null : await shell.getSdk("auth.client");
+    if (config.siteLogin && typeof auth?.restoreSession === "function") await auth.restoreSession();
+    else await auth?.getUser();
+    return { config, bootstrap, loader, auth, shell };
   } catch (error) {
     await shell.dispose();
     throw error;
@@ -55,6 +82,44 @@ export async function openBuyerSdk(runtime, userId) {
   }
 }
 
+export async function openCheckoutSdk(appKey, authOptions) {
+  const bootstrap = await readPublicBootstrap("commerce-checkout");
+  const hasAuth = Boolean(authOptions?.realmKey && bootstrap?.modules?.["auth.client"]?.enabled);
+  const shell = await startShell({ bootstrap, loader, host: {
+    apiBaseUrl, storageArea: localStorage,
+    contractMajors: {
+      "commerce.buyer": 1,
+      ...(hasAuth ? { "auth.client": 1 } : {}),
+    },
+    httpPolicies: {
+      "commerce.buyer": { credentials: "same-origin" },
+      ...(hasAuth ? { "auth.client": { credentials: "same-origin" } } : {}),
+    },
+    capabilityOptions: {
+      "commerce.buyer": { appKey },
+      ...(hasAuth ? {
+        "auth.client": {
+          realmKey: authOptions.realmKey,
+          ...(authOptions.applicationKey ? { applicationKey: authOptions.applicationKey } : {}),
+        },
+      } : {}),
+    },
+  } });
+  try {
+    const [sdk, auth] = await Promise.all([
+      shell.getSdk("commerce.buyer"),
+      hasAuth ? shell.getSdk("auth.client").catch(() => null) : Promise.resolve(null),
+    ]);
+    if (auth && typeof auth.getUser === "function") {
+      await auth.getUser().catch(() => null);
+    }
+    return { sdk, auth, bootstrap, loader, close: () => shell.dispose() };
+  } catch (error) {
+    await shell.dispose();
+    throw error;
+  }
+}
+
 export function safeReturn(raw, allowed) {
   if (!raw || !raw.startsWith("/") || raw.startsWith("//")) return null;
   const url = new URL(raw, location.origin);
@@ -63,37 +128,9 @@ export function safeReturn(raw, allowed) {
 
 export function pendingPurchase(config, userId) {
   if (!userId) return null;
-  const key = "mosaic-commerce:intent:" + JSON.stringify([config.appKey, config.realmKey, userId]);
-  return {
-    read() {
-      try { return JSON.parse(sessionStorage.getItem(key)); } catch { return null; }
-    },
-    save(value) { sessionStorage.setItem(key, JSON.stringify(value)); },
-    clear() { sessionStorage.removeItem(key); },
-  };
-}
-
-
-let paddleScript;
-function loadPaddle() {
-  paddleScript ??= new Promise((resolve, reject) => {
-    const script = document.createElement("script");
-    script.src = "https://cdn.paddle.com/paddle/v2/paddle.js";
-    script.onload = () => window.Paddle ? resolve(window.Paddle) : reject(new Error("Paddle checkout unavailable"));
-    script.onerror = () => reject(new Error("Paddle checkout unavailable"));
-    document.head.append(script);
-  }).catch(error => { paddleScript = undefined; throw error; });
-  return paddleScript;
-}
-
-export async function openOriginalPaddleCheckout(appKey, orderNo, paymentId, signal, onComplete) {
-  const path = [appKey, orderNo, paymentId].map(encodeURIComponent);
-  const response = await fetch(`/api/commerce/v1/apps/${path[0]}/orders/${path[1]}/payments/${path[2]}/paddle-checkout`, {
-    method: "POST", credentials: "same-origin", cache: "no-store", signal,
+  return createCheckoutStorage(sessionStorage, {
+    appKey: config.appKey,
+    realmKey: config.realmKey,
+    userId,
   });
-  if (!response.ok) throw new Error("Paddle checkout unavailable");
-  const { code, data } = await response.json();
-  if (code !== 200 || data?.type !== "paddle" || data.mode !== "sandbox") throw new Error("Paddle checkout unavailable");
-  const paddle = await loadPaddle();
-  if (!signal.aborted) openPaddleCheckout(paddle, data, location.origin, onComplete);
 }

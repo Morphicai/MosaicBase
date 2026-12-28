@@ -4,11 +4,13 @@ import type { Response } from "express";
 import { join } from "node:path";
 import { AllowAnonymous, AllowNoPerm, ClientUserAuth, Perm, RequireGrant, ServiceAuth } from "../../shared/decorators/auth.decorators";
 import { ResultData } from "../../shared/utils/result";
-import { CommerceAccess, CommerceRequest } from "./commerce.access";
+import { CommerceAccess, CommerceRequest, siteConnections } from "./commerce.access";
+import { CommerceCheckoutService } from "./commerce-checkout.service";
+import { CheckoutPaymentDto, DraftCheckoutDto, ProductCheckoutDto } from "./commerce.dto";
 import { CommerceCatalogService } from "./commerce-catalog.service";
 import { CommerceChannelsService } from "./commerce-channels.service";
 import { AdminCancelSubscriptionDto, AdminOrdersQueryDto, BusinessSubscriptionsQueryDto, ChannelBindingDto, CreateConnectionDto, CreateOrderDto, CreateProductDto, CreateQuoteDto, CreateRefundDto, PayOrderDto,
-    PrepareTransactionDto, SaveCommerceAppDto, SaveProductCategoryDto, SaveProductTypeDto, SaveSubscriptionGroupDto, ProductExtensionsDto, ReportFulfillmentDto, SubscriptionActionDto, AdminProductsQueryDto, BuyerProductsQueryDto, SubscriptionGroupQueryDto, UpdateConnectionDto, UpdateProductDto } from "./commerce.dto";
+    OrdersPageQueryDto, PrepareTransactionDto, SaveCommerceAppDto, SaveProductCategoryDto, SaveProductTypeDto, SaveSubscriptionGroupDto, ProductExtensionsDto, ReportFulfillmentDto, SubscriptionActionDto, AdminProductsQueryDto, BuyerProductsQueryDto, SubscriptionGroupQueryDto, UpdateConnectionDto, UpdateConnectionExecutionOriginsDto, UpdateProductDto } from "./commerce.dto";
 import { CommerceFulfillmentService } from "./commerce-fulfillment.service";
 import { CommerceDeliveryService } from "./commerce-delivery.service";
 import { CommerceNotifications } from "./commerce-notifications";
@@ -21,14 +23,17 @@ import { CommerceSubscriptionService } from "./commerce-subscription.service";
 export class CommerceBuyerController {
     constructor(private readonly access: CommerceAccess, private readonly catalog: CommerceCatalogService,
         private readonly orders: CommerceOrderService, private readonly payments: CommercePaymentService,
-        private readonly subscriptions: CommerceSubscriptionService, private readonly channels: CommerceChannelsService) {}
+        private readonly subscriptions: CommerceSubscriptionService, private readonly channels: CommerceChannelsService,
+        private readonly checkouts: CommerceCheckoutService) {}
 
     @Get("products")
     @AllowAnonymous("external")
     @Header("Cache-Control", "no-store")
-    async products(@Param("appKey") appKey: string, @Query() query: BuyerProductsQueryDto) {
+    async products(@Param("appKey") appKey: string, @Query() query: BuyerProductsQueryDto, @Res({ passthrough: true }) response: Response) {
+        const site = response.locals.commerceSite;
+        if (site && site.appKey !== appKey) throw new ForbiddenException("Product outside site grant");
         await this.access.application(appKey);
-        return ResultData.ok({ items: await this.catalog.list(appKey, true, query.subscriptionGroup, query.locale, undefined, query.categoryKey, query.view === "summary", query.productCode) });
+        return ResultData.ok({ items: await this.catalog.list(appKey, true, query.subscriptionGroup, query.locale, undefined, query.categoryKey, query.view === "summary", query.productCode, siteConnections(site)) });
     }
 
     @Get("product-categories")
@@ -72,7 +77,15 @@ export class CommerceBuyerController {
     @Post("orders")
     @ClientUserAuth()
     async create(@Param("appKey") appKey: string, @Body() input: CreateOrderDto, @Req() request: CommerceRequest) {
-        return ResultData.ok(await this.orders.create(appKey, await this.access.buyer(appKey, request), input));
+        return ResultData.ok(await this.orders.create(appKey, await this.access.buyer(appKey, request), input, siteConnections(request.siteContext),
+            undefined, { site: request.siteContext, origin: request.siteContext?.origin ?? request.get("origin"), legacyEndpoint: true }));
+    }
+
+    @Get("orders")
+    @ClientUserAuth()
+    @Header("Cache-Control", "private, no-store")
+    async buyerOrders(@Param("appKey") appKey: string, @Query() query: OrdersPageQueryDto, @Req() request: CommerceRequest) {
+        return ResultData.ok(await this.orders.listForBuyer(appKey, await this.access.buyer(appKey, request), query));
     }
 
     @Post("products/:code/quotes")
@@ -80,7 +93,7 @@ export class CommerceBuyerController {
     @Header("Cache-Control", "private, no-store")
     async quote(@Param("appKey") appKey: string, @Param("code") code: string, @Body() input: CreateQuoteDto,
         @Req() request: CommerceRequest) {
-        return ResultData.ok(await this.channels.createQuote(appKey, code, await this.access.buyer(appKey, request), input));
+        return ResultData.ok(await this.channels.createQuote(appKey, code, await this.access.buyer(appKey, request), input, siteConnections(request.siteContext), undefined, true));
     }
 
     @Get("orders/:orderNo")
@@ -90,13 +103,20 @@ export class CommerceBuyerController {
         return ResultData.ok(await this.orders.get(appKey, orderNo, await this.access.buyer(appKey, request)));
     }
 
+    @Post("checkouts")
+    @ClientUserAuth()
+    @Header("Cache-Control", "private, no-store")
+    async checkoutLink(@Param("appKey") appKey: string, @Body() input: ProductCheckoutDto, @Req() request: CommerceRequest) {
+        return ResultData.ok(await this.checkouts.product(appKey, request, input));
+    }
+
     @Post("orders/:orderNo/pay")
     @ClientUserAuth()
     @HttpCode(200)
     @Header("Cache-Control", "private, no-store")
     async pay(@Param("appKey") appKey: string, @Param("orderNo") orderNo: string, @Body() input: PayOrderDto,
         @Req() request: CommerceRequest) {
-        return ResultData.ok(await this.payments.pay(appKey, orderNo, await this.access.buyer(appKey, request), input?.retryOf));
+        return ResultData.ok(await this.checkouts.pay(appKey, orderNo, request, input?.retryOf));
     }
 
     @Post("orders/:orderNo/payments/:paymentId/checkout")
@@ -105,7 +125,8 @@ export class CommerceBuyerController {
     @Header("Cache-Control", "private, no-store")
     async completeCheckout(@Param("appKey") appKey: string, @Param("orderNo") orderNo: string, @Param("paymentId") paymentId: string,
         @Body() _input: SubscriptionActionDto, @Req() request: CommerceRequest) {
-        return ResultData.ok(await this.payments.checkout(appKey, orderNo, paymentId, await this.access.buyer(appKey, request)));
+        return ResultData.ok(await this.payments.checkout(appKey, orderNo, paymentId, await this.access.buyer(appKey, request),
+            false, undefined, siteConnections(request.siteContext)));
     }
 
     @Post("orders/:orderNo/payments/:paymentId/paddle-checkout")
@@ -114,7 +135,7 @@ export class CommerceBuyerController {
     @Header("Cache-Control", "private, no-store")
     async paddleCheckout(@Param("appKey") appKey: string, @Param("orderNo") orderNo: string, @Param("paymentId") paymentId: string,
         @Req() request: CommerceRequest) {
-        return ResultData.ok(await this.payments.paddleCheckout(appKey, orderNo, paymentId, await this.access.buyer(appKey, request)));
+        return ResultData.ok(await this.payments.paddleCheckout(appKey, orderNo, paymentId, await this.access.buyer(appKey, request), request.siteContext));
     }
 
     @Post("orders/:orderNo/payments/:paymentId/checkout/cancel")
@@ -123,7 +144,8 @@ export class CommerceBuyerController {
     @Header("Cache-Control", "private, no-store")
     async closeCheckout(@Param("appKey") appKey: string, @Param("orderNo") orderNo: string, @Param("paymentId") paymentId: string,
         @Body() _input: SubscriptionActionDto, @Req() request: CommerceRequest) {
-        return ResultData.ok(await this.payments.checkout(appKey, orderNo, paymentId, await this.access.buyer(appKey, request), true));
+        return ResultData.ok(await this.payments.checkout(appKey, orderNo, paymentId, await this.access.buyer(appKey, request),
+            true, undefined, siteConnections(request.siteContext)));
     }
 
     @Get("subscriptions")
@@ -322,6 +344,14 @@ export class CommerceAdminController {
         return ResultData.ok(await this.channels.setSalesEnabled(appKey, id, input.salesEnabled));
     }
 
+    @Put("apps/:appKey/provider-connections/:connectionId/execution-origins")
+    @Perm("order-service:provider:write")
+    async updateConnectionExecutionOrigins(@Param("appKey") appKey: string, @Param("connectionId") id: string,
+        @Body() input: UpdateConnectionExecutionOriginsDto, @Req() request: CommerceRequest) {
+        await this.access.admin(appKey, request);
+        return ResultData.ok(await this.channels.setExecutionOrigins(appKey, id, input, String(request.user!.id)));
+    }
+
     @Get("apps/:appKey/provider-connections/:connectionId")
     @Perm("order-service:provider:read")
     async connection(@Param("appKey") appKey: string, @Param("connectionId") id: string, @Req() request: CommerceRequest) {
@@ -507,7 +537,15 @@ export class CommerceVerificationController {
         private readonly payments: CommercePaymentService, private readonly subscriptions: CommerceSubscriptionService,
         private readonly delivery: CommerceDeliveryService, private readonly catalog: CommerceCatalogService,
         private readonly refunds: CommerceRefundsService, private readonly fulfillment: CommerceFulfillmentService,
-        private readonly channels: CommerceChannelsService) {}
+        private readonly channels: CommerceChannelsService, private readonly checkouts: CommerceCheckoutService) {}
+
+    @Post("checkouts")
+    @RequireGrant("commerce:transaction:prepare")
+    @Header("Cache-Control", "private, no-store")
+    async checkoutLink(@Param("appKey") appKey: string, @Body() input: DraftCheckoutDto, @Req() request: CommerceRequest) {
+        await this.access.service(appKey, request);
+        return ResultData.ok(await this.checkouts.draft(appKey, input.quoteId, request.serviceIdentity!.key));
+    }
 
     @Post("transactions")
     @RequireGrant("commerce:transaction:prepare")
@@ -614,5 +652,60 @@ export class CommerceVerificationController {
     async subscription(@Param("appKey") appKey: string, @Param("subscriptionId") subscriptionId: string, @Req() request: CommerceRequest) {
         await this.access.service(appKey, request);
         return ResultData.ok(await this.subscriptions.get(appKey, subscriptionId));
+    }
+}
+
+@Controller("public/v1/checkout/:sessionId")
+@ClientUserAuth()
+export class CommerceCheckoutController {
+    constructor(private readonly checkouts: CommerceCheckoutService) {}
+
+    @Post("view")
+    @HttpCode(200)
+    @Header("Cache-Control", "private, no-store")
+    async view(@Param("sessionId") id: string, @Body() _input: SubscriptionActionDto, @Req() request: CommerceRequest) {
+        return ResultData.ok(await this.checkouts.view(id, request));
+    }
+
+    @Post("quote")
+    @HttpCode(200)
+    @Header("Cache-Control", "private, no-store")
+    async quote(@Param("sessionId") id: string, @Body() input: CreateQuoteDto, @Req() request: CommerceRequest) {
+        return ResultData.ok(await this.checkouts.quote(id, request, input));
+    }
+
+    @Post("confirm")
+    @HttpCode(200)
+    @Header("Cache-Control", "private, no-store")
+    async confirm(@Param("sessionId") id: string, @Body() input: DraftCheckoutDto, @Req() request: CommerceRequest) {
+        return ResultData.ok(await this.checkouts.confirm(id, request, input.quoteId));
+    }
+
+    @Post("open")
+    @HttpCode(200)
+    @Header("Cache-Control", "private, no-store")
+    async open(@Param("sessionId") id: string, @Body() input: PayOrderDto, @Req() request: CommerceRequest) {
+        return ResultData.ok(await this.checkouts.open(id, request, input.retryOf));
+    }
+
+    @Post("refresh")
+    @HttpCode(200)
+    @Header("Cache-Control", "private, no-store")
+    async refresh(@Param("sessionId") id: string, @Body() _input: SubscriptionActionDto, @Req() request: CommerceRequest) {
+        return ResultData.ok(await this.checkouts.refresh(id, request));
+    }
+
+    @Post("complete")
+    @HttpCode(200)
+    @Header("Cache-Control", "private, no-store")
+    async complete(@Param("sessionId") id: string, @Body() input: CheckoutPaymentDto, @Req() request: CommerceRequest) {
+        return ResultData.ok(await this.checkouts.finish(id, request, input.paymentId, false));
+    }
+
+    @Post("cancel")
+    @HttpCode(200)
+    @Header("Cache-Control", "private, no-store")
+    async cancel(@Param("sessionId") id: string, @Body() input: CheckoutPaymentDto, @Req() request: CommerceRequest) {
+        return ResultData.ok(await this.checkouts.finish(id, request, input.paymentId, true));
     }
 }

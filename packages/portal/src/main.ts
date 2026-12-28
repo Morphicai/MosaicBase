@@ -30,6 +30,9 @@ async function main() {
     await app.prepare(); render = app.getRequestHandler(); upgrade = app.getUpgradeHandler(); close = () => app.close();
   }
   const server = createPortal({ apiBaseUrl, publicUrl: process.env.MOSAIC_PORTAL_PUBLIC_URL, siteUrl: process.env.MOSAIC_SITE_URL, render, upgrade,
+    multiDomain: process.env.MOSAIC_PORTAL_MULTI_DOMAIN === 'true',
+    routingSecret: process.env.MOSAIC_PORTAL_ROUTING_SECRET,
+    trustProxy: process.env.MOSAIC_PORTAL_TRUST_PROXY === 'true',
     directoryHeaders: process.env.MOSAIC_INTERNAL_CALL_SECRET ? { 'X-Mosaic-Internal-Secret': process.env.MOSAIC_INTERNAL_CALL_SECRET } : undefined,
     ...(sdk ? { renew: async (requestHeaders: Headers) => {
       const config = await nodeConfig();

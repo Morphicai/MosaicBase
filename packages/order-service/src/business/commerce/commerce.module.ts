@@ -7,7 +7,10 @@ import { CommerceAdminWorkspaceController } from "./commerce-admin-workspace.con
 import { CommerceAccess } from "./commerce.access";
 import { CommerceCatalogService } from "./commerce-catalog.service";
 import { CommerceChannelsService } from "./commerce-channels.service";
-import { CommerceAdminController, CommerceBuyerController, CommerceVerificationController } from "./commerce.controller";
+import { CommerceCheckoutService } from "./commerce-checkout.service";
+import { CommerceCheckoutController, CommerceAdminController, CommerceBuyerController, CommerceVerificationController } from "./commerce.controller";
+import { CommerceV2CheckoutController } from "./commerce-v2-checkout.controller";
+import { CommerceV2CheckoutService } from "./commerce-v2-checkout.service";
 import { CommerceDatabase } from "./commerce.database";
 import { CommerceDeliveryService } from "./commerce-delivery.service";
 import { CommerceFederatedProviders } from "./commerce-federated-providers";
@@ -23,9 +26,9 @@ import { CommerceNotifications, CommerceNotificationsController, CommerceProvide
 
 @Module({
     imports: [TypeOrmModule.forFeature(commerceEntities)],
-    controllers: [CommerceAdminWorkspaceController, CommerceBuyerController, CommerceAdminController, CommerceVerificationController, CommerceNotificationsController, CommerceProviderEventsController],
+    controllers: [CommerceV2CheckoutController, CommerceCheckoutController, CommerceAdminWorkspaceController, CommerceBuyerController, CommerceAdminController, CommerceVerificationController, CommerceNotificationsController, CommerceProviderEventsController],
     exports: [CommerceDatabase],
-    providers: [CommerceAccess, CommerceDatabase, CommerceCatalogService, CommerceChannelsService, CommerceOrderService, CommercePaymentService, CommerceSubscriptionService,
+    providers: [CommerceV2CheckoutService, CommerceCheckoutService, CommerceAccess, CommerceDatabase, CommerceCatalogService, CommerceChannelsService, CommerceOrderService, CommercePaymentService, CommerceSubscriptionService,
         CommerceFulfillmentService, CommerceDeliveryService, CommerceRefundsService, OrderEventService, DatabaseOrderEventSink,
         CommerceMockProvider, PaddlePaymentProvider, PaymentProviderRegistry, CommerceFederatedProviders, CommerceNotifications,
         { provide: PAYMENT_PROVIDERS, useFactory: (mock: CommerceMockProvider, paddle: PaddlePaymentProvider) => [mock, paddle],

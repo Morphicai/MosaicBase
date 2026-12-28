@@ -1,0 +1,446 @@
+import { createServer, request as httpRequest, Server } from "node:http";
+import { randomUUID } from "node:crypto";
+import { AddressInfo } from "node:net";
+import { deriveServiceSecret, verifyGatewayContext } from "@mosaic-base/server-sdk";
+import { Connection, createConnection } from "typeorm";
+import { createPortal } from "../../../../portal/src/server";
+import { PortalDomainRequest, PortalDomainRevision } from "../service-ops/portal-domain.entity";
+import { PortalDomainService } from "../service-ops/portal-domain.service";
+import { ServiceRegistryEntity } from "../service-ops/service-registry.entity";
+import { ServiceRegistryService } from "../service-ops/service-registry.service";
+import { GatewayService } from "./gateway.service";
+import { mountGateway } from "./http-gateway";
+
+jest.mock("../../shared/libs/log4js/log4j.util", () => ({ Logger: { log: jest.fn(), error: jest.fn() } }));
+
+describe("Portal domain dispatch through real HTTP and persisted policy", () => {
+    const servers: Server[] = [];
+    const main = "http://main.mosaic.test";
+    const blog = "http://blog.mosaic.test";
+    const shop = "http://shop.other.test";
+    const other = "http://archive.other.test";
+    const deep = "http://deep.other.test";
+    const routingSecret = "portal-routing-test-only";
+    const env = { ...process.env };
+    let db: Connection, domains: PortalDomainService, portal: string, core: string;
+
+    async function listen<T extends Server>(server: T) {
+        servers.push(server);
+        await new Promise<void>(resolve => server.listen(0, "127.0.0.1", resolve));
+        return "http://127.0.0.1:" + (server.address() as AddressInfo).port;
+    }
+
+    function zone(key: string, pathPattern: string, baseUrl: string, basePath = "") {
+        const repo = db.getRepository(ServiceRegistryEntity);
+        return repo.save(repo.create({
+            key, name: key, pathPattern, baseUrl, enabled: true, entryType: "zone",
+            gatewayTargets: { page: { serviceKey: key, basePath } },
+        }));
+    }
+
+    function mount(kind: "page" | "asset", path: string, zoneKey: string, preservePath = false) {
+        return { kind, path, zoneKey, preservePath };
+    }
+
+    function upstream(name: string) {
+        const server = createServer((request, response) => {
+            const audience = String(request.headers["x-mosaic-audience"] ?? "");
+            const context = verifyGatewayContext({
+                context: String(request.headers["x-mosaic-gateway-context"] ?? ""),
+                signature: String(request.headers["x-mosaic-gateway-signature"] ?? ""),
+            }, deriveServiceSecret(process.env.GATEWAY_CONTEXT_SECRET!, audience), { audience, plane: "page" });
+            if (audience && !context) { response.writeHead(403).end(); return; }
+            response.setHeader("Cache-Control", "public, max-age=600");
+            if (request.url === "/blog/go?x=1") response.writeHead(307, { Location: "/blog/42?a=2" });
+            if (request.url === "/blog/missing") response.statusCode = 404;
+            const redirects: Record<string, [number, string]> = {
+                "/blog/series/go": [307, "/blog/series/43?view=a%2Bb#section"],
+                "/blog/series/absolute": [308, "http://" + request.headers.host + "/blog/series/43?q=a+b#section"],
+                "/blog/series/public": [307, deep + "/read/43?q=a+b#section"],
+                "/blog/series/format?old=1": [302, "?page=2#section"],
+                "/blog/series/shadowed": [307, "/blog/series/special"],
+                "/blog/series/public-shadowed": [307, deep + "/read/special"],
+                "/blog/series/aliased": [303, "/blog/series/alias?q=old"],
+                "/blog/series/data": [307, "/blog/series/alias?q=old"],
+                "/blog/series/outside": [307, "/blog/another"],
+                "/blog/series/ambiguous": [307, "//payments.other.test/checkout"],
+                "/blog/series/internal-port": [307, "https://" + request.headers.host + "/blog/series/43"],
+                "/blog/series/loop": [307, "/blog/series/loop#same"],
+                "/blog/series/created": [201, "/blog/series/43"],
+                "/blog/series/created-outside": [201, "/blog/another"],
+                "/blog/slash": [307, "/blog/"],
+                "/blog/preserve": [307, "/blog/42?keep=1"],
+                "/transport/next/go": [301, "target?q=one#two"],
+                "/go-logo": [307, "/logo.svg"],
+                "/go-reserved": [307, "/auth"],
+                "/go-external": [302, "https://payments.other.test/checkout?q=xyz#resume"],
+                "/go-empty": [307, "/free?ok=true#chapter"],
+            };
+            const redirect = redirects[request.url ?? ""];
+            if (redirect) response.writeHead(redirect[0], {
+                Location: redirect[1], "Set-Cookie": "fixture=original", "X-Upstream": "fixture",
+            });
+            response.end(JSON.stringify({ name, path: request.url, origin: request.headers["x-mosaic-portal-origin"],
+                mount: request.headers["x-mosaic-portal-mount"], secret: request.headers["x-mosaic-portal-routing-secret"],
+                cookie: request.headers.cookie }));
+        });
+        server.on("upgrade", (request, socket) => socket.end(
+            "HTTP/1.1 101 Switching Protocols\r\nConnection: Upgrade\r\nUpgrade: fixture\r\n" +
+            `X-Fixture-Target: ${name}\r\nX-Fixture-Path: ${request.url}\r\n\r\n`,
+        ));
+        return server;
+    }
+
+    function through(origin: string, path: string) {
+        return require("supertest")(portal).get(path).set("Host", new URL(origin).host);
+    }
+
+    beforeAll(async () => {
+        process.env.MOSAIC_PORTAL_PUBLIC_URL = main;
+        process.env.MOSAIC_PORTAL_ROUTING_SECRET = routingSecret;
+        process.env.GATEWAY_CONTEXT_SECRET = "fixture-context-secret";
+        db = await createConnection({
+            name: randomUUID(), type: "better-sqlite3", database: ":memory:", synchronize: true,
+            entities: [PortalDomainRevision, PortalDomainRequest, ServiceRegistryEntity],
+        });
+        const registry = new ServiceRegistryService(db.getRepository(ServiceRegistryEntity), {} as any);
+        domains = new PortalDomainService(db.getRepository(PortalDomainRevision), registry);
+        const blogUrl = await listen(upstream("blog"));
+        const shopUrl = await listen(upstream("shop"));
+        process.env.MOSAIC_SITE_URL = await listen(upstream("default"));
+        await zone("blog", "/blog/*", blogUrl, "/blog");
+        await zone("blog-assets", "/content-static/:group/*", blogUrl, "/content-static");
+        await zone("shop", "/shop/*", shopUrl, "/storefront");
+        await zone("docs", "/docs/*", blogUrl, "/docs");
+        await zone("home", "/*", shopUrl);
+        await zone("mounted", "/mounted/*", blogUrl + "/transport", "/next/");
+        const express = require("express");
+        const app = express();
+        const server = createServer(app);
+        mountGateway(app, new GatewayService(registry, undefined, domains), server);
+        app.get("/api/public/locale", (request, response) => response.json({ verifiedOrigin: request.get("x-mosaic-portal-origin") }));
+        app.get("/api/i18n/portal", (_request, response) => response.json({ namespace: "portal" }));
+        app.get("/api/proxy/file/:key", (request, response) => response.json({
+            key: request.params.key,
+            authorization: request.get("authorization") ?? null,
+        }));
+        core = await listen(server);
+        portal = await listen(createPortal({
+            apiBaseUrl: core + "/api", siteUrl: process.env.MOSAIC_SITE_URL, publicUrl: main,
+            multiDomain: true, routingSecret, fetch: async () => new Response(JSON.stringify({
+                code: 200, data: [{ key: "blog", pathPattern: "/blog/*" }, { key: "shop", pathPattern: "/shop/*" },
+                    { key: "docs", pathPattern: "/docs/*" }, { key: "home", pathPattern: "/*" }],
+            })),
+        }));
+        await domains.publish({ expectedVersion: 0, configuration: {
+            origin: blog, defaultApp: mount("page", "/", "blog"), capabilities: ["assets", "locale"],
+            mounts: [mount("asset", "/content-static", "blog-assets", true), mount("page", "/read", "blog"),
+                mount("page", "/blog", "blog", true)],
+            aliases: [{ path: "/blog", exact: false, origin: blog, destination: "/", query: ["q", "page"] }],
+        } }, "admin");
+        await domains.publish({ expectedVersion: 0, configuration: {
+            origin: shop, defaultApp: mount("page", "/", "shop"),
+            mounts: [mount("page", "/read", "shop"), mount("page", "/shop", "shop", true)],
+            aliases: [
+                { path: "/old", exact: false, origin: blog, destination: "/read", query: ["view"] },
+                { path: "/shop", exact: true, origin: shop, destination: "/", query: ["app", "product"] },
+            ],
+        } }, "admin");
+        await domains.publish({ expectedVersion: 0, configuration: {
+            origin: other, defaultApp: null, mounts: [mount("page", "/blog", "blog", true), mount("page", "/shop", "shop", true)],
+        } }, "admin");
+        await domains.publish({ expectedVersion: 0, configuration: {
+            origin: deep, defaultApp: mount("page", "/", "home"), capabilities: ["site"],
+            mounts: [
+                { ...mount("page", "/read", "blog"), targetPrefix: "/blog/series" },
+                mount("page", "/read/special", "docs"),
+                mount("page", "/open", "mounted"),
+            ],
+            aliases: [{ path: "/read/alias", exact: true, origin: deep, destination: "/read/target", query: ["q"] }],
+        } }, "admin");
+        await domains.publish({ expectedVersion: 0, configuration: {
+            origin: "http://preview.mosaic.test", defaultApp: null,
+        } }, "admin");
+    });
+
+    it("only lets administrators select a unique full page mount, including on rollback", async () => {
+        const origin = "https://preferred.alpha.test";
+        const next = "https://next.beta.test";
+        const selected = { ...mount("page", "/read", "docs"), preferred: true };
+        const config = { origin, defaultApp: null, mounts: [selected] };
+        expect(() => domains.request({ origin, expectedVersion: 0, mapping: selected }, "docs"))
+            .toThrow("PORTAL_PREFERENCE_ADMIN_ONLY");
+        for (const invalid of [{ ...selected, targetPrefix: "/docs/part" }, { ...selected, kind: "asset" },
+            { ...selected, enabled: false }]) {
+            await expect(domains.preview({ ...config, mounts: [invalid] })).rejects.toThrow("PORTAL_PREFERRED_MOUNT_INVALID");
+        }
+        await expect(domains.preview({ ...config, mounts: [selected, { ...selected, path: "/also" }] }))
+            .rejects.toThrow("PORTAL_PREFERRED_CONFLICT");
+        await domains.publish({ expectedVersion: 0, configuration: config }, "admin");
+        await expect(domains.publish({ expectedVersion: 0, configuration: { ...config, origin: next } }, "admin"))
+            .rejects.toThrow("PORTAL_PREFERRED_CONFLICT");
+        await domains.disable({ origin, expectedVersion: 1 }, "admin");
+        await domains.publish({ expectedVersion: 0, configuration: { ...config, origin: next } }, "admin");
+        await expect(domains.rollback({ origin, expectedVersion: 2, version: 1 }, "admin"))
+            .rejects.toThrow("PORTAL_PREFERRED_CONFLICT");
+        await domains.disable({ origin: next, expectedVersion: 1 }, "admin");
+        await domains.rollback({ origin, expectedVersion: 2, version: 1 }, "admin");
+        await domains.disable({ origin, expectedVersion: 3 }, "admin");
+    });
+
+    it("round-trips global and current deep links and never links to a shadowing application", async () => {
+        const origin = "http://help.beta.test";
+        const config = { origin, defaultApp: null, mounts: [
+            { ...mount("page", "/desk", "docs"), preferred: true },
+            mount("page", "/desk/admin", "shop"),
+        ] };
+        const href = "/docs/tickets/42?page=3#details";
+        const current = { origin, prefix: "/desk", original: "/docs" };
+        await domains.publish({ expectedVersion: 0, configuration: config }, "admin");
+        const urls = await domains.links([{ href: "/" }, { href }, { href: "/docs/admin" }, { href, zoneKey: "shop" }]);
+        expect(urls).toEqual([main + "/", origin + "/desk/tickets/42?page=3#details", main + "/docs/admin", null]);
+        const actual = new URL(urls[1]!);
+        const response = await through(actual.origin, actual.pathname + actual.search).expect(200);
+        expect(JSON.parse(response.text).path).toBe("/docs/tickets/42?page=3");
+        expect(await domains.links([{ href }, { href: "/docs/admin" }, { href: "/shop" }], current))
+            .toEqual([urls[1], null, null]);
+        const invalid = ["/auth", "/api", "//other.test", "/docs/%2e%2e", "/docs?token=secret",
+            "/docs#access_token=secret", "/docs/a%2Fb", "/docs/../other", "/unknown"];
+        expect(await domains.links(invalid.map(href => ({ href })))).toEqual(invalid.map(() => null));
+        const nested = { origin: deep, prefix: "/read", original: "/blog/series" };
+        expect(await domains.links([{ href: "/blog/series/43" }, { href: "/blog/series/special" },
+            { href: "/blog/series/alias" }], nested)).toEqual([deep + "/read/43", null, null]);
+        await domains.disable({ origin, expectedVersion: 1 }, "admin");
+        expect(await domains.links([{ href }])).toEqual([main + href]);
+        expect(await domains.links([{ href }], current)).toEqual([null]);
+    });
+
+    it("does not refresh a drifted preference when approving another service", async () => {
+        const origin = "https://drift.test";
+        const repo = db.getRepository(ServiceRegistryEntity);
+        await zone("drift", "/drift/*", core);
+        await zone("proposal", "/proposal/*", core);
+        await repo.update({ key: "proposal" }, { grants: ["portal-domain:request"] });
+        const config = { origin, defaultApp: { ...mount("page", "/", "drift"), preferred: true } };
+        await domains.publish({ expectedVersion: 0, configuration: config }, "admin");
+        const request = await domains.request({ origin, expectedVersion: 1, mapping: mount("page", "/other", "proposal") }, "proposal");
+        await repo.update({ key: "drift" }, { gatewayTargets: { page: { serviceKey: "drift", basePath: "/new" } } });
+        await expect(domains.approve(request.id, "admin")).rejects.toThrow("PORTAL_ZONE_CONTRACT_CHANGED");
+        expect(await domains.route(origin, "/", "GET")).toMatchObject({ kind: "error", status: 503 });
+        expect(await domains.history(origin)).toHaveLength(1);
+    });
+
+    it("resolves local links without applying more-specific main routes and preserves local subtrees", async () => {
+        await zone("docs-nested", "/docs/manual/*", core);
+        const origin = "https://docs.other.test";
+        await domains.publish({ expectedVersion: 0, configuration: { origin,
+            defaultApp: { ...mount("page", "/", "docs"), preferred: true },
+        } }, "admin");
+        const links = [{ href: "/docs/manual/42" }];
+        expect(await domains.links(links, { origin, prefix: "/", original: "/docs" })).toEqual([origin + "/manual/42"]);
+        expect(await domains.links(links)).toEqual([main + "/docs/manual/42"]);
+        const mapped = await domains.navigationEntries(deep);
+        expect(mapped).toContainEqual(expect.objectContaining({ key: "blog", publicHref: "/read" }));
+        await domains.disable({ origin, expectedVersion: 1 }, "admin");
+    });
+
+    afterAll(async () => {
+        for (const server of [...servers].reverse()) await new Promise<void>(resolve => server.close(() => resolve()));
+        await db?.close();
+        for (const name of ["MOSAIC_PORTAL_PUBLIC_URL", "MOSAIC_PORTAL_ROUTING_SECRET", "GATEWAY_CONTEXT_SECRET", "MOSAIC_SITE_URL"]) {
+            if (env[name] === undefined) delete process.env[name];
+            else process.env[name] = env[name];
+        }
+    });
+
+    it("preserves primary routes and shares independent page and asset resolution", async () => {
+        await through(main, "/api/health").expect(200, { status: "ok", role: "portal" });
+        expect(JSON.parse((await through(main, "/blog/42").expect(200)).text).path).toBe("/blog/42");
+        expect(JSON.parse((await through(main, "/docs-static/_next/static/app.js").expect(200)).text).name).toBe("blog");
+        expect(JSON.parse((await through(other, "/").expect(200)).text).name).toBe("default");
+        expect(JSON.parse((await through(other, "/blog/42").expect(200)).text).path).toBe("/blog/42");
+        expect(JSON.parse((await through(other, "/shop/orders").expect(200)).text).path).toBe("/storefront/orders");
+        const resource = await through(blog, "/content-static/_next/static/app.js").expect(200);
+        expect(JSON.parse(resource.text).path).toBe("/content-static/_next/static/app.js");
+        const a = await through(blog, "/read/42?q=1").expect(200);
+        const b = await through(shop, "/read/42?q=1").expect(200);
+        expect(JSON.parse(a.text).path).toBe("/blog/42?q=1");
+        expect(JSON.parse(b.text).path).toBe("/storefront/42?q=1");
+        expect(a.headers["cache-control"]).toBe("private, no-store");
+        expect(b.headers["cache-control"]).toBe("private, no-store");
+        await through(blog, "/go?x=1").expect("Location", "/42?a=2").expect(307);
+        await through(blog, "/missing").expect(404);
+        const upgraded = await new Promise<Record<string, unknown>>((resolve, reject) => {
+            const request = httpRequest(portal + "/read/socket", {
+                headers: { Host: new URL(blog).host, Connection: "Upgrade", Upgrade: "fixture" },
+            });
+            request.once("upgrade", (response, socket) => { socket.destroy(); resolve(response.headers); });
+            request.once("response", response => { response.resume(); reject(new Error("Upgrade returned HTTP " + response.statusCode)); });
+            request.once("error", reject);
+            request.end();
+        });
+        expect(upgraded).toMatchObject({ "x-fixture-target": "blog", "x-fixture-path": "/blog/socket" });
+    });
+
+    it("trusts the Portal boundary, preserves callback-shaped requests and separates failures", async () => {
+        const response = await through(blog, "/42").set("X-Forwarded-Host", "shop.other.test")
+            .set("X-Mosaic-Portal-Origin", shop).set("Cookie", "clientAccessToken=old; mosaic_locale=zh-CN").expect(200);
+        expect(JSON.parse(response.text)).toEqual({ name: "blog", path: "/blog/42", origin: blog, mount: "/", cookie: "mosaic_locale=zh-CN" });
+        await require("supertest")(core).get("/42").set("X-Mosaic-Portal-Origin", blog).expect(403);
+        await through(blog, "/api/public/locale").expect(200, { verifiedOrigin: blog });
+        await through(shop, "/api/public/locale").expect(404);
+        await through(shop, "/auth/callback").expect(404);
+        await through("http://unknown.mosaic.test", "/read/42").expect(404);
+        await through("http://unknown.mosaic.test", "/read/42")
+            .set("Connection", "x-mosaic-portal-origin, x-mosaic-portal-routing-secret").expect(404);
+        await through(shop, "/%72ead/42").expect(400);
+        jest.spyOn(domains, "route").mockRejectedValueOnce(new Error("directory offline"));
+        await through(shop, "/read/42").expect(503);
+        await through(shop, "/old/42?view=short").expect("Location", blog + "/read/42?view=short").expect(307);
+        const callback = await through(shop, "/old/42?paddleCheckout=fixture").expect(200);
+        expect(JSON.parse(callback.text).path).toBe("/storefront/old/42?paddleCheckout=fixture");
+    });
+
+    it("follows mapped page redirects to the exact upstream path across prefix combinations", async () => {
+        const cases = [
+            [deep, "/read/go", 307, "/read/43?view=a%2Bb#section", "blog", "/blog/series/43?view=a%2Bb"],
+            [deep, "/read/absolute", 308, "/read/43?q=a+b#section", "blog", "/blog/series/43?q=a+b"],
+            [deep, "/read/public", 307, "/read/43?q=a+b#section", "blog", "/blog/series/43?q=a+b"],
+            [deep, "/read/format?old=1", 302, "/read/format?page=2#section", "blog", "/blog/series/format?page=2"],
+            [deep, "/open/go", 301, "/open/target?q=one#two", "blog", "/transport/next/target?q=one"],
+            [deep, "/go-empty", 307, "/free?ok=true#chapter", "shop", "/free?ok=true"],
+            [other, "/blog/preserve", 307, "/blog/42?keep=1", "blog", "/blog/42?keep=1"],
+        ] as const;
+        for (const [origin, source, status, location, name, path] of cases) {
+            const redirect = await through(origin, source).expect(status).expect("Location", location);
+            const followed = await through(origin, redirect.headers.location.split("#")[0]).expect(200);
+            expect(JSON.parse(followed.text)).toMatchObject({ name, path });
+        }
+        await through(deep, "/go-external").expect(302).expect("Location", "https://payments.other.test/checkout?q=xyz#resume");
+        await through(deep, "/read/created").expect(201).expect("Location", "/read/43");
+        await through(deep, "/read/created-outside").expect(201).expect(response => expect(response.headers.location).toBeUndefined());
+    });
+
+    it("rejects redirects before leaking an upstream response when the follow-up leaves the mount", async () => {
+        const rejected = [
+            "/read/shadowed", "/read/public-shadowed", "/read/aliased", "/read/outside",
+            "/read/ambiguous", "/read/internal-port", "/read/loop", "/go-logo", "/go-reserved",
+        ];
+        for (const path of rejected) {
+            const res = await through(deep, path).expect(502);
+            expect(res.headers).not.toHaveProperty("location");
+            expect(res.headers).not.toHaveProperty("set-cookie");
+            expect(res.headers).not.toHaveProperty("x-upstream");
+            expect(res.body).toEqual({ code: 502, msg: "Portal redirect unavailable", data: { requestId: res.headers["x-request-id"] } });
+        }
+        await through(blog, "/slash").expect(502);
+        const post = (path: string) => require("supertest")(portal).post(path).set("Host", new URL(deep).host);
+        await post("/read/aliased").expect(502); // 303 would enter the GET alias.
+        await post("/read/data").expect(307).expect("Location", "/read/alias?q=old");
+        const followed = await post("/read/alias?q=old").expect(200);
+        expect(JSON.parse(followed.text)).toMatchObject({ name: "blog", path: "/blog/series/alias?q=old" });
+        expect(JSON.parse((await through(deep, "/read/special").expect(200)).text).path).toBe("/docs");
+    });
+
+    it("keeps Shop links working on the primary path and on both mounts of the Shop host", async () => {
+        const query = "?app=demo&product=token-pack";
+        await through(shop, "/shop" + query).expect("Location", shop + "/" + query).expect(307);
+        const home = await through(shop, "/" + query).expect(200);
+        expect(JSON.parse(home.text)).toMatchObject({ path: "/storefront" + query, origin: shop, mount: "/" });
+        const primaryOrder = await through(main, "/shop/orders?app=demo").expect(200);
+        expect(JSON.parse(primaryOrder.text)).toMatchObject({ path: "/storefront/orders?app=demo" });
+        for (const [path, internalPath] of [
+            ["/orders?app=demo", "/storefront/orders?app=demo"],
+            ["/config.json?app=demo", "/storefront/config.json?app=demo"],
+            ["/assets/index.js", "/storefront/assets/index.js"],
+        ]) {
+            const root = await through(shop, path).expect(200);
+            const prefixed = await through(shop, "/shop" + path).expect(200);
+            expect(JSON.parse(root.text)).toMatchObject({ path: internalPath, origin: shop, mount: "/" });
+            expect(JSON.parse(prefixed.text)).toMatchObject({ path: internalPath, origin: shop, mount: "/shop" });
+        }
+        const withReturn = await through(shop, "/shop?app=demo&returnTo=%2F").expect(200);
+        expect(JSON.parse(withReturn.text)).toMatchObject({ path: "/storefront?app=demo&returnTo=%2F", mount: "/shop" });
+        await through(shop, "/api/commerce/v1/apps/demo/orders").expect(404);
+    });
+
+    it("retains Blog search and article links on the mapped host", async () => {
+        const query = "?q=mosaic&page=2";
+        const primary = await through(main, "/blog" + query).expect(200);
+        expect(JSON.parse(primary.text)).toMatchObject({ path: "/blog" + query });
+        await through(blog, "/blog" + query).expect("Location", blog + "/" + query).expect(307);
+        const listing = await through(blog, "/" + query).expect(200);
+        expect(JSON.parse(listing.text)).toMatchObject({ path: "/blog" + query, mount: "/" });
+        await through(blog, "/blog/42").expect("Location", blog + "/42").expect(307);
+        const original = await through(blog, "/blog/42?ref=entry").expect(200);
+        expect(JSON.parse(original.text)).toMatchObject({ path: "/blog/42?ref=entry", mount: "/blog" });
+    });
+
+    it("retains public media and the site dictionary within the approved capabilities", async () => {
+        const filePath = "/api/proxy/file/legacy%2Flogo%25.png";
+        await through(blog, filePath).set("Authorization", "Bearer ignored")
+            .expect("Cache-Control", "private, no-store")
+            .expect(200, { key: "legacy/logo%.png", authorization: null });
+        await through(shop, filePath).expect(404);
+        await require("supertest")(portal).post(filePath).set("Host", new URL(blog).host).expect(404);
+        await through(blog, "/api/i18n/portal").expect(200, { namespace: "portal" });
+        await through(shop, "/api/i18n/portal").expect(404);
+        await through(blog, "/api/i18n/admin").expect(404);
+    });
+
+    it("redirects an exact alias to an approved primary page while the entry remains live", async () => {
+        await zone("marketing", "/marketing/*", await listen(upstream("marketing")));
+        const origin = "http://marketing-alias.mosaic.test";
+        const alias = { path: "/summary", exact: true, origin: main, destination: "/marketing", query: ["view"] };
+        const configuration = { origin, defaultApp: null, aliases: [alias] };
+        await domains.publish({ expectedVersion: 0, configuration }, "admin");
+        await through(origin, "/summary?view=short")
+            .expect("Location", main + "/marketing?view=short").expect(307);
+        expect(JSON.parse((await through(main, "/marketing").expect(200)).text).name).toBe("marketing");
+        await require("supertest")(portal).head("/summary").set("Host", new URL(origin).host)
+            .expect("Location", main + "/marketing").expect(307);
+        expect((await require("supertest")(portal).post("/summary").set("Host", new URL(origin).host)).headers.location).toBeUndefined();
+        expect((await through(origin, "/summary?view=short&extra=ignored")).headers.location).toBeUndefined();
+        expect((await through(origin, "/summary?paddleCheckout=fixture")).headers.location).toBeUndefined();
+        await expect(domains.preview({ ...configuration, aliases: [{ ...alias, exact: false }] }))
+            .rejects.toThrow("PORTAL_ALIAS_TARGET_INVALID");
+        await expect(domains.preview({ ...configuration, aliases: [{ ...alias, destination: "/unregistered" }] }))
+            .rejects.toThrow("PORTAL_ALIAS_TARGET_INVALID");
+        await db.getRepository(ServiceRegistryEntity).update({ key: "marketing" }, { enabled: false });
+        await through(origin, "/summary").expect(404).expect(response => expect(response.headers.location).toBeUndefined());
+    });
+
+    it("applies approval, compare-and-swap and revocation per host", async () => {
+        const preview = "http://preview.mosaic.test";
+        await db.getRepository(ServiceRegistryEntity).update({ key: "blog" }, { grants: ["portal-domain:request"] });
+        const body = { origin: preview, expectedVersion: 1, mapping: mount("page", "/read", "blog") };
+        await expect(domains.request(body, "shop")).rejects.toThrow("PORTAL_ZONE_OWNERSHIP_REQUIRED");
+        const request = await domains.request(body, "blog");
+        expect(JSON.parse((await through(preview, "/read/42").expect(200)).text).name).toBe("default");
+        const approved = await domains.approve(request.id, "reviewer");
+        expect(approved.version).toBe(2);
+        expect(approved.actor).toBe("reviewer");
+        expect(JSON.parse((await through(preview, "/read/42").expect(200)).text).name).toBe("blog");
+        await expect(domains.disable({ origin: preview, expectedVersion: 1 }, "reviewer")).rejects.toThrow("PORTAL_VERSION_CHANGED");
+        await domains.disable({ origin: preview, expectedVersion: 2 }, "reviewer");
+        await through(preview, "/read/42").expect(404);
+        await through(shop, "/read/42").expect(200);
+        await domains.rollback({ origin: preview, expectedVersion: 3, version: 2 }, "reviewer");
+        await through(preview, "/read/42").expect(200);
+        await db.getRepository(ServiceRegistryEntity).update({ key: "blog" }, { enabled: false });
+        await through(preview, "/read/42").expect(503);
+        await through(shop, "/read/42").expect(200);
+    });
+
+    it("rejects directory pattern duplication and a conflicting external prefix in one host", async () => {
+        await expect(zone("blog-copy", "/blog/*", core)).rejects.toThrow();
+        await expect(domains.preview({
+            origin: "http://conflict.mosaic.test", defaultApp: null,
+            mounts: [mount("page", "/same", "shop"), mount("page", "/same", "docs")],
+        })).rejects.toThrow("PORTAL_PATH_CONFLICT");
+        await zone("detail-only", "/detail/:id", core);
+        await expect(domains.preview({
+            origin: "http://detail.mosaic.test", defaultApp: mount("page", "/", "detail-only"),
+        })).rejects.toThrow("PORTAL_DEFAULT_ROOT_UNAVAILABLE");
+    });
+});

@@ -1,0 +1,543 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mosaic Base · 多站点导航与统一登录实施方案</title>
+<style>
+  :root {
+    color-scheme: light;
+    --paper: #faf8f3;
+    --surface: #fffefa;
+    --ink: #182924;
+    --muted: #4e6158;
+    --green: #275c49;
+    --line: #d5ddd3;
+    --leaf: #e6efe6;
+    --warm: #f6ecdb;
+    --brown: #754716;
+    --measure: 70rem;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    color: var(--ink);
+    background: var(--paper);
+    font: 16px/1.75 system-ui, -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif;
+  }
+  .wrap { width: min(var(--measure), 100% - 2 * clamp(1rem, 5vw, 3rem)); margin-inline: auto; }
+  a { color: var(--green); text-underline-offset: .2em; }
+  a:focus-visible { outline: 2px solid currentColor; outline-offset: .2rem; }
+  header { background: #19372e; color: #f5f8ec; }
+  header .wrap { padding-block: clamp(2.2rem, 7vw, 5rem) 1.4rem; }
+  .meta { color: #c2dcc9; font-size: .9rem; text-transform: uppercase; letter-spacing: .06em; }
+  h1, h2, h3 { line-height: 1.25; margin: 0 0 .65rem; }
+  h1 { font-size: clamp(2rem, 5.5vw, 3.55rem); letter-spacing: -.045em; }
+  h2 { font-size: clamp(1.45rem, 3vw, 1.95rem); letter-spacing: -.025em; }
+  h3 { font-size: 1.12rem; }
+  p { margin: .35rem 0 1rem; }
+  .lede { max-width: 42rem; color: #e1ebdf; font-size: clamp(1rem, 2.5vw, 1.22rem); }
+  nav { border-block-start: 1px solid #4d665b; margin-block-start: 2rem; padding-block-start: 1rem; }
+  nav ul { display: flex; flex-wrap: wrap; gap: .35rem 1.35rem; margin: 0; padding: 0; list-style: none; }
+  nav a { color: #e1ebdf; white-space: nowrap; }
+  main { padding-block: .7rem 3rem; }
+  section { padding-block: clamp(1.5rem, 5vw, 2.9rem); border-block-end: 1px solid var(--line); scroll-margin-top: 1rem; }
+  .split { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1rem; }
+  .panel, figure, .table { background: var(--surface); border: 1px solid var(--line); border-radius: .65rem; }
+  .panel { padding: 1rem 1.15rem; }
+  .panel p:last-child { margin-bottom: 0; }
+  .status { display: inline-block; padding: .13rem .54rem; margin-block-end: .5rem; font-weight: 650; font-size: .84rem; border-radius: .3rem; }
+  .existing { color: var(--green); background: var(--leaf); }
+  .proposed { color: var(--brown); background: var(--warm); }
+  .note { padding: .65rem 1rem; border-inline-start: .22rem solid var(--green); background: var(--leaf); }
+  .note p { margin: 0; }
+  .warning { background: var(--warm); border-inline-start-color: var(--brown); }
+  figure { padding: clamp(.7rem, 2vw, 1.15rem); margin: 1rem 0; }
+  figcaption { font-weight: 700; margin-block-end: .8rem; }
+  .layers { padding: 0; margin: 0; list-style: none; }
+  .layers li { display: grid; grid-template-columns: minmax(11rem, 1fr) 2.3fr; gap: .3rem 1rem; padding: .6rem .75rem; border-block-start: 1px solid var(--line); }
+  .layers li:first-child { border-block-start: 0; }
+  .layers strong, .caption { color: var(--green); }
+  .caption { margin: .65rem 0 0; font-size: .91rem; }
+  .lanes, .message-list li { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .lanes { gap: .35rem; }
+  .lanes span { padding: .35rem .2rem; text-align: center; font-weight: 650; background: var(--leaf); border-radius: .28rem; }
+  .message-list {
+    margin: .4rem 0 0;
+    padding: .2rem 0;
+    list-style: none;
+    background: linear-gradient(to right, transparent calc(50% - .5px), var(--line) 50%, transparent calc(50% + .5px)) 0 0 / 25% 100% repeat-x;
+  }
+  .message {
+    grid-column: var(--start) / calc(var(--end) + 1);
+    position: relative;
+    margin: .18rem calc(50% / (var(--end) - var(--start) + 1)) .56rem;
+    padding: .15rem .35rem .35rem;
+    border-block-end: 2px solid var(--green);
+    background: var(--surface);
+    text-align: center;
+    font-size: .92rem;
+  }
+  .message::after {
+    content: "";
+    position: absolute;
+    inset: auto 0 -5px auto;
+    width: .45rem;
+    height: .45rem;
+    border-block-start: 2px solid var(--green);
+    border-inline-end: 2px solid var(--green);
+    transform: rotate(45deg);
+  }
+  .back::after { inset-inline: 0 auto; transform: rotate(-135deg); }
+  .redirect { border-block-end-style: dashed; }
+  .actors { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  .table { overflow: hidden; margin-block: .8rem 1rem; }
+  table { width: 100%; border-collapse: collapse; table-layout: fixed; text-align: left; }
+  th, td { padding: .62rem .9rem; text-align: left; vertical-align: top; overflow-wrap: anywhere; }
+  thead th { background: var(--leaf); }
+  tbody th, td { border-block-start: 1px solid var(--line); }
+  th:first-child { width: 24%; }
+  code { font: .92em ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace; overflow-wrap: anywhere; }
+  p code, td code, li code { border-radius: .2rem; padding: .06em .22em; background: #ebefe7; }
+  .sources { color: var(--muted); font-size: .91rem; }
+  .sources a { margin-inline-end: .75rem; }
+  ul, ol { padding-inline-start: 1.4rem; }
+  li + li { margin-block-start: .35rem; }
+  @media (max-width: 44rem) {
+    .split, .layers li { grid-template-columns: 1fr; }
+    .lanes { display: none; }
+    .message-list { background: none; padding: 0; }
+    .message-list li { display: block; }
+    .message { margin: 0; padding: .42rem .55rem; border-block-end: 0; border-inline-start: 2px solid var(--line); text-align: left; }
+    .message.redirect { border-inline-start-style: dashed; }
+    .message::after { display: none; }
+    .actors { position: static; width: auto; height: auto; display: block; font-size: .8rem; font-weight: 700; color: var(--green); clip-path: none; white-space: normal; }
+    th, td { padding: .5rem .55rem; }
+    th:first-child { width: 30%; }
+  }
+  @media print {
+    body { background: white; font-size: 10.5pt; }
+    header { background: white; color: var(--ink); }
+    header .wrap { padding-block: .5rem; }
+    .meta, .lede { color: var(--muted); }
+    nav { display: none; }
+    section { padding-block: .85rem; }
+    figure, tr, .panel { break-inside: avoid; }
+  }
+  .choices[hidden] { display: none; }
+  html { scroll-padding-top: .35rem; }
+  body { overflow-wrap: anywhere; }
+  header .wrap { padding-block: clamp(1.9rem, 4vw, 3.3rem) 1.3rem; }
+  .meta { display: flex; gap: .45rem 1rem; align-items: center; justify-content: space-between; flex-wrap: wrap; margin: 0 0 1.5rem; }
+  .meta span:first-child { font-weight: 700; letter-spacing: .1em; }
+  h1 { margin-bottom: 1rem; font-weight: 720; }
+  .lede { max-width: 49rem; margin-bottom: 0; }
+  nav { margin-top: 1.6rem; }
+  nav ul { justify-content: space-between; }
+  nav li + li { margin-block-start: 0; }
+  nav a { font-size: .93rem; text-decoration: none; }
+  nav a:hover { text-decoration: underline; }
+  h2 { margin: 0 0 .9rem; text-wrap: balance; }
+  h3 { margin-block-start: 1.15rem; }
+  .panel h3 { margin-top: .2rem; }
+  .number { display: block; font-size: .78rem; font-weight: 700; color: var(--green); letter-spacing: .12em; margin: 0 0 .6rem; }
+  .intro { color: var(--muted); max-width: 56rem; font-size: 1.05rem; }
+  .wide { max-width: none; }
+  .example { margin: 1.35rem 0; padding: 0; overflow: hidden; border-radius: .85rem; box-shadow: 0 .4rem 1.3rem #20382b08; }
+  .example figcaption { padding: 1rem 1.3rem .1rem; margin: 0; display: flex; align-items: baseline; gap: .2rem 1rem; justify-content: space-between; flex-wrap: wrap; }
+  .example small { color: var(--muted); font-weight: 400; font-size: .86rem; }
+  .choices { display: flex; flex-wrap: wrap; padding: .9rem 1.3rem 1.1rem; gap: .45rem; }
+  button { border: 1px solid #becdc2; border-radius: 3rem; font: inherit; font-size: .92rem; padding: .27rem .95rem; background: var(--surface); color: var(--green); cursor: pointer; }
+  button:hover { border-color: var(--green); }
+  button[aria-pressed="true"] { color: white; background: var(--green); border-color: var(--green); }
+  button:focus-visible, summary:focus-visible { outline: 2px solid var(--brown); outline-offset: .15rem; }
+  .path { display: grid; grid-template-columns: 1fr auto 1.15fr; gap: .55rem 1rem; align-items: center; padding: 1.1rem 1.3rem; background: var(--leaf); }
+  .path small { display: block; margin-bottom: .25rem; color: var(--green); }
+  .path code { font-size: clamp(.96rem, 1.6vw, 1.18rem); line-height: 1.5; font-weight: 600; }
+  .arrow { color: var(--green); font-size: 1.6rem; line-height: 1; }
+  .demo-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .6rem 1rem; padding: 1rem 1.3rem; margin: 0; }
+  .demo-grid dt { font-weight: 600; font-size: .92rem; }
+  .demo-grid dd { margin: .2rem 0 0; color: var(--muted); font-size: .92rem; }
+  .demo-rule { padding: .8rem 1.3rem; margin: 0; font-size: .94rem; border-top: 1px solid var(--line); }
+  .panel, .message-list, .table, .path > *, .layers li > * { min-width: 0; }
+  .sources { margin-bottom: 0; }
+  .sources a { display: inline-block; }
+  .message { line-height: 1.5; text-wrap: balance; }
+  details { border-top: 1px solid var(--line); padding-top: .75rem; margin-top: 1rem; }
+  summary { cursor: pointer; font-weight: 650; color: var(--green); }
+  .refs { padding-left: 1.15rem; font-size: .93rem; }
+  .refs a { margin-right: .45rem; }
+  .steps { display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; margin: 1.25rem 0; }
+  .steps h3 { margin-block: .35rem .7rem; }
+  .steps p { margin: .45rem 0; }
+  .steps strong { color: var(--green); }
+  .steps .status { margin-bottom: .25rem; }
+  footer { display: flex; justify-content: space-between; flex-wrap: wrap; gap: .5rem; padding-top: 1rem; color: var(--muted); font-size: .87rem; }
+  @media (max-width: 44rem) {
+    h1 { font-size: clamp(1.65rem, 8.35vw, 2.4rem); text-wrap: balance; }
+    .steps, .path, .demo-grid { grid-template-columns: 1fr; }
+    .path { gap: .5rem; }
+    .arrow { justify-self: start; transform: rotate(90deg); }
+    .example figcaption, .choices, .path, .demo-grid, .demo-rule { padding-inline: .85rem; }
+    .choices { gap: .35rem; }
+    button { font-size: .85rem; padding-inline: .65rem; }
+    nav ul { justify-content: flex-start; gap: .45rem 1rem; }
+    .meta { font-size: .8rem; margin-bottom: 1rem; }
+    .message { font-size: .95rem; }
+    .table { overflow: visible; background: transparent; border: 0; }
+    table, tbody, tr, tbody th, tbody td { display: block; width: 100%; }
+    tbody tr { background: var(--surface); border-radius: .5rem; border: 1px solid var(--line); margin-block: .65rem; }
+    thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+    tbody th:first-child { width: 100%; background: var(--leaf); border-radius: .5rem .5rem 0 0; border: 0; }
+    tbody th, td { padding: .6rem .8rem; }
+    td[data-title]::before { content: attr(data-title); display: block; font-size: .8rem; font-weight: 650; color: var(--green); }
+    .panel { padding: .9rem; }
+  }
+  @media print {
+    .choices, footer a { display: none; }
+    .example { box-shadow: none; }
+    .meta { margin-bottom: .5rem; }
+    h1 { font-size: 25pt; }
+    .steps, .split { display: block; }
+    .panel { margin-bottom: .6rem; }
+    h2, h3, .number, figcaption { break-after: avoid; }
+    .path code { font-size: 10pt; }
+    .message-list { background: none; }
+    .actors { position: static; width: auto; height: auto; display: block; font-size: .8rem; font-weight: 700; color: var(--green); clip-path: none; white-space: normal; }
+    .lanes, .message::after { display: none; }
+    .message-list li { display: block; }
+    .message { margin: 0; border: none; text-align: left; padding: .25rem; }
+  }
+</style>
+</head>
+<body>
+<header id="top">
+  <div class="wrap">
+    <p class="meta"><span>Mosaic Base　/　Portal</span><span>实施方案　·　2026.12.26　·　P0 本地通过</span></p>
+    <h1>多站点导航与统一登录</h1>
+    <p class="lede">开发者写一条业务路径，管理员决定从哪个域名打开。用户进入受保护的页面时，目标站通过统一登录确认身份，再带用户回到原页。</p>
+    <nav aria-label="报告目录">
+      <ul>
+        <li><a href="#preview">01　地址演示</a></li>
+        <li><a href="#model">02　分层与分工</a></li>
+        <li><a href="#routing">03　双向路由</a></li>
+        <li><a href="#flows">04　跨站登录</a></li>
+        <li><a href="#sessions">05　授权与退出</a></li>
+        <li><a href="#delivery">06　实施与验收</a></li>
+        <li><a href="#references">07　设计依据</a></li>
+      </ul>
+    </nav>
+  </div>
+</header>
+<main class="wrap">
+  <section id="preview">
+    <span class="number">01　/　用户体验</span>
+    <h2>同一个工单链接，换域名后会去哪？</h2>
+    <p class="intro">主站是 <code>portal.alpha.test</code>。用户正在主站工单列表中。切换管理员的发布配置，观察全站导航、应用内链接和旧书签各自的行为。</p>
+    <figure class="example">
+      <figcaption>工单 42 的全站入口 <small>离线模拟 · 示例域名 · 不访问真实服务</small></figcaption>
+      <div class="choices" role="group" aria-label="选择发布配置" hidden>
+        <button type="button" data-mode="primary" aria-pressed="false">仅主站</button>
+        <button type="button" data-mode="sub" aria-pressed="true">子域根路径</button>
+        <button type="button" data-mode="nested" aria-pressed="false">子域子路径</button>
+        <button type="button" data-mode="other" aria-pressed="false">独立根域</button>
+        <button type="button" data-mode="disabled" aria-pressed="false">首选停用</button>
+      </div>
+      <div aria-live="polite" aria-atomic="true">
+        <div class="path">
+          <div><small>Site Kit · 异步调用</small><code>await mosaic.url('/support/tickets/42')</code></div>
+          <span class="arrow" aria-hidden="true">→</span>
+          <div><small id="demo-label">目标地址 · 子域根路径</small><code id="demo-url">https://support.alpha.test/tickets/42</code></div>
+        </div>
+        <dl class="demo-grid">
+          <div><dt>当前列表内点工单</dt><dd><code>/support/tickets/42</code><br>继续在主站查看</dd></div>
+          <div><dt>到达后点左上角品牌</dt><dd><code>https://portal.alpha.test/</code><br>始终回到主站</dd></div>
+          <div><dt>打开旧的主站书签</dt><dd>仍在主站打开工单。此例未启用旧地址迁移。</dd></div>
+        </dl>
+        <p class="demo-rule" id="demo-rule">子域根路径接管原入口 /support。去掉这一段，保留 /tickets/42。进入子域后，应用内链接也沿用子域。</p>
+      </div>
+      <noscript><p class="demo-rule">当前显示子域示例。启用 JavaScript 后可以切换五种发布配置。</p></noscript>
+    </figure>
+    <div class="split">
+      <article class="panel">
+        <span class="status existing">已验收</span>
+        <h3>同一 Portal 已能接收多个域名</h3>
+        <p>主站通过原路径分发，映射域可挂在根或子路径。Blog 与 Shop 已验证页面、资源和同一挂载内的跳转。公开站点默认允许访客浏览。共享 Dev 的 Shop 已获准开启子域登录和 Sandbox 交易。</p>
+      </article>
+      <article class="panel">
+        <span class="status existing">共享 Dev 已启用</span>
+        <h3>先让新链接选对站，再开放登录和交易</h3>
+        <p>Blog 和 Shop 菜单直达子站，Header 与 Footer 品牌回主站。工单联验覆盖不同根域间的登录和权限，Shop 已验证子域付款和查单。</p>
+      </article>
+    </div>
+    <p class="note warning"><strong>为什么不能立即把主站的 /shop/* 全部重定向？</strong> 若子域尚未获批交易，店铺会引导买家回主站购买。主站在这时重定向到子域会造成循环。先分别控制新链接、站点能力与旧地址迁移，才能保住现有购买路径。</p>
+  </section>
+
+  <section id="model">
+    <span class="number">02　/　架构与职责</span>
+    <h2>用现有页面入口连接站点、应用和身份</h2>
+    <p class="intro">页面入口（Page Zone）是应用登记的路径范围，如 <code>/support/*</code>。一次挂载把其中一段路径发布到一个公开地址。一个域名可有默认应用和多条子路由，同一个入口也可有多个挂载。</p>
+    <figure>
+      <figcaption>分层图　·　每一层维护什么</figcaption>
+      <ol class="layers">
+        <li><strong>应用与 Site Kit</strong><span>应用声明页面和权限。Header、Footer、CMS 菜单及业务页面输出普通链接。开发者区分全站入口与当前挂载。</span></li>
+        <li><strong>Core 地址解析器 · 新增</strong><span>读取已发布的页面入口和首选挂载，把主站逻辑路径转换为可访问的公开 URL。服务端渲染与客户端共用规则。</span></li>
+        <li><strong>Portal 与 Gateway · 扩展</strong><span>收到请求后，用实际域名和路径重新确定入口、上游和可用能力。复用相同的路由判定检查生成的 URL，处理上游重定向。</span></li>
+        <li><strong>Core 统一登录 · 扩展</strong><span>复用现有认证应用、Realm、用户和身份源。新增面向网站用户的 OpenID Connect（OIDC）签发能力，目标站独立建立会话。</span></li>
+        <li><strong>业务服务</strong><span>核对经平台验证的站点、应用、用户与授权，再判断该用户能否查看工单、修改资料或购买商品。</span></li>
+      </ol>
+      <p class="caption">这是职责划分。沿用当前 Portal、Core 和业务服务部署，首期不增加登录进程。公开站点可以只接入前三层。</p>
+    </figure>
+    <h3>开发者和管理员各自要做什么</h3>
+    <div class="table">
+      <table>
+        <thead><tr><th scope="col">参与者</th><th scope="col">实施动作</th><th scope="col">交付结果</th></tr></thead>
+        <tbody>
+          <tr><th scope="row">子应用开发者</th><td data-title="实施动作">照常登记页面入口和 API。标明哪些路由是公开文档、哪些操作需要登录。使用下节的两种链接写法，业务服务校验资源归属。</td><td data-title="交付结果">同一构建产物可在主站路径、子域根或独立域运行，代码中无需写客户域名。</td></tr>
+          <tr><th scope="row">Mosaic 核心开发者</th><td data-title="实施动作">扩展现有发布与审批，增加首选挂载、统一解析、站点身份授权、回调与会话校验。给 Admin 提供地址预览和回退。</td><td data-title="交付结果">新应用沿用通用契约。路由层无需识别工单、Blog 或 Shop 的业务名称。</td></tr>
+          <tr><th scope="row">管理员</th><td data-title="实施动作">在 DNS 和 HTTPS 就绪后，选已登记入口 → 设置公开前缀或默认应用 → 预览并批准挂载。按需开通身份与 API 权限，验收后才设为首选。</td><td data-title="交付结果">可单独调整菜单指向、撤销站点能力或恢复旧版本。公开域获批后仍默认匿名。</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p class="note"><strong>配置示例</strong>　管理员把工单入口 <code>/support/*</code> 发布到 <code>https://help.beta.test/desk</code>，保留主站为已批准的备用入口。工单 42 在新站的公开路径是 <code>/desk/tickets/42</code>。若只挂载 <code>/support/faq</code>，该挂载就只能承接帮助文档。</p>
+  </section>
+
+  <section id="routing">
+    <span class="number">03　/　地址生成与请求分发</span>
+    <h2>开发者写路径，平台决定公开地址</h2>
+    <p class="intro">下表假设工单首选为 <code>https://support.beta.test/</code>，当前用户从主站的工单列表进入。只有显式调用全站解析器的路径使用主站语义。</p>
+    <div class="table">
+      <table>
+        <thead><tr><th scope="col">意图</th><th scope="col">写法</th><th scope="col">生成结果</th></tr></thead>
+        <tbody>
+          <tr><th scope="row">回主站</th><td data-title="写法"><code>await mosaic.url('/')</code></td><td data-title="生成结果"><code>https://portal.alpha.test/</code>，取自 Portal 部署的主站 Origin。共享品牌使用它。</td></tr>
+          <tr><th scope="row">打开全站入口</th><td data-title="写法"><code>await mosaic.url('/support/tickets/42')</code></td><td data-title="生成结果"><code>https://support.beta.test/tickets/42</code>。目标站变化后业务代码不变。</td></tr>
+          <tr><th scope="row">留在当前入口</th><td data-title="写法"><code>mount.href('/support/tickets/42')</code> · 已有路径工具</td><td data-title="生成结果">主站用原路径。若在该子站调用则得到 <code>/tickets/42</code>。仅用于当前挂载覆盖的路径。</td></tr>
+          <tr><th scope="row">普通链接</th><td data-title="写法"><code>&lt;a href="/"&gt;</code> 或显式 HTTPS 外链</td><td data-title="生成结果">浏览器按照当前域根路径或给定外链导航。子站的 <code>/</code> 仍指子站首页。</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p class="note"><strong>换成 Shop 也一样。</strong>　开发者写 <code>await mosaic.url('/shop/orders')</code>。交易子域获批并设为首选前，生成 <code>https://cms.dev.morphix.app/shop/orders</code>。切换后生成 <code>https://shop.dev.morphix.app/orders</code>。Shop 内部的订单详情仍沿用用户进入时的挂载。</p>
+    <p>从 <code>@mosaic-base/site-kit</code> 导入 <code>createPortalLinks</code>。浏览器调用 <code>const mosaic = createPortalLinks()</code>，服务端传入 API 基址。列表可用 <code>await mosaic.urls(paths, mount)</code> 批量检查当前挂载。仅传公开页面地址，避免带入登录和付款参数。</p>
+    <p><strong>主站地址只认一个来源。</strong> 以部署配置 <code>MOSAIC_PORTAL_PUBLIC_URL</code> 为准。当前站点资料 <code>site.publicUrl</code> 可独立编辑，若与部署主站不一致，Admin 提示冲突，品牌链接仍指向部署主站。</p>
+    <p><strong>当前入口也要校验。</strong> 现有 <code>readPortalMount(headers)</code> 在主站可能返回空值，<code>href</code> 替换失败会返回原路径。需要确认归属的具体链接用 <code>await mosaic.currentUrl(path, mount)</code>。主站全站链接由 Core 核对原入口。路径越界或目标被其他入口接管时返回 <code>null</code>，不直接使用原路径。无可用目标时菜单隐藏该项，业务按钮显示暂不可用。</p>
+    <figure>
+      <figcaption>时序 A　·　生成链接，再用同一份挂载接收请求</figcaption>
+      <div class="lanes" aria-hidden="true"><span>浏览器</span><span>Site Kit / 页面</span><span>Core / Portal</span><span>工单服务</span></div>
+      <ol class="message-list">
+        <li><div class="message" style="--start:1;--end:2"><span class="actors">浏览器 → 页面</span>读取主站导航</div></li>
+        <li><div class="message" style="--start:2;--end:3"><span class="actors">页面 → Core</span>解析 /support/tickets/42</div></li>
+        <li><div class="message back" style="--start:2;--end:3"><span class="actors">Core → 页面</span>校验首选挂载，返回子域 URL</div></li>
+        <li><div class="message back" style="--start:1;--end:2"><span class="actors">页面 → 浏览器</span>渲染含真实 href 的链接</div></li>
+        <li><div class="message redirect" style="--start:1;--end:3"><span class="actors">浏览器 → Portal</span>点击后直接请求 support.beta.test/tickets/42</div></li>
+        <li><div class="message" style="--start:3;--end:4"><span class="actors">Portal → 工单服务</span>还原 /support/tickets/42，完成授权后按入口配置转发</div></li>
+        <li><div class="message back" style="--start:3;--end:4"><span class="actors">工单服务 → Gateway</span>若上游返回站内 Location，先还原入口原路径</div></li>
+        <li><div class="message back redirect" style="--start:1;--end:3"><span class="actors">Gateway → 浏览器</span>按本次挂载回写地址，复核目标后允许浏览器跟跳</div></li>
+      </ol>
+      <p class="caption">实线为请求或响应，虚线标出浏览器导航。新链接选首选挂载。上游站内跳转留在本次挂载，目标必须仍命中同一挂载和预期上游。</p>
+    </figure>
+
+    <h3>如何保证正向、反向转换一致</h3>
+    <ol>
+      <li><strong>找入口。</strong> 按主站原有 Page Zone 路由匹配逻辑路径。主站仍使用原分发方式，解析器把已登记的主站入口作为候选，无需把主域重复登记为映射域。</li>
+      <li><strong>选挂载。</strong> 每个 <code>zoneKey</code> 最多指定一个覆盖全入口的首选。首选引用获批挂载，其 Origin、公开前缀和原路径范围均来自发布记录。有多个候选时由管理员明确选择，未选时沿用有效的主站入口。</li>
+      <li><strong>按路径段替换。</strong> 从原路径中移除目标前缀，再接到公开前缀。深层挂载 <code>/read ↔ /blog/series</code> 把 <code>/blog/series/43</code> 生成为 <code>/read/43</code>。保留原路径的挂载跳过替换。只携带允许公开的查询和片段。</li>
+      <li><strong>用真实路由反查。</strong> 发布时验证配置，生成时验证具体地址。按保留路径、别名、显式挂载、共享资源、默认应用的现有顺序判断。若 <code>/read/special</code> 已归文档应用，就不能当作 Blog 链接。只可退回已批准、能力足够且反查到同一入口和逻辑路径的地址。</li>
+    </ol>
+    <p class="note"><strong>主站菜单如何迁移</strong>　管理员把选定的菜单项改为「全站入口」，内部保存 <code>zoneKey</code> 与入口内的相对路径。已有手填相对路径和 HTTPS 外链保留字面含义。公开菜单继续返回 <code>href</code> 与 <code>label</code>，无需浏览器拦截点击。</p>
+    <details>
+      <summary>实现细节　·　SSR、缓存与旧地址</summary>
+      <p>Core 批量解析菜单，服务端和浏览器都从当前已发布配置读取。导航响应使用 no-store，SSR 在同一请求内复用数据。跨应用使用普通文档导航，当前项按入口和路径设置 <code>aria-current</code>。发布后失效旧缓存，真实请求仍按最新配置裁决。</p>
+      <p>一个站点的公开页可以停留在当前挂载，即使首选地址已经变化。跨站只传目标允许的业务参数。对歧义编码、越界路径和未知入口拒绝解析。站内 <code>Location</code> 若无法通过同挂载复核，Gateway 返回错误，不能自动改送首选站。</p>
+      <p>主域目前走独立的原路径分发逻辑。需要迁移旧书签时，再增加主站作为别名来源的能力。仅针对明确登记的公开文档 GET / HEAD 启用临时 307，禁止跳转链、环路和含敏感参数的请求。排除配置、静态资源、API、写请求、OAuth 回调和付款回跳。<code>/shop/config.json</code> 即使是 GET 也不能跟随页面迁移。</p>
+    </details>
+  </section>
+
+
+  <section id="flows">
+    <span class="number">04　/　统一身份</span>
+    <h2>已在主站登录，为什么到子站还要跳转？</h2>
+    <p class="intro">新方案把会话 Cookie 限定在各自的 Host。首次打开受保护的工单时，目标站需要向登录中心确认身份。若中心会话满足目标策略，用户会短暂经过登录中心，直接回到工单，无需再输入密码。公开文章和商品列表仍可匿名访问。</p>
+    <div class="split">
+      <article class="panel">
+        <h3>主站与子站共用一个登录中心</h3>
+        <p>主站也作为站点客户端加入。Core 中配置固定的 C 端 OIDC 签发方，复用现有登录 UI、身份源和 Realm。每个获准站点登记独立客户端。保留 Admin 与 MCP 现有 OAuth 入口及权限边界。</p>
+      </article>
+      <article class="panel">
+        <h3>同父域和独立根域走同一流程</h3>
+        <p>站点使用独立的 Host-only 会话。跨站采用浏览器顶层导航和授权码流程，服务端使用 PKCE 兑换。无需共享父域 Cookie、第三方 Cookie 或通过链接传递访问令牌。</p>
+      </article>
+    </div>
+    <figure>
+      <figcaption>时序 B　·　跨根域登录后回到原工单</figcaption>
+      <div class="lanes" aria-hidden="true"><span>浏览器</span><span>目标站</span><span>Mosaic 登录中心</span><span>身份供应商</span></div>
+      <ol class="message-list">
+        <li><div class="message" style="--start:1;--end:2"><span class="actors">浏览器 → 目标站</span>打开工单详情，目标站检查本站会话</div></li>
+        <li><div class="message back redirect" style="--start:1;--end:2"><span class="actors">目标站 → 浏览器</span>缺少会话时保存登录意图，发起顶层导航</div></li>
+        <li><div class="message" style="--start:1;--end:3"><span class="actors">浏览器 → 登录中心</span>发起授权，携注册回调、state、nonce 和 PKCE 挑战</div></li>
+        <li><div class="message redirect" style="--start:3;--end:4"><span class="actors">登录中心 → 身份供应商</span>中心会话不满足目标策略时，经浏览器发起认证或补充验证</div></li>
+        <li><div class="message back redirect" style="--start:3;--end:4"><span class="actors">身份供应商 → 登录中心</span>经浏览器返回中心已登记的固定回调</div></li>
+        <li><div class="message back redirect" style="--start:1;--end:3"><span class="actors">登录中心 → 浏览器</span>确认目标站策略，以 303 携授权码和 state 跳至已登记的回调</div></li>
+        <li><div class="message" style="--start:1;--end:2"><span class="actors">浏览器 → 目标站</span>访问目标站精确注册的回调</div></li>
+        <li><div class="message" style="--start:2;--end:3"><span class="actors">目标站 → 登录中心</span>验证事务和站点绑定，后端携 PKCE 验证值兑换授权码</div></li>
+        <li><div class="message back redirect" style="--start:1;--end:2"><span class="actors">目标站 → 浏览器</span>复核目标并签发本站 Cookie，303 返回原工单</div></li>
+      </ol>
+      <p class="caption">虚线表示浏览器导航。已有本站会话时直接读取工单。已有满足策略的中心会话时，跳过身份供应商的认证往返。</p>
+    </figure>
+    <h3>两个回调，两个用途</h3>
+    <p>第三方身份供应商回到<strong>登录中心</strong>登记的固定回调。登录中心再把浏览器送到<strong>发起站点</strong>精确登记的 HTTPS 回调。两者都由平台保留，业务挂载不能接管。原工单路径由本站事务保存，不能把任意返回地址当作回调。</p>
+    <div class="table">
+      <table>
+        <thead><tr><th scope="col">发起或返回时</th><th scope="col">处理规则</th></tr></thead>
+        <tbody>
+          <tr><th scope="row">首次启用中心登录</th><td>旧主站的 Host-only 会话仅在原站沿用到期。若旧配置 <code>COOKIE_DOMAIN</code> 覆盖父域，先清理旧作用域、撤销相关凭证并要求重新登录。旧凭证不能换取跨站权限。没有中心会话时，首次跨站仍可能需要认证。</td></tr>
+          <tr><th scope="row">用户开了两个标签页</th><td>各自生成独立的登录事务，绑定浏览器、发起 Origin、站点、入口、认证应用、Realm、授权版本与逻辑深链。每次使用独立的 <code>state</code>、<code>nonce</code> 和 PKCE S256，短效且一次性消费。</td></tr>
+          <tr><th scope="row">地址含查询或锚点</th><td>只保存允许的业务参数。服务器收不到 <code>#fragment</code>，需要保留时，由浏览器在发起登录前按事务捕获和恢复。排除凭据与回调参数，避免跳转继承敏感片段。</td></tr>
+          <tr><th scope="row">回调途中首选改变</th><td>仍回发起站。若仅同站前缀改址，按新挂载还原同一入口的原页。若站点停用、入口归属或身份绑定已改变，终止事务并给出重新进入的操作。</td></tr>
+          <tr><th scope="row">认证应用或 Realm 不同</th><td>首期只在同一信任范围、同一认证应用和 Realm 内复用符合策略的中心登录。其他组合单独认证和授权。站点接入首期每个 Host 一个身份上下文，需隔离的应用分 Host 部署。</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p class="sources"><a href="https://openid.net/specs/openid-connect-core-1_0.html#CodeFlowAuth">OIDC 授权码流程</a><a href="https://www.rfc-editor.org/rfc/rfc9700.html#section-2.1">OAuth 安全实践</a><a href="https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Headers/Set-Cookie">Cookie 范围</a><a href="https://www.rfc-editor.org/rfc/rfc9110.html#section-17.11">跳转时的片段风险</a></p>
+  </section>
+
+  <section id="sessions">
+    <span class="number">05　/　可信请求与会话</span>
+    <h2>用户登录后，谁决定他能做什么？</h2>
+    <p class="intro">一个已登录的站点可以展示工单列表，未必获准修改工单。站点允许写入，也仍需核对工单是否属于该用户。身份、站点授权和资源权限逐层判断。</p>
+    <figure>
+      <figcaption>一次受保护的业务请求　·　以修改工单为例</figcaption>
+      <ol class="layers">
+        <li><strong>1　站点接入层</strong><span>验证回调事务、签发方、签名、受众、时效和 nonce。中心和站点使用不同名称的 <code>__Host-</code> Cookie，设置 Secure、HttpOnly、Path=/，省略 Domain，按顶层回调流程设置 SameSite。仅平台认证端可签发或刷新。</span></li>
+        <li><strong>2　Gateway</strong><span>剔除外部伪造的内部头，过滤业务上游写入平台 Cookie 的响应。按可信站点 Origin 和路由检查应用、接口和方法。Cookie 写请求另做来源和 CSRF 校验。签名覆盖站点、Origin、认证应用、Realm、授权版本、受众及具体请求。</span></li>
+        <li><strong>3　服务 SDK 与 Core</strong><span>业务服务验签后，以服务身份向 Core 核验会话。签发、读取和续期都校验站点与授权版本，核对目标服务、业务 App、权限范围和方法。跨站挪用的会话必须被拒绝。</span></li>
+        <li><strong>4　业务服务</strong><span>根据可信身份检查租户、角色和具体工单的归属。来源校验能约束浏览器请求，无法代替用户授权。已有服务到服务调用继续执行服务身份策略。</span></li>
+      </ol>
+    </figure>
+    <p class="note warning"><strong>当前缺口</strong>　映射域的代理仍以 <code>anonymous: true</code> 运行，现有 C 端会话使用通用 <code>client</code> 受众。要开放受保护 API，需要从会话签发一直改到独立业务服务的校验。仅改前端按钮或放开来源列表无法提供站点隔离。</p>
+    <div class="table">
+      <table>
+        <thead><tr><th scope="col">操作</th><th scope="col">预期结果</th></tr></thead>
+        <tbody>
+          <tr><th scope="row">改菜单或首选</th><td>更新导航或路由版本，刷新公开链接，保留有效会话。已打开页面的请求仍按当前配置授权。</td></tr>
+          <tr><th scope="row">撤销、停用、改绑</th><td>推进独立的授权版本。旧授权码、会话和刷新凭证失效。配置回滚继续使用新授权版本，旧权限不能复活。</td></tr>
+          <tr><th scope="row">退出本站</th><td>撤销本站会话并清除本站 Cookie，回到公开页，不立即触发登录。用户再次主动登录时可以复用中心会话。</td></tr>
+          <tr><th scope="row">退出全部站点</th><td>服务端撤销中心会话和关联站点会话，各站下次请求即失效。刷新与撤销并发时仍以撤销为准，无需跨域删除 Cookie。</td></tr>
+          <tr><th scope="row">授权失败或服务异常</th><td>受保护 API 缺有效身份返回 401，权限不足返回 403，校验服务不可用返回 503。取消、拒绝或故障时提供明确结果，不自动反复拉起登录。</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <details>
+      <summary>实现细节　·　消除绕过校验和续期失效的路径</summary>
+      <p>当前映射域在 Portal 提前转发，主站的页面续期分支不会执行。新站点认证层要在首次打开深链时处理续期。刷新凭证仅由认证端持有，业务上游不接收浏览器原始会话 Cookie。</p>
+      <p>现有 <code>getClientSession</code> 通过公开会话接口获取用户与 Realm。受保护的站点 API 应强制要求带签名的 Gateway 上下文与短效会话引用，由服务用自身身份向 Core 核验。拒绝无上下文直连、旧 Cookie 或 Bearer 降级。首期不缓存授权成功结果，防止撤销后仍放行。</p>
+    </details>
+    <p class="sources"><a href="https://cheatsheetseries.owasp.org/cheatsheets/Cross-Site_Request_Forgery_Prevention_Cheat_Sheet.html">OWASP 浏览器写请求保护</a><a href="https://openid.net/specs/openid-connect-backchannel-1_0.html">OIDC 后端退出机制</a></p>
+  </section>
+
+
+  <section id="delivery">
+    <span class="number">06　/　实施与验收</span>
+    <h2>先让 Blog 跳对站，再让普通应用和店铺登录</h2>
+    <p class="intro">共享 Dev 已部署导航、站点登录和 Shop 交易入口。Blog 与 Shop 子域均已设为首选。普通应用的跨根域登录与隔离已在本地 HTTPS 环境通过。Shop 已完成 Sandbox 收款和查单。</p>
+    <div class="steps">
+      <article class="panel">
+        <span class="status existing">P0　已验证导航</span>
+        <h3>首选挂载与共享导航</h3>
+        <p><strong>改动</strong>　Core 提供统一解析，Admin 支持首选、冲突预览与发布。Site Kit、CMS 菜单、Header 和 Footer 使用同一结果。清理参考应用自行追加的重复入口。</p>
+        <p><strong>通过</strong>　从 <code>cms.dev.morphix.app</code> 点击 Blog 直达 <code>blog.dev.morphix.app</code>，详情页品牌返回主站。单域、深层前缀、前缀冲突、首选停用及无备用入口均有验证。复制链接与新标签页结果一致。</p>
+        <p><strong>回退</strong>　撤销首选，恢复原菜单并失效缓存。Shop 保留主站交易入口。</p>
+      </article>
+      <article class="panel">
+        <span class="status proposed">P1　通过隔离联验</span>
+        <h3>用工单服务验证统一登录</h3>
+        <p><strong>当前进度</strong>　超级管理员可为已发布的 HTTPS 站点登记或撤销认证应用与 Realm。登记信息绑定可信来源和固定回调。用户完成中心授权后，目标站签发本站会话。</p>
+        <p><strong>改动</strong>　先打通 Core 登录中心、站点回调和本站会话，再接 Gateway、服务 SDK 与独立工单服务。默认拒绝未获准的受保护接口。</p>
+        <p><strong>通过</strong>　同一工单应用在主站子路径、子域和另一根域部署，禁用第三方 Cookie 后，已登录用户打开深链无需重复输入凭据。用下表的拒绝场景验证隔离。</p>
+        <p><strong>回退</strong>　按站点撤销身份与 API 授权，失效关联会话。保留获准的公开内容和原主站登录入口。</p>
+      </article>
+      <article class="panel">
+        <span class="status proposed">P2　Sandbox 收款与查单已验证</span>
+        <h3>Shop 在子域完成同一笔订单</h3>
+        <p><strong>改动</strong>　复用 Commerce App、Realm、商户和订单数据。保留 <code>shopPath=/shop</code> 作为原入口。每笔付款记录获批来源和公开前缀，用于回到原单。</p>
+        <p><strong>通过</strong>　从 <code>shop.dev.morphix.app</code> 登录、确认购买、下单、完成 Paddle Sandbox 收款，回到原单并确认已支付。切换后，线上浏览器从主站 Header 点入 Shop，并验证旧主站店铺地址仍可用。</p>
+        <p><strong>回退</strong>　先恢复主站入口，停止子域新下单。按原付款尝试核对未结交易，保留仍获准的回跳链路，必要时由服务端补查。</p>
+      </article>
+      <article class="panel">
+        <span class="status proposed">P3　有迁移需求时</span>
+        <h3>让指定旧书签跳到新地址</h3>
+        <p><strong>改动</strong>　扩展 Portal 主站入口的别名处理，允许管理员为旧公开文档单独开启迁移。先试一条 Blog 详情路径。</p>
+        <p><strong>通过</strong>　启用后旧文章经一次 307 到新域同一篇文章，关闭后仍能在原路径打开。资源、API、登录、付款回跳、写请求均不变。目标失效时无循环。</p>
+        <p><strong>回退</strong>　关闭该条别名，恢复原分发。未出现书签或搜索迁移需求时跳过整个阶段。</p>
+      </article>
+    </div>
+    <p class="note warning"><strong>Shop 首选已切换</strong>　线上同一笔子站订单实收 USD 7.62，并在子站显示支付已确认。已发起 USD 2.00 部分退款，最后核对时待审批。按本轮范围，退款结果留待后续核对。付款尝试仍按记录的发起站点和路径恢复。</p>
+    <h3>发布前必须拿到的证据</h3>
+    <div class="table">
+      <table>
+        <thead><tr><th scope="col">检查项</th><th scope="col">测试动作与预期</th></tr></thead>
+        <tbody>
+          <tr><th scope="row">P0 · 路由一致</th><td>对照渲染出的 href、浏览器最终 URL 和 Gateway 命中的入口。故意用更具体挂载截获某条深链，验证链接被安全回退或隐藏。无效配置不能覆盖当前版本。</td></tr>
+          <tr><th scope="row">P1 · 登录与隔离</th><td>两个标签分别登录并回原页。换错误的站点、Realm、App、回调或重用授权码均失败。另一站的凭据不可直接使用。无权用户不能读取他人工单或提交修改。</td></tr>
+          <tr><th scope="row">P1 · 旧凭证与直连</th><td>带旧父域 Cookie、缺少网关签名、绕开网关直连或用旧 Bearer 请求站点 API，均无法获得身份。访问凭证到期后，首次打开深链可按本站授权续期。</td></tr>
+          <tr><th scope="row">P1 · 撤销与故障</th><td>在登录中分别切首选、改址和撤销。验证续期、本站退出、全局退出、并发刷新及停用后恢复。模拟认证服务不可用，受保护请求拒绝，公开页仍能访问。</td></tr>
+          <tr><th scope="row">P2 · 交易连续性</th><td>核对同一个订单号、付款尝试与供应商交易。支付返回页只恢复订单，付款和退款以服务端查证为准。切换期间原待付单不能重复创建或重复扣款。</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p class="note"><strong>如何判断平台能力足够通用</strong>　第二个独立业务按相同文档完成登记和审批，使用相同的链接与认证接口，无需给 Portal 增加业务分支。支付来源、回跳及订单归属继续由 Commerce 负责。</p>
+  </section>
+
+  <section id="references">
+    <span class="number">07　/　设计依据</span>
+    <h2>哪些地方用标准，哪些留给部署方决定</h2>
+    <p>同一个 <code>/shop</code> 可能在主站运行，也可能同时发布到多个品牌域。浏览器知道当前域，无法推断业务首选哪个品牌。由管理员选择挂载，平台生成普通 HTTPS 链接，身份交接采用 OIDC。这样复制链接、分享和新标签打开都能工作，首期无需自定义 URL 协议、<code>/_host</code> 特殊路径、全局点击拦截或独立登录服务。</p>
+    <div class="table">
+      <table>
+        <thead><tr><th scope="col">参考项目</th><th scope="col">可借鉴的具体做法</th></tr></thead>
+        <tbody>
+          <tr><th scope="row"><a href="https://project.pages.drupalcode.org/domain/domain_source/">Drupal Domain Source</a></th><td>Drupal 内容管理系统的扩展可以为内容指定来源域。Mosaic 把首选配置放在应用入口，后续换域不必逐条修改内容。</td></tr>
+          <tr><th scope="row"><a href="https://docs.wagtail.org/en/stable/topics/writing_templates.html#pageurl">Wagtail</a></th><td>这个 CMS 的页面链接工具按站点上下文输出相对或完整 URL。Mosaic 同样在生成链接时决定公开地址。</td></tr>
+          <tr><th scope="row"><a href="https://backstage.io/docs/frontend-system/architecture/routes/">Backstage</a></th><td>开发者门户让插件引用路由，由宿主完成绑定。Mosaic 复用已有页面入口和稳定标识，使应用与部署域名分离。</td></tr>
+          <tr><th scope="row"><a href="https://www.keycloak.org/">Keycloak</a></th><td>统一登录中心可以服务多个应用。这里只借鉴单点登录与会话管理模式，首期沿用 Mosaic 的身份源和部署方式。</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <h3>项目证据与实现入口</h3>
+    <p class="sources">正文和图表可离线阅读。以下相对链接指向项目工作树，独立下载时可按文件名在仓库中查找。</p>
+    <ul class="refs">
+      <li><a href="PORTAL_MULTI_DOMAIN_DESIGN_REPORT.html">多域名设计</a><a href="../../openspec/changes/archive/2026-12-26-add-portal-domain-mappings/tasks.md">共享 Dev 验收</a><a href="../../openspec/changes/archive/2026-12-26-unify-portal-mount-urls/tasks.md">同挂载路径验收</a><a href="../../openspec/specs/c-end-page-namespace/spec.md">页面命名空间规范</a></li>
+      <li><a href="../../packages/portal/src/server.ts">Portal 主域分发</a><a href="../../packages/core/src/system/service-ops/portal-domain.service.ts">portal-domain.service.ts</a><a href="../../packages/core/src/system/gateway/gateway.service.ts">gateway.service.ts</a><a href="../../packages/site-kit/src/lib/portal-mount.ts">portal-mount.ts</a></li>
+      <li><a href="../../packages/site-contract/src/site-menu.ts">site-menu.ts</a><a href="../../packages/core/src/system/site/site-menu.module.ts">site-menu.module.ts</a><a href="../../packages/site-kit/src/components/layout/SiteHeaderView.tsx">SiteHeaderView.tsx</a><a href="../../packages/site-kit/src/components/layout/SiteFooterView.tsx">SiteFooterView.tsx</a></li>
+      <li><a href="../../packages/core/src/system/client-auth/auth-provider.controller.ts">现有身份源回调</a><a href="../../packages/core/src/system/client-auth/client-session.service.ts">client-session.service.ts</a><a href="../../packages/core/src/system/oauth/oauth-login.controller.ts">Admin / MCP 登录</a><a href="../../packages/service-auth-guard/src/introspect-auth.guard.ts">introspect-auth.guard.ts</a></li>
+      <li><a href="../../packages/portal/src/main.ts">Portal 部署配置</a><a href="../../packages/core/src/system/site/site.sqlite-integration.spec.ts">站点资料测试</a><a href="../../packages/server-sdk/src/index.ts">服务 SDK</a><a href="../../packages/order-service/src/storefront.ts">storefront.ts</a><a href="../../packages/order-service/storefront-app/src/main.jsx">店铺匿名域行为</a><a href="../../packages/order-service/src/business/commerce/commerce.access.ts">commerce.access.ts</a><a href="../../packages/order-service/src/business/commerce/commerce-payment.service.ts">commerce-payment.service.ts</a><a href="https://developer.paddle.com/build/transactions/pass-transaction-checkout/">Paddle 已有交易结账</a></li>
+    </ul>
+  </section>
+  <footer><span>Mosaic Base　/　实施方案 · P0 本地通过</span><a href="#top">返回顶部 ↑</a></footer>
+</main>
+<script>
+(() => {
+  const choices = document.querySelector('.choices');
+  const alternatives = {
+    primary: ['portal.alpha.test', '/support', '没有指定其他首选。主站已经登记工单入口，全站链接保留原路径。'],
+    sub: ['support.alpha.test', '/', '子域根路径接管原入口 /support。去掉这一段，保留 /tickets/42。进入子域后，应用内链接也沿用子域。'],
+    nested: ['help.alpha.test', '/desk', '子域只将 /desk 分给工单。用 /desk 替换 /support，保留其余路径，不会拼成 /desk/support/tickets/42。'],
+    other: ['support.beta.test', '/', '切换独立根域仍然使用同一条逻辑路径。若目标页面需要登录，由目标站向中心确认身份。'],
+    disabled: ['portal.alpha.test', '/support', '原首选已停用，本例主站仍获准承接该工单。若没有经核验的备用入口，全站菜单会隐藏此项。']
+  };
+  const buttons = [...choices.querySelectorAll('button')];
+  for (const button of buttons) {
+    button.addEventListener('click', () => {
+      const [host, prefix, rule] = alternatives[button.dataset.mode];
+      const suffix = '/support/tickets/42'.slice('/support'.length);
+      document.getElementById('demo-url').textContent = 'https://' + host + (prefix === '/' ? '' : prefix) + suffix;
+      document.getElementById('demo-label').textContent = '目标地址 · ' + button.textContent;
+      document.getElementById('demo-rule').textContent = rule;
+      for (const option of buttons) option.setAttribute('aria-pressed', String(option === button));
+    });
+  }
+  choices.hidden = false;
+})();
+</script>
+</body>
+</html>

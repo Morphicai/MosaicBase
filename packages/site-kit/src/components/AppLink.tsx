@@ -16,14 +16,15 @@ import { isAppLocal } from '../lib/app-link';
  */
 
 /** 本应用服务的命名空间根('' = 站点首页)。由应用根布局声明,供跨命名空间的同应用链接分流。 */
-const AppRootsContext = createContext<readonly string[]>([]);
+const AppRootsContext = createContext<readonly string[] | null>([]);
 
 /**
  * 声明"本应用服务哪些命名空间根"。不声明也能工作:此时只有与当前页同根的链接
  * (语言切换、译文、同栏目的下一层)走软导航,其余整页加载——安全降级。
  * 清单只写本应用确实服务的根:漏报退回整页加载;错报会把跨应用链接变回死点击。
+ * 域名映射页传 null，由每次文档请求的 Gateway 裁决确定应用归属。
  */
-export function AppRootsProvider({ roots, children }: { roots: readonly string[]; children: ReactNode }) {
+export function AppRootsProvider({ roots, children }: { roots: readonly string[] | null; children: ReactNode }) {
   return <AppRootsContext.Provider value={roots}>{children}</AppRootsContext.Provider>;
 }
 
@@ -37,7 +38,7 @@ export function AppLink({ href, prefetch, children, target, ...rest }: AppLinkPr
   const roots = useContext(AppRootsContext);
   const pathname = usePathname() ?? '';
   const opensNewTab = Boolean(target && target !== '_self');
-  const local = !opensNewTab && isAppLocal(href, roots, pathname);
+  const local = roots !== null && !opensNewTab && isAppLocal(href, roots, pathname);
 
   if (local) {
     return (

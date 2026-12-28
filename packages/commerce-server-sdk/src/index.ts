@@ -1,4 +1,4 @@
-import type { CommerceExtension, CommerceExtensions, CommerceTransactionDraft, PrepareCommerceTransaction, FulfillmentHandoff, FulfillmentView, OrderVerification, Page, PaymentView, RefundChange, RefundView } from "@mosaic-base/commerce-contract";
+import type { CheckoutLink, CommerceExtension, CommerceExtensions, CommerceTransactionDraft, PrepareCommerceTransaction, FulfillmentHandoff, FulfillmentView, OrderVerification, Page, PaymentView, RefundChange, RefundView } from "@mosaic-base/commerce-contract";
 import type { MosaicServiceClient } from "@mosaic-base/server-sdk";
 
 interface CommerceEnvelope<T> {
@@ -29,6 +29,11 @@ export class CommerceServiceSdk {
 
     prepareTransaction(input: PrepareCommerceTransaction): Promise<CommerceTransactionDraft> {
         return this.request("/transactions", "POST", input);
+    }
+
+    /** Launch the checkout for a draft prepared by this service and bound to its buyer. */
+    createCheckout(quoteId: string): Promise<CheckoutLink> {
+        return this.request("/checkouts", "POST", { quoteId });
     }
 
     getOrder(orderNo: string): Promise<OrderVerification> {

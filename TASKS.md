@@ -14,6 +14,7 @@ app on a developer host does not satisfy the public demo or release candidate cr
 
 | Change | Genuinely remaining scope |
 | --- | --- |
+| [Portal navigation and site identity](openspec/changes/archive/2026-12-27-implement-portal-site-navigation/tasks.md) | Shared Dev verified the shared Header, preferred Blog and Shop links, cross-site sign-in and a Paddle Sandbox purchase on the Shop subdomain. Existing main-site paths remain available. A partial refund was submitted and was pending approval when follow-up was deferred. |
 | [Application lifecycle usage acceptance](openspec/changes/archive/2026-12-09-add-application-lifecycle-mcp/ROADMAP.md) | The 14-tool MCP code is complete and archived (21/21). Build the same candidate, then verify Morphix dev, a non-homepage promotional page through MCP + GitHub Provider, lifecycle controls and public blog usage. Full Public Build remains deferred |
 | [Deployment control plane](openspec/changes/deployment-control-plane/tasks.md) | Native GitLab onboarding, private-network fallback guidance and minimum sidecar host sizing remain. GitHub Provider 8.1 is complete: a real organization private repository, read-only Deploy Key, Coolify deployment, matching SHA and healthy service were verified, and the test application/project were deleted and read back as absent. See the [GitHub acceptance](openspec/changes/deployment-control-plane/verification.md#2026-12-09-github-私有仓真实部署). Push auto-deploy and Dokploy are phase two |
 | [Single-image deployment](openspec/changes/add-single-image-deployment/tasks.md) | **57/68.** Resource/performance evidence (9.1–9.6) and full acceptance (12.1–12.5) remain. Public CI smoke, readable GHCR tags and a reachable development site do not close those items. The 2026-12-05 “all remaining items complete” statement was unsupported and has been corrected. The delta specs are not synced and the change must not be archived while these items remain |
@@ -23,7 +24,8 @@ app on a developer host does not satisfy the public demo or release candidate cr
 | [Account identifier ownership follow-up](openspec/changes/archive/2026-11-02-auth-account-identifier-ownership/tasks.md) | Real multi-provider Google subject/proof comparison (3.3) once tenant credentials are ready |
 | [Native identity methods](openspec/changes/auth-local-identity-providers/tasks.md) | Native SMS provider, phone OTP/rebind/recovery and delivery acceptance; Supabase OTP shipped separately; the WeChat driver is implemented and its spec moved into the main specifications with the identity refactor (3.3) |
 | [Auth Core standalone deployment](openspec/changes/auth-service-extraction/tasks.md) | Not implemented; scheduling yields to the identity refactor proposal. Core currently lives in mosaic-core and the Better Auth microservice is the provider |
-| [Commerce Paddle sandbox](openspec/changes/add-commerce-paddle-checkout/tasks.md) | Complete Mosaic's original-order checkout, verified Webhook handling and original-order refund acceptance. |
+| [Unified Checkout API follow-up](openspec/changes/archive/2026-12-29-unify-commerce-checkout-api/tasks.md) | **Archived (21/21).** Core v2 contract, migrations, Core grants, execution selection, headless `CheckoutFlow`, browser adapter, default Shop dialog/standalone page, pure-SDK example, isolated acceptance (5.1–5.2), and shared Dev Paddle Sandbox same-page + restricted-origin hosted handoff verification (5.3) are closed and synced to main specs. Remaining follow-up: extract optional `CheckoutPanel`/`CheckoutDialog` from `order-service/storefront-app` into standalone `@mosaic-base/commerce-ui` package (aligned with `@mosaic-base/auth-ui`). |
+| [Commerce Paddle sandbox](openspec/changes/add-commerce-paddle-checkout/tasks.md) | One-time payment, verified Webhooks, and a partial refund were confirmed on the same Mosaic order. Follow up with a real Sandbox smoke test of the latest tax-inclusive confirmation flow and the remaining reconciliation checks. |
 | [Admin ESMApp mounting](openspec/changes/add-admin-subapp-mount/tasks.md) | Complete catalog-based registration and mode approval. Verify a second independent app, release rollback, versioned assets and retirement of the dedicated proxy. Commerce's default ESMApp entrance passed isolated acceptance |
 | [Platform closed loop](openspec/changes/platform-closed-loop/tasks.md) | Remaining real AI/translation acceptance follows its own list; no stale completion numbers are reused |
 | [Micro-frontend](openspec/changes/micro-frontend/tasks.md) | Evaluate the Admin menu, route ownership and module mount lifecycle after Commerce Admin acceptance. [Follow-up scope](docs/public-build/COMMERCE_ADMIN_ROADMAP.md#后续微前端分析) |
@@ -34,7 +36,7 @@ app on a developer host does not satisfy the public demo or release candidate cr
 - **验收待做（代码已完成，缺真实环境/凭据）**：Application lifecycle MCP 使用验收（代码 21/21 已归档，待构建后在 dev/宣传页/博客统一使用）；Platform closed loop（缺 AI key）、Cloud object storage（缺云账号）、Register-deployment-app（缺 Gitea/GitLab+Coolify）。
 - **短信供应商后置（2026-12-03 决策）**：Twilio 接入已验证（Trial 仅能发预定义模板给 Verified 号，不做业务通道）；国内短信以阿里云为准；Message center 2.6/3.3 等真实验收按需推进。
 - **代码未完成（真开发缺口，需排期开发）**：Deployment control plane（GitHub Provider 8.1 已完成真实验收和清理；GitLab 未写）、Micro-frontend（module loader/sharedPeers 未写）、Identity refactor（`@mosaic-base/auth` 包抽取 3.1/3.2）、Auth Core standalone（未开工）、Invitation-claim-email-proof（未开工）。
-- **deferred / coming-soon（业务未上线，待业务决策）**：partner/marketing businesses（见下方 deferred 节）。Commerce 按上表推进 Paddle 沙箱验收。
+- **deferred / coming-soon（业务未上线，待业务决策）**：partner/marketing businesses（见下方 deferred 节）。Paddle recurring billing follows the one-time Sandbox milestone.
 
 ## Official site handoff
 
@@ -48,6 +50,10 @@ before explicitly transferring any existing registrations. See the
 
 ## Explicitly deferred items and their conditions
 
+- **Independent Mosaic official site delivery** — resume after the Morphix-facing platform is stable.
+  The standalone candidate passed the 28-route bilingual smoke suite, browser search, language
+  switching and mobile checks. Resume with a preview deployment and rollback verification.
+  [Site handoff](examples/mosaic-official-docs/README.md).
 - **Advanced content modeling** — trusted native plugins, generic record relationships, rich text
   fields and independent draft publication for custom models need their own design and acceptance.
   The [content engine closeout](openspec/changes/archive/2026-11-28-unify-content-management-with-payload/tasks.md#后续范围)

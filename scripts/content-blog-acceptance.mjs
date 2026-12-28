@@ -8,16 +8,16 @@ import { resolve, join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { randomBytes, randomUUID, createHmac } from 'node:crypto';
 import { chromium } from 'playwright';
-import { provisionDefaultSite } from './lib/default-site-fixture.mjs';
 import { configureContentBlog } from '../deploy/runtime/content-blog.mjs';
 const root = resolve(import.meta.dirname, '..');
 const require = createRequire(import.meta.url);
 const { createPortal } = require('../packages/portal/dist/server.js');
 const clean = Object.fromEntries(['PATH', 'HOME', 'TMPDIR', 'LANG'].filter(key => process.env[key]).map(key => [key, process.env[key]]));
+const routingSecret = randomBytes(32).toString('hex');
 const portalSecret = randomBytes(32).toString('hex'), previewSecret = randomBytes(32).toString('hex');
 const stage = await mkdtemp(join(root, 'packages/.content-build-acceptance-'));
 const hosts = [], processes = [];
-let browser, mf, token, ingress, logs = '';
+let browser, token, ingress, logs = '';
 async function freePort() {
   const s = createServer().listen(0, '127.0.0.1');
   await once(s, 'listening'); const result = s.address().port; await new Promise(resolve => s.close(resolve)); return result;
@@ -41,7 +41,7 @@ const adminPort = await freePort(), adminOrigin = 'http://127.0.0.1:' + adminPor
 const sitePort = await freePort(), siteOrigin = 'http://127.0.0.1:' + sitePort;
 const core = log(fork(resolve(root, 'examples/shell-consumer/scripts/isolated-core.cjs'), [], {
   cwd: resolve(root, 'packages/core'), env: { ...clean, MOSAIC_INTERNAL_CALL_SECRET: portalSecret, MOSAIC_PREVIEW_SECRET: previewSecret,
-    MOSAIC_PORTAL_PUBLIC_URL: portalOrigin }, stdio: ['ignore', 'pipe', 'pipe', 'ipc'],
+    MOSAIC_PORTAL_PUBLIC_URL: portalOrigin, MOSAIC_PORTAL_ROUTING_SECRET: routingSecret, MOSAIC_ACCEPTANCE_PHASE: 'menu', MOSAIC_SITE_URL: siteOrigin }, stdio: ['ignore', 'pipe', 'pipe', 'ipc'],
 }));
 function coreCommand(action, data) {
   return new Promise((resolve, reject) => {
@@ -76,16 +76,26 @@ try {
   const login = await api('login', 'POST', { account: 'admin', password });
   token = login.accessToken.startsWith('Bearer ') ? login.accessToken : 'Bearer ' + login.accessToken;
   const group = await api('category', 'POST', { name: 'Content Blog', code: category });
-  const { list: messages } = await api('system/i18n/entries?namespace=portal');
+  const { list: messages } = await api('system/i18n/entries?namespace=portal&keyword=blog.searchPlaceholder');
   const searchWord = messages.find(row => row.key === 'blog.searchPlaceholder');
   await api('system/i18n/entries/' + searchWord.id, 'PUT', { expectedRevision: searchWord.rowRevision,
     translations: { 'en-US': 'Find in the fixture blog', 'zh-CN': '在测试博客中搜索' } });
   const site = await api('site'); site.config.publicUrl = portalOrigin;
   await api('site', 'PUT', { config: site.config, expectedRevision: site.revision });
-  const common = { apiUrl, origin: portalOrigin, token, getIdentity: serviceKey => coreCommand('service-identity', { serviceKey }) };
-  const siteSelection = await provisionDefaultSite({ ...common });
-  mf = siteSelection.mf;
-  const blogSelection = await provisionDefaultSite({ ...common, serviceKey: 'zone-content', baseUrl: blogOrigin, browserAssetPrefix: '/content-static', nodeMf: mf });
+  async function selection(serviceKey, baseUrl) {
+    const entry = { key: serviceKey, name: serviceKey, baseUrl, healthPath: '/api/health',
+      entryType: 'none', grants: ['shell-config:read'], enabled: true };
+    const row = (await api('system/services')).find(value => value.key === serviceKey);
+    if (!row) await api('system/services', 'POST', entry);
+    else if (!row.builtin) await api('system/services/' + serviceKey, 'PUT', {
+      ...entry, expectedRevision: row.configurationRevision, expectedServiceId: row.id,
+    });
+    const identity = await coreCommand('service-identity', { serviceKey });
+    return { environment: { MOSAIC_API_URL: apiUrl, MOSAIC_APP_ID: serviceKey,
+      MOSAIC_SERVICE_KEY: serviceKey, MOSAIC_SERVICE_IDENTITY_SECRET: identity.secret } };
+  }
+  const siteSelection = await selection('mosaic-default-site', siteOrigin);
+  const blogSelection = await selection('zone-content', blogOrigin);
 
   async function startSite(pkg, name, port, output, extra) {
     const source = resolve(root, 'packages', pkg), dest = join(stage, name);
@@ -108,7 +118,7 @@ try {
   await startSite('mosaic-admin', 'admin', adminPort, process.env.MOSAIC_ADMIN_ARTIFACT, {
     MOSAIC_API_URL: apiUrl, MOSAIC_ADMIN_PUBLIC_URL: adminOrigin, MOSAIC_PORTAL_PUBLIC_URL: portalOrigin, MOSAIC_PREVIEW_SECRET: previewSecret,
   });
-  ingress = createPortal({ apiBaseUrl: apiUrl, publicUrl: portalOrigin, siteUrl: siteOrigin, zoneTtlMs: 100,
+  ingress = createPortal({ apiBaseUrl: apiUrl, publicUrl: portalOrigin, siteUrl: siteOrigin, zoneTtlMs: 3000, multiDomain: true, routingSecret,
     directoryHeaders: { 'X-Mosaic-Internal-Secret': portalSecret } });
   ingress.listen(portalPort, '127.0.0.1'); await once(ingress, 'listening');
   const request = (path, options) => fetch(portalOrigin + path, options);
@@ -139,7 +149,7 @@ try {
   assert.equal((await install('install')).state, 'ready');
   assert.equal((await install('install')).state, 'ready');
   await until(async () => (await request('/blog')).ok, 'public Blog');
-  assert.match(await request('/blog', { headers: { 'Accept-Language': 'en-US' } }).then(res => res.text()), /No articles found/);
+  assert.match(await request('/blog', { headers: { 'Accept-Language': 'en-US' } }).then(res => res.text()), /No published articles yet/);
   for (const path of ['/docs', '/products', '/use-cases', '/pricing', '/components', '/design-system-demo',
     '/examples/auth-custom-ui', '/examples/oss-components', '/auth-modal-demo', '/debug-login', '/activity', '/activity/api/signup']) {
     assert.equal((await fetch(blogOrigin + path)).status, 404, 'Blog artifact must not serve ' + path);
@@ -173,7 +183,7 @@ try {
   assert.match(zhResponse.headers.get('cache-control'), /no-store/);
   assert.match(await zhResponse.text(), /中文测试文章/);
   const untranslated = await request('/blog/' + withoutTranslation.id, { headers: chinese }).then(res => res.text());
-  assert.match(untranslated, /以下为原文/); assert.match(untranslated, /<article lang="en-US"/);
+  assert.match(untranslated, /以下为原文/); assert.match(untranslated, /<article\b[^>]*\blang="en-US"/);
   const redirect = await request('/blog/needle-original', { headers: english, redirect: 'manual' });
   assert.equal(redirect.status, 307); assert.equal(redirect.headers.get('location'), basePath);
   const assetPath = html.match(/["'](\/content-static\/_next\/static\/[^"']+\.js)["']/)?.[1];
@@ -230,7 +240,7 @@ try {
   await searchPage.waitForURL('**/blog?q=Needle');
   await searchPage.getByRole('link', { name: 'Next', exact: true }).click();
   await searchPage.waitForURL('**/blog?q=Needle&page=2');
-  await searchPage.getByRole('link', { name: 'Needle Original', exact: true }).waitFor();
+  await searchPage.locator('a[href="' + basePath + '"]').getByRole('heading', { name: 'Needle Original', exact: true }).waitFor();
   await searchContext.close();
   console.log('PASS browser: Blog search and paging retain the query');
 
@@ -249,13 +259,81 @@ try {
   console.log('PASS browser: authenticated Admin publishes an article to the Content Blog');
 
   const blogListed = async enabled => {
-    const [page, xml] = await Promise.all(['/', '/sitemap.xml'].map(path => request(path, { headers: english }).then(res => res.text())));
+    const pages = await Promise.all(['/', '/sitemap.xml'].map(path => request(path, { headers: english })));
+    if (!pages.every(response => response.ok)) return false;
+    const [page, xml] = await Promise.all(pages.map(res => res.text()));
     return /<a[^>]*href="\/blog"/.test(page) === enabled && xml.includes(portalOrigin + '/blog') === enabled;
   };
   await until(() => blogListed(true), 'enabled navigation and sitemap', 270);
 
+  const mapped = 'http://blog.localhost:' + portalPort;
+  const publishedDomain = await api('system/portal-domains/publish', 'POST', { expectedVersion: 0, configuration: {
+    origin: mapped, enabled: true, capabilities: ['site', 'assets', 'locale'],
+    defaultApp: { kind: 'page', path: '/', zoneKey: 'zone-content-blog-plain', preferred: true },
+    mounts: [{ kind: 'asset', path: '/content-static', zoneKey: 'zone-content-blog-assets', preservePath: true }],
+  } });
+  const mapping = await browser.newPage({ locale: 'en-US' });
+  await mapping.goto(portalOrigin);
+  await mapping.locator('header a[href="' + mapped + '/"]').first().click();
+  await mapping.waitForURL(mapped + '/');
+  await mapping.goto(mapped + '/' + base.id);
+  await mapping.getByRole('heading', { name: 'Needle Original', exact: true }).waitFor();
+  assert.equal(await mapping.locator('footer a').first().getAttribute('href'), portalOrigin + '/');
+  await mapping.locator('[data-site-brand]').first().click();
+  await mapping.waitForURL(portalOrigin + '/');
+  await mapping.goto(portalOrigin + basePath);
+  assert.equal(mapping.url(), portalOrigin + basePath);
+  await api('system/portal-domains/disable', 'POST', { origin: mapped, expectedVersion: publishedDomain.version });
+  await mapping.goto(portalOrigin);
+  await mapping.locator('header a[href="/blog"]').first().waitFor();
+  assert.equal((await mapping.goto(mapped + '/')).status(), 404);
+  console.log('PASS browser: preferred Blog, brand home, original deep link and domain withdrawal');
+
+  // Register only a local fixture. Inspect the generated URL without contacting the test domain.
+  await admin.goto(adminOrigin + '/');
+  const lab = 'https://library.example.test';
+  await api('system/portal-domains/publish', 'POST', { expectedVersion: 0,
+    configuration: { ...publishedDomain.configuration, origin: lab, defaultApp: {
+      ...publishedDomain.configuration.defaultApp, preferred: false,
+    } },
+  });
+  await admin.goto(adminOrigin + '/services/domains');
+  await admin.getByRole('button', { name:lab, exact:true }).click();
+  const identity = admin.locator('details').filter({ hasText:/站点身份登记|Site identity registration/ });
+  await identity.locator('summary').click();
+  await identity.locator('input[placeholder="client-app"]').fill('client-app');
+  await identity.locator('input[placeholder="default-client"]').fill('default-client');
+  const reg = admin.waitForResponse(reply => reply.url().endsWith('portal-domains/identity'));
+  await identity.getByRole('button', { name:/登记已发布站点|Register published site/ }).click();
+  assert((await reg).ok(), 'site identity registration');
+  await admin.getByText(/client-app · default-client · v2/).waitFor({ state: 'attached' });
+  await identity.locator('summary').click();
+  const withdraw = admin.waitForResponse(reply => reply.url().endsWith('portal-domains/identity'));
+  await identity.getByRole('button', { name:/撤销登记|Withdraw registration/ }).click();
+  assert((await withdraw).ok(), 'withdraw identity');
+  await admin.getByText(/站点身份登记|Site identity registration/).filter({ hasText:/v3/ }).first().waitFor();
+  await admin.getByRole('checkbox',{ name:/全站首选入口|Preferred link/ }).first().check();
+  await admin.getByRole('button',{ name:/预览规则|Preview rules/ }).click();
+  await admin.getByRole('status').filter({ hasText:lab + '/' }).waitFor();
+  const updated = admin.waitForResponse(reply => reply.url().endsWith('portal-domains/publish'));
+  await admin.getByRole('button',{ name:/^发布$|^Publish$/ }).click();
+  assert((await updated).ok(), 'publish navigation');
+  await admin.goto(adminOrigin + '/site/navigation');
+  const row = admin.getByTestId('site-menu-item').filter({ has:admin.locator('option[value="zone-content-blog-plain"]') }).first();
+  await row.getByRole('combobox').selectOption('zone-content-blog-plain');
+  await row.locator('input[id^="site-menu-link-"]').fill('/blog');
+  const saved = admin.waitForResponse(reply => reply.url().endsWith('/api/site/menu') && reply.request().method()==='PUT');
+  await admin.getByRole('button',{name:/保存菜单|Save menu/}).click();
+  assert((await saved).ok(), 'save menu');
+  await mapping.goto(portalOrigin);
+  await mapping.locator('header a[href="' + lab + '/"]').first().waitFor({timeout:9000});
+  await api('system/portal-domains/disable', 'POST', { origin: lab, expectedVersion: 4 });
+  console.log('PASS Admin register/withdraw identity, preview/publish preference, explicit menu binding, SSR destination');
+  await mapping.close();
+  await admin.goto(adminOrigin + '/articles/editor/' + pending.id);
+
   await install('disable');
-  const disabled = await request(basePath); assert.equal(disabled.status, 404);
+  await until(async () => (await request(basePath)).status === 404, 'disabled Blog');
   assert.equal((await request('/en-US/blog/needle-original')).status, 404);
   assert.equal((await request(preview + '?token=' + signed)).status, 404);
   assert.equal((await request(assetPath)).status, 200);
@@ -280,7 +358,6 @@ try {
 } finally {
   await browser?.close();
   if (ingress) { ingress.closeAllConnections(); await new Promise(resolve => ingress.close(resolve)); }
-  await mf?.close();
   for (const child of processes) if (child.exitCode === null) child.kill();
   for (const child of processes) if (child.exitCode === null && child.signalCode === null) await Promise.race([once(child, 'exit'), delay(2500)]);
   await rm(stage, { recursive: true, force: true });

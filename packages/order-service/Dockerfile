@@ -8,8 +8,11 @@ COPY patches ./patches
 COPY packages/content-contract/package.json ./packages/content-contract/
 COPY packages/content-engine/package.json ./packages/content-engine/
 COPY packages/commerce-contract/package.json ./packages/commerce-contract/
+COPY packages/auth-sdk/package.json ./packages/auth-sdk/
+COPY packages/auth-ui/package.json ./packages/auth-ui/
 COPY packages/commerce-web-sdk/package.json ./packages/commerce-web-sdk/
 COPY packages/commerce-provider-paddle/package.json ./packages/commerce-provider-paddle/
+COPY packages/common/package.json ./packages/common/
 COPY packages/database-config/package.json ./packages/database-config/
 COPY packages/permission/package.json ./packages/permission/
 COPY packages/server-sdk/package.json ./packages/server-sdk/
@@ -23,8 +26,11 @@ RUN --mount=type=cache,id=commerce-pnpm,target=/pnpm/store \
 COPY packages/content-contract ./packages/content-contract
 COPY packages/content-engine ./packages/content-engine
 COPY packages/commerce-contract ./packages/commerce-contract
+COPY packages/auth-sdk ./packages/auth-sdk
+COPY packages/auth-ui ./packages/auth-ui
 COPY packages/commerce-web-sdk ./packages/commerce-web-sdk
 COPY packages/commerce-provider-paddle ./packages/commerce-provider-paddle
+COPY packages/common ./packages/common
 COPY packages/database-config ./packages/database-config
 COPY packages/permission ./packages/permission
 COPY packages/server-sdk ./packages/server-sdk
@@ -35,10 +41,12 @@ COPY packages/service-auth-guard ./packages/service-auth-guard
 COPY packages/content-ui/src ./packages/content-ui/src
 COPY packages/order-service ./packages/order-service
 COPY packages/site-kit/src/design-system ./packages/site-kit/src/design-system
-COPY packages/site-kit/src/components/layout/SiteButton.tsx ./packages/site-kit/src/components/layout/SiteButton.tsx
+COPY packages/site-kit/src/components/layout ./packages/site-kit/src/components/layout
+COPY packages/site-kit/src/lib/auth-return-path.ts ./packages/site-kit/src/lib/auth-return-path.ts
+COPY packages/site-kit/src/lib/locale.ts ./packages/site-kit/src/lib/locale.ts
 COPY packages/site-kit/src/components/Logo.tsx ./packages/site-kit/src/components/Logo.tsx
 COPY packages/site-kit/src/lib/utils.ts ./packages/site-kit/src/lib/utils.ts
-COPY packages/site-kit/styles.css ./packages/site-kit/styles.css
+COPY packages/site-kit/styles.css packages/site-kit/auth.css ./packages/site-kit/
 COPY packages/mosaic-admin/src/components/ui ./packages/mosaic-admin/src/components/ui
 COPY packages/mosaic-admin/src/components/editor/metadata-picker-view.tsx ./packages/mosaic-admin/src/components/editor/metadata-picker-view.tsx
 COPY packages/mosaic-admin/src/app/theme.css ./packages/mosaic-admin/src/app/theme.css
@@ -58,6 +66,7 @@ COPY --from=builder /app/packages/content-contract ./packages/content-contract
 COPY --from=builder /app/packages/content-engine ./packages/content-engine
 COPY --from=builder /app/packages/commerce-contract ./packages/commerce-contract
 COPY --from=builder /app/packages/commerce-provider-paddle ./packages/commerce-provider-paddle
+COPY --from=builder /app/packages/common ./packages/common
 COPY --from=builder /app/packages/database-config ./packages/database-config
 COPY --from=builder /app/packages/permission ./packages/permission
 COPY --from=builder /app/packages/server-sdk ./packages/server-sdk

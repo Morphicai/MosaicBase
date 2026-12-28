@@ -24,7 +24,8 @@ export async function proxy(request: NextRequest) {
   if (contentRootNames.some(root => pathname === '/' + root || pathname.startsWith('/' + root + '/'))
       && request.method === 'GET' && request.headers.get('accept') === 'application/vnd.mosaic.content-blog+json') {
     if (!parseContentPath(pathname)) return new NextResponse(null, { status: 404 });
-    const url = request.nextUrl.clone();
+    // Keep the server's unnormalized origin so Next dispatches this rewrite internally.
+    const url = new URL(request.url);
     url.pathname = '/blog-render';
     const headers = new Headers(request.headers);
     headers.delete('x-mosaic-blog-entry');

@@ -72,9 +72,15 @@ export interface ConnectionRef {
     capability?: ProviderCapabilityRef;
 }
 
+export interface ConnectionExecutionOrigin {
+    origin: string;
+    recoveryPath?: string | null;
+}
+
 export interface ProviderConnection extends ConnectionRef {
     accountLabel: string;
     checkoutOrigin: string | null;
+    executionOrigins?: ConnectionExecutionOrigin[] | null;
     salesEnabled: boolean;
 }
 
@@ -137,6 +143,10 @@ export interface ChannelOption {
     price: Money | null;
     /** Supplier catalog amount for display. Checkout still requires a quote. */
     displayPrice?: Money;
+    /** Resolved payable total for the built-in checkout context. Recheck it on purchase. */
+    checkoutPrice?: Money;
+    /** Whether the built-in sandbox checkout can supply its own test billing details. */
+    demoBilling?: boolean;
     label?: string;
 }
 
@@ -159,6 +169,8 @@ export interface ProviderPrice extends Money {
     purchaseType: PurchaseType;
     billingInterval: BillingInterval | "other" | null;
     hasTrial: boolean;
+    /** Declared by the supplier when the catalog price includes tax. */
+    taxInclusive?: true;
 }
 
 export interface ProviderCatalog {
@@ -204,11 +216,22 @@ export interface ProviderQuoteRequest {
     billing: BillingContact;
 }
 
+export type ProviderPricePreviewRequest = Omit<ProviderQuoteRequest, "billing"> & {
+    address: Pick<BillingContact, "countryCode" | "postalCode">;
+};
+
 export interface ProviderCapabilityRef {
     serviceKey: string;
     scope: string;
     capabilityId: string;
     contractMajor: number;
+}
+
+/** Short-lived entry point. The buyer must still authenticate on the checkout origin. */
+export interface CheckoutLink {
+    sessionId: string;
+    url: string;
+    expiresAt: string;
 }
 
 export interface CheckoutSession {
@@ -223,18 +246,258 @@ export interface BrowserCheckoutAction extends CheckoutSession {
     contractMajor: number;
     scope: string;
     context: string;
+    checkoutId?: string;
+    orderNo?: string;
 }
 
 export interface RedirectCheckoutAction extends CheckoutSession {
     type: "redirect";
     url: string;
+    checkoutId?: string;
+    orderNo?: string;
 }
 
 export type FederatedCheckoutAction = BrowserCheckoutAction | RedirectCheckoutAction;
 
-export type CheckoutAction = FederatedCheckoutAction | { type: "paddle"; transactionId: string; clientToken: string;
-    mode: "sandbox" | "live"; origin: string } |
-    { type: "mock"; paymentId: string; expiresAt: string; execution: "manual" | "automatic" };
+export interface PaddleCheckoutAction {
+    type: "paddle";
+    transactionId: string;
+    clientToken: string;
+    mode: "sandbox" | "live";
+    origin: string;
+    paymentId?: string;
+    expiresAt?: string;
+    checkoutId?: string;
+    orderNo?: string;
+}
+
+export interface MockCheckoutAction {
+    type: "mock";
+    paymentId: string;
+    expiresAt: string;
+    execution: "manual" | "automatic";
+    origin?: string;
+    checkoutId?: string;
+    orderNo?: string;
+}
+
+export type CheckoutAction = FederatedCheckoutAction | PaddleCheckoutAction | MockCheckoutAction;
+
+export type CheckoutStartInput =
+    | { kind: "product"; productCode: string; requestId: string }
+    | { kind: "draft"; quoteId: string }
+    | { kind: "order"; orderNo: string };
+
+export type CheckoutKind = CheckoutStartInput["kind"];
+
+export type CheckoutPhase =
+    | "selecting"
+    | "quoted"
+    | "payable"
+    | "reserved"
+    | "awaitingBuyer"
+    | "verifying"
+    | "review"
+    | "failed"
+    | "paid";
+
+export type CheckoutOperation =
+    | "quote"
+    | "confirm"
+    | "handoff"
+    | "pay"
+    | "retry"
+    | "refresh"
+    | "complete"
+    | "cancel";
+
+export type CheckoutExecutionMode = "same_page" | "hosted" | "redirect" | "automatic";
+export type CheckoutPayPreference = "auto" | "hosted";
+
+export type CheckoutUnavailableReason =
+    | "no_execution_path"
+    | "origin_not_approved"
+    | "hosted_unavailable"
+    | "sales_paused"
+    | "environment_disabled"
+    | "currency_unavailable"
+    | "connection_outside_grant";
+
+export type CheckoutErrorCode =
+    | "sign_in"
+    | "forbidden"
+    | "not_found"
+    | "revision_conflict"
+    | "quote_changed"
+    | "checkout_expired"
+    | "channel_unavailable"
+    | "checkout_unavailable"
+    | "conflict"
+    | "invalid_request"
+    | "service_unavailable"
+    | "transport"
+    | "session_changed";
+
+export interface CheckoutChannelOption extends Pick<ChannelOption,
+    "bindingId" | "priceOptionId" | "billingInterval" | "label" | "mode" | "price" | "displayPrice" | "checkoutPrice" | "demoBilling"> {
+    available: boolean;
+    executionModes?: CheckoutExecutionMode[];
+    unavailableReason?: CheckoutUnavailableReason;
+}
+
+export interface CheckoutQuoteView extends QuoteAmounts {
+    quoteId: string;
+    bindingId: string;
+    priceOptionId?: string;
+    mode: PaymentMode;
+    expiresAt: string;
+}
+
+export interface CheckoutPaymentSummary extends Money {
+    paymentId: string;
+    mode: PaymentMode;
+    status: PaymentStatus;
+    executionMode?: CheckoutExecutionMode;
+    retryable?: boolean;
+}
+
+export interface CheckoutOrderSummary extends Money {
+    orderNo: string;
+    status: OrderStatus;
+    verification: "pending" | "confirmed" | "review";
+    paidAt: string | null;
+    payment: CheckoutPaymentSummary | null;
+}
+
+export interface CheckoutReference {
+    checkoutId: string;
+    revision: number;
+    expiresAt: string;
+    allowedOperations: CheckoutOperation[];
+}
+
+export interface RestrictedCheckoutReceipt extends CheckoutReference {
+    restricted: true;
+}
+
+/** Read-only checkout state projection. Never includes executable payment action data. */
+export interface CheckoutSnapshot extends CheckoutReference {
+    restricted?: false;
+    appKey: string;
+    kind: CheckoutKind;
+    phase: CheckoutPhase;
+    expired: boolean;
+    productCode: string;
+    name?: string;
+    channels?: CheckoutChannelOption[];
+    quote?: CheckoutQuoteView | null;
+    order?: CheckoutOrderSummary | null;
+    returnUrl?: string | null;
+    checkoutPath?: string | null;
+    unavailableReason?: CheckoutUnavailableReason | null;
+}
+
+export type CheckoutCreateResult = CheckoutSnapshot | RestrictedCheckoutReceipt;
+
+export function isRestrictedCheckout(value: CheckoutCreateResult): value is RestrictedCheckoutReceipt {
+    return value.restricted === true;
+}
+
+/** Short-lived platform handoff link. Valid before order confirmation and never carries supplier execution data. */
+export interface CheckoutHandoff {
+    type: "handoff";
+    checkoutId: string;
+    revision: number;
+    url: string;
+    origin: string;
+    expiresAt: string;
+}
+
+export interface BoundCheckoutActionBase {
+    checkoutId: string;
+    orderNo: string;
+    paymentId: string;
+    expiresAt: string;
+    origin: string;
+}
+
+export interface HandoffPaymentAction {
+    type: "handoff";
+    checkoutId: string;
+    url: string;
+    origin: string;
+    expiresAt: string;
+    orderNo?: string;
+    paymentId?: string;
+}
+
+export interface ProviderRedirectAction extends BoundCheckoutActionBase {
+    type: "redirect";
+    url: string;
+}
+
+export interface PaddlePaymentAction extends BoundCheckoutActionBase {
+    type: "paddle";
+    transactionId: string;
+    clientToken: string;
+    mode: "sandbox" | "live";
+}
+
+export interface BrowserMfPaymentAction extends BoundCheckoutActionBase {
+    type: "browser-mf";
+    capabilityId: string;
+    contractMajor: number;
+    scope: string;
+    context: string;
+}
+
+export interface ManualMockPaymentAction extends BoundCheckoutActionBase {
+    type: "mock";
+    execution: "manual";
+    cancelable?: boolean;
+}
+
+export type CheckoutPayAction =
+    | HandoffPaymentAction
+    | ProviderRedirectAction
+    | PaddlePaymentAction
+    | BrowserMfPaymentAction
+    | ManualMockPaymentAction;
+
+export interface CheckoutPayResult {
+    snapshot: CheckoutSnapshot;
+    action: CheckoutPayAction | null;
+}
+
+export interface CheckoutQuoteInput {
+    expectedRevision: number;
+    bindingId: string;
+    priceOptionId?: string;
+    locale?: string;
+    currency?: string;
+    billing?: BillingContact;
+    demoBilling?: boolean;
+}
+
+export interface CheckoutConfirmInput {
+    expectedRevision: number;
+    quoteId: string;
+}
+
+export interface CheckoutHandoffInput {
+    expectedRevision: number;
+}
+
+export interface CheckoutPayInput {
+    expectedRevision: number;
+    retryOf?: string;
+    preference?: CheckoutPayPreference;
+}
+
+export interface CheckoutFinishInput {
+    expectedRevision: number;
+    paymentId: string;
+}
 
 export interface ReceiptEvidence extends Money {
     externalTransactionId: string;
@@ -307,6 +570,8 @@ export interface PaymentRequest extends Money {
     externalRef?: string;
     quote?: OrderQuote;
     billing?: BillingContact;
+    /** Hosted checkout page to return to after provider interaction. Return never confirms payment. */
+    checkoutReturnUrl?: string;
     providerCreationStartedAt?: string;
     providerCheckoutIdentity?: { customerId: string; addressId: string };
 }
@@ -339,6 +604,13 @@ export interface PaymentProvider {
     inspectConnection?(connection: ConnectionRef): Promise<ProviderConnectionInspection>;
     validateSales?(connection: ProviderConnection): Promise<void>;
     quote?(request: ProviderQuoteRequest): Promise<QuoteAmounts>;
+    previewPrice?(request: ProviderPricePreviewRequest): Promise<QuoteAmounts>;
+    /** Providers that prepare a bound transaction before a one-time create operation. */
+    preparePayment?(request: PaymentRequest, checkoutUrl: string): Promise<{
+        identity: NonNullable<PaymentRequest["providerCheckoutIdentity"]>;
+        submit(): Promise<PaymentResult>;
+    }>;
+    checkoutAction?(connection: ProviderConnection, result: PaymentResult): CheckoutAction | undefined;
     completeCheckout?(request: PaymentRequest): Promise<PaymentResult>;
     closeCheckout?(request: PaymentRequest): Promise<PaymentResult>;
     refunds?: {
@@ -452,6 +724,13 @@ export interface OrderVerification extends Money {
 }
 
 export type CheckoutConfirmation = OrderVerification & { checkout?: CheckoutAction };
+
+export interface BuyerOrderSummary extends Money {
+    orderNo: string;
+    name: string;
+    status: OrderStatus;
+    createdAt: string;
+}
 
 export interface BillingPeriodView {
     periodId: string;

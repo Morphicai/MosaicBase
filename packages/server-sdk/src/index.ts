@@ -33,6 +33,16 @@ export interface GatewayContext {
     audience: string;
     requestId: string;
     issuedAt: number;
+    site?: SiteRequestContext;
+}
+
+export interface SiteRequestContext {
+    clientId: string; origin: string; prefix: string; realmKey: string; applicationKey: string;
+    appKey: string; resourceKey?: string; resourceKeys?: string[];
+    version: number; method?: string; path?: string; ref?: string;
+    allow?: string[];
+    checkoutKinds?: ("product" | "draft" | "order")[];
+    checkoutDelegation?: { operations: string[]; resourceKeys?: string[] };
 }
 
 /** 校验 Gateway 注入的入口上下文。客户端可伪造 Header，但不能伪造签名。 */
@@ -246,6 +256,24 @@ export class MosaicServerSdk {
         const body = await response.json().catch(() => null) as { code?: number; data?: T } | null;
         if (!response.ok || body?.code !== 200 || !body.data) throw Object.assign(new Error('Shell bootstrap request rejected'), { status: response.status });
         return body.data;
+    }
+
+    /** Consume a short-lived, request-specific reference. Never cache the result. */
+    async getSiteSession(site: SiteRequestContext, method: string, path: string) {
+        if (!site.ref || site.method !== method || site.path !== path || !this.serviceKey) return null;
+        const response = await fetch(this.baseUrl + "/auth/internal-site-session", {
+            method: "POST", redirect: "error", signal: AbortSignal.timeout(this.timeoutMs),
+            headers: { Authorization: "Bearer " + this.getServiceToken("mosaic-internal"),
+                "x-mosaic-audience": "mosaic-internal", "Content-Type": "application/json" },
+            body: JSON.stringify({ ref: site.ref, method, path }),
+        });
+        if (response.status === 401 || response.status === 403) return null;
+        if (!response.ok) throw new Error("Site verification unavailable");
+        const result = await response.json() as { code: number; data?: ClientSessionIdentity & { appKey: string; origin: string } };
+        const user = result.data;
+        return result.code === 200 && user?.origin === site.origin && user?.appKey === site.appKey &&
+            user?.realmKey === site.realmKey && typeof user?.userId === "string" && user.userId
+            ? { userId: user.userId, realmKey: user.realmKey } : null;
     }
 
     /** Resolve the Realm and buyer from a platform access cookie. */

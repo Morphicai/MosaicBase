@@ -1,5 +1,5 @@
 import { createHash, createHmac, timingSafeEqual } from "node:crypto";
-import type { ConnectionRef, Page, ProviderCatalog, ProviderPrice, ProviderProduct, ProviderQuoteRequest,
+import type { ConnectionRef, Page, ProviderCatalog, ProviderPrice, ProviderPricePreviewRequest, ProviderProduct, ProviderQuoteRequest,
     PaymentRequest, PaymentResult, QuoteAmounts, RefundEvidence, RefundRequest } from "@mosaic-base/commerce-contract";
 
 type PaddleTransaction = {
@@ -28,6 +28,7 @@ type PaddlePrice = {
     id: string; product_id: string; name: string | null; description: string; status: PaddleStatus;
     billing_cycle: { interval: string; frequency: number } | null; trial_period: object | null;
     unit_price: { amount: string; currency_code: string };
+    tax_mode?: string;
 };
 type PaddlePreview = {
     currency_code: string;
@@ -343,12 +344,16 @@ export class PaddleCatalog implements ProviderCatalog {
         return { ...page, items: page.items.map(item => this.price(item)) };
     }
 
-    async quote({ connection, price, billing }: ProviderQuoteRequest): Promise<QuoteAmounts> {
+    quote({ connection, price, requestedCurrency, billing }: ProviderQuoteRequest): Promise<QuoteAmounts> {
+        return this.previewPrice({ connection, price, requestedCurrency, address: billing });
+    }
+
+    async previewPrice({ connection, price, address }: ProviderPricePreviewRequest): Promise<QuoteAmounts> {
         const priceId = id(price.externalPriceId, "pri");
         const productId = id(price.externalProductId, "pro");
         const { data } = await this.read<PaddlePreview>(connection, "/transactions/preview", {
             items: [{ price_id: priceId, quantity: 1 }],
-            address: { country_code: billing.countryCode, postal_code: billing.postalCode },
+            address: { country_code: address.countryCode, postal_code: address.postalCode },
         });
         const { totals, line_items: items } = data.details;
         const currency = data.currency_code;
@@ -374,7 +379,7 @@ export class PaddleCatalog implements ProviderCatalog {
             name: data.name ?? data.description, status: status(data.status), amountMinor: money(data.unit_price.amount),
             currency: data.unit_price.currency_code, purchaseType: cycle ? "subscription" : "one_time",
             billingInterval: cycle ? (cycle.interval === "month" && cycle.frequency === 1 ? "month" : "other") : null,
-            hasTrial: data.trial_period !== null };
+            hasTrial: data.trial_period !== null, ...(data.tax_mode === "internal" && { taxInclusive: true }) };
     }
 
     private account(connection: ConnectionRef) {

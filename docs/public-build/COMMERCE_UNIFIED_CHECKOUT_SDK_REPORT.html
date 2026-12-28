@@ -1,0 +1,427 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light">
+<title>Mosaic Base · 统一收银台目标架构与 SDK 设计</title>
+<style>
+  :root {
+    --bg:#f7f7fb; --paper:#fff; --ink:#201936; --body:#403b52; --muted:#625c73;
+    --accent:#5134a8; --lavender:#f0ebff; --line:#dfdaea;
+    --night:#201638; --violet:#d8c8ff; --good:#18584c; --good-bg:#e8f5f0;
+    --mono:ui-monospace,SFMono-Regular,Consolas,monospace;
+    font-family:Inter,-apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",system-ui,sans-serif;
+  }
+  * {box-sizing:border-box}
+  body {margin:0;background:var(--bg);color:var(--body);font-size:16px;line-height:1.72}
+  h1,h2,h3,p {margin:0}
+  h1,h2,h3 {color:var(--ink);line-height:1.22}
+  h1 {font-size:clamp(2.25rem,5.8vw,4.25rem);letter-spacing:-.05em}
+  h2 {font-size:clamp(1.55rem,3.5vw,2.45rem);letter-spacing:-.035em;margin-bottom:.85rem}
+  h3 {font-size:1.13rem;margin-bottom:.65rem}
+  a {color:var(--accent);text-underline-offset:.22em}
+  a:hover {text-decoration-thickness:2px}
+  :focus-visible {outline:3px solid #8657e5;outline-offset:4px}
+  code {font-family:var(--mono);font-size:.87em;overflow-wrap:anywhere;color:var(--ink)}
+  ul,ol {margin:.55rem 0;padding-left:1.45rem}
+  li+li {margin-top:.34rem}
+  .wrap {width:min(1080px,calc(100% - 64px));margin-inline:auto}
+  .hero {background:var(--night);color:#e8e0f9;padding:clamp(2rem,6vw,5rem) 0 2.6rem}
+  .hero h1 {color:white;max-width:13em;margin:.5rem 0 .95rem}
+  .hero p {max-width:44rem;font-size:clamp(1.02rem,2.1vw,1.21rem)}
+  .brand {color:var(--violet);font-size:.82rem;font-weight:750;letter-spacing:.09em}
+  .hero nav {display:flex;flex-wrap:wrap;gap:.45rem 1.4rem;margin-top:1.65rem;padding-top:1rem;border-top:1px solid #5e4d7a}
+  .hero a {color:#f3e9ff;font-size:.9rem}
+  .skip {position:absolute;left:1rem;top:-5rem;background:white;padding:.5rem 1rem}
+  .skip:focus {top:.5rem}
+  main {padding:1.5rem 0 3rem}
+  section {padding:2.2rem 0;border-bottom:1px solid var(--line);scroll-margin-top:.8rem}
+  .lead {max-width:52rem;margin-bottom:1.1rem}
+  .grid {display:grid;gap:.8rem;grid-template-columns:repeat(3,minmax(0,1fr))}
+  .tile {background:var(--paper);border:1px solid var(--line);border-radius:12px;padding:1.05rem 1.15rem}
+  .tile p+p {margin-top:.55rem}
+  .eyebrow {display:block;font-size:.77rem;font-weight:750;color:var(--accent);margin-bottom:.4rem}
+  .tag {display:inline-block;border-radius:5px;padding:.12rem .5rem;font-weight:750;font-size:.77rem;background:var(--lavender);color:var(--accent)}
+  .tag.live {background:var(--good-bg);color:var(--good)}
+  figure {margin:1.15rem 0}
+  figcaption,.refs {font-size:.85rem;color:var(--muted);margin-top:.55rem}
+  .flow {counter-reset:step;list-style:none;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:.9rem;padding:0}
+  .flow li {position:relative;margin:0;border-top:3px solid #7956c4;border-radius:5px 5px 10px 10px;padding:.75rem .85rem;background:var(--lavender)}
+  .flow li:not(:last-child)::after {content:"→";color:var(--accent);position:absolute;right:-.82rem;top:.75rem;font-weight:800}
+  .flow b {display:block;margin-bottom:.25rem;color:var(--ink)}
+  .flow span {display:block;font-size:.89rem}
+  .architecture {background:var(--paper);border:1px solid var(--line);padding:clamp(.8rem,2vw,1.4rem);border-radius:14px}
+  .architecture h3 {margin:.6rem 0 1rem}
+  .lanes,.shells {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.65rem}
+  .lanes.target {grid-template-columns:minmax(0,2fr) minmax(0,1fr)}
+  .lane {display:flex;flex-direction:column;min-width:0}
+  .node {border:1px solid var(--line);padding:.68rem .85rem;border-radius:8px;text-align:center;background:var(--bg);font-size:.91rem;line-height:1.56;overflow-wrap:anywhere}
+  .node b {display:block;color:var(--ink);font-size:1rem;margin-bottom:.1rem}
+  .lane>.node:last-child {flex:1;display:grid;align-content:center}
+  .node.sdk {background:var(--lavender);border-color:#cabbea}
+  .node.server {background:var(--good-bg);border-color:#c4e6dc}
+  .arrow {text-align:center;line-height:1.65;font-weight:750;color:var(--accent)}
+  .architecture figcaption {margin-top:.9rem}
+  .boundary {display:flex;align-items:center;gap:.8rem;margin:.87rem 0;font-size:.8rem;color:var(--muted)}
+  .boundary::before,.boundary::after {content:"";flex:1;border-top:1px dashed #b8afcf}
+  .matrix {font-size:.94rem;margin-top:1rem}
+  .row {display:grid;grid-template-columns:1fr 2.3fr 2.8fr;gap:1rem;padding:.95rem 1rem;border-bottom:1px solid var(--line);background:var(--paper);overflow-wrap:anywhere}
+  .row:first-child {border-radius:10px 10px 0 0;background:var(--lavender);font-weight:700;color:var(--accent)}
+  .row:last-child {border-radius:0 0 10px 10px}
+  .row b {color:var(--ink)}
+  .row>* {min-width:0}
+  .scenario {margin:1.1rem 0}
+  .scenario label {font-size:.9rem;font-weight:650}
+  .scenario select {appearance:auto;display:block;width:100%;min-width:0;background:white;color:var(--ink);font:inherit;margin-top:.3rem;padding:.55rem .4rem;border:1px solid #aaa0be;border-radius:.4rem}
+  .scenario output {display:block;margin-top:1rem;padding:1rem;border-radius:.6rem;background:var(--lavender)}
+  .scenario output strong {display:block;color:var(--accent);font-size:1.07rem;margin-bottom:.4rem}
+  .scenario output span {display:block}
+  .recipe {display:grid;gap:.8rem}
+  .recipe details {background:var(--paper);border:1px solid var(--line);border-radius:12px}
+  .recipe summary {cursor:pointer;padding:.9rem 1.1rem;font-weight:720;color:var(--ink)}
+  .recipe details[open] summary {border-bottom:1px solid var(--line)}
+  .recipe .recipe-body {padding:1rem 1.15rem}
+  .recipe-body p+p {margin-top:.65rem}
+  .aside {background:var(--lavender);border-left:4px solid #7956c4;padding:.85rem 1rem;margin-top:1rem;border-radius:4px 9px 9px 4px}
+  .columns {display:grid;grid-template-columns:1fr 1fr;gap:.8rem}
+  .check {list-style:none;padding:0}
+  .check li {display:grid;grid-template-columns:minmax(7rem,.32fr) 1fr;gap:.85rem;border-bottom:1px solid var(--line);padding:.65rem 0}
+  .check li:last-child {border-bottom:0}
+  .check b {color:var(--ink)}
+  footer {display:flex;justify-content:space-between;gap:.7rem;padding:1rem 0 2rem;color:var(--muted);font-size:.85rem}
+  @media(max-width:730px) {
+    .wrap {width:calc(100% - 38px)}
+    .grid,.columns,.flow,.lanes,.lanes.target {grid-template-columns:1fr}
+    .row {grid-template-columns:1fr;gap:.25rem}
+    .row:first-child {display:none}
+    .row span::before {content:attr(data-label) "　";font-weight:650;color:var(--accent)}
+    .lane+.lane {border-top:1px dashed var(--line);padding-top:.7rem}
+    .node {padding:.55rem}
+    .node b {font-size:.93rem}
+    .shells {gap:.4rem}
+    .flow li:not(:last-child)::after {content:"↓";top:auto;right:50%;bottom:-1.12rem}
+    main {padding-top:.45rem}
+    section {padding:1.65rem 0}
+  }
+  @media(max-width:400px) {.check li {grid-template-columns:1fr;gap:.2rem}}
+  @media print {
+    :root {--bg:#fff}
+    body {font-size:11pt}
+    .wrap {width:100%}
+    .hero {background:white;color:var(--body);padding:.3rem 0}
+    .hero h1,.brand {color:var(--ink)}
+    .hero nav,footer,.skip {display:none}
+    section {padding:1.1rem 0}
+    details,.tile,.flow li,.architecture,.row {break-inside:avoid}
+    details:not([open]) > .recipe-body {display:block!important}
+    details::details-content {content-visibility:visible!important}
+  }
+</style>
+</head>
+<body id="top">
+<a class="skip" href="#content">跳到正文</a>
+<header class="hero">
+  <div class="wrap">
+    <div class="brand">MOSAIC BASE / COMMERCE</div>
+    <h1>统一收银台的目标架构</h1>
+    <p>一笔购买可以换界面、换窗口，仍然沿用同一张订单。让业务掌握交互，让公开 SDK 管理结账步骤，让订单服务决定允许的动作和最终结果。</p>
+    <nav aria-label="报告目录">
+      <a href="#layers">目标架构</a>
+      <a href="#contract">核心契约</a>
+      <a href="#gaps">现状与差距</a>
+      <a href="#experience">场景推演</a>
+      <a href="#engine">防止重复交易</a>
+      <a href="#entry">现有接入</a>
+      <a href="#routing">域名与回单</a>
+      <a href="#window">跨窗核单</a>
+      <a href="#validation">演进与验收</a>
+    </nav>
+  </div>
+</header>
+<main class="wrap" id="content">
+  <section id="layers" aria-labelledby="layers-title">
+    <span class="eyebrow">架构决策 · 一次性购买</span>
+    <h2 id="layers-title">官方收银台也只用公开 SDK</h2>
+    <p class="lead">同一次购买从选价到核单只用一个 Checkout。主站自有业务可单独接入 SDK，无需安装店铺或独立页。需要托管时把同一笔购买交给主站。<a href="../../openspec/changes/archive/2026-12-29-unify-commerce-checkout-api/proposal.md">产品需求</a> · <a href="../../openspec/changes/archive/2026-12-29-unify-commerce-checkout-api/design.md">技术方案与时序图</a></p>
+    <figure class="architecture">
+      <span class="tag">目标设计 · 尚待实施</span>
+      <h3>默认界面和自定义界面使用同一套公开能力</h3>
+      <div class="lanes target">
+        <div class="lane">
+          <div class="shells">
+            <div class="node"><b>默认弹窗</b>打开、关闭、焦点</div>
+            <div class="node"><b>独立页面</b>路由、布局、登录返回</div>
+          </div>
+          <div class="arrow" aria-hidden="true">↓</div>
+          <div class="node"><b>共享收银台面板</b><span>展示支付渠道、报价明细、确认按钮和订单结果</span></div>
+        </div>
+        <div class="lane">
+          <div class="node"><b>业务自定义 UI</b><span>直接使用公开 SDK，自行安排报价、选择、确认和结果展示。无需引入默认面板。</span></div>
+        </div>
+      </div>
+      <div class="arrow" aria-hidden="true">↓</div>
+      <div class="node sdk"><b>Commerce Web SDK · CheckoutFlow</b>提供状态、允许的操作和恢复入口，统一处理报价、确认、付款与查单。普通业务代码无需依赖 UI 框架。</div>
+      <div class="arrow" aria-hidden="true">↓</div>
+      <div class="lanes">
+        <div class="node"><b>统一 Checkout API</b>每个站点用自己的登录态访问同一组相对路径。各界面使用同一个 checkoutId 和状态结构。</div>
+        <div class="node"><b>SDK 浏览器适配 · 按需加载</b>按获准动作调用供应商组件、MF 或跳转。返回后通知流程重新查单。</div>
+      </div>
+      <div class="boundary">服务端</div>
+      <div class="node server"><b>order-service · 所有入口共用</b>确认报价归属与金额，按权限决定下一步，保存订单和付款尝试，核验实收。</div>
+      <div class="arrow" aria-hidden="true">↓</div>
+      <div class="node"><b>供应商服务端适配器</b>按原连接发起、补查、核对通知和退款。可内置于订单服务，也可通过已有 MF 接入。</div>
+      <figcaption>业务站和独立页使用同一组结账操作，订单服务逐次核验权限。浏览器适配器只执行获准动作，返回后触发查单。业务后端也能通过 Server SDK 直接准备交易和核单，服务身份留在后端。</figcaption>
+    </figure>
+    <div class="aside"><strong>验收标准</strong>　移除全部默认 UI，只给业务开发者公开 SDK。在相同身份、站点授权与渠道条件下，业务仍能完成官方界面可完成的每一步，包括中断恢复。</div>
+    <p class="refs"><a href="../../packages/commerce-web-sdk/package.json">Web SDK 当前导出</a> · <a href="../../packages/order-service/src/business/commerce/commerce.controller.ts">三类调用身份</a> · <a href="../../packages/order-service/src/business/commerce/commerce-checkout.service.ts">主域会话校验</a></p>
+  </section>
+
+  <section id="contract" aria-labelledby="contract-title">
+    <span class="tag">建议接口 · 尚未发布</span>
+    <h2 id="contract-title" style="margin-top:.65rem">核心契约是当前状态和允许的下一步</h2>
+    <p class="lead">建议在现有 <code>commerce-web-sdk</code> 里提供 <code>CheckoutFlow</code>。它只记录当前交互进度。重新打开时，SDK 用原标识从服务端恢复。报价、订单、付款尝试仍由订单服务保存。</p>
+    <div class="grid">
+      <article class="tile">
+        <h3>从哪里开始</h3>
+        <p>商品可以选渠道和取价。业务草稿已绑定买家和条款，展示后确认。已有订单直接读状态和续付。</p>
+      </article>
+      <article class="tile">
+        <h3>谁展示</h3>
+        <p>默认弹窗、独立页面或自定义 UI 订阅同一份状态。UI 管布局、文案和输入，按钮按允许的操作显示。</p>
+      </article>
+      <article class="tile">
+        <h3>在哪里付</h3>
+        <p>服务端选择同页执行、移交托管页、前往供应商或等待查证。新窗口和当前页跳转都可以打开同一条托管链接。</p>
+      </article>
+    </div>
+    <h3 style="margin-top:1.45rem">自定义界面需要的最小能力</h3>
+    <ol class="check">
+      <li><b>读取与订阅</b><span><code>snapshot()</code> 和 <code>subscribe()</code> 提供可选渠道、当前报价、有效期、订单、付款状态与允许的操作。服务端在每次写入时重新校验。</span></li>
+      <li><b>选择与报价</b><span><code>quote(input)</code> 接收渠道、价格选项、币种及所需账单参数。选择变化使旧报价失效。只接纳当前选择的结果，防止先发出的请求晚返回后覆盖新价格。</span></li>
+      <li><b>确认建单</b><span><code>confirm(quoteId)</code> 只确认用户已看到的有效报价，按本次购买标识重试。变价时重新展示并请求确认。固定价可以省去单独的报价页面。</span></li>
+      <li><b>执行与恢复</b><span><code>pay()</code> 请求服务端选择下一步，交给可注入的浏览器适配器执行。<code>refresh()</code> 读取权威状态。只有最新尝试明确失败且获准重试，才允许用原付款标识发起重试。</span></li>
+    </ol>
+    <div class="columns">
+      <article class="tile"><h3>购买上下文与链接分开</h3><p>从 <code>buyer.checkout()</code> 发起购买，通过 <code>resumeCheckout(checkoutId)</code> 恢复。仅在需要托管时签发主域链接。订阅和历史查询沿用已有接口。</p></article>
+      <article class="tile"><h3>供应商差异留在适配器</h3><p>付款动作统一携带付款标识、有效期和获准的执行环境。区分移交平台收银台和供应商外跳。已有动作类型可直接复用，只有新增交互方式才扩展浏览器适配器。</p></article>
+    </div>
+    <p class="refs">现状依据见 <a href="../../packages/commerce-contract/src/index.ts">Commerce 契约</a> · <a href="../../packages/commerce-web-sdk/src/index.ts">买家 SDK</a> · <a href="../../packages/commerce-web-sdk/src/browser.ts">浏览器适配</a>。</p>
+  </section>
+
+  <section id="gaps" aria-labelledby="gaps-title">
+    <h2 id="gaps-title">现有系统离目标还差什么</h2>
+    <p class="lead">后端已共用交易引擎，前端仍有两套结账流程。当前 <code>createCheckout()</code> 返回链接、会话 ID 和有效期。开发者还无法用公开 SDK 操作完整的托管会话。</p>
+    <figure class="architecture">
+      <span class="tag live">当前实现</span>
+      <h3>两条前端调用链在订单服务汇合</h3>
+      <div class="lanes">
+        <div class="lane">
+          <div class="node"><b>Shop 内部购买弹窗</b>管理购买请求、恢复、重试和查单</div>
+          <div class="arrow" aria-hidden="true">↓</div>
+          <div class="node sdk"><b>买家 SDK · commerce.buyer</b><span>调用报价、建单、发起付款和查单接口。需要托管时，浏览器转到独立页。</span></div>
+        </div>
+        <div class="lane">
+          <div class="node"><b>独立页 · /checkout/&lt;sessionId&gt;</b>管理渠道、报价、确认、刷新和回单</div>
+          <div class="arrow" aria-hidden="true">↓</div>
+          <div class="node"><b>页面私有的 checkout-api.js</b><span>直接请求主域会话接口，调用 Paddle 适配器、浏览器 MF 或跳转。</span></div>
+        </div>
+      </div>
+      <div class="arrow" aria-hidden="true">↓</div>
+      <div class="node server"><b>共用 order-service</b>两条调用链都使用同一套报价、订单、付款尝试和实收核验逻辑。</div>
+      <figcaption>两边已复用部分表单、金额展示和 MF 浏览器适配器。Shop 还保留了旧 Paddle 订单的专用恢复入口。当前公开的 <code>PaymentSession.open()</code> 不接受直接的 Paddle 动作。</figcaption>
+    </figure>
+    <p class="refs"><a href="../../packages/order-service/storefront-app/src/main.jsx">Shop 下单与查单</a> · <a href="../../packages/order-service/storefront-app/src/runtime.js">买家 SDK 入口</a> · <a href="../../packages/order-service/storefront-app/src/checkout.jsx">独立页流程</a> · <a href="../../packages/order-service/storefront-app/src/CheckoutPanel.jsx">共享结账面板（已替代原 checkout-api.js）</a> · <a href="../../packages/order-service/storefront-app/src/purchase.jsx">已共享的表单</a></p>
+    <div class="matrix" role="table" aria-label="当前实现与目标差距">
+      <div class="row" role="row"><b role="columnheader">能力</b><span role="columnheader">现状</span><span role="columnheader">目标与改动</span></div>
+      <div class="row" role="row"><b role="rowheader">订单与支付</b><span role="cell" data-label="现状">已共用报价、订单、付款尝试、补查与实收确认。</span><span role="cell" data-label="目标">复用现有服务与多供应商接口，保留原订单、原连接和付款证据。</span></div>
+      <div class="row" role="row"><b role="rowheader">流程与 UI</b><span role="cell" data-label="现状">Shop 自管恢复，独立页自行请求会话，两边各维护刷新与错误处理。</span><span role="cell" data-label="目标">一次性购买统一走 Checkout API，SDK 管理恢复，两个官方入口共用面板。</span></div>
+      <div class="row" role="row"><b role="rowheader">建单去重</b><span role="cell" data-label="现状">同一入口可重放。商品直连与托管确认分别生成建单标识。</span><span role="cell" data-label="目标">服务端按同一 Checkout 原子确认，切换界面继续原购买。</span></div>
+      <div class="row" role="row"><b role="rowheader">支付动作</b><span role="cell" data-label="现状">托管移交和供应商跳转都使用 redirect。Paddle 动作缺少其他动作已有的付款标识与到期字段。</span><span role="cell" data-label="目标">适配器统一校验动作与原付款的绑定。业务 UI 无需识别 Paddle、Mock 或 MF。</span></div>
+      <div class="row" role="row"><b role="rowheader">同页执行</b><span role="cell" data-label="现状">开启托管后，新一次性订单固定移交主域。Paddle 连接按单一 checkoutOrigin 校验。</span><span role="cell" data-label="目标">服务端在预留付款时决定并记录执行域。要让同一连接支持多个域，需扩展获准域配置和校验。</span></div>
+      <div class="row" role="row"><b role="rowheader">结果恢复</b><span role="cell" data-label="现状">已有订单可按权限查询。仅持链接的来源站缺少从会话恢复订单的通用接口。</span><span role="cell" data-label="目标">提供限定原买家、应用和来源的会话状态查询。再加新窗口与关窗恢复。</span></div>
+    </div>
+    <p class="refs"><a href="../../packages/order-service/src/business/commerce/commerce-checkout.service.ts">托管移交与授权</a> · <a href="../../packages/order-service/src/business/commerce/commerce-payment.service.ts">付款尝试与入口绑定</a> · <a href="../../packages/order-service/src/business/commerce/paddle-payment.provider.ts">Paddle 动作</a></p>
+  </section>
+
+  <section id="experience" aria-labelledby="experience-title">
+    <span class="tag">方案评审 · 同页优先</span>
+    <h2 id="experience-title" style="margin-top:.65rem">页面体验由业务选择，执行方式由平台校验</h2>
+    <p class="lead">建议将站内弹窗和新窗口分开处理。站内弹窗留在当前页面，适合业务确认及获准的同页付款。新窗口打开独立收银台，仍在收银台域下执行。两种方式都可以从同一份已确认订单继续。</p>
+    <div class="scenario tile">
+      <span class="eyebrow">目标行为演示 · 本地推演，不发起交易</span>
+      <div class="grid">
+        <label>展示方式<select id="surface"><option value="dialog">默认弹窗</option><option value="own">自定义界面</option><option value="page">独立收银台</option></select></label>
+        <label>执行条件<select id="policy"><option value="local">允许同页执行</option><option value="hosted">仅获准主域可执行</option><option value="revoked">发起授权已撤销</option></select></label>
+        <label>交易进度<select id="progress"><option value="ready">已建单，尚未发起付款</option><option value="lost">建单响应丢失</option><option value="pending">已发起，付款结果未知</option><option value="paid">已确认收款</option></select></label>
+      </div>
+      <output id="outcome" for="surface policy progress" aria-live="polite"><strong>在当前页执行</strong><span>通过 SDK 挂载获准的收款组件，按原订单查证结果。</span></output>
+      <p class="refs">假设原连接支持组件支付，主域已获准执行。改变展示方式不会改变买家权限或重置已有付款。</p>
+    </div>
+    <div class="columns">
+      <article class="tile">
+        <h3>业务可以控制的部分</h3>
+        <p>商品展示、报价时机和输入、可用渠道中的选择、确认界面、支付组件挂载位置、失败提示与结果展示。业务自定金额仍通过获准服务准备报价，最终采用服务端确认的条款。</p>
+      </article>
+      <article class="tile">
+        <h3>平台和供应商负责的部分</h3>
+        <p>站点授权、报价校验、付款尝试及入账留在订单服务。Paddle 卡片字段和必要的验证交互由 Paddle Checkout 处理。Paddle 提供当前页弹层和内嵌展示，仍须满足账户与域名规则，并用服务端已建交易打开付款。</p>
+      </article>
+    </div>
+    <div class="aside"><strong>只在付款开始前选执行域。</strong> 服务端核对当前站点、应用、连接、供应商能力和登录态，选定后把执行入口绑定到付款尝试。若业务站无权发起、本次授权已撤销或没有合法执行环境，停止发放动作。托管页也要重新核验买家及原来源。</div>
+    <p class="refs"><a href="../../packages/commerce-web-sdk/src/index.ts">现有分步 SDK</a> · <a href="../../packages/commerce-provider-paddle/src/web.ts">现有 Paddle 浏览器适配器</a> · <a href="https://developer.paddle.com/build/checkout/build-overlay-checkout/">Paddle 同页弹层</a> · <a href="https://developer.paddle.com/build/checkout/build-branded-inline-checkout/">Paddle 内嵌展示</a> · <a href="https://developer.paddle.com/build/transactions/pass-transaction-checkout/">使用已有交易打开 Paddle Checkout</a></p>
+  </section>
+
+  <section id="engine" aria-labelledby="engine-title">
+    <h2 id="engine-title">切换界面时，怎样保证只建一单</h2>
+    <figure>
+      <ol class="flow">
+        <li><b>定位本次购买</b><span>一次购买一个 checkoutId。弹窗、业务页面和独立页都能按权限恢复。</span></li>
+        <li><b>确认订单</b><span>新单按有效报价建单。已有订单沿用接受过的报价与连接。</span></li>
+        <li><b>执行付款</b><span>服务端选定执行环境，预留付款尝试。供应商响应丢失时，查原尝试。</span></li>
+        <li><b>核验原单</b><span>Webhook 和服务端查证归入同一付款记录。核验实收后更新订单。</span></li>
+      </ol>
+      <figcaption>图示为一次性购买的目标流程。requestId 标记一次发起，quoteId 标记买家看到的报价，orderNo 标记订单，paymentId 标记一次付款尝试。托管链接中的 checkoutId 只定位购买。</figcaption>
+    </figure>
+    <div class="aside"><strong>旧接口的反例</strong>　用户点击确认后网络超时，页面又用同一个 <code>requestId</code> 从商品创建托管链接。直连建单使用请求标识，托管商品确认使用 <code>checkout:&lt;sessionId&gt;</code>。如果在托管页再次报价并确认，两条路径可能分别建单。应先从原入口恢复第一次确认的结果。</div>
+    <div class="columns" style="margin-top:1rem">
+      <article class="tile">
+        <h3>同一草稿只能确认一次</h3>
+        <p><code>service.createCheckout(quoteId)</code> 会认领草稿报价。之后应在收银台确认。若业务页面已经确认建单，应使用原 <code>orderNo</code>，原草稿无法再签发一条新结账路径。</p>
+      </article>
+      <article class="tile">
+        <h3>服务端只认领一张订单</h3>
+        <p>确认时在同一事务内核对修订、绑定最新报价、保存唯一订单。多个界面确认同一报价只返回同一张订单，过期或被替换的报价不能产生新订单。</p>
+      </article>
+    </div>
+    <p class="refs"><a href="../../packages/order-service/src/business/commerce/commerce-order.service.ts">建单与重复请求</a> · <a href="../../openspec/specs/commerce-checkout/spec.md">统一收银台规范</a> · <a href="../../packages/order-service/src/business/commerce/commerce-checkout.service.ts">会话与原单衔接</a> · <a href="../../packages/order-service/src/business/commerce/commerce-payment.service.ts">付款执行与查证</a></p>
+  </section>
+
+  <section id="entry" aria-labelledby="entry-title">
+    <span class="eyebrow">当前实现</span>
+    <h2 id="entry-title">按交易已经走到哪一步选入口</h2>
+    <p class="lead">商品、业务草稿和原单决定从哪一步开始。弹窗、独立页和自定义 UI 决定由谁展示。付款能否在当前域执行，取决于服务端授权和渠道能力。</p>
+    <div class="recipe">
+      <details open>
+        <summary>只有商品 · 收银台选渠道</summary>
+        <div class="recipe-body">
+          <p>浏览器调用 <code>buyer.createCheckout({ productCode, requestId })</code>，得到 <code>{ url, sessionId, expiresAt }</code>。收银台在获准连接内选渠道、报价，买家确认后才生成订单。重试使用同一个 <code>requestId</code>。</p>
+        </div>
+      </details>
+      <details open>
+        <summary>已有业务报价 · 收银台确认草稿</summary>
+        <div class="recipe-body">
+          <p>业务后端用 <code>service.prepareTransaction(input)</code> 生成绑定买家、连接和条款的报价，再用 <code>service.createCheckout(quoteId)</code> 获取链接。买家在收银台确认建单，适合自有商品、会员或业务定价，无需 Shop。</p>
+          <p>如果业务页面自己展示和确认草稿，则用 <code>buyer.getTransaction(quoteId)</code> 和 <code>buyer.confirmTransaction(quoteId)</code>，拿到订单号后走原单入口。</p>
+        </div>
+      </details>
+      <details open>
+        <summary>已有订单 · 原单付款或续付</summary>
+        <div class="recipe-body">
+          <p>浏览器调用 <code>buyer.startPayment(orderNo)</code>，再执行 <code>session.open(host, onReturn)</code>。保持已确认的金额与连接。只有原尝试明确失败时，才可用 <code>retryOf</code> 请求重试。</p>
+          <p>内置 Shop 在原页面报价并确认，调用 <code>createOrder({ quoteId, requestId })</code> 后走这条路。业务方也可调用 <code>quote()</code> 自带报价输入。已支付订单直接返回状态，订阅、未开通收银台的应用和已有旧入口的待付尝试仍可走原支付方式。</p>
+        </div>
+      </details>
+    </div>
+    <p class="refs"><a href="../../packages/commerce-web-sdk/src/index.ts">买家 SDK 实现</a> · <a href="../../packages/commerce-server-sdk/src/index.ts">服务端 SDK 实现</a></p>
+  </section>
+
+  <section id="routing" aria-labelledby="routing-title">
+    <span class="eyebrow">当前托管路径</span>
+    <h2 id="routing-title">来源、收银台、回单分别由谁决定</h2>
+    <div class="grid">
+      <article class="tile">
+        <h3>交易来源站</h3>
+        <p>Portal 识别已批准的站点身份、App、Realm、挂载和 API 权限。站点获批的连接范围决定可见和可用的支付渠道。</p>
+        <p>收银台会话记录来源，原单续付时核对同一站点与挂载。</p>
+      </article>
+      <article class="tile">
+        <h3>支付执行地址</h3>
+        <p>服务端按 App 的 <code>publicOrigin + checkoutPath + /{sessionId}</code> 生成。当前 <code>publicOrigin</code> 必须匹配部署的 Portal 主域，管理员为 App 批准路径。</p>
+        <p>共享 Dev 用 <code>https://cms.dev.morphix.app/checkout/&lt;sessionId&gt;</code>。Portal 将 <code>/checkout/*</code> 分发给现有 <code>order-service:/checkout</code>，Paddle 连接的 <code>checkoutOrigin</code> 必须匹配该执行域。</p>
+      </article>
+      <article class="tile">
+        <h3>付款后回单地址</h3>
+        <p>映射 Shop 返回原站的订单深链。自建站可按已批准的挂载和模板生成地址。Server SDK 创建的草稿没有浏览器来源，按 App 的主域配置回单。</p>
+        <p>没有可用回单地址或路由被接管时，买家留在收银台查看结果。托管页的登录使用收银台域和对应 Realm 的会话。</p>
+      </article>
+    </div>
+    <p class="refs"><a href="../../packages/core/src/system/auth/auth-introspect.controller.ts">Core 授权与回单路由</a> · <a href="../../packages/order-service/README.md#unified-checkout-for-one-time-purchases">开通说明</a> · <a href="https://developer.paddle.com/api-reference/checkout-domains/">Paddle Checkout 域名规则</a></p>
+  </section>
+
+  <section id="window" aria-labelledby="window-title">
+    <span class="tag">设计建议 · 新窗口能力尚未提供</span>
+    <h2 id="window-title" style="margin-top:.65rem">进入托管收银台时，原页仍能查证结果</h2>
+    <p class="lead">托管场景使用同一个浏览器助手处理打开、降级与状态刷新。业务提供既有订单或准备好的结账入口。同页收银台也可复用结果查询。</p>
+    <figure>
+      <ol class="flow">
+        <li><b>原页点击支付</b><span>业务确认本次购买意向。SDK 在点击时打开窗口或标签页。</span></li>
+        <li><b>打开获准链接</b><span>使用服务端签发的同一会话。窗口受限时，可引导用同一链接当前页继续。</span></li>
+        <li><b>收银台执行</b><span>独立页处理登录，调用共享面板与 SDK 继续原交易，保留现有回单逻辑。</span></li>
+        <li><b>原页查证</b><span>回到原页或收到完成提示时重新查询。关闭窗口后也能按记录续查。</span></li>
+      </ol>
+      <figcaption>浏览器通常要求新窗口由用户点击直接触发。已经拿到链接时可直接打开，临时创建链接时考虑在点击阶段预开等待页。窗口或标签页的实际形态由浏览器决定。 <a href="https://developer.mozilla.org/en-US/docs/Web/API/Window/open">MDN · Window.open</a></figcaption>
+    </figure>
+    <div class="columns">
+      <article class="tile">
+        <h3>已有订单可直接复用查单</h3>
+        <p>原页持有 <code>orderNo</code>，可调用 <code>buyer.getOrder(orderNo)</code>，业务后台则用服务端 SDK 查证。映射站点还须获准读取该订单接口。</p>
+      </article>
+      <article class="tile">
+        <h3>商品和草稿需要会话查单</h3>
+        <p>来源可按 <code>checkoutId</code> 和读取权限查看本次状态。只允许发起和移交的站点无法获取交易详情，丢失链接时可重放原请求，无需扩大读取权限。</p>
+      </article>
+    </div>
+    <div class="aside"><strong>仅替换 <code>redirect()</code> 会漏掉结果刷新。</strong> 当前 <code>browserCheckoutHost</code> 使用 <code>location.assign</code>，<code>PaymentSession.open()</code> 的跳转分支也不会调用 <code>onReturn</code>。先以原页重新聚焦和有限次查询恢复状态，跨窗消息可作为补充提示。收到消息或检测到关窗后，都通过服务端读取核实结果。采用跨窗消息时，校验发送方窗口、精确 Origin 和会话关联。 <a href="https://developer.mozilla.org/en-US/docs/Web/API/Window/postMessage">MDN · Window.postMessage</a></div>
+    <p class="refs"><a href="../../packages/commerce-web-sdk/src/browser.ts">浏览器 Host</a> · <a href="../../packages/commerce-contract/src/index.ts">CheckoutLink 和支付动作定义</a></p>
+  </section>
+
+  <section id="validation" aria-labelledby="validation-title">
+    <span class="tag live">已有托管流程已联验</span>
+    <h2 id="validation-title" style="margin-top:.65rem">已验证范围与下一轮验收</h2>
+    <p class="lead">共享 Dev <code>tree-6fd8c8efd8de</code> 已验证未登记 Paddle 的来源站经主域收银台完成沙箱付款 <strong>USD 7.00</strong>，Mosaic 原单只记录一次成功付款。回单地址和页面可达已核对，浏览器自动回跳缺少独立的页面确认。本地 Mock 已覆盖三种入口、跨域登录与查证。 <a href="../../openspec/changes/archive/2026-12-27-add-commerce-unified-checkout/tasks.md">已有验收记录</a></p>
+    <h3>建议按依赖顺序迁移</h3>
+    <p>先消除两套建单逻辑，再迁移界面。详细步骤见 <a href="../../openspec/changes/archive/2026-12-29-unify-commerce-checkout-api/tasks.md">实施与验收清单</a>。</p>
+    <ol class="check">
+      <li><b>1 · 统一服务端</b><span>建立统一购买标识、分离页面与操作权限，落地 v2 Checkout API 和同页执行决策。验证新旧入口并发不重复建单。</span></li>
+      <li><b>2 · SDK 与面板</b><span>公开无 UI 的 SDK，Shop 默认弹窗和独立页使用同一面板。以纯 SDK 实现一个自定义页面。三种界面都能从同一个 checkoutId 恢复。已付只显示结果。</span></li>
+      <li><b>3 · 可选新窗口</b><span>在获准读取本次购买的原站验证窗口拦截、关窗、重新聚焦和消息丢失。仅有创建和移交权限的站点可重新取得原链接，无法读取订单详情。</span></li>
+      <li><b>4 · 联验与回滚</b><span>用 Mock 验证执行决策、撤权、未知结果恢复和版本回滚。再用 Paddle Sandbox 验证获准域同页付款、受限来源经主域付款，以及浏览器返回后原页更新。每张订单只应有一笔成功付款。</span></li>
+    </ol>
+    <div class="grid">
+      <article class="tile"><h3>业务开发者</h3><p>选入口、保留业务购买标识、在服务端核单后处理业务结果。</p></article>
+      <article class="tile"><h3>平台开发者</h3><p>维护公共 SDK 和默认界面。服务端负责执行授权、原单续付和实收核验。</p></article>
+      <article class="tile"><h3>管理员</h3><p>批准收银台、来源站连接和读取权限，核对供应商执行域与业务回单路径。</p></article>
+    </div>
+  </section>
+</main>
+<footer class="wrap">
+  <span>2026-12-27 · 目标架构与迁移建议</span>
+  <a href="#top">返回顶部 ↑</a>
+</footer>
+<script>
+  (() => {
+    const field = id => document.getElementById(id)
+    function render() {
+      const page = field('surface').value === 'page'
+      const policy = field('policy').value
+      const progress = field('progress').value
+      function show(title, detail) {
+        const output = field('outcome')
+        output.querySelector('strong').textContent = title
+        output.querySelector('span').textContent = detail
+      }
+      if (policy === 'revoked') return show('停止发放新动作', '当前来源不再获准读取敏感信息或发起付款。已发起的交易由订单服务继续核验。')
+      if (progress === 'lost') return show('先恢复建单结果', '按原 checkoutId 和权限查证，必要时重放原确认请求。不要在另一入口重新购买商品。')
+      if (progress === 'pending') return show('只查原付款尝试', '用原订单和原付款标识查证，等服务端明确结果。即使当前域允许收款，也不能自动换域重付。')
+      if (progress === 'paid') return show('展示已付款结果', '只读取原订单。在获准的返回地址继续业务流程，无需再次打开支付组件。')
+      if (page) return show('在获准主域继续', '独立页用统一 Checkout API 核对买家、来源和原单，通过共享面板执行获准动作。')
+      if (policy === 'hosted') return show('将原单移交主域', 'SDK 打开服务端签发的托管链接。新窗口被拦截时，复用同一条链接在当前页打开。')
+      show('在当前页执行', (field('surface').value === 'own' ? '自定义 UI' : '默认面板') + ' 通过 SDK 挂载获准的收款组件，按原订单查证结果。')
+    }
+    document.querySelectorAll('.scenario select').forEach(select => select.addEventListener('change', render))
+    render()
+  })()
+</script>
+</body>
+</html>

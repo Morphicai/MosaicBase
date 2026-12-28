@@ -1220,6 +1220,9 @@ importers:
       '@mosaic-base/commerce-provider-paddle':
         specifier: workspace:*
         version: link:../commerce-provider-paddle
+      '@mosaic-base/common':
+        specifier: workspace:*
+        version: link:../common
       '@mosaic-base/content-engine':
         specifier: workspace:*
         version: link:../content-engine
@@ -1287,6 +1290,9 @@ importers:
         specifier: ^0.2.41
         version: 0.2.45(better-sqlite3@12.11.1)(ioredis@5.8.2)(mysql2@3.23.4(@types/node@16.18.126))(pg@8.23.0)
     devDependencies:
+      '@mosaic-base/auth-ui':
+        specifier: workspace:*
+        version: link:../auth-ui
       '@mosaic-base/commerce-web-sdk':
         specifier: workspace:*
         version: link:../commerce-web-sdk

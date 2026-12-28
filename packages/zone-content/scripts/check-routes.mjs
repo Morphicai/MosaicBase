@@ -6,7 +6,7 @@ const output = resolve(import.meta.dirname, '..', process.env.MOSAIC_ZONE_CONTEN
 const routes = new Set(Object.values(JSON.parse(await readFile(resolve(output, 'app-path-routes-manifest.json'), 'utf8'))));
 const expected = [
   '/api/health',
-  '/blog', '/blog/[entry]', '/blog-render',
+  '/blog', '/blog/[entry]', '/blog/sitemap.xml', '/blog-render',
   '/news', '/news/[entry]', '/announcements', '/announcements/[entry]',
   '/article', '/article/[categoryId]', '/article/content/[entry]',
   '/[locale]/blog', '/[locale]/blog/[entry]', '/[locale]/preview/[id]',

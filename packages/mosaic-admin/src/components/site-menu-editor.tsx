@@ -10,7 +10,8 @@ import { PublicTextInput } from "@/components/content-reference-field";
 
 type Row = SiteMenuItem & { id: number };
 
-export function SiteMenuEditor({ initial, revision, canWrite, locale, languages }: {
+export function SiteMenuEditor({ initial, revision, canWrite, locale, languages, entries }: {
+    entries: { key: string; pathPattern: string }[];
     initial: SiteMenuItem[];
     revision: number;
     canWrite: boolean;
@@ -93,6 +94,21 @@ export function SiteMenuEditor({ initial, revision, canWrite, locale, languages 
                     </div>
                     <div className="min-w-0 space-y-2">
                         <Label htmlFor={linkId}>{zh ? "链接" : "Link"}</Label>
+                        <select aria-label={zh ? "链接目标" : "Link target"} className="w-full rounded-md border bg-background p-2 text-sm"
+                            value={row.zoneKey ?? ""} disabled={disabled}
+                            onChange={event => {
+                                const zoneKey = event.currentTarget.value || undefined;
+                                const root = entries.find(entry => entry.key === zoneKey)?.pathPattern.replace(/\/\*$/, "");
+                                patch(row.id, { zoneKey, href: row.href || root || "" });
+                            }}>
+                            <option value="">{zh ? "原样打开" : "Literal URL"}</option>
+                            {row.zoneKey && !entries.some(entry => entry.key === row.zoneKey) &&
+                                <option disabled value={row.zoneKey}>{row.zoneKey} · {zh ? "已停用" : "Unavailable"}</option>}
+                            {entries.filter(entry => entry.pathPattern !== "/*").map(entry =>
+                                <option key={entry.key} value={entry.key}>{zh ? "全站入口" : "Preferred entry"} · {entry.pathPattern}</option>)}
+                        </select>
+                        {row.zoneKey && <p className="text-xs text-muted-foreground">{zh ?
+                            "填写主站路径，发布后自动使用该入口的首选域名。" : "Enter the main-site path. The published preference determines its domain."}</p>}
                         <Input id={linkId} value={row.href} maxLength={SITE_MENU_LINK_LIMIT} placeholder="/marketing"
                             disabled={disabled} onChange={event => patch(row.id, { href: event.currentTarget.value })} />
                     </div>

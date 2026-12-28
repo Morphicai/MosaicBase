@@ -27,7 +27,8 @@ export class PublicLocaleController {
     @Put()
     async put(@Body() body: unknown, @Req() request: Request, @Res({ passthrough: true }) response: Response) {
         response.setHeader("Cache-Control", "no-store");
-        const configured = process.env.MOSAIC_PORTAL_PUBLIC_URL || process.env.SITE_PUBLIC_URL || "http://localhost:8086";
+        const configured = request.get("x-mosaic-portal-origin") ||
+            process.env.MOSAIC_PORTAL_PUBLIC_URL || process.env.SITE_PUBLIC_URL || "http://localhost:8086";
         let portal: URL;
         try {
             portal = new URL(configured);

@@ -78,14 +78,18 @@ test("catalog reads use the verified merchant and confine pagination to the conn
         }
         if (parsed.pathname === "/prices") assert.equal(parsed.searchParams.get("product_id"), productId);
         return Response.json({ data: parsed.pathname === "/prices" ? [price] :
-            parsed.pathname === "/prices/" + priceId ? price : { ...item, status: "archived" } });
+            parsed.pathname === "/prices/" + priceId ? { ...price, tax_mode: "internal" } : { ...item, status: "archived" } });
     });
     const page = await catalog.listProducts(demo);
     assert.equal(page.items[0].externalProductId, productId);
     assert.equal((await catalog.listProducts(demo, page.nextCursor)).nextCursor, null);
     assert.equal((await catalog.getProduct(demo, productId)).status, "archived");
-    assert.equal((await catalog.getPrice(demo, priceId)).amountMinor, 800);
-    assert.equal((await catalog.listPrices(demo, productId)).items[0].externalPriceId, priceId);
+    const inclusive = await catalog.getPrice(demo, priceId);
+    assert.equal(inclusive.amountMinor, 800);
+    assert.equal(inclusive.taxInclusive, true);
+    const [unclassified] = (await catalog.listPrices(demo, productId)).items;
+    assert.equal(unclassified.externalPriceId, priceId);
+    assert.equal(unclassified.taxInclusive, undefined);
     await assert.rejects(catalog.listProducts({ ...demo, connectionId: "other-seller" }, page.nextCursor), { kind: "invalid" });
     await assert.rejects(catalog.listPrices(demo, productId, page.nextCursor), { kind: "invalid" });
     assert.equal(calls.filter(call => call.pathname === "/").length, 1);
@@ -105,6 +109,7 @@ test("missing and upstream errors remain distinct and a different seller cannot 
 });
 
 test("quote previews a single bound price and verifies buyer tax and total", async () => {
+    let totals = { subtotal: "800", tax: "160", total: "960", grand_total: "960" };
     const catalog = new PaddleCatalog(() => account, async (url, options) => {
         if (new URL(url).pathname === "/") return Response.json(identity);
         assert.equal(new URL(url).pathname, "/transactions/preview");
@@ -112,13 +117,17 @@ test("quote previews a single bound price and verifies buyer tax and total", asy
         assert.deepEqual(JSON.parse(options.body), { items: [{ price_id: priceId, quantity: 1 }],
             address: { country_code: "FR", postal_code: "75001" } });
         return Response.json({ data: { currency_code: "EUR", details: {
-            totals: { subtotal: "800", tax: "160", total: "960", grand_total: "960", discount: "0", credit: "0", currency_code: "EUR" },
+            totals: { ...totals, discount: "0", credit: "0", currency_code: "EUR" },
             line_items: [{ price_id: priceId, quantity: 1, product: { id: productId } }],
         } } });
     });
     assert.deepEqual(await catalog.quote({ connection: demo, price: { source: "provider", externalPriceId: priceId, externalProductId: productId },
         billing: { email: "buyer@example.com", countryCode: "FR", postalCode: "75001" } }),
         { amountMinor: 960, taxMinor: 160, subtotalMinor: 800, currency: "EUR" });
+    totals = { subtotal: "667", tax: "133", total: "800", grand_total: "800" };
+    assert.deepEqual(await catalog.previewPrice({ connection: demo, price: { source: "provider", externalPriceId: priceId,
+        externalProductId: productId }, address: { countryCode: "FR", postalCode: "75001" } }),
+        { amountMinor: 800, taxMinor: 133, subtotalMinor: 667, currency: "EUR" });
 });
 
 test("web entry only opens the approved transaction on its HTTPS origin", () => {

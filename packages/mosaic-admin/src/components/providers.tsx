@@ -1,7 +1,7 @@
 "use client";
 import { ThemeProvider, useTheme } from "next-themes";
 import { createContext, useContext, useEffect, useMemo } from "react";
-import { ADMIN_THEME_KEY } from "@/lib/core";
+import { ADMIN_THEME_KEY } from "@/lib/admin-theme";
 import type { Dictionary } from "@/lib/dictionary";
 import { interfaceText } from "@/lib/interface-text";
 const InterfaceContext = createContext<{ t: Dictionary; locale: string } | null>(null);

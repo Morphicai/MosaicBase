@@ -1,3 +1,7 @@
+import { createHash } from "node:crypto";
+import { findBestRouteMatch, joinPortalPath, matchShellReservedRoute, normalizePortalOrigin } from "@mosaic-base/common";
+import { PortalDomainService } from "../service-ops/portal-domain.service";
+import { allowedSiteApi, validSiteResource } from "../service-ops/portal-site-identity";
 import { InjectConnection } from "@nestjs/typeorm";
 import type { Connection } from "typeorm";
 import { AuthApplicationEntity } from "../client-auth/entities/auth-application.entity";
@@ -17,6 +21,72 @@ import { ServiceTokenService } from "./service-token.service";
 import { ServiceAuth } from "../../shared/decorators/auth-mode.decorator";
 import { RequireGrant } from "../../shared/decorators/require-grant.decorator";
 import { ServiceGrantGuard } from "../../shared/guards/service-grant.guard";
+
+type CommerceBinding = {
+    applicationKey: string;
+    realmKey: string;
+    publicOrigin: string;
+    shopScope?: string | null;
+    shopPath?: string | null;
+    checkoutPath?: string | null;
+    checkoutReturnPath?: string | null;
+};
+type CommerceSourceOperation =
+    | "pay"
+    | "checkouts"
+    | "v2_create"
+    | "v2_read"
+    | "v2_quote"
+    | "v2_confirm"
+    | "v2_handoff"
+    | "v2_pay"
+    | "v2_refresh"
+    | "v2_complete"
+    | "v2_cancel";
+
+type CommerceCheckout = CommerceBinding & {
+    appKey: string;
+    site?: { origin: string; prefix: string; clientId: string; version?: number } | null;
+    connectionId?: string;
+    sessionId?: string;
+    orderNo?: string;
+    sourceOperation?: CommerceSourceOperation;
+    checkoutKind?: "product" | "draft" | "order";
+    requireHostedPage?: boolean;
+    checkoutReturnBinding?: string | null;
+};
+const namespaceKey = /^[a-z][a-z0-9-]{0,49}$/;
+const identityKey = /^[a-z][a-z0-9-]{0,63}$/;
+const commerceRoot = /^\/[a-z][a-z0-9-]{0,49}$/;
+const uuid = /^[a-f\d]{8}-(?:[a-f\d]{4}-){3}[a-f\d]{12}$/;
+const checkoutProbe = "00000000-0000-4000-8000-000000000000";
+const validSourceOperations = new Set<CommerceSourceOperation>([
+    "pay", "checkouts", "v2_create", "v2_read", "v2_quote", "v2_confirm",
+    "v2_handoff", "v2_pay", "v2_refresh", "v2_complete", "v2_cancel",
+]);
+const validCheckoutKinds = new Set(["product", "draft", "order"]);
+
+function validReturnPath(path: string) {
+    if (typeof path !== "string" || path.length > 255 || !path.startsWith("/") || matchShellReservedRoute(path)) return false;
+    const segments = path.slice(1).split("/");
+    return segments.filter(part => part === "{orderNo}").length === 1 &&
+        segments.every(part => part === "{orderNo}" || /^[a-zA-Z0-9_-]+$/.test(part));
+}
+
+function validBinding(input: CommerceBinding) {
+    if (!input || ![input.applicationKey, input.realmKey].every(value => typeof value === "string" && identityKey.test(value))) return false;
+    const { shopPath, shopScope, checkoutPath, checkoutReturnPath } = input;
+    if ((shopPath == null) !== (shopScope == null)) return false;
+    if (shopScope != null && (typeof shopScope !== "string" || !namespaceKey.test(shopScope))) return false;
+    if ([shopPath, checkoutPath].some(path => path != null && (typeof path !== "string" ||
+        !commerceRoot.test(path) || matchShellReservedRoute(path)))) return false;
+    if (checkoutReturnPath != null && (!checkoutPath || !validReturnPath(checkoutReturnPath) ||
+        checkoutReturnPath.startsWith(checkoutPath + "/"))) return false;
+    const portal = process.env.MOSAIC_PORTAL_PUBLIC_URL || process.env.MOSAIC_AUTH_PUBLIC_ORIGIN;
+    const origin = normalizePortalOrigin(portal);
+    if (!origin || origin !== input.publicOrigin) return false;
+    return !checkoutPath || origin.startsWith("https://") || ["localhost", "127.0.0.1", "[::1]"].includes(new URL(origin).hostname);
+}
 
 /**
  * Token 自省（RFC 7662 的极简子集）。
@@ -52,6 +122,7 @@ export class AuthIntrospectController {
         private readonly serviceTokenService: ServiceTokenService,
         private readonly serviceRegistry: ServiceRegistryService,
         @InjectConnection() private readonly database?: Connection,
+        private readonly domains?: PortalDomainService,
     ) {}
 
     @Post("introspect")
@@ -100,33 +171,177 @@ export class AuthIntrospectController {
         });
     }
 
+    private async commerceIdentity({ applicationKey, realmKey }: CommerceBinding) {
+        const [application, realm] = await Promise.all([
+            this.database!.getRepository(AuthApplicationEntity).findOne({ applicationKey, enabled: true }),
+            this.database!.getRepository(AuthRealmEntity).findOne({ applicationKey, realmKey, enabled: true }),
+        ]);
+        return !!application && application.sessionIssuerRef === "client-session" && !!realm;
+    }
+
+    private async commercePage(path: string, basePath: string, scope: string, suffix: string) {
+        const { entries, zones } = await this.serviceRegistry.portalDirectory();
+        const root = findBestRouteMatch(path, entries);
+        const child = findBestRouteMatch(path + suffix, entries);
+        if (!root || root.viaAsset || !child || child.viaAsset || root.key !== child.key) return false;
+        const zone = zones.get(root.key);
+        if (!zone || zone.row.trustLevel !== "first-party" || zone.target.trustLevel !== "first-party" ||
+            zone.target.key !== "order-service" || zone.basePath !== basePath) return false;
+        const route = this.serviceRegistry.resolvePortalZone(zone, path);
+        return route?.mountRoot === path && (route.scope || path.slice(1)) === scope;
+    }
+
+    /** Bind the approved primary-site destination, not merely its pathname. */
+    private async primaryReturnBinding(origin: string, template: string, orderNo = checkoutProbe) {
+        const path = template.replace("{orderNo}", orderNo);
+        const { entries, zones, byId } = await this.serviceRegistry.portalDirectory();
+        const match = findBestRouteMatch(path, entries);
+        const identity = [origin, template];
+        if (!match) {
+            // An inactive page or legacy gateway scope must never be mistaken for the default site.
+            const rows = [...byId.values()];
+            if (rows.some(row => row.scope === path.split("/")[1])) return;
+            const inactive = rows.filter(row => !row.enabled && row.entryType === "zone" && row.pathPattern)
+                .map(row => ({ key: row.key, pathPattern: row.pathPattern! }));
+            if (findBestRouteMatch(path, inactive)) return;
+            identity.push("default-site");
+        } else {
+            const zone = zones.get(match.key);
+            if (match.viaAsset || !zone || zone.row.trustLevel !== "first-party" || zone.target.trustLevel !== "first-party" ||
+                (zone.target.key === "order-service" && zone.basePath === "/checkout")) return;
+            const owner = zone.row.declarationOwnerId ? byId.get(zone.row.declarationOwnerId) : zone.row;
+            if (!owner?.enabled || owner.trustLevel !== "first-party") return;
+            identity.push(zone.contract, zone.target.baseUrl, String(zone.row.configurationRevision),
+                String(zone.target.configurationRevision), String(owner.configurationRevision));
+        }
+        return createHash("sha256").update(JSON.stringify(identity)).digest("hex");
+    }
+
     @Post("internal-commerce-app-binding")
     @ServiceAuth()
     @RequireGrant("auth:introspect")
     @UseGuards(ServiceGrantGuard)
     async commerceAppBinding(
-        @Body() input: { applicationKey: string; realmKey: string; shopScope: string; shopPath: string; serviceKeys: string[]; publicOrigin: string },
+        @Body() input: CommerceBinding & { serviceKeys: string[] },
         @Req() req: Request & { service?: { key: string } },
     ): Promise<ResultData> {
         if (req.service?.key !== "order-service") throw new ForbiddenException("Commerce service required");
-        const { applicationKey, realmKey, shopScope, shopPath, serviceKeys, publicOrigin } = input ?? {};
-        if (![applicationKey, realmKey, shopScope].every(value => typeof value === "string" && /^[a-z][a-z0-9-]{0,63}$/.test(value)) ||
-            typeof shopPath !== "string" || !/^\/[a-z][a-z0-9-]{0,49}$/.test(shopPath) ||
-            !Array.isArray(serviceKeys) || serviceKeys.length > 100 ||
-            !serviceKeys.every(value => typeof value === "string" && /^[a-z][a-z0-9-]{0,49}$/.test(value))) {
+        if (!validBinding(input) || !Array.isArray(input.serviceKeys) || input.serviceKeys.length > 100 ||
+            !input.serviceKeys.every(value => typeof value === "string" && namespaceKey.test(value))) {
             throw new HttpException("Invalid Commerce binding", HttpStatus.BAD_REQUEST);
         }
-        const [application, realm, zone] = await Promise.all([
-            this.database!.getRepository(AuthApplicationEntity).findOne({ applicationKey, enabled: true }),
-            this.database!.getRepository(AuthRealmEntity).findOne({ applicationKey, realmKey, enabled: true }),
-            this.serviceRegistry.matchZonePage(shopPath),
+        const [valid, shop, checkout, services, checkoutReturnBinding] = await Promise.all([
+            this.commerceIdentity(input),
+            !input.shopPath || this.commercePage(input.shopPath, "/storefront", input.shopScope!, "/orders/" + checkoutProbe),
+            !input.checkoutPath || this.commercePage(input.checkoutPath, "/checkout", input.checkoutPath.slice(1), "/" + checkoutProbe),
+            Promise.all(input.serviceKeys.map(key => this.serviceRegistry.getByKey(key))),
+            input.checkoutReturnPath && this.primaryReturnBinding(input.publicOrigin, input.checkoutReturnPath),
         ]);
-        const portal = process.env.MOSAIC_PORTAL_PUBLIC_URL || process.env.MOSAIC_AUTH_PUBLIC_ORIGIN;
-        const services = await Promise.all(serviceKeys.map(key => this.serviceRegistry.getByKey(key)));
-        return ResultData.ok({ authorized: !!application && application.sessionIssuerRef === "client-session" && !!realm &&
-            !!zone && zone !== "disabled" && zone.serviceKey === "order-service" && zone.basePath === "/storefront" &&
-            zone.mountRoot === shopPath && (zone.scope || shopPath.slice(1)) === shopScope &&
-            !!portal && new URL(portal).origin === publicOrigin && services.every(service => !!service && service.enabled !== false) });
+        const authorized = valid && shop && checkout && (!input.checkoutReturnPath || !!checkoutReturnBinding) &&
+            services.every(service => !!service && service.enabled !== false);
+        return ResultData.ok({ authorized, ...(authorized && checkoutReturnBinding && { checkoutReturnBinding }) });
+    }
+
+    @Post("internal-commerce-checkout-authorization")
+    @ServiceAuth()
+    @RequireGrant("auth:introspect")
+    @UseGuards(ServiceGrantGuard)
+    async commerceCheckoutAuthorization(
+        @Body() input: CommerceCheckout,
+        @Req() req: Request & { service?: { key: string } },
+    ): Promise<ResultData> {
+        if (req.service?.key !== "order-service") throw new ForbiddenException("Commerce service required");
+        const denied = ResultData.ok({ authorized: false });
+        const requireHostedPage = input.requireHostedPage !== false;
+        if (!validBinding(input) || (requireHostedPage && !input.checkoutPath) || typeof input.appKey !== "string" || !namespaceKey.test(input.appKey) ||
+            input.connectionId !== undefined && !validSiteResource(input.connectionId) ||
+            input.sessionId !== undefined && (typeof input.sessionId !== "string" || !uuid.test(input.sessionId)) ||
+            input.orderNo !== undefined && (typeof input.orderNo !== "string" || !uuid.test(input.orderNo)) ||
+            input.sourceOperation !== undefined && !validSourceOperations.has(input.sourceOperation) ||
+            input.checkoutKind !== undefined && !validCheckoutKinds.has(input.checkoutKind)) return denied;
+        const { appKey, checkoutPath, site, orderNo, publicOrigin, shopPath, shopScope, checkoutReturnPath } = input;
+        if (!await this.commerceIdentity(input) ||
+            (requireHostedPage && !await this.commercePage(checkoutPath!, "/checkout", checkoutPath!.slice(1), "/" + (input.sessionId ?? checkoutProbe)))) return denied;
+        const orderPath = "/orders/" + (orderNo ?? checkoutProbe);
+        const query = "?app=" + appKey;
+        if (site != null) return this.siteCheckoutAuthorization(input, site, orderPath, query);
+        const approved = ResultData.ok({ authorized: true });
+        if (!orderNo) return approved;
+        if (checkoutReturnPath) {
+            const binding = await this.primaryReturnBinding(publicOrigin, checkoutReturnPath, orderNo);
+            if (!binding || input.checkoutReturnBinding !== binding) return approved;
+            return ResultData.ok({ authorized: true, returnUrl: publicOrigin + checkoutReturnPath.replace("{orderNo}", orderNo) });
+        }
+        if (!shopPath || !await this.commercePage(shopPath, "/storefront", shopScope!, orderPath)) return approved;
+        return ResultData.ok({ authorized: true, returnUrl: publicOrigin + shopPath + orderPath + query });
+    }
+
+    private async siteCheckoutAuthorization(input: CommerceCheckout, site: NonNullable<CommerceCheckout["site"]>,
+        orderPath: string, query: string) {
+        const denied = ResultData.ok({ authorized: false });
+        if (!site.origin || normalizePortalOrigin(site.origin) !== site.origin || !site.origin.startsWith("https://") ||
+            typeof site.clientId !== "string" || !site.clientId || typeof site.prefix !== "string" ||
+            (site.version !== undefined && (!Number.isInteger(site.version) || site.version < 1))) return denied;
+        const { appKey, shopPath, shopScope, checkoutReturnPath, orderNo } = input;
+        const current = await this.domains!.siteContext(site.origin);
+        const registered = current?.registration;
+        const api = registered?.api;
+        if (!api || registered.clientId !== site.clientId || registered.realmKey !== input.realmKey ||
+            (site.version !== undefined && registered.version !== site.version) ||
+            registered.applicationKey !== input.applicationKey || api.scope !== "commerce" ||
+            api.appKey !== appKey || site.prefix !== api.prefix) return denied;
+        const op = input.sourceOperation ?? "pay";
+        const probeId = input.sessionId ?? checkoutProbe;
+        let method = "POST";
+        let requiredPath: string;
+        if (op === "checkouts") requiredPath = "/api/commerce/v1/apps/" + appKey + "/checkouts";
+        else if (op === "pay") requiredPath = "/api/commerce/v1/apps/" + appKey + orderPath + "/pay";
+        else if (op === "v2_create") requiredPath = "/api/commerce/v2/apps/" + appKey + "/checkouts";
+        else if (op === "v2_read") {
+            method = "GET";
+            requiredPath = "/api/commerce/v2/apps/" + appKey + "/checkouts/" + probeId;
+        } else {
+            const suffix = op.slice(3);
+            requiredPath = "/api/commerce/v2/apps/" + appKey + "/checkouts/" + probeId + "/" + suffix;
+        }
+        if (!allowedSiteApi(api, method, requiredPath)) return denied;
+        if (op === "v2_create" || (op === "v2_handoff" && input.checkoutKind !== undefined)) {
+            const kind = input.checkoutKind ?? "product";
+            const allowedKinds = api.checkoutKinds ?? ["product"];
+            if (!allowedKinds.includes(kind)) return denied;
+        }
+        const resourceKeys = api.resourceKeys ?? (api.resourceKey ? [api.resourceKey] : []);
+        if (!resourceKeys.length || input.connectionId && !resourceKeys.includes(input.connectionId)) return denied;
+        const delegatedOperations = api.checkoutDelegation?.operations ?? [];
+        const delegatedConnections = api.checkoutDelegation?.resourceKeys
+            ? api.checkoutDelegation.resourceKeys.filter(key => resourceKeys.includes(key))
+            : delegatedOperations.length ? [...resourceKeys] : undefined;
+        if (op === "v2_handoff" && (!delegatedOperations.length || !delegatedConnections?.length ||
+            (input.connectionId && !delegatedConnections.includes(input.connectionId)))) return denied;
+
+        const mount = current.mounts.find(item => item.zoneKey === api.zoneKey && item.path === site.prefix);
+        const zone = mount && await this.serviceRegistry.portalZone(api.zoneKey);
+        if (!zone || zone.contract !== mount.contract || (zone.target.key === "order-service" && zone.basePath === "/checkout")) return denied;
+        const shop = zone.target.key === "order-service" && zone.basePath === "/storefront";
+        if (shop && (!shopPath || (mount.targetPrefix ?? mount.path) !== shopPath ||
+            (zone.row.scope || shopPath.slice(1)) !== shopScope)) return denied;
+
+        // A newly added alias or more-specific mount can shadow a return URL without invalidating the source identity.
+        const extra = {
+            ...(delegatedOperations.length ? { delegatedOperations, delegatedConnections } : {}),
+            ...(shop ? { shopMounted: true } : {}),
+        };
+        const approved = ResultData.ok({ authorized: true, resourceKeys, ...extra });
+        if (!orderNo || (!shop && !checkoutReturnPath)) return approved;
+        const suffix = shop ? orderPath : checkoutReturnPath!.replace("{orderNo}", orderNo);
+        const path = joinPortalPath(site.prefix, suffix) + (shop ? query : "");
+        const target = await this.domains!.route(site.origin, path, "GET");
+        if (target.kind !== "zone" || target.mount.zoneKey !== api.zoneKey || target.mount.path !== site.prefix ||
+            target.mount.kind !== "page" || target.mount.contract !== mount.contract ||
+            target.route.serviceKey !== zone.target.key || target.route.basePath !== zone.basePath ||
+            target.originalPrefix !== (mount.targetPrefix ?? mount.path) ||
+            joinPortalPath(target.route.mountRoot, target.route.rest) !== joinPortalPath(target.originalPrefix, suffix)) return approved;
+        return ResultData.ok({ authorized: true, resourceKeys, ...extra, returnUrl: site.origin + path });
     }
 
     private async performIntrospection(

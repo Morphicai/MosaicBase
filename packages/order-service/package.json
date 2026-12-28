@@ -23,6 +23,7 @@
     "@mosaic-base/content-engine": "workspace:*",
     "@mosaic-base/commerce-contract": "workspace:*",
     "@mosaic-base/commerce-provider-paddle": "workspace:*",
+    "@mosaic-base/common": "workspace:*",
     "@mosaic-base/database-config": "workspace:*",
     "@mosaic-base/permission": "workspace:*",
     "@mosaic-base/server-sdk": "workspace:*",
@@ -46,6 +47,7 @@
     "typeorm": "^0.2.41"
   },
   "devDependencies": {
+    "@mosaic-base/auth-ui": "workspace:*",
     "@mosaic-base/commerce-web-sdk": "workspace:*",
     "@nestjs/cli": "^8.2.8",
     "@tailwindcss/postcss": "^4.3.5",

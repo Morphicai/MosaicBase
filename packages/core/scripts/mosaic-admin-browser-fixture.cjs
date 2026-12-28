@@ -74,15 +74,21 @@ async function start(port = 0) {
         row.key.startsWith("audit-") ? originalReconcile(row, options) : {};
     app = module.createNestApplication(undefined, { bodyParser: false });
     app.useLogger(false);
+    const { mountGateway } = requireCore("system/gateway/http-gateway");
+    const { GatewayService } = requireCore("system/gateway/gateway.service");
+    const { SiteLoginService } = requireCore("system/site-login/site-login.service");
+    mountGateway(app.getHttpAdapter().getInstance(), module.get(GatewayService), undefined, module.get(SiteLoginService));
     if (siteMenuAcceptance) {
         const { mountRegistryAssets } = requireCore("system/federation/registry-assets");
         const { CapabilityRegistry } = requireCore("system/federation/capability-registry.service");
         const { CapabilityArtifacts } = requireCore("system/federation/capability-artifacts");
-        mountRegistryAssets(app.getHttpAdapter().getInstance(), module.get(CapabilityRegistry), module.get(CapabilityArtifacts));
+        const { CapabilityIdentity, mfCredentialHeader } = requireCore("system/federation/capability-identity.service");
+        const mfIdentity = module.get(CapabilityIdentity);
+        mountRegistryAssets(app.getHttpAdapter().getInstance(), module.get(CapabilityRegistry), module.get(CapabilityArtifacts), async (request, asset) => {
+            const allowed = new Set(await mfIdentity.consumer(request.headers[mfCredentialHeader]));
+            return asset.capabilities.length > 0 && asset.capabilities.every(id => allowed.has(id));
+        });
     }
-    const { mountGateway } = requireCore("system/gateway/http-gateway");
-    const { GatewayService } = requireCore("system/gateway/gateway.service");
-    mountGateway(app.getHttpAdapter().getInstance(), module.get(GatewayService));
     app.use(require("express").json({ limit: "2mb" }));
     app.use(require("express").urlencoded({ extended: true }));
     app.use(require("cookie-parser")());

@@ -23,6 +23,7 @@ export interface ZoneRouteRow {
     menuTitleReference?: TextReference;
     resolvedMenuTitle?: ResolvedText;
     sortOrder?: number | null;
+    publicHref?: string;
 }
 
 export interface NavItem {
@@ -68,7 +69,7 @@ function selectZoneNav(rows: ReadonlyArray<ZoneRouteRow>, text: UiText, concrete
     const items: Array<{ item: NavItem; order: number; root: string; labelReference?: TextReference; labelKey?: PublicSiteCopyKey }> = [];
     for (const row of rows) {
         const root = namespaceRoot(row.pathPattern);
-        const href = concrete ? concreteZoneEntryPath(row.pathPattern) : root && `/${root}`;
+        const href = row.publicHref ?? (concrete ? concreteZoneEntryPath(row.pathPattern) : root && `/${root}`);
         if (!root || !href || seen.has(href)) continue;
         const key = LABEL_BY_ROOT[root];
         const zone = Object.hasOwn(PUBLIC_CONTENT_ZONES, row.key) ? PUBLIC_CONTENT_ZONES[row.key] : undefined;
@@ -83,7 +84,7 @@ function selectZoneNav(rows: ReadonlyArray<ZoneRouteRow>, text: UiText, concrete
         items.push({
             item: {
                 href, label,
-                ...(publication && href === '/' + publication && { publication }),
+                ...(publication && (row.publicHref || href === '/' + publication) && { publication }),
                 ...(labelLocale && { labelLocale }),
             },
             labelReference: row.menuTitleReference,

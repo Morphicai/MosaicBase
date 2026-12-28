@@ -48,12 +48,26 @@ All three targets use service key `order-service`. Choose an embedded Admin entr
 
 1. In Commerce Admin, select the app and create a product draft. For a local test, create and enable a Mock payment connection under **支付连接**. Open **渠道** on the draft, select that connection, enter a positive price in minor units and publish the product. Use `sample-receipt` for a local receipt or configure an authorized business delivery service.
 2. Open the buyer shop and sign in to the app's Realm. Select a channel returned by the product list, request a quote and show the buyer the subtotal, tax, total, currency and any billing interval. After confirmation, create the order with that `quoteId` and a buyer-generated `requestId`. Keep that pair together when retrying after a lost response. Request and confirm a fresh quote if the original offer expired or the binding changed.
-3. Confirm via `POST /api/commerce/v1/apps/demo/orders/{orderNo}/pay`. Use an empty JSON object for the initial confirmation or to resume an unknown result. For a confirmed failure, submit the failed `paymentId` in `retryOf`. Cookie-based writes use the registered Portal origin. Automatic Mock checkout returns the verified result immediately. Manual checkout returns a `checkout` action for the original payment attempt.
+3. Confirm via `POST /api/commerce/v1/apps/demo/orders/{orderNo}/pay`. Use an empty JSON object for the initial confirmation or to resume an unknown result. For a confirmed failure, submit the failed `paymentId` in `retryOf`. Cookie-based writes use the registered Portal origin. With unified checkout disabled, automatic Mock checkout returns the verified result immediately. Manual checkout returns a `checkout` action for the original payment attempt.
 4. Retrieve the same order in the buyer order API or Admin. The business backend reads `GET /internal/commerce/v1/apps/demo/orders/{orderNo}` using its verified service identity and an explicit `order:verify` grant. The app binding must also include that service key. For an individual attempt, append `/payments/{paymentId}`.
 
 The response includes the Mosaic order number, app, verified buyer identifier, immutable product snapshot, amount in minor units, currency, payment status and mode, and fulfillment status. The sample receipt identifies a simulated fulfillment. The application manages its own customer entitlements.
 
-### Mock checkout modes
+### Unified checkout for one-time purchases
+
+In **Commerce → Application settings**, choose **Set up checkout**, review the application, Realm and primary Portal origin, then approve a path such as `/checkout`. This registers one first-party Page Zone pointing to `order-service:/checkout`. Applications may share the entry. A separate Shop is optional. Portal caches the page directory for 60 seconds by default. Before directing a buyer there, verify that the approved path serves the checkout shell with the expected `mosaic-checkout-path` metadata and that the intended provider connections are ready.
+
+- Existing Shop orders use `startPayment` as before. A new one-time attempt redirects to the checkout page. The page authenticates the buyer before submitting the transaction. Existing direct attempts and subscriptions keep their original flow.
+- For a product, use [the buyer SDK](../commerce-web-sdk/README.md#hosted-checkout). For a business-priced purchase, use [the service SDK](../commerce-server-sdk/README.md#hosted-checkout). Keep the original request ID on retry.
+- A mapped site needs an active site identity, the correct Commerce application and explicit API grants. Approve `POST /v1/apps/:appKey/checkouts` for product selection or the existing order and pay rules for Shop. Limit choices with `resourceKeys` containing connection IDs. The older single `resourceKey` still grants one connection. Configure one form only.
+- A mapped Shop returns to its original order page. A custom application can register a receipt path such as `/billing/orders/{orderNo}`. This path is relative to the primary origin or the custom site's approved mount. The application supplies the receipt page. If the target changes, checkout keeps the verified status on screen. Never accept a client-supplied return URL.
+- A session starts with a 15-minute lifetime. A confirmed quote retains its original five-minute payment window. Once that window closes the buyer can check the original order but cannot initiate another payment from an expired quote. Only verified server-side evidence marks the order paid.
+
+Use `MOSAIC_COMMERCE_TEST_PROVIDER=mf MOSAIC_COMMERCE_TEST_UNIFIED_CHECKOUT=true` with the isolated browser test below. Build the buyer and service SDKs and the independent Mock image first.
+
+For the cross-site case, run `MOSAIC_SITE_LOGIN_CHECKOUT=true node scripts/site-login-acceptance.mjs` from the repository root after building Core, Portal, Default Site, Order Service and the browser SDKs. An isolated HTTPS business site outside the Portal's parent domain signs in via OIDC, selects an authorized payment option and verifies the original order on its return page. The script uses a temporary database and local Mock payments.
+
+### Direct Mock checkout modes
 
 | Compose setting | Behavior |
 | --- | --- |
@@ -66,9 +80,15 @@ Set `MOSAIC_COMMERCE_MOCK_WEBHOOK_SECRET` only for local signed notification tes
 
 ### Buyer request bodies
 
-Request `POST /api/commerce/v1/apps/demo/products/{productCode}/quotes` using the `bindingId` from `GET /api/commerce/v1/apps/demo/products`. A supplier-priced channel needs a `billing` object with `email`, `countryCode` and, where applicable, `postalCode`. Prices shown in the shop are previews. The quote includes `quoteId`, `expiresAt`, `subtotalMinor`, `taxMinor`, `amountMinor` and `currency`.
+Request `POST /api/commerce/v1/apps/demo/products/{productCode}/quotes` using the `bindingId` from `GET /api/commerce/v1/apps/demo/products`. Custom storefronts send a `billing` object with `email`, `countryCode` and, where applicable, `postalCode` for supplier-priced channels. The built-in shop requests `demoBilling: true` for one-time Paddle Sandbox purchases. The service uses the test address `US 10001` and a synthetic email scoped to the signed-in buyer. Send either `billing` or `demoBilling` for this channel. The quote includes `quoteId`, `expiresAt`, `subtotalMinor`, `taxMinor`, `amountMinor` and `currency`.
 
-For example, a supplier-priced quote can return the following amounts. The catalog can list the channel with `price: null` until the buyer supplies billing information.
+For example, a supplier-priced quote can return the following amounts. The catalog exposes the supplier base price as `displayPrice` and uses `price: null` for channels requiring a provider quote.
+
+The built-in shop opens the purchase dialog when a buyer clicks **Buy**. It shows the current quote and creates an order when the buyer selects **Confirm purchase**. Product cards can display the configured Mosaic `price` or a resolved `checkoutPrice`. Paddle supplies the latter for explicitly tax-inclusive Sandbox prices after previewing the demo address. Manage the tax mode on the Paddle Price.
+
+Custom storefronts choose when to call `buyer.quote(productCode, input)`. The exported `BuyerQuoteInput` accepts the channel binding, price option, language, requested currency, and billing details. The server resolves and validates the resulting amount. A business backend that sets a contract or membership price can prepare a transaction through the Internal API with the `commerce:transaction:prepare` and `commerce:transaction:price` grants. The buyer SDK can read the prepared transaction and confirm it with the existing transaction methods.
+
+**My orders** uses `buyer.listOrders({ cursor, limit })` to list the signed-in buyer's orders for the current Commerce App, newest first. Results contain the order number, purchased name, creation time, payment status and amount with currency. To open the original order, pass its number to `buyer.getOrder(orderNo)`.
 
 ```json
 {
@@ -112,6 +132,8 @@ Provide the non-secret connection metadata via `MOSAIC_COMMERCE_PADDLE_CONNECTIO
 Use the same app, connection ID and environment in **支付连接**. The service checks the authenticated seller and environment before saving the connection. In **渠道**, read the supplier catalog, select an existing product and price, and use **核对商品和价格** to refresh the current terms. Register a new connection ID for a different seller or environment. [Mosaic secrets management](../../openspec/specs/secrets-management/spec.md) · [Paddle API identity](https://developer.paddle.com/api-reference/api-root/get-api-root/)
 
 For one-time Sandbox checkout, configure the Commerce shop origin and a sandbox Paddle.js `clientToken` on this deployment connection. Add `webhookSecretEnv` with the value `COMMERCE_PADDLE_SANDBOX_WEBHOOK_SECRET` and project the corresponding Admin sandbox secret through `MOSAIC_COMMERCE_PADDLE_SANDBOX_WEBHOOK_SECRET_REF`. Enable platform delivery to `/api/commerce/v1/webhooks/paddle/{appKey}/{connectionId}` for `transaction.created`, `transaction.paid`, `transaction.completed`, `transaction.canceled` and `adjustment.updated`. The runtime key needs checkout settings and saved payment method read access. Use an isolated Sandbox buyer with no saved payment methods and keep that account feature disabled for this flow. Keep the channel paused until its checkout and signed delivery are verified. [Paddle follow-up](../../openspec/changes/add-commerce-paddle-checkout/tasks.md)
+
+Approve the exact hostname that serves Paddle Checkout in **Settings → Website approval**. With unified checkout enabled, set the Paddle connection’s `checkoutOrigin` to the primary HTTPS Portal origin. The originating application sends the buyer to that page. Direct Shop checkout still requires approval on its own host. Keep the existing default payment link. Check the configured domain in the correct Paddle environment before acceptance. [Paddle checkout domains](https://developer.paddle.com/api-reference/checkout-domains/)
 
 ### Business delivery and refunds
 
@@ -197,10 +219,77 @@ Set `MOSAIC_COMMERCE_TEST_PROVIDER=mf` to verify the independent reference provi
 
 ### Commerce applications and markets
 
-In **Commerce → App settings**, open **Storefront setup** for an existing Commerce App or select **Enable application** to create one. A super administrator with service catalog and Commerce write access can confirm the Portal path (default `/shop`) and select a registered client-session Mosaic App and buyer Realm. **Approve and enable** registers or reuses a Page Zone forwarding to the order service at `/storefront` and saves the App binding. Portal route discovery may take up to a minute. Use **Configure** for operating permissions, markets and the new sales switch. New Commerce Apps start with sales paused.
+In **Commerce → App settings**, open **Storefront setup** for an existing Commerce App or select **Enable application** to create one. A super administrator with service catalog and Commerce write access can confirm the Portal path (default `/shop`) and select a registered client-session Mosaic App and buyer Realm. **Approve and enable** registers or reuses a Page Zone forwarding to the order service at `/storefront` and saves the App binding. Portal route discovery may take up to a minute. In Service management, the store appears under Commerce as a page entry with its own enable control. The order service carries the health and declaration checks. Use **Configure** for operating permissions, markets and the new sales switch. New Commerce Apps start with sales paused.
 
 Administrators can also register a Page Zone in Service management and bind it in Commerce with `order-service:application:write`. Commerce verifies the approved route and identity configuration before saving. `COMMERCE_APPS` initializes missing rows at startup. Subsequent edits use the stored App configuration.
 
 The product editor accepts localized names and descriptions for the App's configured languages. A quote retains the selected display text. The channel editor supports one legacy price or multiple price options. A Commerce price stores currency and an integer amount in minor units. A supplier option stores external references and resolves the amount when Commerce requests a quote. The order list can filter and summarize order amounts by currency.
 
 For isolated multi-App Mock runs, set `MOSAIC_COMMERCE_MOCK_APPS` to the permitted comma-separated App keys. The market acceptance mode `MOSAIC_COMMERCE_TEST_APP_MARKETS=true` loads `demo,market` and exercises two storefronts.
+
+### Unified checkout records, idempotency, and rollback
+
+One-time purchases share a single `op_biz_checkout` record (`checkoutId` = `sessionId`) across direct SDK calls, the built-in Shop dialog, and the optional hosted checkout page.
+
+- **Record states and projection**: Checkout phases (`selecting`, `quoted`, `payable`, `reserved`, `awaitingBuyer`, `verifying`, `review`, `failed`, `paid`) are derived from `op_biz_checkout`, `op_biz_quote`, `op_biz_order`, and `op_biz_payment`. No parallel payment ledger is maintained. `revision` increments on quote selection, order claim, and handoff persistence.
+- **Idempotency keys**:
+  - `product`: keyed by `requestKey = sha256([appKey, realmKey, userId, "product", undefined, requestId])` and `orderRequestHash = sha256(requestId)` (matching `op_biz_order.request_id`). Legacy direct order creation and unified product checkouts converge on the same `checkoutId` and `orderNo`.
+  - `draft`: keyed by `sha256([appKey, realmKey, userId, "draft", serviceKey, quoteId])` and serialized via `op_biz_quote.checkout_session_id`. Once claimed by a Checkout or confirmed into an order, the same quote cannot be consumed by another path.
+  - `order`: resolves existing `op_biz_checkout` by `orderNo` (attaching once for legacy orders created prior to unified Checkout).
+- **Historical dual-record conflict handling**: If pre-upgrade traffic left both an `op_biz_order` (by `orderRequestHash`) and an `op_biz_checkout` (by `requestKey`, `orderRequestHash = NULL`) pointing to different `orderNo` values, new checkout actions are rejected with `409 Conflict` while read-only order verification and reconciliation remain available.
+- **Per-App switch and rollback**: Each `op_biz_commerce_app` stores `legacyOneTimeEnabled` (default `true` after migration 19). Roll out v2 per App, verify single-order/single-payment evidence, and disable `legacyOneTimeEnabled` only after all callers on that App use v2. To roll back safely: re-enable `legacyOneTimeEnabled` or disable same-page execution policy, keep migration 19 columns/indexes and existing transaction rows intact, and continue verifying in-flight payments on their originally bound `checkout_entry` without downgrading the schema while new records exist.
+
+### Administrator setup examples (SDK-only primary app and handoff-only site)
+
+1. **Primary-origin trading App with no official pages**:
+   - In **Commerce → App settings**, click **Enable SDK-only trading** (or call `POST /api/workspaces/order-service/storefront-setup` with `tradingOnly: true`, `appKey`, `applicationKey`, `realmKey`, `expectedRevision: 0`, `approved: true`).
+   - No Page Zone (`/shop/*` or `/checkout/*`) is provisioned; `salesEnabled` starts `false`.
+   - Add a payment connection and explicitly configure its approved HTTPS `executionOrigins` (including `recoveryPath`, e.g. `/billing/orders/{orderNo}`, when using Paddle same-page checkout without official pages) via `PUT /admin/commerce/v1/apps/{appKey}/provider-connections/{connectionId}/execution-origins`.
+   - Run readiness checks and enable sales. Buyers on the primary origin execute purchases via `/api/commerce/v2/apps/{appKey}/checkouts` directly in-page.
+2. **Handoff-only mapped site (strict least privilege)**:
+   - Approve the hosted checkout page on the primary origin (`checkoutPath`, e.g. `/checkout`).
+   - In Portal domain identity registration for the mapped site, grant ONLY create + handoff (and optionally single-checkout read), bind `checkoutKinds: ["product"]`, and declare explicit `checkoutDelegation`:
+
+```json
+{
+  "zoneKey": "partner-site-zone",
+  "appKey": "demo",
+  "scope": "commerce",
+  "prefix": "/store",
+  "resourceKeys": ["paddle-sandbox"],
+  "allow": [
+    "POST /v2/apps/:appKey/checkouts",
+    "POST /v2/apps/:appKey/checkouts/:checkoutId/handoff"
+  ],
+  "checkoutKinds": ["product"],
+  "checkoutDelegation": {
+    "operations": ["quote", "confirm", "pay", "retry", "refresh"],
+    "resourceKeys": ["paddle-sandbox"]
+  }
+}
+```
+
+   - Effective scope check: the mapped site can start a product Checkout and obtain a short-lived primary-origin handoff link, but cannot pass `kind: "draft"` or `kind: "order"`, cannot read `GET /v1/apps/:appKey/orders`, and never receives supplier payment execution payloads. On the primary origin, the hosted page can perform only the intersection of `checkoutDelegation.operations` and primary permissions across the intersection of `checkoutDelegation.resourceKeys`, current site grants, and active connections.
+
+### Unified Checkout API (v2) examples
+
+All one-time buyer surfaces (custom SDK pages, Shop dialog, and optional hosted checkout page) call the same relative routes under `/api/commerce/v2/apps/{appKey}/checkouts`:
+
+```http
+POST /api/commerce/v2/apps/demo/checkouts
+{"kind":"product","productCode":"pro-pass","requestId":"req-2026-001"}
+
+POST /api/commerce/v2/apps/demo/checkouts/{checkoutId}/quote
+{"expectedRevision":1,"bindingId":"<bindingId>","currency":"USD"}
+
+POST /api/commerce/v2/apps/demo/checkouts/{checkoutId}/confirm
+{"expectedRevision":2,"quoteId":"<quoteId>"}
+
+POST /api/commerce/v2/apps/demo/checkouts/{checkoutId}/pay
+{"expectedRevision":3,"preference":"auto"}
+
+POST /api/commerce/v2/apps/demo/checkouts/{checkoutId}/refresh
+{}
+```
+
+For a mapped site that delegates execution to the primary origin, call `POST /api/commerce/v2/apps/{appKey}/checkouts/{checkoutId}/handoff` with `{"expectedRevision":1}` to receive a short-lived `{ type: "handoff", checkoutId, revision, url, origin, expiresAt }` link.

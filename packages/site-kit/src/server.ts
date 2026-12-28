@@ -9,5 +9,6 @@ export * from './lib/cms-text';
 export * from './lib/site-chrome';
 export * from './lib/sitemap';
 export * from './lib/robots';
-export { fetchZoneNav, fetchZoneEntryPaths, fetchSiteMenu } from './lib/zone-nav';
+export { fetchZoneNav, fetchZoneEntryPaths, fetchSiteMenu, fetchSiteHome } from './lib/zone-nav';
+export { readPortalMount } from './lib/portal-mount';
 export { navItemsFromZoneRoutes, type NavItem, type ZoneRouteRow } from './lib/nav';

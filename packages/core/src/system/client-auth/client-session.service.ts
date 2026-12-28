@@ -22,6 +22,7 @@ export interface ClientSessionTokens {
     refreshToken: string;
     expiresIn: number;
     sessionId: string;
+    centerId?: string;
 }
 
 export interface VerifiedClientSession {
@@ -96,7 +97,7 @@ export class ClientSessionService {
         return { realm, connection };
     }
 
-    async issueFor(user: ClientUserEntity, realm: AuthRealmEntity, connectionId: string, authMethod: string, providerLeaseExpiresAt?: Date, authenticatedAt?: Date, refreshVersions?: { connection: number; binding: number; integration: number }, providerSecurity?: ProviderAccountSecurity): Promise<ClientSessionTokens> {
+    async issueFor(user: ClientUserEntity, realm: AuthRealmEntity, connectionId: string, authMethod: string, providerLeaseExpiresAt?: Date, authenticatedAt?: Date, refreshVersions?: { connection: number; binding: number; integration: number }, providerSecurity?: ProviderAccountSecurity, existingCenter?: string | null): Promise<ClientSessionTokens> {
         const domain = await this.domains.findOne({ where: { identityDomainId: realm.identityDomainId, enabled: true } });
         const connection = await this.connections.findOne({ where: { connectionId } });
         const binding = await this.bindings.findOne({ where: { realmId: realm.realmId, connectionId } });
@@ -138,7 +139,41 @@ export class ClientSessionService {
         const claims = { sub: user.userId, username: user.username, type: "client_user", realm: realm.realmKey, sid };
         const accessToken = this.jwt.sign(claims, this.signOptions(accessSeconds, "client"));
         const refreshToken = this.jwt.sign({ ...claims, token_use: "refresh" }, this.signOptions(refreshSeconds, "refresh"));
-        return { accessToken, refreshToken, expiresIn: accessSeconds, sessionId: sid };
+        const tokens: ClientSessionTokens = { accessToken, refreshToken, expiresIn: accessSeconds, sessionId: sid };
+        // Only fresh authentication can establish a center session. Never upgrade a legacy refresh cookie.
+        if (this.siteLoginEnabled() && (!refreshVersions || existingCenter)) {
+            const centerId = existingCenter || randomUUID();
+            if (await this.state.isSessionRevoked("center:" + centerId)) throw new UnauthorizedException();
+            await this.state.updateTransaction("center:" + centerId, { sid, userId: user.userId, realmKey: realm.realmKey }, refreshSeconds);
+            await this.state.updateTransaction("center-sid:" + sid, { centerId }, refreshSeconds);
+            if (await this.state.isSessionRevoked("center:" + centerId)) {
+                await this.revoke(sid);
+                throw new UnauthorizedException();
+            }
+            tokens.centerId = centerId;
+        }
+        return tokens;
+    }
+
+    siteLoginEnabled() {
+        return !!process.env.MOSAIC_PORTAL_ROUTING_SECRET && process.env.MOSAIC_PORTAL_PUBLIC_URL?.startsWith("https://") &&
+            !this.config.get("COOKIE_DOMAIN");
+    }
+
+    async centerSession(id?: string) {
+        if (!this.siteLoginEnabled() || !id || !/^[a-f0-9-]{36}$/.test(id) || await this.state.isSessionRevoked("center:" + id)) return null;
+        const row = await this.state.getTransaction<{ sid: string; userId: string; realmKey: string }>("center:" + id);
+        return row && this.verifyStrict(row.sid, row.userId, row.realmKey, "client");
+    }
+
+    async revokeCenter(id: string) {
+        if (!this.siteLoginEnabled() || !/^[a-f0-9-]{36}$/.test(id)) return;
+        // Rotation may have revoked the old SID without publishing its successor yet.
+        // Block the entire chain first, even if there is temporarily no active SID.
+        const ttl = readDuration(this.config.get("CLIENT_USER_REFRESH_EXPIRES_IN"), DEFAULT_REFRESH_SECONDS);
+        await this.state.revokeSession("center:" + id, Math.max(ttl, DEFAULT_REFRESH_SECONDS));
+        const current = await this.state.getTransaction<{ sid: string }>("center:" + id);
+        if (current) await this.revoke(current.sid);
     }
 
     /** Rotate only a valid, active refresh session and preserve its Realm/Connection. */
@@ -156,9 +191,13 @@ export class ClientSessionService {
             const realm = await this.realms.findOne({ where: { realmId: session.realmId, realmKey: payload.realm, enabled: true } });
             const binding = await this.bindings.findOne({ where: { realmId: session.realmId, connectionId: session.connectionId } });
             if (!realm || !binding) return null;
+            const previous = this.siteLoginEnabled() ?
+                await this.state.getTransaction<{ centerId: string }>("center-sid:" + payload.sid) : null;
+            if (previous && (!await this.state.claimTransaction("rotate:" + payload.sid, 300) ||
+                await this.state.isSessionRevoked("center:" + previous.centerId))) return null;
             await this.revoke(payload.sid);
             const lease = typeof session.metadata?.providerLeaseExpiresAt === "string" ? new Date(session.metadata.providerLeaseExpiresAt) : undefined;
-            return this.issueFor(active.user, realm, session.connectionId, session.authMethod, lease, session.authenticatedAt, session.metadata.sourceVersions as any, session.metadata.accountSecurity as any);
+            return await this.issueFor(active.user, realm, session.connectionId, session.authMethod, lease, session.authenticatedAt, session.metadata.sourceVersions as any, session.metadata.accountSecurity as any, previous?.centerId);
         } catch {
             return null;
         }
@@ -191,6 +230,10 @@ export class ClientSessionService {
 
     private async verifyStrict(sid: string, userId: string, realmKey: string, audience: string): Promise<VerifiedClientSession | null> {
         if (await this.state.isSessionRevoked(sid)) return null;
+        if (this.siteLoginEnabled()) {
+            const parent = await this.state.getTransaction<{ centerId: string }>("center-sid:" + sid);
+            if (parent && await this.state.isSessionRevoked("center:" + parent.centerId)) return null;
+        }
         const session = await this.sessions.findOne({ where: { sid, userId, status: AuthSessionStatus.ACTIVE } });
         if (!session || session.expiresAt.getTime() <= Date.now()) return null;
         const realm = await this.realms.findOne({ where: { realmId: session.realmId, realmKey, enabled: true } });

@@ -40,6 +40,14 @@ The browser MF exports `createAuthShellHost({realmKey, start, onReady, onPending
 
 Retired clients reject requests and ignore late results. Their state/config accessors reject after disposal. Cross-tab messages carry only invalidation, never user identity or credentials.
 
+## Site session restoration
+
+On an approved portal site, call `await auth.restoreSession()` in the browser to reuse an existing same-site center session. The SDK checks the local session first and updates the usual auth state when the site establishes a session. The address bar stays on the current page. `getUser()` reads the local session only.
+
+Set `restoreSiteSession` on Site Kit's `SiteRuntime` to enable the same behavior at startup. Custom apps can call it before a protected action. If the action requires sign-in and the result has no user, let the user invoke `auth.signInAtSite(returnTo)`. Pass a local path supported by the site's approved mount. This starts the standard OIDC flow, including for sites on different registrable domains.
+
+Site logout stops background restoration until interactive sign-in succeeds. The target site's own session determines access to protected requests. Initial server rendering can precede browser restoration.
+
 
 ## Adapter forms and challenge progress
 

@@ -1,16 +1,18 @@
 import type { Metadata } from 'next';
+import { headers } from 'next/headers';
 import { ArrowRight } from 'lucide-react';
 import { BRAND_NAME } from '@mosaic-base/brand';
 import type { DynamicContentSDK, PublishedPromotion } from '@mosaic-base/client-sdk';
-import { apiBaseUrl, fetchZoneNav, publicSiteText, withPublicSdk } from '@mosaic-base/site-kit/server';
+import { apiBaseUrl, fetchZoneNav, publicSiteText, readPortalMount, withPublicSdk } from '@mosaic-base/site-kit/server';
 import { uiText } from '@mosaic-base/site-kit';
-import { AppLink, ArticleCover, OssImage, SiteButton as Button, SiteText } from '@mosaic-base/site-kit/ui';
+import { AppLink, ArticleCover, OssImage, RichTextContent, SiteButton as Button, SiteText } from '@mosaic-base/site-kit/ui';
 import { readHomePublications } from '../lib/home-publications';
 import { getSitePresentation } from '../lib/request-locale';
 import { homeCopyPreviewApi, homeCopyPreviewClient } from '../lib/home-copy-preview';
 
-export function generateMetadata(): Metadata {
-  return { alternates: { canonical: '/' } };
+export async function generateMetadata(): Promise<Metadata> {
+  const mount = readPortalMount(await headers());
+  return { alternates: { canonical: mount ? mount.origin + '/' : '/' } };
 }
 
 async function readHomeBlocks(language?: string) {
@@ -52,12 +54,13 @@ export default async function HomePage() {
   const { site, language, preference } = await getSitePresentation();
   const copy = await publicSiteText(language);
   const locale = preference.supportedLocales.includes(preference.locale) ? preference.locale : undefined;
-  const navRequest = fetchZoneNav(uiText(language), copy, language).catch(() => []);
+  const mount = readPortalMount(await headers());
+  const navRequest = fetchZoneNav(uiText(language), copy, language, mount?.origin).catch(() => []);
   const [blocks, nav, promotion, latest] = await Promise.all([
     readHomeBlocks(locale).catch(() => null),
     navRequest,
     readPromotion(locale).catch(() => undefined),
-    navRequest.then(entries => readHomePublications(entries, language)),
+    navRequest.then(entries => readHomePublications(entries, language, mount?.origin ?? site?.publicUrl)),
   ]);
   const entries = nav.filter(item => item.href !== '/');
   const primaryEntry = entries.find(item => item.publication === 'article') ?? entries[0];
@@ -101,11 +104,11 @@ export default async function HomePage() {
     {promotion === undefined && <HomeNotice title={copy['home.promotionUnavailable']} retry={copy['site.retry']} />}
     {promotion && <section className="home-section home-promotion" lang={promotion.language} dir="auto">
       <h2>{promotion.title}</h2>
-      <div className="rich-text-content max-w-2xl" dangerouslySetInnerHTML={{ __html: promotion.body }} />
+      <RichTextContent className="max-w-2xl" content={promotion.body} />
       {promotion.actionHref && promotion.actionLabel && <Button asChild variant="outline"><AppLink href={promotion.actionHref}>{promotion.actionLabel}</AppLink></Button>}
     </section>}
     {blocks?.introHtml && <section className="home-section">
-      <div className="rich-text-content max-w-3xl" dangerouslySetInnerHTML={{ __html: blocks.introHtml }} />
+      <RichTextContent className="max-w-3xl" content={blocks.introHtml} />
     </section>}
     {blocks && blocks.highlights.length > 0 && <div className="home-section grid grid-cols-1 gap-x-10 gap-y-6 sm:grid-cols-2">
       {blocks.highlights.map((item, index) => <section key={index}>

@@ -176,7 +176,8 @@ export async function handleApi(request: Request, route: string): Promise<Respon
     if (route === "workbench/summary" && method === "GET") return json(await core("system/workbench/summary", token));
     if (route === "services" || route.startsWith("services/") || route.startsWith("service-applications/") ||
         route === "application-declarations" || route.startsWith("application-declarations/") ||
-        route.startsWith("mf/") || route === "events") return await serviceManagement(request, route, user, token!, publicOrigin());
+        route.startsWith("mf/") || route === "events" || route === "portal-domains" ||
+        route.startsWith("portal-domains/")) return await serviceManagement(request, route, user, token!, publicOrigin());
     if (route.startsWith("auth/")) return await authManagement(request, route, user, token!, publicOrigin());
     if (route === "storage" || route.startsWith("storage/")) return await storageManagement(request, route, user, token!, publicOrigin());
     if (route.startsWith("messaging/")) return await messagingManagement(request, route, user, token!, publicOrigin());

@@ -92,3 +92,7 @@ node scripts/mf-registry-image-acceptance.mjs
 The [registry image acceptance](../../docs/MF_REGISTRY.md#verify-locally) verifies the standalone renderer with real Core and Portal containers, full-page Auth and callback. The source acceptance covers the independent deployment blog while this renderer is stopped. Both suites create temporary data and leave the experience environment untouched.
 
 `check:doc-examples` compiles the [retained documentation examples](../../examples/mosaic-official-docs/src/components/docs/examples.ts). The real-read check needs an isolated API URL plus the application's service identity. The default site has no `/docs` route; the independent [official site](https://github.com/Morphicai/mosaic-site) maintains the public documents and runnable examples.
+
+独立 React 宿主可通过 Vite 等打包器从 `@mosaic-base/site-kit/chrome` 按需使用 `SiteHeaderView` 和 `SiteFooterView`，并注入自己的链接组件。Next 宿主可使用已接好站内导航的 `SiteHeader` 和 `SiteFooter`。
+
+工作区内用 Vite 消费这些组件时，将链接的 CommonJS 工作区包纳入 `build.commonjsOptions.include`，可参考店铺的 [Vite 配置](../order-service/storefront-app/vite.config.mjs)。页面加载 `@mosaic-base/site-kit/styles.css`，并让 Tailwind 扫描实际使用的组件。

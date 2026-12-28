@@ -33,6 +33,15 @@ try {
     { id: 'captcha', type: 'custom', label: 'Local captcha', renderer: 'custom.captcha', secret: true, required: true },
   ] } }] };
   const render = props => renderToStaticMarkup(React.createElement(AuthProvider, { client: null, realmKey, initialConfig: config, initialState: { status: 'anonymous', user: null, realmKey } }, React.createElement(AuthPanel, props)));
+  const authenticated = { status: 'authenticated', user: { userId: 'fixture-user', username: 'legacy-user' }, realmKey };
+  function renderSignedIn(props) {
+    return renderToStaticMarkup(React.createElement(AuthProvider, { client: null, realmKey, initialConfig: config, initialState: authenticated },
+      React.createElement(AuthPanel, props)));
+  }
+  assert.match(renderSignedIn({}), /Signed in as legacy-user/);
+  assert.doesNotMatch(renderSignedIn({}), /type="password"/);
+  assert.doesNotMatch(renderSignedIn({ requireFreshSignIn: true }), /Signed in as legacy-user/);
+  assert.match(renderSignedIn({ requireFreshSignIn: true }), /role="tabpanel"/);
   const unsupported = render({});
   assert.match(unsupported, /No local renderer is registered/); assert.doesNotMatch(unsupported, /<script|<iframe/);
   assert.match(unsupported, /Use the tenant configured for your account/); assert.match(unsupported, /aria-describedby="[^"]+-field-tenant-help"/);

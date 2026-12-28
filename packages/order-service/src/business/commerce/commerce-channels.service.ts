@@ -1,15 +1,17 @@
 import { BadRequestException, ConflictException, ForbiddenException, HttpStatus, Injectable, NotFoundException, ServiceUnavailableException } from "@nestjs/common";
 import { createHash, randomUUID } from "node:crypto";
 import { isBillingInterval, isMoney, supportsSubscriptions } from "@mosaic-base/commerce-contract";
-import type { BillingContact, Buyer, ChannelOption, ChannelPricing, PaymentMode, ProductTerms, ProviderPrice } from "@mosaic-base/commerce-contract";
+import type { BillingContact, Buyer, ChannelOption, ChannelPricing, ConnectionExecutionOrigin, Money, PaymentMode, ProductTerms, ProviderPrice } from "@mosaic-base/commerce-contract";
+import { matchShellReservedRoute } from "@mosaic-base/common/dist/utils/route-pattern";
 import { EntityManager } from "typeorm";
 import { PaymentProviderRegistry } from "../order/services/payment-provider-registry.service";
 import { CommerceDatabase, isUniqueViolation } from "./commerce.database";
 import { currencyAllowed, localizedProduct, quotedProductTerms } from "./commerce-markets";
 import { validateCommerceExtensions } from "./commerce-extensions";
 import { CommerceBuyerError } from "./commerce-buyer-error";
-import type { ChannelBindingDto, CreateConnectionDto, CreateQuoteDto, PrepareTransactionDto } from "./commerce.dto";
-import { CommerceAppRecord, CommerceChannelBinding, CommerceProduct, CommerceProviderConnection, CommerceQuote } from "./commerce.entity";
+import type { ChannelBindingDto, CreateConnectionDto, CreateQuoteDto, PrepareTransactionDto, UpdateConnectionExecutionOriginsDto } from "./commerce.dto";
+import { CommerceAppAudit, CommerceAppRecord, CommerceChannelBinding, CommerceProduct, CommerceProviderConnection, CommerceQuote } from "./commerce.entity";
+import { effectiveConnectionOrigins } from "./commerce-checkout-claim";
 
 export async function requireConnection(manager: EntityManager, appKey: string, connectionId: string) {
     const connection = await manager.findOne(CommerceProviderConnection, { appKey, connectionId });
@@ -45,10 +47,73 @@ type ValidatedOption = NonNullable<CommerceChannelBinding["priceOptions"]>[numbe
 type OptionCheck = { status: "verified" | "mismatch" | "unavailable"; remote: Awaited<ReturnType<CommerceChannelsService["checkPrice"]>> | null };
 
 type SaleChannel = { option: ChannelOption; binding: CommerceChannelBinding; connection: CommerceProviderConnection };
+const demoAddress = { countryCode: "US", postalCode: "10001" } as const;
+
+function supportsDemoBilling(product: Pick<ProductTerms, "purchaseType">, connection: CommerceProviderConnection,
+    billingInterval: ProductTerms["billingInterval"]) {
+    return !connection.capability && connection.providerCode === "paddle" && connection.mode === "sandbox" &&
+        product.purchaseType === "one_time" && !billingInterval;
+}
+
+function isExternalRedirectConnection(
+    connection: Pick<CommerceProviderConnection, "providerCode" | "capability" | "mode">,
+    provider: { preparePayment?: unknown } | null,
+): boolean {
+    return connection.providerCode !== "paddle" && !connection.capability && connection.mode !== "mock" && !provider?.preparePayment;
+}
+
+function validRecoveryPath(path: string): boolean {
+    if (typeof path !== "string" || !path.length || path.length > 255 || !path.startsWith("/") || path.startsWith("//") ||
+        path.includes("?") || path.includes("#") || path.includes("..") || matchShellReservedRoute(path)) {
+        return false;
+    }
+    const segments = path.slice(1).split("/");
+    let orderCount = 0;
+    let checkoutCount = 0;
+    for (const part of segments) {
+        if (part === "{orderNo}") {
+            orderCount += 1;
+        } else if (part === "{checkoutId}") {
+            checkoutCount += 1;
+        } else if (!/^[a-zA-Z0-9_-]+$/.test(part)) {
+            return false;
+        }
+    }
+    return orderCount <= 1 && checkoutCount <= 1;
+}
+
+export function normalizeExecutionOrigins(entries: ConnectionExecutionOrigin[]): ConnectionExecutionOrigin[] {
+    const seen = new Set<string>();
+    const normalized: ConnectionExecutionOrigin[] = [];
+    for (const entry of entries) {
+        let parsed: URL;
+        try {
+            parsed = new URL(entry.origin);
+        } catch {
+            throw new BadRequestException("Execution origin must be an exact HTTPS origin");
+        }
+        if (parsed.protocol !== "https:" || parsed.origin !== entry.origin || parsed.username || parsed.password ||
+            entry.origin.includes("*")) {
+            throw new BadRequestException("Execution origin must be an exact HTTPS origin without wildcards");
+        }
+        if (seen.has(parsed.origin)) {
+            throw new BadRequestException("Duplicate execution origin");
+        }
+        seen.add(parsed.origin);
+        const recoveryPath = entry.recoveryPath?.trim() || null;
+        if (recoveryPath !== null && !validRecoveryPath(recoveryPath)) {
+            throw new BadRequestException("Invalid execution recovery path");
+        }
+        normalized.push({ origin: parsed.origin, ...(recoveryPath ? { recoveryPath } : {}) });
+    }
+    return normalized;
+}
 
 @Injectable()
 export class CommerceChannelsService {
-    private readonly displayPrices = new Map<string, { revision: string; expiresAt: number; result: Promise<OptionCheck> }>();
+    private readonly displayPrices = new Map<string, { revision: string; expiresAt: number;
+        result: Promise<OptionCheck & { checkoutPrice?: Money }>;
+        settled?: OptionCheck & { checkoutPrice?: Money } }>();
 
     constructor(private readonly db: CommerceDatabase, private readonly providers: PaymentProviderRegistry) {}
 
@@ -83,15 +148,24 @@ export class CommerceChannelsService {
     }
 
     async createConnection(appKey: string, input: CreateConnectionDto) {
+        const executionOrigins = input.executionOrigins !== undefined ? normalizeExecutionOrigins(input.executionOrigins) : null;
+        const checkoutOrigin = input.checkoutOrigin ?? executionOrigins?.[0]?.origin ?? null;
         const connection: CommerceProviderConnection = { ...input, appKey, accountLabel: input.accountLabel.trim(),
-            checkoutOrigin: input.checkoutOrigin ?? null, salesRevision: 0 };
-        if (!connection.accountLabel || (connection.checkoutOrigin && new URL(connection.checkoutOrigin).origin !== connection.checkoutOrigin)) {
+            checkoutOrigin, executionOrigins, salesRevision: 0 };
+        if (!connection.accountLabel || (connection.checkoutOrigin && (
+            !connection.checkoutOrigin.startsWith("https://") ||
+            connection.checkoutOrigin.includes("*") ||
+            new URL(connection.checkoutOrigin).origin !== connection.checkoutOrigin))) {
             throw new BadRequestException("Connection needs an account label and an exact HTTPS checkout origin");
         }
         if (connection.capability && (!connection.accountId || !canSellInEnvironment(connection.mode) || connection.salesEnabled)) {
             throw new BadRequestException("A dynamic connection must start paused with a merchant in this environment");
         }
         const provider = await this.providerFor(connection);
+        if (executionOrigins && checkoutOrigin && !isExternalRedirectConnection(connection, provider) &&
+            !executionOrigins.some(item => item.origin === checkoutOrigin)) {
+            throw new BadRequestException("Primary checkoutOrigin must be listed in executionOrigins");
+        }
         if (provider.inspectConnection) {
             const result = await provider.inspectConnection(connection);
             if (connection.capability && result.accountId !== connection.accountId) throw new ConflictException("Provider merchant does not match");
@@ -127,6 +201,47 @@ export class CommerceChannelsService {
         return { ...connection, salesEnabled, salesCheck, salesRevision };
     }
 
+    async setExecutionOrigins(appKey: string, connectionId: string, input: UpdateConnectionExecutionOriginsDto, actor: string) {
+        const normalized = normalizeExecutionOrigins(input.executionOrigins);
+        const connection = await this.db.read(manager => requireConnection(manager, appKey, connectionId));
+        if (input.expectedSalesRevision !== undefined && connection.salesRevision !== input.expectedSalesRevision) {
+            throw new ConflictException("Connection settings changed. Refresh and retry");
+        }
+        const provider = await Promise.resolve().then(() => this.providers.forConnection(connection)).catch(() => null);
+        const preservesExternalRedirectOrigin = Boolean(connection.checkoutOrigin && isExternalRedirectConnection(connection, provider));
+        const checkoutOrigin = preservesExternalRedirectOrigin ? connection.checkoutOrigin : (normalized[0]?.origin ?? null);
+        const candidate: CommerceProviderConnection = {
+            ...connection,
+            executionOrigins: normalized,
+            checkoutOrigin,
+        };
+        if (connection.salesEnabled) {
+            await this.validateSales(candidate);
+        }
+        const nextRevision = connection.salesRevision + 1;
+        await this.db.transaction(async manager => {
+            const updated = await manager.update(CommerceProviderConnection,
+                { appKey, connectionId, salesRevision: connection.salesRevision },
+                { executionOrigins: normalized, checkoutOrigin, salesRevision: nextRevision });
+            if (!updated.affected) throw new ConflictException("Connection settings changed. Refresh and retry");
+            await manager.insert(CommerceAppAudit, {
+                id: randomUUID(),
+                appKey,
+                actor,
+                createdAt: new Date().toISOString(),
+                configuration: {
+                    connectionId,
+                    providerCode: connection.providerCode,
+                    mode: connection.mode,
+                    checkoutOrigin,
+                    executionOrigins: normalized,
+                    salesRevision: nextRevision,
+                } as unknown as CommerceAppRecord,
+            });
+        });
+        return { ...candidate, salesRevision: nextRevision };
+    }
+
     async checkConnection(appKey: string, connectionId: string) {
         const connection = await this.db.read(manager => requireConnection(manager, appKey, connectionId));
         const salesCheck = await this.checkSales(connection);
@@ -140,7 +255,7 @@ export class CommerceChannelsService {
         const connection = await this.db.read(manager => requireConnection(manager, appKey, connectionId));
         const provider = await Promise.resolve().then(() => this.providerFor(connection)).catch(() => null);
         const release = await Promise.resolve().then(() => this.providers.release(connection)).catch(() => ({ selected: null, loaded: null }));
-        return { ...connection, release,
+        return { ...connection, effectiveExecutionOrigins: effectiveConnectionOrigins(connection), release,
             capabilities: provider ? { catalog: !!provider.catalog, checkout: typeof provider.pay === "function",
                 query: typeof provider.query === "function", refunds: !!provider.refunds, subscriptions: supportsSubscriptions(provider),
                 priceSources: provider.priceSources ?? [] } : null };
@@ -392,10 +507,16 @@ export class CommerceChannelsService {
         if (pricing.source === "mosaic") {
             return this.optionStatus(pricing, await this.checkOption(product, connection, plan), app) === "verified" ? option : undefined;
         }
+        const supplierOption = { ...option, demoBilling: supportsDemoBilling(product, connection, plan.billingInterval) };
         const revision = `${binding.version}:${product.version}:${connection.salesRevision}`;
         let cached = this.displayPrices.get(bindingId);
         if (!cached || cached.revision !== revision || cached.expiresAt <= Date.now()) {
-            cached = { revision, expiresAt: Date.now() + 30_000, result: this.checkOption(product, connection, plan) };
+            const entry: { revision: string; expiresAt: number; result: Promise<OptionCheck & { checkoutPrice?: Money }>;
+                settled?: OptionCheck & { checkoutPrice?: Money } } = {
+                revision, expiresAt: Date.now() + 30_000, result: this.checkDisplayPrice(product, connection, plan),
+            };
+            void entry.result.then(resolved => { entry.settled = resolved; }, () => undefined);
+            cached = entry;
             if (this.displayPrices.size >= 256 && !this.displayPrices.has(bindingId)) {
                 this.displayPrices.delete(this.displayPrices.keys().next().value!);
             }
@@ -403,22 +524,98 @@ export class CommerceChannelsService {
         }
         const check = await cached.result;
         const status = this.optionStatus(pricing, check, app);
-        if (status === "unavailable") return option;
+        if (status === "unavailable") return supplierOption;
         if (status !== "verified" || !check.remote) return undefined;
         const { amountMinor, currency } = check.remote.price;
-        return { ...option, displayPrice: { amountMinor, currency } };
+        const { checkoutPrice } = check;
+        return { ...supplierOption, displayPrice: { amountMinor, currency },
+            ...(checkoutPrice && currencyAllowed(app, checkoutPrice.currency) && { checkoutPrice }) };
     }
 
-    async createQuote(appKey: string, productCode: string, buyer: Buyer, input: CreateQuoteDto) {
+    /** Cold-cache read-only channel projection for GET Checkout. Never invokes supplier catalog or previewPrice. */
+    async listCheckoutChannelsCached(
+        appKey: string,
+        productCode: string,
+        connections?: readonly string[],
+    ): Promise<{ product: CommerceProduct; channels: { option: ChannelOption; binding: CommerceChannelBinding; connection: CommerceProviderConnection }[] } | null> {
+        const { product, app, saleChannels } = await this.db.snapshot(async manager => {
+            const item = await manager.findOne(CommerceProduct, { appKey, productCode: productCode.toLowerCase(), status: "active" });
+            if (!item) return { product: null, app: null, saleChannels: [] as SaleChannel[] };
+            const record = await manager.findOne(CommerceAppRecord, { appKey });
+            const all = await this.saleChannels(manager, appKey, item.productCode);
+            const filtered = all.filter(({ connection }) => !connections || connections.includes(connection.connectionId));
+            return { product: item, app: record, saleChannels: filtered };
+        });
+        if (!product) return null;
+        const channels: { option: ChannelOption; binding: CommerceChannelBinding; connection: CommerceProviderConnection }[] = [];
+        for (const channel of saleChannels) {
+            const { option, binding, connection } = channel;
+            const { pricing } = binding;
+            const plan = { pricing, billingInterval: option.billingInterval ?? product.billingInterval };
+            if (pricing.source === "mosaic") {
+                if (!currencyAllowed(app, pricing.currency)) continue;
+                channels.push({ option, binding, connection });
+                continue;
+            }
+            const supplierOption: ChannelOption = {
+                ...option,
+                demoBilling: supportsDemoBilling(product, connection, plan.billingInterval),
+            };
+            const cacheKey = [binding.bindingId, option.priceOptionId].join(":");
+            const revision = `${binding.version}:${product.version}:${connection.salesRevision}`;
+            const cached = this.displayPrices.get(cacheKey);
+            if (cached?.settled && cached.revision === revision && cached.expiresAt > Date.now()) {
+                const status = this.optionStatus(pricing, cached.settled, app);
+                if (status === "verified" && cached.settled.remote) {
+                    const { amountMinor, currency } = cached.settled.remote.price;
+                    const { checkoutPrice } = cached.settled;
+                    channels.push({
+                        option: {
+                            ...supplierOption,
+                            displayPrice: { amountMinor, currency },
+                            ...(checkoutPrice && currencyAllowed(app, checkoutPrice.currency) ? { checkoutPrice } : {}),
+                        },
+                        binding,
+                        connection,
+                    });
+                    continue;
+                }
+            }
+            channels.push({ option: supplierOption, binding, connection });
+        }
+        return { product, channels };
+    }
+
+    private async checkDisplayPrice(product: CommerceProduct, connection: CommerceProviderConnection,
+        plan: Pick<ValidatedOption, "pricing" | "billingInterval">) {
+        const check = await this.checkOption(product, connection, plan);
+        if (check.status !== "verified" || check.remote?.price.taxInclusive !== true || plan.pricing.source !== "provider" ||
+            !supportsDemoBilling(product, connection, plan.billingInterval)) return check;
+        try {
+            const provider = await this.providerFor(connection);
+            const total = await provider.previewPrice?.({ connection, price: plan.pricing, address: demoAddress });
+            if (total && isMoney(total)) return { ...check, checkoutPrice: { amountMinor: total.amountMinor, currency: total.currency } };
+        } catch {
+            // The catalog can still show the base price and request a fresh quote after selection.
+        }
+        return check;
+    }
+
+    async createQuote(appKey: string, productCode: string, buyer: Buyer, input: CreateQuoteDto,
+        connectionGrant?: readonly string[], checkoutSessionId?: string, legacyEndpoint = false) {
         const { product, binding, connection, app } = await this.db.snapshot(async manager => {
             const app = await manager.findOne(CommerceAppRecord, { appKey });
             if (app && !app.salesEnabled) throw new CommerceBuyerError("channel_unavailable", "Application sales are paused");
             const product = await requireProduct(manager, appKey, productCode);
+            if (legacyEndpoint && product.purchaseType === "one_time" && app?.legacyOneTimeEnabled === false) {
+                throw new CommerceBuyerError("checkout_unavailable", "Legacy one-time checkout is disabled for this application");
+            }
             const binding = await manager.findOne(CommerceChannelBinding, { appKey, productCode: product.productCode,
                 bindingId: input.bindingId, enabled: true });
-            if (product.status !== "active" || !binding) {
+            if (product.status !== "active" || !binding || (checkoutSessionId && product.purchaseType !== "one_time")) {
                 throw new CommerceBuyerError("channel_unavailable", "Channel is not available for this product", HttpStatus.NOT_FOUND);
             }
+            if (connectionGrant && !connectionGrant.includes(binding.connectionId)) throw new ConflictException("Connection outside site grant");
             const connection = await requireConnection(manager, appKey, binding.connectionId);
             if (!connection.salesEnabled || !canSellInEnvironment(connection.mode)) {
                 throw new CommerceBuyerError("channel_unavailable", "Channel is not available for new purchases", HttpStatus.SERVICE_UNAVAILABLE);
@@ -432,7 +629,15 @@ export class CommerceChannelsService {
         }
         const pricing = option?.pricing ?? binding.pricing;
         const billingInterval = option?.billingInterval ?? product.billingInterval ?? null;
-        const amounts = await this.quoteAmounts({ ...product, billingInterval }, connection, pricing, input.billing, input.currency);
+        let billing = input.billing;
+        if (input.demoBilling) {
+            if (billing || pricing.source !== "provider" || !supportsDemoBilling(product, connection, billingInterval)) {
+                throw new BadRequestException("Demo billing is only available for built-in Paddle sandbox purchases");
+            }
+            const buyerKey = createHash("sha256").update(JSON.stringify([appKey, buyer.realmKey, buyer.userId])).digest("hex").slice(0, 40);
+            billing = { email: `mosaic-demo-${buyerKey}@example.com`, ...demoAddress };
+        }
+        const amounts = await this.quoteAmounts({ ...product, billingInterval }, connection, pricing, billing, input.currency);
         if (!currencyAllowed(app, amounts.currency)) throw new CommerceBuyerError("channel_unavailable", "Currency is not available in this application");
         const content = product.publishedContent;
         const display = localizedProduct(content ? { ...product, name: content.name, translations: content.translations } : product, input.locale, app?.defaultLocale);
@@ -441,8 +646,8 @@ export class CommerceChannelsService {
         const { connectionId, providerCode, mode, accountId, capability } = connection;
         const quote = { ...amounts, billingInterval, quoteId, expiresAt, bindingId: binding.bindingId, productCode: product.productCode, providerCode, mode,
             ...(option && { priceOptionId: option.priceOptionId }), display: { ...display, ...(content && { contentRevision: content.revision }) } };
-        await this.db.transaction(manager => manager.insert(CommerceQuote, { quoteId, appKey, ...buyer,
-            productVersion: product.version, billing: pricing.source === "provider" ? input.billing ?? null : null,
+        await this.db.transaction(manager => manager.insert(CommerceQuote, { quoteId, appKey, realmKey: buyer.realmKey, userId: buyer.userId, checkoutSessionId,
+            productVersion: product.version, billing: pricing.source === "provider" ? billing ?? null : null,
             snapshot: { ...quote, productTerms: quotedProductTerms(product), connection: { appKey, connectionId, providerCode, mode, accountId: accountId ?? undefined,
                 ...(capability ? { capability } : {}) }, bindingVersion: binding.version, pricing } }));
         return quote;

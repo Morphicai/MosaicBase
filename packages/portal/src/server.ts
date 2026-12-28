@@ -1,7 +1,11 @@
 import { createServer, request as httpRequest, type IncomingMessage, type OutgoingHttpHeaders, type ServerResponse } from 'node:http';
 import { request as httpsRequest } from 'node:https';
 import { pipeline, type Duplex } from 'node:stream';
-import { findBestRouteMatch, isPrivateApplicationDiscoveryPath, parseRoutePattern, type RouteEntryLike } from '@mosaic-base/common';
+import {
+  findBestRouteMatch, isPrivateApplicationDiscoveryPath, matchShellReservedRoute, normalizePortalOrigin,
+  parseRoutePattern, PORTAL_MOUNT_HEADER, PORTAL_ORIGIN_HEADER, PORTAL_ROUTING_SECRET_HEADER,
+  PORTAL_ZONE_HEADER, type RouteEntryLike,
+} from '@mosaic-base/common';
 
 type Handler = (req: IncomingMessage, res: ServerResponse) => void | Promise<void>;
 export interface PortalOptions {
@@ -13,10 +17,39 @@ export interface PortalOptions {
   fetch?: typeof fetch;
   zoneTtlMs?: number;
   directoryHeaders?: Readonly<Record<string, string>>;
+  multiDomain?: boolean;
+  routingSecret?: string;
+  trustProxy?: boolean;
   /** 内嵌渲染器的 HTTP Upgrade 出口(Next getUpgradeHandler);siteUrl 模式下由 proxyUpgrade 隧道到上游 */
   upgrade?: (req: IncomingMessage, socket: Duplex, head: Buffer) => void;
 }
 const HOP_HEADERS = ['connection', 'keep-alive', 'proxy-authenticate', 'proxy-authorization', 'te', 'trailer', 'transfer-encoding', 'upgrade'];
+const ROUTING_HEADERS = [PORTAL_ROUTING_SECRET_HEADER, PORTAL_ORIGIN_HEADER, PORTAL_MOUNT_HEADER, PORTAL_ZONE_HEADER];
+type TrustedRouting = { origin: string; secret: string };
+
+function proxyHeaders(req: IncomingMessage, target: URL, routing?: TrustedRouting, blocked?: Set<string>): OutgoingHttpHeaders {
+  const headers: OutgoingHttpHeaders = { ...req.headers };
+  for (const key of blocked ?? []) delete headers[key];
+  for (const key of ROUTING_HEADERS) delete headers[key];
+  if (typeof headers.cookie === 'string' && !routing && !req.url?.startsWith('/api/site-oidc/')) {
+    const logout = req.method === 'POST' && req.url?.split('?')[0] === '/api/auth/session/logout';
+    const allowed = headers.cookie.split(';').filter(part => !/^(?:__Host-mosaic-|_mosaic_site_)/.test(part.trim()) ||
+      (logout && part.trim().startsWith('__Host-mosaic-center=')));
+    if (allowed.length) headers.cookie = allowed.join(';');
+    else delete headers.cookie;
+  }
+  headers.host = target.host;
+  const publicUrl = routing && new URL(routing.origin);
+  headers['x-forwarded-host'] = publicUrl ? publicUrl.host : req.headers.host || '';
+  headers['x-forwarded-proto'] = publicUrl ? publicUrl.protocol.slice(0, -1) : req.headers['x-forwarded-proto'] || 'http';
+  if (routing) {
+    headers[PORTAL_ORIGIN_HEADER] = routing.origin;
+    headers[PORTAL_ROUTING_SECRET_HEADER] = routing.secret;
+    delete headers.forwarded;
+    delete headers['x-mosaic-internal-secret'];
+  }
+  return headers;
+}
 
 function localNavigationAlias(publicUrl?: string) {
   if (!publicUrl) return;
@@ -28,22 +61,23 @@ function localNavigationAlias(publicUrl?: string) {
 }
 
 /** Opaque streaming: binary, compression, SSE, status and multiple Set-Cookie stay intact. */
-export function proxyHttp(req: IncomingMessage, res: ServerResponse, origin: string, upstreamPath?: string, credentials = true, options: { timeoutMs?: number } = {}) {
+export function proxyHttp(req: IncomingMessage, res: ServerResponse, origin: string, upstreamPath?: string, credentials = true, options: {
+  timeoutMs?: number; routing?: TrustedRouting;
+} = {}) {
   const path = new URL(req.url || '/', 'http://portal.local');
   const target = new URL(origin);
   target.pathname = upstreamPath ?? path.pathname; target.search = upstreamPath ? '' : path.search;
   const blocked = new Set([...HOP_HEADERS, ...String(req.headers.connection || '').split(',').map(value => value.trim().toLowerCase())]);
   if (!credentials) { blocked.add('authorization'); blocked.add('cookie'); }
-  const headers: OutgoingHttpHeaders = { ...req.headers, host: target.host };
-  for (const key of blocked) delete headers[key];
-  headers['x-forwarded-host'] = req.headers.host || '';
-  headers['x-forwarded-proto'] = req.headers['x-forwarded-proto'] || 'http';
+  const headers = proxyHeaders(req, target, options.routing, blocked);
   const trustedForwarded = process.env.MOSAIC_PORTAL_TRUST_PROXY === 'true'
     ? String(req.headers['x-forwarded-for'] || '').split(',')[0].trim() : '';
   // Always overwrite the application-level source header. Core only consumes it when
   // explicitly configured to trust this Portal boundary; direct clients cannot spoof it.
   headers['x-mosaic-client-ip'] = trustedForwarded || req.socket.remoteAddress || 'unknown';
-  const outgoing = (target.protocol === 'https:' ? httpsRequest : httpRequest)(target, { method: req.method, headers }, response => {
+  const outgoing = (target.protocol === 'https:' ? httpsRequest : httpRequest)(target, {
+    method: req.method, headers, ...(options.routing ? { path: req.url } : {}),
+  }, response => {
     res.statusCode = response.statusCode || 502;
     if (response.statusMessage) res.statusMessage = response.statusMessage;
     for (const [key, value] of Object.entries(response.headers)) {
@@ -51,6 +85,11 @@ export function proxyHttp(req: IncomingMessage, res: ServerResponse, origin: str
         const previous = res.getHeader(key);
         res.setHeader(key, key === 'set-cookie' && previous ? [...(Array.isArray(previous) ? previous : [String(previous)]), ...(Array.isArray(value) ? value : [value])] : value);
       }
+    }
+    if (options.routing) {
+      res.setHeader('Cache-Control', 'private, no-store');
+      res.removeHeader('CDN-Cache-Control');
+      res.removeHeader('Surrogate-Control');
     }
     pipeline(response, res, () => {});
   });
@@ -61,17 +100,16 @@ export function proxyHttp(req: IncomingMessage, res: ServerResponse, origin: str
 }
 
 /** WebSocket 等 HTTP Upgrade 的双向隧道:101 握手头原样回传,之后原始字节对拷。 */
-export function proxyUpgrade(req: IncomingMessage, socket: Duplex, head: Buffer, origin: string) {
+export function proxyUpgrade(req: IncomingMessage, socket: Duplex, head: Buffer, origin: string, routing?: TrustedRouting) {
   socket.on('error', () => { /* 客户端提前断开等情形,吞掉避免无主 error 事件打崩进程 */ });
   const target = new URL(origin);
   // Upgrade 头(Connection/Upgrade/Sec-WebSocket-*)必须原样带给上游,不做 HOP 剥离。
-  const headers: OutgoingHttpHeaders = { ...req.headers, host: target.host };
+  const headers = proxyHeaders(req, target, routing);
   // Origin 是外部来源,与 host 一样属于逐跳信息:上游 dev 服务器(Next HMR)按
   // allowlist 校验 Origin,127.0.0.1 字面量即被拒绝(握手前关闭连接,dev 水合卡死);
   // 改写为上游自来源也会在 127.0.0.1/localhost 混用时再踩同一 allowlist。
   // 隧道对内剥掉 Origin(与 HOP 头同语义),外部来源由 x-forwarded-host 保留。
-  delete headers.origin;
-  headers['x-forwarded-host'] = req.headers.host || '';
+  if (!routing) delete headers.origin;
   const outgoing = (target.protocol === 'https:' ? httpsRequest : httpRequest)({
     hostname: target.hostname,
     port: target.port || (target.protocol === 'https:' ? 443 : 80),
@@ -111,6 +149,18 @@ export function proxyUpgrade(req: IncomingMessage, socket: Duplex, head: Buffer,
 export function createPortal(options: PortalOptions) {
   const api = new URL(options.apiBaseUrl), fetcher = options.fetch || fetch;
   const localAlias = localNavigationAlias(options.publicUrl);
+  const primaryOrigin = normalizePortalOrigin(options.publicUrl);
+  function publicRouting(req: IncomingMessage) {
+    if (!options.multiDomain) return { kind: 'legacy' } as const;
+    if (!primaryOrigin || !options.routingSecret) return { kind: 'unready' } as const;
+    const protocol = options.trustProxy ? req.headers['x-forwarded-proto'] ?? 'http' : 'http';
+    const host = req.headers.host;
+    if (!host || (protocol !== 'http' && protocol !== 'https')) return { kind: 'invalid' } as const;
+    const origin = normalizePortalOrigin(`${protocol}://${host}`);
+    if (!origin || !req.url?.startsWith('/')) return { kind: 'invalid' } as const;
+    if (origin === primaryOrigin || localAlias?.host === new URL(origin).host && protocol === 'http') return { kind: 'legacy' } as const;
+    return { kind: 'mapped', origin, secret: options.routingSecret } as const;
+  }
   let zones: RouteEntryLike[] = [], checkedAt = 0, pending: Promise<void> | undefined;
   async function routes() {
     if (Date.now() - checkedAt < (options.zoneTtlMs ?? 60_000)) return zones;
@@ -129,7 +179,13 @@ export function createPortal(options: PortalOptions) {
   const server = createServer(async (req, res) => {
     try {
       const { pathname: path, search } = new URL(req.url || '/', 'http://portal.local');
-      if (path === '/api/health') { res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }); res.end(JSON.stringify({ status: 'ok', role: 'portal' })); return; }
+      const routing = publicRouting(req);
+      if (path === '/api/health' && (routing.kind === 'legacy' || /^(?:portal|localhost|127\.0\.0\.1|\[::1\])(?::\d+)?$/.test(req.headers.host ?? '') &&
+        !req.headers['x-forwarded-proto'])) {
+        res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }); res.end(JSON.stringify({ status: 'ok', role: 'portal' })); return;
+      }
+      if (routing.kind === 'mapped') { proxyHttp(req, res, api.origin, undefined, true, { routing }); return; }
+      if (routing.kind !== 'legacy') { res.writeHead(routing.kind === 'invalid' ? 400 : 503, { 'Cache-Control': 'no-store' }).end(); return; }
       if (path === '/.well-known/mosaic/apps' || path.startsWith('/.well-known/mosaic/apps/')) {
         const match = /^\/\.well-known\/mosaic\/apps\/([a-z][a-z0-9-]{0,49})\.json$/.exec(path);
         if (!match || !['GET', 'HEAD'].includes(req.method || '')) { res.writeHead(404, { 'Cache-Control': 'no-store' }).end(); return; }
@@ -187,6 +243,13 @@ export function createPortal(options: PortalOptions) {
     (socket as any).setTimeout?.(0);
     void (async () => {
       try {
+        const routing = publicRouting(req);
+        if (routing.kind === 'mapped') {
+          const path = (req.url ?? '/').split('?', 1)[0];
+          if (matchShellReservedRoute(path)) { socket.end('HTTP/1.1 404 Not Found\r\nConnection: close\r\n\r\n'); return; }
+          proxyUpgrade(req, socket, head, api.origin, routing); return;
+        }
+        if (routing.kind !== 'legacy') { socket.end('HTTP/1.1 400 Bad Request\r\nConnection: close\r\n\r\n'); return; }
         const path = new URL(req.url || '/', 'http://portal.local').pathname;
         if (path === '/.well-known/mosaic/apps' || path.startsWith('/.well-known/mosaic/apps/') ||
             isPrivateApplicationDiscoveryPath(path)) { socket.destroy(); return; }
@@ -194,7 +257,7 @@ export function createPortal(options: PortalOptions) {
             path === '/api/internal/mf' || path.startsWith('/api/internal/mf/')) { socket.destroy(); return; }
         const isApi = path === '/api' || path.startsWith('/api/');
         const asset = path.startsWith('/_next/') || path === '/favicon.ico';
-        const hit = !isApi && !asset && findBestRouteMatch(path, await routes());
+        const hit = !matchShellReservedRoute(path) && !asset && findBestRouteMatch(path, await routes());
         const origin = isApi || hit ? api.origin : options.siteUrl;
         console.log(JSON.stringify({ event: 'portal_upgrade', path, isApi, asset, hit: !!hit, origin: origin || null }));
         if (origin) { proxyUpgrade(req, socket, head, origin); return; }

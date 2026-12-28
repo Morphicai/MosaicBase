@@ -1,7 +1,6 @@
 /* Public content surfaces; shared by cards, category pages and authorized previews. */
 .publication-shell {
   padding-block: 1.65rem clamp(3rem, 6vw, 5rem);
-  --publication-measure: 46rem;
   --publication-accent: var(--primary);
   --publication-tint: var(--muted);
   overflow-wrap: anywhere;
@@ -71,7 +70,7 @@
 .publication-pages { justify-content: center; margin-top: 2rem; }
 .publication-detail-shell { padding-block: 1.25rem clamp(2rem, 5vw, 3.75rem); }
 .publication-heading, .publication-reading, .publication-reading-layout {
-  inline-size: min(100%, var(--publication-measure));
+  inline-size: 100%;
   min-inline-size: 0;
   margin-inline: auto;
 }
@@ -100,10 +99,12 @@
 .publication-outline-wide { display: none; }
 
 @media (min-width: 76rem) {
-  .publication-reading-layout { inline-size: 100%; gap: 0; grid-template-columns: minmax(0, 1fr) var(--publication-measure) minmax(0, 1fr); }
+  .publication-reading-layout:has(.publication-outline-wide) {
+    grid-template-columns: minmax(0, 1fr) clamp(12rem, 17vw, 15rem);
+    gap: clamp(1.5rem, 3vw, 3rem);
+  }
   .publication-outline-compact { display: none; }
-  .publication-outline-wide { display: block; grid-column: 3; grid-row: 1; align-self: start; position: sticky; inset-block-start: 5.5rem; max-inline-size: 12rem; margin-inline-start: 1.5rem; border-block: 0; border-inline-start: 1px solid var(--border); padding-inline-start: .85rem; }
-  .publication-prose-column { grid-column: 2; grid-row: 1; }
+  .publication-outline-wide { display: block; align-self: start; position: sticky; inset-block-start: 5.5rem; border-block: 0; border-inline-start: 1px solid var(--border); padding-inline-start: .85rem; }
 }
 @media (max-width: 56rem) { .publication-list[data-layout='cards'] { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @media (max-width: 35rem) {

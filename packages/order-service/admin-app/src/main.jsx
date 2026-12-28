@@ -468,17 +468,19 @@ const settingsFields = [
   ["appKey", "App 标识", "App key"], ["applicationKey", "Mosaic App", "Mosaic App"],
   ["realmKey", "买家 Realm", "Buyer Realm"], ["publicOrigin", "门户来源", "Portal origin"],
   ["shopScope", "店铺 Scope", "Shop scope"], ["shopPath", "店铺路径", "Shop path"],
+  ["checkoutPath", "收银台路径", "Checkout path"], ["checkoutReturnPath", "主站回单路径", "Main site order path"],
   ["adminIds", "运营人员 ID", "Operator IDs"], ["serviceKeys", "业务服务", "Business services"],
   ["locales", "支持的语言", "Supported languages"], ["defaultLocale", "默认语言", "Default language"],
   ["currencies", "可售币种", "Sales currencies"], ["defaultCurrency", "默认币种", "Default currency"],
 ];
 const settingsArrays = ["adminIds", "serviceKeys", "locales", "currencies"];
+const optionalRoutes = ["shopScope", "shopPath", "checkoutPath", "checkoutReturnPath"];
 
 function AppSettings({ request, token, t, onChange, nativeWorkspace }) {
   const [setupOptions, setSetupOptions] = useState(null);
   const [setupStatus, setSetupStatus] = useState(nativeWorkspace ? "loading" : "unavailable");
   const [setupReload, setSetupReload] = useState(0);
-  const [setupItem, setSetupItem] = useState(undefined);
+  const [setup, setSetup] = useState(null);
   const [items, setItems] = useState(null);
   const [editing, setEditing] = useState(null);
   const [error, setError] = useState("");
@@ -505,7 +507,7 @@ function AppSettings({ request, token, t, onChange, nativeWorkspace }) {
   }, [nativeWorkspace, request, token, setupReload]);
   return <div className="app grid gap-3">
     <Failure {...{ error, t }} retry={items ? undefined : load} />
-    {setupStatus === "failed" && <Failure error={t("暂时无法读取店铺开通选项", "Storefront setup options could not be loaded")}
+    {setupStatus === "failed" && <Failure error={t("暂时无法读取入口开通选项", "Setup options could not be loaded")}
       t={t} retry={() => setSetupReload(value => value + 1)} />}
     {editing ? <form className={panel + " grid gap-3 sm:grid-cols-2"} onSubmit={async event => {
       event.preventDefault();
@@ -513,8 +515,14 @@ function AppSettings({ request, token, t, onChange, nativeWorkspace }) {
       const appKey = data.appKey;
       delete data.appKey;
       for (const key of settingsArrays) data[key] = data[key].split(",").map(value => value.trim()).filter(Boolean);
+      for (const key of optionalRoutes) data[key] = data[key].trim() || null;
+      if (!!data.shopPath !== !!data.shopScope || (data.checkoutReturnPath && !data.checkoutPath)) {
+        setError(t("店铺路径和 Scope 须同时填写或留空；主站回单路径需要已开通收银台。", "Provide both storefront path and scope or leave both blank. A main site order path requires checkout."));
+        return;
+      }
       data.expectedRevision = editing.revision ?? 0;
       data.salesEnabled = data.salesEnabled === "on";
+      data.legacyOneTimeEnabled = data.legacyOneTimeEnabled === "on";
       setBusy(true);
       setError("");
       try {
@@ -525,32 +533,44 @@ function AppSettings({ request, token, t, onChange, nativeWorkspace }) {
       } catch (reason) { setError(reason.message); }
       finally { setBusy(false); }
     }}>
-      {settingsFields.map(([key, zh, en]) => <Field key={key} label={t(zh, en)} help={settingsArrays.includes(key) ? t("用逗号分隔", "Comma-separated") : undefined}>
+      {settingsFields.map(([key, zh, en]) => <Field key={key} label={t(zh, en)} help={settingsArrays.includes(key) ? t("用逗号分隔", "Comma-separated") :
+        key === "checkoutReturnPath" ? t("可选，例如 /billing/orders/{orderNo}", "Optional, e.g. /billing/orders/{orderNo}") : undefined}>
         <Input name={key} defaultValue={Array.isArray(editing[key]) ? editing[key].join(", ") : editing[key] ?? ""}
-          readOnly={key === "appKey" && !!editing.appKey} required={!(["adminIds", "serviceKeys"].includes(key) ||
+          readOnly={key === "appKey" && !!editing.appKey} required={!(optionalRoutes.includes(key) || ["adminIds", "serviceKeys"].includes(key) ||
             key === "currencies" && editing.currencies?.length === 0)} />
       </Field>)}
       <label><input name="salesEnabled" type="checkbox" defaultChecked={editing.salesEnabled ?? true} /> {t("允许新交易", "Enable new sales")}</label>
+      <label><input name="legacyOneTimeEnabled" type="checkbox" defaultChecked={editing.legacyOneTimeEnabled ?? true} /> {t("兼容旧版一次性结账入口", "Allow legacy one-time checkout endpoints")}</label>
       <div className="actions"><Button disabled={busy}>{t("保存", "Save")}</Button>
         <Button type="button" variant="outline" onClick={() => setEditing(null)}>{t("取消", "Cancel")}</Button></div>
     </form> : <>
       <div className="actions">
-        <Button disabled={setupStatus === "loading"} onClick={() => setupOptions ? setSetupItem(null) :
+        <Button disabled={setupStatus === "loading"} onClick={() => setupOptions ? setSetup({ item: null }) :
           setEditing({ locales: ["en", "zh-CN"], defaultLocale: "en", currencies: ["USD"], defaultCurrency: "USD" })}>
           {t("开通应用", "Enable application")}
         </Button>
+        {setupOptions && <Button variant="outline" onClick={() => setSetup({ item: null, tradingOnly: true })}>
+          {t("仅开通主站交易", "Enable SDK-only trading")}
+        </Button>}
+        {setupOptions && <Button variant="outline" onClick={() => setSetup({ item: null, checkout: true })}>
+          {t("开通收银台", "Enable checkout")}
+        </Button>}
       </div>
-      {items ? <Records title={t("Commerce 应用", "Commerce applications")} labels={[t("应用", "App"), t("店铺", "Storefront"), t("状态", "Status"), t("操作", "Actions")]}>
+      {items ? <Records title={t("Commerce 应用", "Commerce applications")} labels={[t("应用", "App"), t("店铺", "Storefront"), t("收银台", "Checkout"), t("状态", "Status"), t("操作", "Actions")]}>
         {items.map(item => <TableRow key={item.appKey}><TableCell>{item.appKey}</TableCell><TableCell>{item.shopPath || "—"}</TableCell>
+          <TableCell>{item.checkoutPath || "—"}</TableCell>
           <TableCell>{item.salesEnabled ? t("可售", "Active") : t("暂停", "Paused")}</TableCell>
           <TableCell><div className="actions">
-            {setupOptions && <Button variant="link" onClick={() => setSetupItem(item)}>{t("店铺设置", "Storefront setup")}</Button>}
+            {setupOptions && <>
+              <Button variant="link" onClick={() => setSetup({ item })}>{t("店铺设置", "Storefront setup")}</Button>
+              <Button variant="link" onClick={() => setSetup({ item, checkout: true })}>{t("收银台设置", "Checkout setup")}</Button>
+            </>}
             <Button variant="link" onClick={() => setEditing(item)}>{t("配置", "Configure")}</Button>
           </div></TableCell></TableRow>)}
       </Records> : !error && <LoadingRows label={t("正在读取应用设置", "Loading application settings")} />}
     </>}
-    {setupOptions && setupItem !== undefined && <StorefrontSetup item={setupItem} options={setupOptions}
-      {...{ request, token, t }} close={() => { setSetupItem(undefined); void load(); }}
+    {setupOptions && setup && <StorefrontSetup {...setup} options={setupOptions}
+      {...{ request, token, t }} close={() => { setSetup(null); void load(); }}
       onSaved={onChange} />}
   </div>;
 }

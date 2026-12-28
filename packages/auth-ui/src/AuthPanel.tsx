@@ -30,8 +30,10 @@ export interface AuthPanelProps {
   initialMode?: "login" | "register";
   /** Identifier-first entry: ask for an email first and route known enterprise domains to their SSO. */
   identifierFirst?: boolean;
+  /** A broker has requested fresh authentication even if this browser has a local session. */
+  requireFreshSignIn?: boolean;
   onSuccess?: (user: AuthUser) => void;
-  onRedirect?: (url: string) => void;
+  onRedirect?: (url: string, realm?: string) => void;
   fieldRenderers?: Record<string, (field: AuthFormField, value: unknown, onChange: (value: unknown) => void, context: AuthFieldRenderContext) => ReactNode>;
   renderField?: (field: AuthFormField, value: unknown, onChange: (value: unknown) => void, context: AuthFieldRenderContext) => ReactNode | null;
 }
@@ -42,8 +44,10 @@ const fieldStyle = field;
 const primary: CSSProperties = { ...field, border: "none", background: "var(--auth-accent-color)", color: "var(--auth-accent-text-color, var(--auth-background-color))", fontWeight: 650, cursor: "pointer", marginTop: 8 };
 const secondary: CSSProperties = { ...field, fontWeight: 600, cursor: "pointer", display: "flex", alignItems: "center", justifyContent: "center", gap: 12, overflowWrap: "anywhere" };
 const label: CSSProperties = { display: "block", marginBottom: 6, fontSize: 13, fontWeight: 600 };
-export function AuthPanel({ className, style, appearance, renderMethodIcon, connectionKey, slots = {}, title = "Sign in", titleLevel = 2, messages, messageLocales, initialMode = "login", identifierFirst = false, onSuccess, onRedirect, fieldRenderers = {}, renderField }: AuthPanelProps) {
+export function AuthPanel({ className, style, appearance, renderMethodIcon, connectionKey, slots = {}, title = "Sign in", titleLevel = 2, messages, messageLocales, initialMode = "login", identifierFirst = false, requireFreshSignIn = false, onSuccess, onRedirect, fieldRenderers = {}, renderField }: AuthPanelProps) {
   const { client, loginUi, state, config, configError, loadingConfig, reloadConfig, locale } = useAuth();
+  const [freshSignInCompleted, setFreshSignInCompleted] = useState(false);
+  const showSignedIn = state.status === "authenticated" && (!requireFreshSignIn || freshSignInCompleted);
   const formId = useId();
   const Heading = titleLevel === 1 ? "h1" : "h2";
   function t(key: string, fallback: string, variables?: Record<string, string>) {
@@ -66,7 +70,22 @@ export function AuthPanel({ className, style, appearance, renderMethodIcon, conn
   const [password, setPassword] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [pendingLink, setPendingLink] = useState(false);
+  const [pendingLink, updatePendingLink] = useState(false);
+  const linkPending = useRef(false);
+  const activePanel = useRef(true);
+  useEffect(() => {
+    activePanel.current = true;
+    return () => { activePanel.current = false; };
+  }, []);
+  function setPendingLink(required: boolean) {
+    linkPending.current = required;
+    updatePendingLink(required);
+  }
+  function finishSignIn(user: AuthUser) {
+    if (!activePanel.current) return;
+    setFreshSignInCompleted(true);
+    if (!linkPending.current) onSuccess?.(user);
+  }
   const [selectedConnectionKey, setSelectedConnectionKey] = useState<string | null | undefined>(undefined);
   const [formSchema, setFormSchema] = useState<AuthFormSchema | null>(null);
   const [formChallenge, setFormChallenge] = useState<AuthChallengeSchema | null>(null);
@@ -137,6 +156,7 @@ export function AuthPanel({ className, style, appearance, renderMethodIcon, conn
     setBusy(true); setError(null);
     // realmKey 来自服务端发现应答(跨 Realm 企业 SSO);缺省走本入口 Realm。
     const result = await client.begin({ connectionKey, ...(realmKey ? { realmKey } : {}) });
+    if (!activePanel.current) return;
     if (result.error) {
       setError(errorText(result.error));
       await refreshIfUnavailable(result.error);
@@ -148,7 +168,7 @@ export function AuthPanel({ className, style, appearance, renderMethodIcon, conn
       setBusy(false);
       return;
     }
-    if (onRedirect) onRedirect(result.data.authorizationUrl);
+    if (onRedirect) onRedirect(result.data.authorizationUrl, realmKey ?? state.realmKey ?? undefined);
     else window.location.assign(result.data.authorizationUrl);
   };
 
@@ -158,6 +178,7 @@ export function AuthPanel({ className, style, appearance, renderMethodIcon, conn
     if (!client || !identifier.trim() || discovering) return;
     setDiscovering(true); setError(null);
     const result = await client.discover(identifier.trim(), locale);
+    if (!activePanel.current) return;
     setDiscovering(false);
     if (result.error) { setError(errorText(result.error)); return; }
     setDiscovery(result.data); setDiscoveryChecked(true);
@@ -212,7 +233,7 @@ export function AuthPanel({ className, style, appearance, renderMethodIcon, conn
             setError(finished.error.code === "link_required" ? t("auth.linkHelp", "Sign in to your existing account again to link this method.") : errorText(finished.error));
             return;
           }
-          setFormValues({}); onSuccess?.(finished.data.user); return;
+          setFormValues({}); finishSignIn(finished.data.user); return;
         }
         if (result.data.form) {
           const next = result.data.form;
@@ -236,7 +257,7 @@ export function AuthPanel({ className, style, appearance, renderMethodIcon, conn
         setNotice(result.data.message || "Please verify your email, then sign in."); return;
       }
       if (!result.data.user) { setError("Platform session was not established"); return; }
-      setFormValues({}); onSuccess?.(result.data.user);
+      setFormValues({}); finishSignIn(result.data.user);
     } finally {
       if (revision === selectionRevision.current) {
         setBusy(false);
@@ -273,7 +294,7 @@ export function AuthPanel({ className, style, appearance, renderMethodIcon, conn
           if (!active) return;
           setBusy(false); setFormTransactionId(null);
           if (result.error) setError(errorText(result.error));
-          else if (result.data.user) onSuccess?.(result.data.user);
+          else if (result.data.user) finishSignIn(result.data.user);
         });
       } else if (["expired", "rejected"].includes(next.status)) setFormTransactionId(null);
     }, { ...formChallenge.polling, onError: error => { if (active) { setError(errorText(error)); setFormTransactionId(null); } } }).then(stop => { unsubscribe = stop; if (!active) stop(); });
@@ -323,7 +344,7 @@ export function AuthPanel({ className, style, appearance, renderMethodIcon, conn
     setBusy(false);
     setPassword("");
     if ("verificationRequired" in result.data && result.data.verificationRequired) setNotice(result.data.message || "Please verify your account, then sign in.");
-    else if (result.data.user) onSuccess?.(result.data.user);
+    else if (result.data.user) finishSignIn(result.data.user);
   };
 
   const restartForm = async () => {
@@ -341,7 +362,7 @@ export function AuthPanel({ className, style, appearance, renderMethodIcon, conn
       return;
     }
     setPendingLink(false);
-    onSuccess?.(result.data.user);
+    finishSignIn(result.data.user);
   };
 
   return <section className={["mosaic-auth", className].filter(Boolean).join(" ")} data-theme={appearance?.theme || "system"} data-variant={appearance?.variant || "card"} style={{ ...shell, ...(appearance?.variant === "embedded" ? { border: 0, boxShadow: "none", padding: 0, borderRadius: 0, background: "transparent" } : {}), ...appearanceStyle(appearance), ...style }} aria-label={t("auth.name", "Authentication")}>
@@ -353,13 +374,13 @@ export function AuthPanel({ className, style, appearance, renderMethodIcon, conn
     {error && <p role="alert" style={{ color: "var(--auth-error-color)", fontSize: 13 }}>{error}</p>}
     {notice && <p role="status" style={{ color: "var(--auth-accent-color)", fontSize: 14 }}>{notice}</p>}
 
-    {state.status === "authenticated" && <div aria-live="polite">
+    {showSignedIn && <div aria-live="polite">
       <p>{t("auth.signedIn", "Signed in as {name}.", { name: state.user?.nickname || state.user?.username || state.user?.email || state.user?.phone || t("auth.account", "your account") })}</p>
       {pendingLink && <button type="button" style={primary} disabled={busy || !client} onClick={() => { void completeLink(); }}>{busy ? t("auth.wait", "Please wait…") : t("auth.completeLink", "Complete account linking")}</button>}
       <button type="button" style={secondary} onClick={() => { void client?.signOut(); }}> {t("site.signOut", "Sign out")}</button>
     </div>}
 
-    {state.status !== "authenticated" && <>
+    {!showSignedIn && <>
       {slots.beforeForm}
       {state.status === "unavailable" && <p role="alert" style={{ color: "var(--auth-error-color)" }}>{t("auth.sessionUnavailable", "Session status is temporarily unavailable. Try again.")}</p>}
       {loadingConfig && !config && <p role="status">{t("auth.methodsLoading", "Loading sign-in methods…")}</p>}
@@ -400,7 +421,7 @@ export function AuthPanel({ className, style, appearance, renderMethodIcon, conn
           {formChallenge.kind === "qrcode" && formChallenge.payload && !activeSchema?.fields.some(field => field.type === "qrcode") && <QRCodeSVG value={formChallenge.payload} title={t("auth.scan", "Scan to sign in")} size={192} marginSize={4} />}
           <p role="status">{t("auth.challenge." + formChallenge.status, ({ pending: "Waiting for confirmation", scanned: "Code scanned", confirming: "Confirm on your device", confirmed: "Confirmation received", expired: "Request expired. Start again.", rejected: "Request rejected. Start again." })[formChallenge.status])}</p>
         </div>}
-        {selectedMethod.mode === "custom-ui" && (customActive ? <div className="auth-custom-content"><CustomLogin key={selectedMethod.connectionKey + ":" + selectedMethod.ui?.componentKey} client={client} method={selectedMethod} registry={loginUi} messages={messages} onSuccess={onSuccess} onBusy={setBusy} onCancelled={() => resetSelection(null)} /></div> : <button type="button" style={primary} disabled={busy || !client} onClick={() => resetSelection(selectedMethod.connectionKey)}>{t("auth.startMethod", "Start {name}", { name: selectedMethod.name })}</button>)}
+        {selectedMethod.mode === "custom-ui" && (customActive ? <div className="auth-custom-content"><CustomLogin key={selectedMethod.connectionKey + ":" + selectedMethod.ui?.componentKey} client={client} method={selectedMethod} registry={loginUi} messages={messages} onSuccess={finishSignIn} onBusy={setBusy} onCancelled={() => resetSelection(null)} /></div> : <button type="button" style={primary} disabled={busy || !client} onClick={() => resetSelection(selectedMethod.connectionKey)}>{t("auth.startMethod", "Start {name}", { name: selectedMethod.name })}</button>)}
         {selectedMethod?.mode === "form" && activeSchema && <form onSubmit={event => { void submitForm(event); }} aria-label={selectedMethod.name}>
           {activeSchema.notice && <p role={activeSchema.notice.kind === "error" ? "alert" : "status"} style={{ color: activeSchema.notice.kind === 'error' ? 'var(--auth-error-color)' : 'var(--auth-accent-color)', fontSize: 13 }}>{activeSchema.notice.message}</p>}
           <fieldset disabled={busy || !client} style={{ border: 0, margin: 0, padding: 0 }}>

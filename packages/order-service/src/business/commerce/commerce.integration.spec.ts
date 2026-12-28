@@ -1,13 +1,9 @@
-import { CommerceProviderCreation1797382800016 } from "../../migrations/1797382800016-CommerceProviderCreation";
+import { commerceMigrations } from "../../database.config";
+import { CommerceAdminWorkspace1797382800004 } from "../../migrations/1797382800004-CommerceAdminWorkspace";
+import { CommerceProductTypes1797382800014 } from "../../migrations/1797382800014-CommerceProductTypes";
 import { PERM_CODE_KEY } from "../../shared/decorators/auth.decorators";
 import { CommerceAdminController } from "./commerce.controller";
 import { CommerceBuyerSdk } from "@mosaic-base/commerce-web-sdk";
-import { CommerceProductCategories1797382800013 } from "../../migrations/1797382800013-CommerceProductCategories";
-import { CommerceProductTypes1797382800014 } from "../../migrations/1797382800014-CommerceProductTypes";
-import { CommercePublishedContent1797382800015 } from "../../migrations/1797382800015-CommercePublishedContent";
-import { CommerceContentApp1797382800012 } from "../../migrations/1797382800012-CommerceContentApp";
-import { CommerceSalesPlans1797382800011 } from "../../migrations/1797382800011-CommerceSalesPlans";
-import { CommerceSharedShop1797382800010 } from "../../migrations/1797382800010-CommerceSharedShop";
 import "reflect-metadata";
 import { createHash, createHmac, randomUUID } from "node:crypto";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -16,26 +12,17 @@ import { join } from "node:path";
 import { Connection, createConnection } from "typeorm";
 import { ConfigService } from "@nestjs/config";
 import type { OrderVerification, PaymentProvider, PaymentRequest, ProviderPrice, ProviderSubscriptionTransaction } from "@mosaic-base/commerce-contract";
-import { CommerceInitial1797382800000 } from "../../migrations/1797382800000-CommerceInitial";
-import { CommerceRefundApplication1797382800001 } from "../../migrations/1797382800001-CommerceRefundApplication";
-import { CommerceMockCheckout1797382800002 } from "../../migrations/1797382800002-CommerceMockCheckout";
-import { CommerceProviderCapability1797382800003 } from "../../migrations/1797382800003-CommerceProviderCapability";
-import { CommerceAdminWorkspace1797382800004 } from "../../migrations/1797382800004-CommerceAdminWorkspace";
-import { CommerceAppMarkets1797382800009 } from "../../migrations/1797382800009-CommerceAppMarkets";
-import { CommerceExternalPurchases1797382800008 } from "../../migrations/1797382800008-CommerceExternalPurchases";
-import { CommerceProductExtensions1797382800007 } from "../../migrations/1797382800007-CommerceProductExtensions";
-import { CommerceSubscriptionGroups1797382800006 } from "../../migrations/1797382800006-CommerceSubscriptionGroups";
-import { CommerceSalesRevision1797382800005 } from "../../migrations/1797382800005-CommerceSalesRevision";
 import { OrderEventService } from "../order/services/order-event.service";
 import { DatabaseOrderEventSink } from "../order/services/database-order-event.sink";
 import { PaymentProviderRegistry } from "../order/services/payment-provider-registry.service";
 import { CommerceDatabase } from "./commerce.database";
-import { CommerceAccess } from "./commerce.access";
+import { CommerceAccess, CommerceRequest } from "./commerce.access";
+import { CommerceCheckoutService } from "./commerce-checkout.service";
 import { CommerceCatalogService } from "./commerce-catalog.service";
 import { CommerceChannelsService } from "./commerce-channels.service";
 import { CommerceDeliveryService } from "./commerce-delivery.service";
 import type { CreateProductDto } from "./commerce.dto";
-import { CommerceAppRecord, CommerceBillingPeriod, CommerceEvent, CommerceOrder, CommercePayment, CommerceProviderConnection, CommerceProviderNotification, CommerceRefund, CommerceSubscription,
+import { CommerceAppRecord, CommerceBillingPeriod, CommerceEvent, CommerceCheckout, CommerceOrder, CommercePayment, CommerceProviderConnection, CommerceProviderNotification, CommerceRefund, CommerceSubscription,
     commerceEntities } from "./commerce.entity";
 import { CommerceFulfillmentService } from "./commerce-fulfillment.service";
 import { CommerceOrderService } from "./commerce-order.service";
@@ -91,10 +78,7 @@ describe("Commerce with a brand-new SQLite database", () => {
 
     async function connect() {
         connection = await createConnection({ type: "better-sqlite3", database: join(dir, "commerce.sqlite"),
-            entities: commerceEntities, migrations: [CommerceInitial1797382800000, CommerceRefundApplication1797382800001,
-                CommerceMockCheckout1797382800002, CommerceProviderCapability1797382800003, CommerceAdminWorkspace1797382800004,
-                CommerceSalesRevision1797382800005, CommerceSubscriptionGroups1797382800006,
-                CommerceProductExtensions1797382800007, CommerceExternalPurchases1797382800008, CommerceAppMarkets1797382800009, CommerceSharedShop1797382800010, CommerceSalesPlans1797382800011, CommerceContentApp1797382800012, CommerceProductCategories1797382800013, CommerceProductTypes1797382800014, CommercePublishedContent1797382800015, CommerceProviderCreation1797382800016],
+            entities: commerceEntities, migrations: commerceMigrations,
             migrationsRun: true, synchronize: false });
         const db = database = new CommerceDatabase(connection);
         delivery = new CommerceDeliveryService(db, new ConfigService({ NODE_ENV: "test", GATEWAY_CONTEXT_SECRET: "test-cursor-key" }));
@@ -173,6 +157,184 @@ describe("Commerce with a brand-new SQLite database", () => {
         await connection.close();
         await connect();
     }
+
+    const primaryOrigin = "https://shop.example.com";
+    function checkoutRequest(site?: CommerceRequest["siteContext"], user = buyer) {
+        return { clientUser: user, siteContext: site, method: "POST",
+            get: (key: string) => key === "origin" ? (site?.origin ?? primaryOrigin) :
+                key === "x-mosaic-portal-origin" ? site?.origin : undefined } as CommerceRequest;
+    }
+
+    async function checkoutFixture(withShop = false) {
+        await database.transaction(manager => manager.insert(CommerceAppRecord, {
+            appKey: app, realmKey: buyer.realmKey, applicationKey: "client-app", publicOrigin: primaryOrigin,
+            checkoutPath: "/checkout", ...(withShop ? { shopScope: "shop", shopPath: "/shop" } :
+                { checkoutReturnPath: "/billing/{orderNo}" }), adminIds: [], serviceKeys: ["business"],
+            locales: ["en"], defaultLocale: "en", currencies: ["USD"], defaultCurrency: "USD", salesEnabled: true, revision: 1,
+        }));
+        return checkoutService();
+    }
+
+    function checkoutService() {
+        const access = new CommerceAccess(new ConfigService(), database);
+        const authorization = jest.spyOn(access, "authorizeCheckout").mockImplementation(async (_app, session) => ({
+            authorized: true, resourceKeys: session.source.site ? ["mock:demo", "second"] : undefined,
+            returnUrl: session.orderNo ? (session.source.site?.origin ?? primaryOrigin) + "/billing/" + session.orderNo : undefined,
+        }));
+        const draft = jest.spyOn(access, "draftAuthorized").mockResolvedValue(true);
+        return { checkout: new CommerceCheckoutService(database, access, catalog, channels, orders, payments), authorization, draft };
+    }
+
+    it("unified checkout confines selection to the grant and atomically claims one order and one payment", async () => {
+        await configureMock({ COMMERCE_MOCK_CHECKOUT: "manual" });
+        const { checkout, authorization } = await checkoutFixture(true);
+        await createProduct(app, product);
+        const [first] = await channels.bindings(app, product.productCode);
+        const bind = async (connectionId: string) => {
+            await channels.createConnection(app, { connectionId, providerCode: "mock", mode: "mock",
+                accountLabel: connectionId, salesEnabled: true });
+            return channels.saveBinding(app, product.productCode, { connectionId, enabled: true, source: "mosaic",
+                amountMinor: 900, currency: "USD" }, "admin");
+        };
+        const second = await bind("second"), hidden = await bind("hidden");
+        const source = checkoutRequest({ appKey: app, applicationKey: "client-app", realmKey: buyer.realmKey, version: 1,
+            origin: "https://books.example", prefix: "/store", clientId: "shop-client", resourceKeys: ["mock:demo", "second"] });
+        const input = { productCode: product.productCode, requestId: "books" };
+        const link = await checkout.product(app, source, input);
+        expect(await checkout.product(app, source, input)).toEqual(link);
+        const { sessionId: id } = link;
+        const host = checkoutRequest();
+        await expect(checkout.view(id, source)).rejects.toThrow("registered host");
+        for (const other of [{ ...buyer, userId: "different" }, { ...buyer, realmKey: "different" }]) {
+            await expect(checkout.view(id, checkoutRequest(undefined, other))).rejects.toThrow("not found");
+        }
+        const view = await checkout.view(id, host);
+        expect("channels" in view && view.channels.map(channel => channel.bindingId).sort())
+            .toEqual([first.bindingId, second.bindingId].sort());
+        await expect(checkout.quote(id, host, { bindingId: hidden.bindingId })).rejects.toThrow("outside site grant");
+        const previous = (await checkout.quote(id, host, { bindingId: first.bindingId })).quote!;
+        const current = (await checkout.quote(id, host, { bindingId: second.bindingId })).quote!;
+        expect(current.amountMinor).toBe(900);
+        await expect(checkout.confirm(id, host, previous.quoteId)).rejects.toThrow("current checkout quote");
+        for (const { quoteId } of [previous, current])
+            await expect(orders.create(app, buyer, { quoteId, requestId: randomUUID() })).rejects.toThrow("original checkout");
+        expect(await connection.manager.count(CommerceOrder)).toBe(0);
+        const [one, two] = await Promise.all([checkout.confirm(id, host, current.quoteId), checkout.confirm(id, host, current.quoteId)]);
+        expect(one).toEqual(two);
+        expect(await connection.manager.count(CommerceOrder)).toBe(1);
+        await expect(checkout.quote(id, host, { bindingId: first.bindingId })).rejects.toThrow("already fixed");
+        const pay = jest.spyOn(provider, "pay");
+        authorization.mockRejectedValueOnce(new Error("site revoked"));
+        await expect(checkout.open(id, host)).rejects.toThrow("site revoked");
+        expect(pay).not.toHaveBeenCalled();
+        await Promise.all([checkout.open(id, host), checkout.open(id, host)]);
+        const { order, action } = await checkout.open(id, host);
+        expect(pay).toHaveBeenCalledTimes(1);
+        expect(action).toMatchObject({ type: "mock", execution: "manual" });
+        expect(await connection.manager.count(CommercePayment)).toBe(1);
+        const paymentId = order.payment!.paymentId;
+        await expect(payments.checkout(app, order.orderNo, paymentId, buyer)).rejects.toThrow("not found");
+        expect(await checkout.finish(id, host, paymentId, false)).toMatchObject({
+            order: { status: "paid" }, returnUrl: "https://books.example/billing/" + order.orderNo });
+        expect(await checkout.open(id, host)).not.toHaveProperty("action");
+        await database.transaction(manager => manager.update(CommerceCheckout, { sessionId: id }, { expiresAt: new Date(0).toISOString() }));
+        await expect(checkout.view(id, host)).resolves.toMatchObject({ order: { status: "paid" } });
+        await expect(checkout.pay(app, order.orderNo, source)).resolves.toMatchObject({ status: "paid" });
+    });
+
+    it("unified checkout provides scoped login hints without exposing the buyer or the order", async () => {
+        const { checkout } = await checkoutFixture(true);
+        const access = new CommerceAccess(new ConfigService(), database);
+        const user = { userId: "client-user", realmKey: "business-realm" };
+        await database.transaction(manager => manager.update(CommerceAppRecord, { appKey: app }, {
+            realmKey: user.realmKey, applicationKey: "business-app",
+        }));
+        await createProduct(app, product);
+        const host = checkoutRequest(undefined, user);
+        const { sessionId } = await checkout.product(app, host, { productCode: product.productCode, requestId: "scoped" });
+        expect(await access.checkoutLogin("/checkout", sessionId)).toEqual({ realmKey: user.realmKey, applicationKey: "business-app", appKey: app });
+        expect(await access.checkoutLogin("/other", sessionId)).toBeNull();
+        await expect(checkout.view(sessionId, checkoutRequest())).rejects.toThrow("not found");
+        const [first] = await channels.bindings(app, product.productCode);
+        const selected = await checkout.quote(sessionId, host, { bindingId: first.bindingId });
+        const expiresAt = new Date(Date.now() + 30_000).toISOString();
+        await database.transaction(manager => manager.update(CommerceCheckout, { sessionId }, { expiresAt }));
+        const order = await checkout.confirm(sessionId, host, selected.quote!.quoteId);
+        expect(order.expiresAt).toBe(selected.quote!.expiresAt);
+        await expect(checkout.open(sessionId, host)).resolves.toMatchObject({ order: { status: "paid" } });
+    });
+
+    it("unified checkout reserves drafts only for the original service without a Shop", async () => {
+        const { checkout, draft } = await checkoutFixture();
+        const host = checkoutRequest();
+        const prepare = () => channels.prepareTransaction(app, buyer.realmKey, "business", true, {
+            requestId: randomUUID(), userId: buyer.userId, productCode: "subscription-credit", name: "Credit",
+            connectionId: "mock:demo", pricing: { source: "mosaic", amountMinor: 700, currency: "USD" },
+        });
+        const { quoteId } = await prepare();
+        await expect(checkout.draft(app, quoteId, "other")).rejects.toThrow("not found");
+        const link = await checkout.draft(app, quoteId, "business");
+        expect(await checkout.draft(app, quoteId, "business")).toEqual(link);
+        expect(await checkout.view(link.sessionId, host)).toMatchObject({ quote: { quoteId, amountMinor: 700 } });
+        await expect(orders.create(app, buyer, { quoteId, requestId: "transaction:" + quoteId })).rejects.toThrow("original checkout");
+        draft.mockResolvedValueOnce(false);
+        await expect(checkout.confirm(link.sessionId, host, quoteId)).rejects.toThrow("authorization changed");
+        await checkout.confirm(link.sessionId, host, quoteId);
+        expect(await checkout.open(link.sessionId, host)).toMatchObject({ order: { status: "paid" } });
+        const used = await prepare();
+        await orders.create(app, buyer, { quoteId: used.quoteId, requestId: "already-consumed" });
+        await expect(checkout.draft(app, used.quoteId, "business")).rejects.toThrow("already used");
+    });
+
+    it("unified checkout binds redirect actions to the approved origin and returns to this checkout", async () => {
+        const { checkout } = await checkoutFixture(true);
+        const host = checkoutRequest();
+        const origin = "https://cashier.example";
+        await database.transaction(manager => manager.update(CommerceProviderConnection, { appKey: app, connectionId: "mock:demo" },
+            { checkoutOrigin: origin }));
+        await createProduct(app, product);
+        let dest = "https://outside.example";
+        const respond = async (request: PaymentRequest) => ({
+            ...request, status: "pending" as const, externalRef: "remote:" + request.paymentId,
+            checkout: { type: "redirect" as const, url: dest + "/start", origin: dest, paymentId: request.paymentId,
+                expiresAt: request.quote!.expiresAt },
+        });
+        const pay = jest.spyOn(provider, "pay").mockImplementation(respond);
+        jest.spyOn(provider, "query").mockImplementation(respond);
+        const order = await makeOrder(app, product.productCode, "redirect");
+        await checkout.pay(app, order.orderNo, host);
+        const { sessionId } = await connection.manager.findOneOrFail(CommerceCheckout, { orderNo: order.orderNo });
+        await expect(checkout.open(sessionId, host)).rejects.toThrow("Untrusted provider redirect");
+        expect(pay).toHaveBeenCalledWith(expect.objectContaining({ checkoutReturnUrl: primaryOrigin + "/checkout/" + sessionId }));
+        dest = origin;
+        expect(await checkout.open(sessionId, host)).toMatchObject({
+            checkoutPath: "/checkout", action: { type: "redirect", url: origin + "/start" } });
+        expect(pay).toHaveBeenCalledTimes(1);
+        await database.transaction(manager => manager.update(CommerceAppRecord, { appKey: app }, { checkoutPath: null }));
+        await expect(checkout.pay(app, order.orderNo, host)).rejects.toThrow("disabled");
+        await expect(checkout.open(sessionId, host)).rejects.toThrow("registration changed");
+        expect(pay).toHaveBeenCalledTimes(1);
+    });
+
+    it("unified checkout never resubmits an unknown payment and refuses expired links", async () => {
+        const { checkout } = await checkoutFixture(true);
+        await createProduct(app, product);
+        const order = await makeOrder(app, product.productCode, "existing");
+        const host = checkoutRequest();
+        const pay = jest.spyOn(provider, "pay").mockRejectedValueOnce(new Error("lost submission"));
+        const handoff = await checkout.pay(app, order.orderNo, host);
+        const id = (await connection.manager.findOneOrFail(CommerceCheckout, { orderNo: order.orderNo })).sessionId;
+        expect(handoff).toMatchObject({ checkout: { type: "redirect", url: primaryOrigin + "/checkout/" + id } });
+        expect(pay).not.toHaveBeenCalled();
+        await expect(checkout.open(id, host)).rejects.toThrow("lost submission");
+        expect((await checkout.open(id, host)).order.payment?.paymentId).toEqual(handoff.payment?.paymentId);
+        expect(pay).toHaveBeenCalledTimes(1);
+        await database.transaction(manager => manager.update(CommerceCheckout, { sessionId: id }, { expiresAt: new Date(0).toISOString() }));
+        await expect(checkout.pay(app, order.orderNo, host)).rejects.toThrow("expired");
+        await expect(checkout.open(id, host)).rejects.toThrow("expired");
+        await expect(checkout.refresh(id, host)).resolves.toMatchObject({ order: { status: "pending" } });
+        expect(await connection.manager.count(CommercePayment)).toBe(1);
+    });
 
     it("selects the category default and keeps a product type when moving categories", async () => {
         const field = { key: "legacy_key_" + "x".repeat(49), label: "Details", type: "text" as const,
@@ -936,6 +1098,31 @@ describe("Commerce with a brand-new SQLite database", () => {
         await expect(orders.list(app, { connectionId: "mock:other" })).rejects.toThrow("not found");
     });
 
+    it("lists only orders for the buyer and application with a scoped cursor and a private-field-free summary", async () => {
+        await createProduct(app, product);
+        const first = await makeOrder(app, product.productCode, "buyer-history");
+        const original = await database.read(manager => manager.findOneOrFail(CommerceOrder, first.orderNo));
+        const later = { ...original, orderNo: randomUUID(), requestId: "second", quoteId: null,
+            createdAt: new Date(Date.parse(original.createdAt) + 1).toISOString() };
+        const other = [
+            { userId: "another-buyer" },
+            { realmKey: "other-realm" },
+            { appKey: "other-app" },
+        ].map(scope => ({ ...later, ...scope, orderNo: randomUUID() }));
+        await database.transaction(manager => manager.insert(CommerceOrder, [later, ...other]));
+
+        const page = await orders.listForBuyer(app, buyer, { limit: 1 });
+        expect(page.items).toEqual([{ orderNo: later.orderNo, createdAt: later.createdAt, status: later.status,
+            name: later.product.name, amountMinor: later.product.amountMinor, currency: later.product.currency }]);
+        expect(page.nextCursor).not.toBeNull();
+        const next = await orders.listForBuyer(app, buyer, { limit: 1, cursor: page.nextCursor! });
+        expect(next.items.map(row => row.orderNo)).toEqual([first.orderNo]);
+        expect(next.nextCursor).toBeNull();
+        await expect(orders.listForBuyer(app, { ...buyer, userId: "another-buyer" }, { cursor: page.nextCursor! })).rejects.toThrow("cursor");
+        await expect(orders.listForBuyer(app, { ...buyer, realmKey: "other-realm" }, { cursor: page.nextCursor! })).rejects.toThrow("cursor");
+        await expect(orders.listForBuyer("other-app", buyer, { cursor: page.nextCursor! })).rejects.toThrow("cursor");
+    });
+
     it("requires merchant, checkout, event delivery, transaction lookup and the selected release to enable a dynamic connection", async () => {
         const registry = new PaymentProviderRegistry();
         let checkoutReady = false;
@@ -1088,7 +1275,11 @@ describe("Commerce with a brand-new SQLite database", () => {
         const paymentId = pending.payment!.paymentId;
         await expect(payments.checkout(app, order.orderNo, paymentId, { ...buyer, userId: "wrong" })).rejects.toThrow("Order not found");
         expect((await payments.pay(app, order.orderNo, buyer)).checkout).toEqual(pending.checkout);
-        const paid = await payments.checkout(app, order.orderNo, paymentId, buyer);
+        for (const close of [true, false]) {
+            await expect(payments.checkout(app, order.orderNo, paymentId, buyer, close, undefined, ["second"]))
+                .rejects.toThrow("Connection outside site grant");
+        }
+        const paid = await payments.checkout(app, order.orderNo, paymentId, buyer, false, undefined, ["mock:demo"]);
         expect(paid).toMatchObject({ status: "paid", verification: "confirmed", receiptEvidence: { state: "captured",
             amountMinor: 700, currency: "USD" }, fulfillment: { receipt: `mock:${order.orderNo}` } });
         await expect(payments.checkout(app, order.orderNo, paymentId, buyer)).resolves.toEqual(paid);
@@ -1480,7 +1671,14 @@ describe("Commerce with a brand-new SQLite database", () => {
         }
     });
 
-    it.each([true, false])("recovers a signed Paddle creation once with checkout released: %s", async released => {
+    it.each(["primary", "review", "mapped", "deep", "hosted"])("recovers a signed Paddle creation once at the original entry: %s", async scenario => {
+        const released = scenario !== "review";
+        const hosted = scenario === "hosted";
+        const site = hosted || scenario === "mapped" || scenario === "deep" ? {
+            origin: "https://shop.other.test", prefix: scenario === "deep" ? "/market/books" : "/",
+            realmKey: buyer.realmKey, appKey: app, applicationKey: "client-app", resourceKey: "paddle-sandbox",
+            clientId: "browser-client", version: 2,
+        } : undefined;
         const connectionId = "paddle-sandbox";
         const checkoutOrigin = "https://shop.example.com";
         const merchant = "slr_" + "a".repeat(26);
@@ -1494,11 +1692,14 @@ describe("Commerce with a brand-new SQLite database", () => {
             COMMERCE_PADDLE_SANDBOX_WEBHOOK_SECRET: secret,
         });
         Object.assign(paddle.catalog, supplier.catalog);
+        jest.spyOn(paddle.catalog, "getPrice").mockResolvedValue({ ...externalPrice, ...(released && { taxInclusive: true }) });
         jest.spyOn(paddle, "inspectConnection").mockResolvedValue({ accountId: merchant });
         jest.spyOn(paddle, "validateSales").mockResolvedValue();
-        jest.spyOn(paddle, "quote").mockImplementation(supplier.quote!);
+        const preview = jest.spyOn(paddle, "previewPrice")
+            .mockResolvedValue({ amountMinor: 700, subtotalMinor: 643, taxMinor: 57, currency: "USD" });
+        const quoteProvider = jest.spyOn(paddle, "quote").mockImplementation(supplier.quote!);
         const submit = jest.fn().mockRejectedValue(new Error("Paddle create response lost"));
-        jest.spyOn(paddle, "preparePayment").mockResolvedValue({ identity, submit });
+        const prepare = jest.spyOn(paddle, "preparePayment").mockResolvedValue({ identity, submit });
         let captured = false;
         const query = jest.spyOn(paddle, "query").mockImplementation(async request => ({
             ...request, externalRef, status: captured ? "succeeded" : "pending",
@@ -1507,7 +1708,8 @@ describe("Commerce with a brand-new SQLite database", () => {
                 providerStatus: captured ? "completed" : "billed", capturedAt: captured ? new Date().toISOString() : null },
         }));
         await database.transaction(manager => manager.insert(CommerceAppRecord, {
-            appKey: app, realmKey: buyer.realmKey, publicOrigin: checkoutOrigin, shopPath: "/shop",
+            appKey: app, realmKey: buyer.realmKey, applicationKey: "client-app", publicOrigin: checkoutOrigin, shopPath: "/shop",
+            ...(hosted && { checkoutPath: "/checkout" }),
             adminIds: [], serviceKeys: [], locales: ["en"], defaultLocale: "en", currencies: ["USD", "EUR"],
             defaultCurrency: "USD", salesEnabled: true, revision: 1,
         }));
@@ -1516,10 +1718,60 @@ describe("Commerce with a brand-new SQLite database", () => {
             accountLabel: "Paddle sandbox", checkoutOrigin, salesEnabled: true });
         const binding = await channels.saveBinding(app, product.productCode, { connectionId, enabled: true, source: "provider",
             externalProductId: externalProduct.externalProductId, externalPriceId: externalPrice.externalPriceId }, "test-admin");
-        const quote = await channels.createQuote(app, product.productCode, buyer, { bindingId: binding.bindingId,
-            billing: { email: "checkout@example.com", countryCode: "FR" } });
+        const [listed] = await catalog.list(app, true);
+        const card = listed.channels.find(channel => channel.bindingId === binding.bindingId);
+        expect(card).toMatchObject({ displayPrice: { amountMinor: 800, currency: "EUR" }, demoBilling: true, price: null });
+        if (released) {
+            expect(card?.checkoutPrice).toEqual({ amountMinor: 700, currency: "USD" });
+            expect(preview).toHaveBeenCalledWith(expect.objectContaining({ address: { countryCode: "US", postalCode: "10001" } }));
+        } else {
+            expect(card?.checkoutPrice).toBeUndefined();
+            expect(preview).not.toHaveBeenCalled();
+        }
+        const billing = { email: "checkout@example.com", countryCode: "FR" };
+        const quoteInput = { bindingId: binding.bindingId };
+        await expect(channels.createQuote(app, product.productCode, buyer, quoteInput)).rejects.toThrow("Billing information is required");
+        await expect(channels.createQuote(app, product.productCode, buyer, { ...quoteInput, demoBilling: true, billing }))
+            .rejects.toThrow("Demo billing is only available");
+        if (released) {
+            await channels.createQuote(app, product.productCode, { ...buyer, userId: "other" }, { ...quoteInput, demoBilling: true });
+        }
+        const quote = await channels.createQuote(app, product.productCode, buyer, {
+            ...quoteInput, ...(released ? { demoBilling: true } : { billing }),
+        });
+        const expectedBilling = released
+            ? { email: expect.stringMatching(/^mosaic-demo-[a-f0-9]{40}@example\.com$/), countryCode: "US", postalCode: "10001" }
+            : billing;
+        expect(quoteProvider).toHaveBeenLastCalledWith(expect.objectContaining({ billing: expectedBilling }));
+        const quotedBilling = quoteProvider.mock.calls.at(-1)![0].billing;
+        if (released) expect(quotedBilling.email).not.toBe(quoteProvider.mock.calls[0][0].billing.email);
+        expect(quote).toMatchObject({ subtotalMinor: 800, taxMinor: 16, amountMinor: 816, currency: "EUR" });
+        expect(quote).not.toHaveProperty("billing");
+        expect(prepare).not.toHaveBeenCalled();
         const order = await orders.create(app, buyer, { quoteId: quote.quoteId, requestId: "paddle-lost-reply" });
-        await expect(payments.pay(app, order.orderNo, buyer)).rejects.toThrow("create response lost");
+        const returnOrigin = site?.origin ?? checkoutOrigin;
+        const url = returnOrigin + (site ? site.prefix === "/" ? "" : site.prefix : "/shop") + "/orders/" + order.orderNo + "?app=" + app;
+        if (site) {
+            await expect(payments.pay(app, order.orderNo, buyer, undefined, { ...site, resourceKey: "other" }))
+                .rejects.toThrow("Connection outside site grant");
+            await expect(payments.pay(app, order.orderNo, buyer, undefined, { ...site, appKey: "other" }))
+                .rejects.toThrow("not approved");
+            expect(prepare).not.toHaveBeenCalled();
+        }
+        const { checkout } = checkoutService();
+        const host = checkoutRequest();
+        let id = "";
+        if (hosted) {
+            const result = await checkout.pay(app, order.orderNo, checkoutRequest(site));
+            id = (await connection.manager.findOneOrFail(CommerceCheckout, { orderNo: order.orderNo })).sessionId;
+            expect(result).toMatchObject({ checkout: { type: "redirect", origin: checkoutOrigin, url: checkoutOrigin + "/checkout/" + id } });
+            expect(prepare).not.toHaveBeenCalled();
+            await expect(checkout.open(id, host)).rejects.toThrow("create response lost");
+        } else {
+            await expect(payments.pay(app, order.orderNo, buyer, undefined, site)).rejects.toThrow("create response lost");
+        }
+        expect(prepare).toHaveBeenCalledWith(expect.objectContaining({ billing: quotedBilling }),
+            hosted ? checkoutOrigin + "/checkout/" + id : url);
         const payment = (await orders.get(app, order.orderNo)).payment!;
         const send = async (type: string, key: string) => {
             const body = Buffer.from(JSON.stringify({ event_id: "evt_" + key.repeat(26), event_type: type,
@@ -1532,15 +1784,36 @@ describe("Commerce with a brand-new SQLite database", () => {
         await send("transaction.created", "a");
         await notifications.processBatch();
         expect(query).toHaveBeenCalledWith(expect.objectContaining({ externalRef, providerCheckoutIdentity: identity }));
-        expect(await payments.pay(app, order.orderNo, buyer)).toMatchObject({ status: "pending",
-            checkout: { type: "redirect", paymentId: payment.paymentId } });
-        expect(submit).toHaveBeenCalledTimes(1);
-        await expect(payments.paddleCheckout(app, order.orderNo, payment.paymentId, { ...buyer, userId: "other" }))
-            .rejects.toThrow("Order not found");
-        if (released) {
-            await expect(payments.paddleCheckout(app, order.orderNo, payment.paymentId, buyer)).resolves.toMatchObject({
-                type: "paddle", transactionId: externalRef, origin: checkoutOrigin,
-            });
+        if (hosted) {
+            const read = () => connection.manager.findOneOrFail(CommercePayment, { paymentId: payment.paymentId });
+            expect((await read()).providerCheckoutReleasedAt).toBeNull();
+            await expect(payments.paddleCheckout(app, order.orderNo, payment.paymentId, buyer, site)).rejects.toThrow("not found");
+            await expect(checkout.open(id, checkoutRequest(site))).rejects.toThrow("registered host");
+            await expect(checkout.open(id, host)).resolves.toMatchObject({
+                action: { type: "paddle", transactionId: externalRef, origin: checkoutOrigin } });
+            const releasedAt = (await read()).providerCheckoutReleasedAt;
+            expect(releasedAt).toBeTruthy();
+            await checkout.open(id, host);
+            expect((await read()).providerCheckoutReleasedAt).toBe(releasedAt);
+            expect(submit).toHaveBeenCalledTimes(1);
+        } else {
+            if (site) {
+                await expect(payments.pay(app, order.orderNo, buyer)).rejects.toThrow("original shop");
+                await expect(payments.paddleCheckout(app, order.orderNo, payment.paymentId, buyer, { ...site, clientId: "reissued" }))
+                    .rejects.toThrow("original shop");
+                await expect(payments.paddleCheckout(app, order.orderNo, payment.paymentId, buyer, { ...site, prefix: "/changed" }))
+                    .rejects.toThrow("original shop");
+            }
+            expect(await payments.pay(app, order.orderNo, buyer, undefined, site)).toMatchObject({ status: "pending",
+                checkout: { type: "redirect", paymentId: payment.paymentId, origin: returnOrigin, url: url + "&paddleCheckout=" + payment.paymentId } });
+            expect(submit).toHaveBeenCalledTimes(1);
+            await expect(payments.paddleCheckout(app, order.orderNo, payment.paymentId, { ...buyer, userId: "other" }))
+                .rejects.toThrow("Order not found");
+            if (released) {
+                await expect(payments.paddleCheckout(app, order.orderNo, payment.paymentId, buyer, site)).resolves.toMatchObject({
+                    type: "paddle", transactionId: externalRef, origin: returnOrigin,
+                });
+            }
         }
         captured = true;
         await send("transaction.completed", "b");

@@ -1,14 +1,17 @@
+import { IsNull, MoreThan } from "typeorm";
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from "@nestjs/common";
 import { createHash, randomUUID } from "node:crypto";
+import type { SiteRequestContext } from "@mosaic-base/server-sdk";
 import { CommerceAccess } from "./commerce.access";
 import { CommerceBuyerError } from "./commerce-buyer-error";
-import type { Buyer, OrderVerification, PaymentView, ProductSnapshot } from "@mosaic-base/commerce-contract";
+import type { Buyer, BuyerOrderSummary, OrderVerification, PaymentView, ProductSnapshot } from "@mosaic-base/commerce-contract";
 import type { EntityManager } from "typeorm";
+import { CHECKOUT_LIFETIME_MS, checkoutRequestKey, orderRequestDigest, purchaseFingerprint, siteIdentityMatches } from "./commerce-checkout-claim";
 import { OrderEventService } from "../order/services/order-event.service";
 import { canSellInEnvironment, requireConnection, requireProduct } from "./commerce-channels.service";
 import { CommerceDatabase, isUniqueViolation } from "./commerce.database";
-import type { AdminOrdersQueryDto, CreateOrderDto } from "./commerce.dto";
-import { CommerceAppRecord, CommerceBillingPeriod, CommerceChannelBinding, CommerceEvent, CommerceFulfillment, CommerceOrder,
+import type { AdminOrdersQueryDto, CreateOrderDto, OrdersPageQueryDto } from "./commerce.dto";
+import { CommerceCheckout, CommerceAppRecord, CommerceBillingPeriod, CommerceChannelBinding, CommerceEvent, CommerceFulfillment, CommerceOrder,
     CommercePayment, CommerceQuote, CommerceRefund } from "./commerce.entity";
 import { reserveSubscriptionGroup } from "./commerce-subscription-groups";
 import { buyerCommerceExtensions } from "./commerce-extensions";
@@ -30,26 +33,135 @@ export function paymentView(payment: CommercePayment | undefined): PaymentView |
     return { paymentId, amountMinor, currency, status, providerCode, mode, externalRef, externalAttemptId };
 }
 
+function readOrderCursor(cursor: string | undefined, scope: string): { createdAt: string; orderNo: string } | undefined {
+    if (!cursor) return undefined;
+    try {
+        const value = JSON.parse(Buffer.from(cursor, "base64url").toString());
+        if (value.scope !== scope || typeof value.createdAt !== "string" ||
+            !/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z$/.test(value.createdAt) ||
+            typeof value.orderNo !== "string" || !/^[a-f0-9-]{36}$/.test(value.orderNo)) throw new Error();
+        return { createdAt: value.createdAt, orderNo: value.orderNo };
+    } catch {
+        throw new BadRequestException("Invalid order page cursor");
+    }
+}
+
+function orderCursor(scope: string, { createdAt, orderNo }: Pick<CommerceOrder, "createdAt" | "orderNo">): string {
+    return Buffer.from(JSON.stringify({ scope, createdAt, orderNo })).toString("base64url");
+}
+
 @Injectable()
 export class CommerceOrderService {
     constructor(private readonly db: CommerceDatabase, private readonly events: OrderEventService, private readonly access: CommerceAccess) {}
 
-    async create(appKey: string, buyer: Buyer, input: CreateOrderDto): Promise<OrderVerification> {
-        const requestId = createHash("sha256").update(input.requestId).digest("hex");
+    async create(appKey: string, buyer: Buyer, input: CreateOrderDto, connectionGrant?: readonly string[],
+        checkout?: CommerceCheckout, options?: { prehashedRequestId?: string; site?: SiteRequestContext; origin?: string; legacyEndpoint?: boolean }): Promise<OrderVerification> {
+        const checkoutId = checkout?.sessionId;
+        const requestId = options?.prehashedRequestId ?? orderRequestDigest(input.requestId);
         const key = { appKey, realmKey: buyer.realmKey, userId: buyer.userId, requestId };
+        const directProductKey = !checkout && !options?.prehashedRequestId
+            ? checkoutRequestKey(appKey, buyer, "product", input.requestId) : undefined;
         let order: CommerceOrder;
         try {
             order = await this.db.transaction(async manager => {
                 const existing = await manager.findOne<CommerceOrder>(CommerceOrder, { where: key });
-                if (existing) return existing;
+                const currentCheckout = checkout
+                    ? await manager.findOne(CommerceCheckout, { sessionId: checkout.sessionId },
+                        manager.connection.options.type === "better-sqlite3" ? undefined : { lock: { mode: "pessimistic_write" } })
+                    : undefined;
+                if (checkout && !currentCheckout) throw new NotFoundException("Checkout not found");
+                if (currentCheckout?.orderNo) {
+                    if (existing && existing.orderNo !== currentCheckout.orderNo) {
+                        throw new ConflictException("Conflicting historical order records detected");
+                    }
+                    const bound = await manager.findOne(CommerceOrder, { appKey, orderNo: currentCheckout.orderNo });
+                    if (!bound) throw new ConflictException("Checkout order missing");
+                    return bound;
+                }
+                if (existing) {
+                    if (checkout && currentCheckout) {
+                        if (existing.quoteId !== input.quoteId) {
+                            throw new ConflictException("Purchase request was already used for a different order");
+                        }
+                        const owner = await manager.findOne(CommerceCheckout, { orderNo: existing.orderNo });
+                        if (owner && owner.sessionId !== currentCheckout.sessionId) {
+                            throw new ConflictException("Order belongs to another checkout");
+                        }
+                        await manager.update(CommerceCheckout,
+                            { sessionId: currentCheckout.sessionId, orderNo: IsNull() },
+                            { orderNo: existing.orderNo, revision: (currentCheckout.revision ?? 1) + 1 });
+                        return existing;
+                    }
+                    if (existing.kind === "one_time" && directProductKey) {
+                        const linked = await manager.findOne(CommerceCheckout, { requestKey: directProductKey });
+                        if (linked?.orderNo && linked.orderNo !== existing.orderNo) {
+                            throw new ConflictException("Conflicting historical order records detected");
+                        }
+                    }
+                    return existing;
+                }
 
                 const app = await manager.findOne(CommerceAppRecord, { appKey });
                 if (app && !app.salesEnabled) throw new CommerceBuyerError("channel_unavailable", "Application sales are paused");
                 const quote = await manager.findOne(CommerceQuote, { appKey, quoteId: input.quoteId,
-                    realmKey: buyer.realmKey, userId: buyer.userId });
+                    realmKey: buyer.realmKey, userId: buyer.userId },
+                    manager.connection.options.type === "better-sqlite3" ? undefined : { lock: { mode: "pessimistic_write" } });
                 if (!quote) throw new NotFoundException("Quote not found");
+                if ((quote.checkoutSessionId ?? undefined) !== checkoutId)
+                    throw new ConflictException("Confirm this quote at the original checkout");
+                if (checkout && manager.connection.options.type !== "better-sqlite3") {
+                    // A concurrent confirmation may have committed while this request waited for the quote lock.
+                    const confirmed = await manager.findOne<CommerceOrder>(CommerceOrder, key, { lock: { mode: "pessimistic_read" } });
+                    if (confirmed) return confirmed;
+                }
                 const { snapshot } = quote;
                 const { productCode, providerCode, amountMinor, currency, bindingId, bindingVersion } = snapshot;
+                const isOneTime = quote.externalPurchase ? true : snapshot.productTerms
+                    ? snapshot.productTerms.purchaseType === "one_time" : undefined;
+                if (options?.legacyEndpoint && !checkout && isOneTime !== false && app?.legacyOneTimeEnabled === false) {
+                    throw new CommerceBuyerError("checkout_unavailable", "Legacy one-time checkout is disabled for this application");
+                }
+                let boundDirectCheckout: CommerceCheckout | undefined;
+                if (!checkout && isOneTime !== false) {
+                    if (quote.externalPurchase) {
+                        const draftKey = checkoutRequestKey(appKey, buyer, "draft", quote.quoteId,
+                            quote.externalPurchase.businessServiceKey);
+                        const existingDraft = await manager.findOne(CommerceCheckout, { requestKey: draftKey });
+                        if (existingDraft) {
+                            if (existingDraft.orderNo) {
+                                const confirmed = await manager.findOne(CommerceOrder, { appKey, orderNo: existingDraft.orderNo });
+                                if (confirmed && confirmed.quoteId === quote.quoteId) return confirmed;
+                            }
+                            throw new ConflictException("Confirm this quote at the original checkout");
+                        }
+                    } else if (directProductKey) {
+                        const existingByKey = await manager.findOne(CommerceCheckout, { requestKey: directProductKey });
+                        const existingByHash = existingByKey ?? await manager.findOne(CommerceCheckout, {
+                            appKey, realmKey: buyer.realmKey, userId: buyer.userId, orderRequestHash: requestId,
+                        });
+                        if (existingByHash) {
+                            if (existingByHash.orderNo) {
+                                const confirmed = await manager.findOne(CommerceOrder, { appKey, orderNo: existingByHash.orderNo });
+                                if (confirmed && confirmed.quoteId === input.quoteId && confirmed.userId === buyer.userId &&
+                                    confirmed.realmKey === buyer.realmKey) {
+                                    return confirmed;
+                                }
+                                throw new ConflictException("Purchase request was already used for a different order");
+                            }
+                            if (existingByHash.source.kind !== "product" || existingByHash.productCode !== productCode ||
+                                (existingByHash.quoteId && existingByHash.quoteId !== input.quoteId)) {
+                                throw new ConflictException("Confirm this purchase at the original checkout");
+                            }
+                            if (options && (existingByHash.source.site || options.site) &&
+                                !siteIdentityMatches(existingByHash.source.site, options.site)) {
+                                throw new ConflictException("Confirm this purchase at the original checkout");
+                            }
+                            boundDirectCheckout = existingByHash;
+                        }
+                    }
+                }
+                if (connectionGrant && !connectionGrant.includes(snapshot.connection.connectionId))
+                    throw new ConflictException("Connection outside site grant");
                 const connection = await requireConnection(manager, appKey, snapshot.connection.connectionId);
                 if (!currencyAllowed(app, currency) || Date.parse(snapshot.expiresAt) <= Date.now() || !connection.salesEnabled || !canSellInEnvironment(connection.mode)) {
                     throw new CommerceBuyerError("quote_changed", "Quote changed. Confirm a new quote");
@@ -77,6 +189,64 @@ export class CommerceOrderService {
                     kind: product.purchaseType === "subscription" ? "subscription_initial" : "one_time",
                     createdAt: new Date().toISOString(), paidAt: null, product,
                     businessServiceKey: quote.externalPurchase?.businessServiceKey };
+                if (checkout) {
+                    // A quote selected late in the session must remain payable for its original short lifetime.
+                    const expiresAt = checkout.expiresAt > snapshot.expiresAt ? checkout.expiresAt : snapshot.expiresAt;
+                    const handoff = currentCheckout!.handoff && expiresAt > currentCheckout!.handoff.expiresAt
+                        ? { ...currentCheckout!.handoff, expiresAt } : currentCheckout!.handoff;
+                    const claimed = await manager.update(CommerceCheckout, {
+                        sessionId: checkoutId, appKey, realmKey: buyer.realmKey, userId: buyer.userId,
+                        quoteId: quote.quoteId, orderNo: IsNull(), expiresAt: MoreThan(new Date().toISOString()),
+                    }, { orderNo: created.orderNo, expiresAt, ...(handoff !== undefined ? { handoff } : {}),
+                        revision: (currentCheckout!.revision ?? 1) + 1 });
+                    if (!claimed.affected) throw new ConflictException("Checkout has changed");
+                } else if (created.kind === "one_time") {
+                    if (boundDirectCheckout) {
+                        const expiresAt = boundDirectCheckout.expiresAt > snapshot.expiresAt
+                            ? boundDirectCheckout.expiresAt : snapshot.expiresAt;
+                        const quoteClaimed = await manager.update(CommerceQuote,
+                            { appKey, quoteId: quote.quoteId, userId: buyer.userId, realmKey: buyer.realmKey, checkoutSessionId: IsNull() },
+                            { checkoutSessionId: boundDirectCheckout.sessionId });
+                        if (!quoteClaimed.affected) throw new ConflictException("Confirm this quote at the original checkout");
+                        const claimed = await manager.update(CommerceCheckout, {
+                            sessionId: boundDirectCheckout.sessionId, appKey, realmKey: buyer.realmKey, userId: buyer.userId,
+                            quoteId: boundDirectCheckout.quoteId ?? IsNull(), orderNo: IsNull(),
+                        }, { quoteId: quote.quoteId, orderNo: created.orderNo, orderRequestHash: requestId, expiresAt,
+                            revision: (boundDirectCheckout.revision ?? 1) + 1 });
+                        if (!claimed.affected) throw new ConflictException("Checkout has changed");
+                    } else {
+                        const sessionId = randomUUID();
+                        const isDraft = Boolean(quote.externalPurchase);
+                        const quoteClaimed = await manager.update(CommerceQuote,
+                            { appKey, quoteId: quote.quoteId, userId: buyer.userId, realmKey: buyer.realmKey, checkoutSessionId: IsNull() },
+                            { checkoutSessionId: sessionId });
+                        if (!quoteClaimed.affected) throw new ConflictException("Confirm this quote at the original checkout");
+                        const source = {
+                            kind: isDraft ? "draft" as const : "product" as const,
+                            publicOrigin: app?.publicOrigin ?? "",
+                            applicationKey: app?.applicationKey,
+                            checkoutPath: null,
+                            shopPath: app?.shopPath ?? undefined,
+                            ...(options?.origin ? { origin: options.origin } : {}),
+                            ...(quote.externalPurchase ? { serviceKey: quote.externalPurchase.businessServiceKey } : {}),
+                            ...(options?.site ? { site: { origin: options.site.origin, prefix: options.site.prefix,
+                                clientId: options.site.clientId, version: options.site.version } } : {}),
+                        };
+                        const expiresAtCandidate = new Date(Date.now() + CHECKOUT_LIFETIME_MS).toISOString();
+                        const expiresAt = expiresAtCandidate > snapshot.expiresAt ? expiresAtCandidate : snapshot.expiresAt;
+                        const unifiedKey = isDraft
+                            ? checkoutRequestKey(appKey, buyer, "draft", quote.quoteId, quote.externalPurchase!.businessServiceKey)
+                            : directProductKey!;
+                        await manager.insert(CommerceCheckout, {
+                            sessionId, appKey, realmKey: buyer.realmKey, userId: buyer.userId,
+                            requestKey: unifiedKey, productCode, source, quoteId: quote.quoteId, orderNo: created.orderNo,
+                            expiresAt, revision: 1, createdAt: created.createdAt,
+                            fingerprint: purchaseFingerprint(source.kind, isDraft ? quote.quoteId : productCode, source),
+                            orderRequestHash: isDraft ? null : requestId,
+                            handoff: null,
+                        });
+                    }
+                }
                 await reserveSubscriptionGroup(manager, created);
                 await manager.insert(CommerceOrder, created);
                 await this.events.record({ orderNo: created.orderNo, eventType: "order_created", success: true }, manager);
@@ -84,13 +254,29 @@ export class CommerceOrderService {
             });
         } catch (error) {
             if (!isUniqueViolation(error)) throw error;
-            const existing = await this.db.read(manager => manager.findOne<CommerceOrder>(CommerceOrder, { where: key }));
+            const existing = await this.db.read(async manager => {
+                const byKey = await manager.findOne<CommerceOrder>(CommerceOrder, { where: key });
+                if (byKey) return byKey;
+                if (checkoutId) {
+                    const current = await manager.findOne(CommerceCheckout, { sessionId: checkoutId });
+                    if (current?.orderNo) return manager.findOne<CommerceOrder>(CommerceOrder, { appKey, orderNo: current.orderNo });
+                }
+                if (directProductKey) {
+                    const current = await manager.findOne(CommerceCheckout, { requestKey: directProductKey });
+                    if (current?.orderNo) return manager.findOne<CommerceOrder>(CommerceOrder, { appKey, orderNo: current.orderNo });
+                }
+                return undefined;
+            });
             if (!existing) throw new ConflictException("Quote has already been used by a different purchase");
             order = existing;
         }
+        if (connectionGrant && !connectionGrant.includes(order.connectionId)) throw new ConflictException("Connection outside site grant");
         if (order.userId !== buyer.userId || order.realmKey !== buyer.realmKey || order.quoteId !== input.quoteId) {
             throw new ConflictException("Purchase request was already used for a different order");
         }
+        if (checkoutId && !await this.db.read(manager => manager.findOne(CommerceCheckout,
+            { sessionId: checkoutId, appKey, orderNo: order.orderNo, quoteId: order.quoteId })))
+            throw new ConflictException("Order belongs to another checkout");
         return this.get(appKey, order.orderNo, buyer);
     }
 
@@ -129,24 +315,31 @@ export class CommerceOrderService {
         });
     }
 
+    async listForBuyer(appKey: string, buyer: Buyer, { limit = 25, cursor }: OrdersPageQueryDto) {
+        const { realmKey, userId } = buyer;
+        const scope = createHash("sha256").update(JSON.stringify(["buyer", appKey, realmKey, userId])).digest("hex");
+        const position = readOrderCursor(cursor, scope);
+        return this.db.read(async manager => {
+            const query = manager.createQueryBuilder(CommerceOrder, "ord")
+                .select(["ord.orderNo", "ord.createdAt", "ord.status", "ord.product"])
+                .where("ord.appKey = :appKey AND ord.realmKey = :realmKey AND ord.userId = :userId", { appKey, realmKey, userId })
+                .orderBy("ord.createdAt", "DESC").addOrderBy("ord.orderNo", "DESC").take(limit + 1);
+            if (position) query.andWhere("(ord.createdAt < :time OR (ord.createdAt = :time AND ord.orderNo < :no))",
+                { time: position.createdAt, no: position.orderNo });
+            const rows = await query.getMany();
+            const items = rows.slice(0, limit).map<BuyerOrderSummary>(({ orderNo, createdAt, status, product }) =>
+                ({ orderNo, createdAt, status, name: product.name, amountMinor: product.amountMinor, currency: product.currency }));
+            return { items, nextCursor: rows.length > limit ? orderCursor(scope, items[items.length - 1]) : null };
+        });
+    }
+
     async list(appKey: string, { orderNo, from, through, status, connectionId, mode, currency, limit = 25, cursor }: AdminOrdersQueryDto) {
         const dates = [from, through];
         if (dates.some(day => day && (!Number.isFinite(Date.parse(day)) || new Date(day).toISOString().slice(0, 10) !== day)) ||
             (from && through && from > through)) throw new BadRequestException("Invalid order date range");
 
         const scope = createHash("sha256").update(JSON.stringify([appKey, orderNo, from, through, status, connectionId, mode, currency])).digest("hex");
-        let position: { createdAt: string; orderNo: string } | undefined;
-        if (cursor) {
-            try {
-                const value = JSON.parse(Buffer.from(cursor, "base64url").toString());
-                if (value.scope !== scope || typeof value.createdAt !== "string" ||
-                    !/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z$/.test(value.createdAt) ||
-                    typeof value.orderNo !== "string" || !/^[a-f0-9-]{36}$/.test(value.orderNo)) throw new Error();
-                position = value;
-            } catch {
-                throw new BadRequestException("Invalid order page cursor");
-            }
-        }
+        const position = readOrderCursor(cursor, scope);
         return this.db.read(async manager => {
             if (connectionId) {
                 const connection = await requireConnection(manager, appKey, connectionId);
@@ -178,9 +371,7 @@ export class CommerceOrderService {
             const items = rows.slice(0, limit).map(({ orderNo, createdAt, paidAt, status, kind, product, mode, connectionId }) =>
                 ({ orderNo, createdAt, paidAt, status, kind, product: { name: product.name, productCode: product.productCode },
                     amountMinor: product.amountMinor, currency: product.currency, mode, connectionId }));
-            const last = items[items.length - 1];
-            const nextCursor = more ? Buffer.from(JSON.stringify({ scope, createdAt: last.createdAt, orderNo: last.orderNo }))
-                .toString("base64url") : null;
+            const nextCursor = more ? orderCursor(scope, items[items.length - 1]) : null;
             return { items, nextCursor, totals: totals.map(row => ({ currency: row.currency, amountMinor: String(row.amount), count: Number(row.count) })) };
         });
     }

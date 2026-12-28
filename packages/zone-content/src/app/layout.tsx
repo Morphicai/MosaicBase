@@ -1,12 +1,12 @@
 import type { Metadata } from "next";
 import { headers } from "next/headers";
-import { buildRootMetadata, getChromeSite, initializeSiteHost, readRequestAuth } from '@mosaic-base/site-kit/server';
+import { buildRootMetadata, getChromeSite, initializeSiteHost, readPortalMount, readRequestAuth } from '@mosaic-base/site-kit/server';
 import type { AuthState } from "@mosaic-base/auth-sdk";
 import { writingDirection } from '@mosaic-base/site-kit';
 import "./globals.css";
 import "./publications.css";
 import { SiteRuntime } from '@mosaic-base/site-kit/browser';
-import { ThemeProvider } from '@mosaic-base/site-kit/ui';
+import { AppRootsProvider, ThemeProvider } from '@mosaic-base/site-kit/ui';
 import { blogPreference, readContentChrome } from '../lib/blog';
 import { ContentLayout } from '../components/blog/ContentLayout';
 
@@ -28,6 +28,7 @@ export default async function RootLayout({
   children: React.ReactNode;
 }>) {
   const requestHeaders = await headers();
+  const mount = readPortalMount(requestHeaders);
   const preference = await blogPreference();
   const pagePath = requestHeaders.get('x-mosaic-page-path') || '';
   const preview = /^\/[^/]+\/preview(?:\/|$)/.test(pagePath);
@@ -53,14 +54,16 @@ export default async function RootLayout({
     <html lang={language} dir={writingDirection(language)} suppressHydrationWarning>
       <body className="antialiased min-h-screen flex flex-col bg-background text-foreground">
         <ThemeProvider defaultTheme="auto" storageKey="mosaic-theme">
-          {bootstrap && chrome ? <SiteRuntime bootstrap={bootstrap} realmKey={realmKey} initialState={initialState}
-            defaultLanguage={language} initialLocale={preference} languageFromUrl={Boolean(fixedLanguage)}>
-            <ContentLayout chrome={chrome}
-              canSetLocale={!fixedLanguage && bootstrap.modules[bootstrap.bindings['platform.locale']]?.enabled === true}
-              canSignIn={bootstrap.modules[bootstrap.bindings['auth.client']]?.enabled === true}>
-              {children}
-            </ContentLayout>
-          </SiteRuntime> : preview ? children : <main className="flex-1">{children}</main>}
+          <AppRootsProvider roots={mount ? null : []}>
+            {bootstrap && chrome ? <SiteRuntime bootstrap={bootstrap} realmKey={realmKey} initialState={initialState}
+              defaultLanguage={language} initialLocale={preference} languageFromUrl={Boolean(fixedLanguage)}>
+              <ContentLayout chrome={chrome}
+                canSetLocale={!fixedLanguage && bootstrap.modules[bootstrap.bindings['platform.locale']]?.enabled === true}
+                canSignIn={!mount && bootstrap.modules[bootstrap.bindings['auth.client']]?.enabled === true}>
+                {children}
+              </ContentLayout>
+            </SiteRuntime> : preview ? children : <main className="flex-1">{children}</main>}
+          </AppRootsProvider>
         </ThemeProvider>
       </body>
     </html>

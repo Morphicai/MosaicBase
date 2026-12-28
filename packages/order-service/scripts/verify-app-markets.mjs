@@ -84,15 +84,39 @@ export async function verifyAppMarkets({ core, portal, browser, createBuyer, pla
     const loginContext = await browser.newContext();
     const loginPage = await loginContext.newPage();
     await loginPage.goto(`${portal}/shop?app=market`);
-    await loginPage.getByRole("link", { name: /^(登录|Sign in)$/ }).and(loginPage.locator('a[href*="realm=market-buyers"]')).click();
-    await loginPage.waitForURL(url => url.pathname === "/auth" && url.searchParams.get("realm") === "market-buyers" && url.searchParams.get("application") === "market-client");
-    const form = loginPage.locator("form").filter({ has: loginPage.locator('input[type="password"]') }).first();
+    const documentStart = await loginPage.evaluate(() => performance.timeOrigin);
+    await loginPage.getByRole("button", { name: /^(登录|Sign in)$/i }).click();
+    const auth = loginPage.getByRole("dialog", { name: /^(登录|Sign in)$/i });
+    const fallback = new URL(await auth.locator('a[href^="/auth?"]').getAttribute("href"), portal);
+    assert.equal(fallback.searchParams.get("realm"), "market-buyers");
+    assert.equal(fallback.searchParams.get("application"), "market-client");
+    const form = auth.locator("form").filter({ has: loginPage.locator('input[type="password"]') }).first();
     await form.locator('input[type="text"], input[autocomplete="username"]').first().fill(secondBuyer);
     await form.locator('input[type="password"]').fill(password);
     await form.locator('button[type="submit"]').first().click();
+    await auth.waitFor({ state: "hidden" });
+    assert.equal(new URL(loginPage.url()).searchParams.get("app"), "market");
+    assert.equal(await loginPage.evaluate(() => performance.timeOrigin), documentStart);
+    await loginPage.setViewportSize({ width: 360, height: 800 });
+    const account = loginPage.getByRole("button", { name: "Commerce Test Buyer", exact: true });
+    await account.waitFor();
+    await loginPage.evaluate(() => {
+        sessionStorage.setItem("mosaic:auth:return-to", "/shop?app=market");
+        sessionStorage.setItem("mosaic:auth:realm", "market-buyers");
+        sessionStorage.setItem("mosaic:auth:application", "market-client");
+    });
+    await loginPage.goto(`${portal}/auth/callback`);
     await loginPage.waitForURL(url => url.pathname === "/shop" && url.searchParams.get("app") === "market");
-    await loginPage.getByRole("link", { name: /^(账户|Account)$/ }).waitFor();
+    await account.waitFor();
+    assert.deepEqual(await loginPage.evaluate(() => [sessionStorage.getItem("mosaic:auth:realm"),
+        sessionStorage.getItem("mosaic:auth:application")]), [null, null]);
+    await loginPage.getByRole("combobox", { name: /^(店铺应用|Shop application)$/ }).waitFor();
+    assert(await loginPage.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+    await account.click();
+    await loginPage.getByRole("menuitem", { name: /^(退出登录|Sign out)$/i }).click();
+    await loginPage.getByRole("button", { name: /^(登录|Sign in)$/i }).waitFor();
     await loginContext.close();
+    console.log("PASS: market buyer Realm sign-in, scoped callback, mobile layout and account sign-out");
     for (const [context, route, title] of [
         [firstContext, "shop", /^(Demo pack|体验商品)$/], [secondContext, "shop?app=market", /^(Second pack|独立商品)$/],
     ]) {

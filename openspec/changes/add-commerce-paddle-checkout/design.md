@@ -105,6 +105,14 @@ sequenceDiagram
 ```
 
 1. 用商品允许的渠道请求服务端报价。Paddle 使用绑定的 Price 和买家账单信息出价。买家只提交待确认报价 ID 与购买请求 ID，订单服务按买家、应用、绑定版本、有效期和金额明细验收。渠道轮换或重新报价先更新确认界面。 [Paddle 交易预览](https://developer.paddle.com/api-reference/transactions/preview-transaction-create/)
+
+   内置店铺对 Paddle Sandbox 一次性购买自动请求 `demoBilling`。订单服务用固定美国测试地址 `US 10001` 和按 App、Realm、买家派生的沙箱邮箱获取报价。店铺显示沙箱地区及最终金额。自定义集成可提交自己的 `billing`，两个参数互斥。
+
+   商品卡片统一提供「购买」。Mosaic 固定价取自渠道配置。内置 Paddle 演示由适配器识别 Price 的明确含税模式，按固定测试地址预览应付金额，其他供应商价格可显示目录基础价。买家打开购买弹窗后获取当前报价，看到金额、币种、税费和适用账期，点击「确认购买」才建单。税务模式由价格来源维护。
+
+   自建店铺使用 Buyer SDK 的 `quote(productCode, input)` 决定报价时机，可按业务场景提供渠道、价格选项、语言、期望币种与账单资料。订单服务校验这些参数并出价。业务自定金额沿用受授权服务的交易准备入口，买家仍确认服务端返回的报价。内置店铺使用默认购买规则。
+
+   「我的订单」通过 Buyer SDK 分页读取当前 App、Realm 和买家的订单摘要，按创建时间和订单号倒序。点击商品名打开原订单详情，可查看支付、退款和后续状态。
 2. 先保存报价快照、订单及付款操作标识，再请求 Paddle 创建自动收款交易。读取服务器创建的交易，核对连接、买家关联、单项 Price、数量、币种和确认总额。使用受信域名上的 Commerce 结账页及 Paddle.js 打开已落库的 `transactionId`。首选在释放结账前用 Paddle 文档支持的 `billed` 锁定条款。本地实现及夹具验收可先行，验收前保持停购。首期限定 Sandbox，只有绑定当前 Mosaic 买家且能确认未保存付款方式的 Paddle 客户才能发起自动收款交易，商户须关闭保存付款方式。沙箱验收确认锁价、可恢复结账及确认前零扣款。发生冲突时保持停购，按验收证据修订报价或结账策略。 [已有交易结账](https://developer.paddle.com/build/transactions/pass-transaction-checkout/) · [默认付款链接](https://developer.paddle.com/build/transactions/default-payment-link/)
 3. 收银台入口只接受和原订单、买家、连接绑定的短期结账上下文。通过环境对应的公开客户端凭据初始化 Paddle.js，限制返回地址和来源。浏览器完成事件刷新原单；订单服务从原连接读取交易终态与收款。Paddle 确认使用 `completed`、`captured` 付款记录和已核实的交易明细；`paid` 过渡态、`billed` 或余额字段单独出现时仅记录各自事实。已确认报价对照原交易的应付与捕获金额，手续费、打款币种、调整后总额分别保留各自含义。 [交易生命周期](https://developer.paddle.com/build/transactions/create-transaction/) · [Paddle 交易明细及付款尝试](https://developer.paddle.com/api-reference/transactions/get-transaction/)
 4. 报价过期、金额变化或无法保证条款时，停止发放结账动作并检查原交易。已知原交易的补查及已实收确认不受报价过期或停购影响。续发收银台动作须重新校验原报价、有效渠道和结账来源。已暴露给买家的原结账只有在供应商确认交易不可再收款且无实收后，才可释放替代购买。不能取消或取消结果未知的交易仍需跟踪和补查。保持原订单快照。 [Paddle 交易更新与取消条件](https://developer.paddle.com/api-reference/transactions/update-transaction/)

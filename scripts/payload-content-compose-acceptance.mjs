@@ -572,12 +572,17 @@ try {
                     assert.ok(Math.abs(crumbs.x - grid.left) <= 1, 'Article breadcrumb starts at the navigation grid');
                     assert.ok(Math.abs(share.x - grid.left) <= 1 && Math.abs(share.x + share.width - grid.right) <= 1,
                         'Article share region spans the navigation grid');
-                    for (const selector of ['article h1', '.publication-prose-column']) {
-                        const { x, width } = await desktop.locator(selector).boundingBox();
-                        assert.ok(Math.abs(x + width / 2 - (grid.left + grid.right) / 2) <= 1, selector + ' should be centered');
-                        assert.ok(width <= 736, selector + ' should fit the reading column');
-                    }
-                    await expect(desktop.getByRole('navigation', { name: 'On this page' })).toBeVisible();
+                    const title = await desktop.locator('article h1').boundingBox();
+                    assert.ok(Math.abs(title.x - grid.left) <= 1 && Math.abs(title.x + title.width - grid.right) <= 1,
+                        'Article heading spans the navigation grid');
+                    const outline = desktop.getByRole('navigation', { name: 'On this page' });
+                    await expect(outline).toBeVisible();
+                    const prose = await desktop.locator('.publication-prose-column').boundingBox();
+                    const sidebar = await outline.boundingBox();
+                    assert.ok(Math.abs(prose.x - grid.left) <= 1 && Math.abs(sidebar.x + sidebar.width - grid.right) <= 1,
+                        'Reading content and the sidebar fill the navigation grid');
+                    assert.ok(prose.width > 736 && prose.x + prose.width < sidebar.x,
+                        'The wider reading column leaves room for the table of contents');
                     await desktop.getByRole('navigation', { name: 'On this page' }).getByRole('link', { name: 'Results' }).click();
                     assert.equal(new URL(desktop.url()).hash, '#article-section-3');
                     for (const width of [320, 390]) {
@@ -596,6 +601,15 @@ try {
                     await desktop.keyboard.press('Enter');
                     const signInDialog = desktop.getByRole('dialog', { name: 'Sign in' });
                     await expect(signInDialog).toBeVisible();
+                    const directLogin = await edge.newPage({ locale: 'en-US', viewport: { width: 1440, height: 950 } });
+                    await directLogin.goto(portal + '/auth');
+                    await expect(directLogin.locator('.site-auth-surface input[type="email"]')).toBeVisible();
+                    const directSurface = await directLogin.locator('.site-auth-surface').boundingBox();
+                    const modalSurface = await signInDialog.locator('.site-auth-surface').boundingBox();
+                    assert.equal(modalSurface.width, directSurface.width);
+                    await directLogin.close();
+                    await signInDialog.locator('input[type="email"]').fill('reader@example.invalid');
+                    await signInDialog.getByRole('button', { name: 'Continue', exact: true }).click();
                     await expect(signInDialog.getByRole('tab', { name: 'Sign in with password' })).toHaveAttribute('lang', 'en-US');
                     await expect(signInDialog.getByRole('combobox', { name: 'Language', exact: true })).toHaveCount(0);
                     await desktop.screenshot({ path: `${sectionsScreenshots}/login-dark.png` });
@@ -618,6 +632,9 @@ try {
                     assert.ok(await mobile.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
                     await mobile.getByRole('button', { name: '登录', exact: true }).click();
                     const chineseDialog = mobile.getByRole('dialog', { name: '登录' });
+                    const discovery = chineseDialog.locator('form').filter({ has: mobile.locator('input[type="email"]') });
+                    await discovery.locator('input[type="email"]').fill('reader@example.invalid');
+                    await discovery.getByRole('button', { name: '继续', exact: true }).click();
                     await expect(chineseDialog.getByRole('tab', { name: '使用密码登录' })).toHaveAttribute('lang', 'zh-CN');
                     await expect(chineseDialog.getByRole('combobox', { name: '语言', exact: true })).toHaveCount(0);
                     await mobile.keyboard.press('Escape');
@@ -645,6 +662,16 @@ try {
                     await expect(rtl.getByRole('heading', { name: arabicTitle, exact: true, level: 1 })).toBeVisible();
                     assert.equal(await rtl.evaluate(() => document.documentElement.scrollWidth), 320);
                     await expect(rtl.getByText('On this page', { exact: true }).first()).toBeVisible();
+                    await rtl.setViewportSize({ width: 1440, height: 900 });
+                    const rtlReading = await rtl.locator('.publication-reading-layout').boundingBox();
+                    const rtlProse = await rtl.locator('.publication-prose-column').boundingBox();
+                    const rtlOutline = rtl.getByRole('navigation', { name: 'On this page' });
+                    await expect(rtlOutline).toBeVisible();
+                    const rtlSidebar = await rtlOutline.boundingBox();
+                    assert.ok(Math.abs(rtlProse.x + rtlProse.width - rtlReading.x - rtlReading.width) <= 1 &&
+                        Math.abs(rtlSidebar.x - rtlReading.x) <= 1 && rtlSidebar.x + rtlSidebar.width < rtlProse.x,
+                        'RTL mirrors the reading grid while keeping the article aligned');
+                    await rtl.setViewportSize({ width: 320, height: 800 });
                     await rtl.goto(portal + '/auth?redirect=https://example.invalid/');
                     await expect(rtl.getByRole('heading', { name: 'تسجيل الدخول' })).toBeVisible();
                     await rtl.goto(portal + '/auth/login-embed');

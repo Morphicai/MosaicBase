@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { isReservedRootedPattern, parseRoutePattern } from "@mosaic-base/common";
+import { matchShellReservedRoute, parseRoutePattern } from "@mosaic-base/common";
 import { matches } from "@mosaic-base/permission";
 import type { AdminSelf } from "./contracts";
 import { core, CoreError, publicOrigin } from "./core";
@@ -8,9 +8,17 @@ import type { ServiceEntry } from "./service-management";
 
 const slug = /^[a-z][a-z0-9-]{0,49}$/;
 const identityKey = /^[a-z][a-z0-9-]{0,63}$/;
-const shopRoot = /^\/[a-z][a-z0-9-]{0,49}$/;
-const reservedRoots = ["/admin", "/internal", "/oauth", "/mcp"];
-const pageTarget = { serviceKey: "order-service", basePath: "/storefront" };
+const pageRoot = /^\/[a-z][a-z0-9-]{0,49}$/;
+
+function validReturnPath(value: unknown, root: string) {
+    if (value === undefined || value === null || value === "") return true;
+    if (typeof value !== "string" || value.length > 255 || !value.startsWith("/") ||
+        value.startsWith(root + "/") || matchShellReservedRoute(value)) return false;
+    const segments = value.slice(1).split("/");
+    return segments.filter(part => part === "{orderNo}").length === 1 &&
+        segments.every(part => part === "{orderNo}" || /^[a-zA-Z0-9_-]+$/.test(part));
+}
+
 const permissions = ["platform:service:read", "platform:service:write", "order-service:application:write"];
 
 type Application = {
@@ -27,6 +35,8 @@ type CommerceApp = {
     realmKey: string;
     shopPath: string | null;
     shopScope: string | null;
+    checkoutPath?: string | null;
+    checkoutReturnPath?: string | null;
     publicOrigin: string;
     revision: number;
     currencies: string[];
@@ -87,16 +97,28 @@ export async function commerceStorefrontSetup(request: Request, token: string, u
         let input: Record<string, unknown>;
         try { input = JSON.parse(raw); }
         catch { return reply(400, {}, "validation"); }
-        const { appKey, applicationKey, realmKey, shopPath, expectedRevision, approved } = input ?? {};
+        const { appKey, applicationKey, realmKey, expectedRevision, approved } = input ?? {};
+        const tradingOnly = input?.tradingOnly === true;
+        const checkout = !tradingOnly && input?.checkoutPath !== undefined;
+        const rawPath = tradingOnly ? null : checkout ? input.checkoutPath : input?.shopPath;
+        const path = typeof rawPath === "string" ? rawPath : null;
         if (approved !== true || typeof appKey !== "string" || !slug.test(appKey) ||
             typeof applicationKey !== "string" || !identityKey.test(applicationKey) ||
             typeof realmKey !== "string" || !identityKey.test(realmKey) ||
-            typeof shopPath !== "string" || !shopRoot.test(shopPath) || isReservedRootedPattern(shopPath) ||
-            reservedRoots.includes(shopPath) || typeof expectedRevision !== "number" ||
+            (tradingOnly
+                ? input.shopPath !== undefined || input.checkoutPath !== undefined || input.checkoutReturnPath !== undefined
+                : !path || !pageRoot.test(path) || matchShellReservedRoute(path) ||
+                    (checkout ? input.shopPath !== undefined || !validReturnPath(input.checkoutReturnPath, path) : input.checkoutReturnPath !== undefined)) ||
+            typeof expectedRevision !== "number" ||
             !Number.isSafeInteger(expectedRevision) || expectedRevision < 0) {
             return reply(400, {}, "validation");
         }
 
+        const scope = path ? path.slice(1) : null;
+        const pageTarget = { serviceKey: "order-service", basePath: checkout ? "/checkout" : "/storefront" };
+        if (checkout && !origin.startsWith("https://") && !["127.0.0.1", "localhost", "[::1]"].includes(new URL(origin).hostname)) {
+            return reply(400, {}, "validation");
+        }
         for (let attempt = 0; ; attempt++) {
             const [choices, { items }, services] = await Promise.all([
                 applications(token),
@@ -107,21 +129,58 @@ export async function commerceStorefrontSetup(request: Request, token: string, u
                 return reply(400, {}, "invalidIdentity");
             }
             const current = items.find(app => app.appKey === appKey);
+            const existingPath = tradingOnly ? null : checkout ? current?.checkoutPath : current?.shopPath;
             if (current && ((current.applicationKey && current.applicationKey !== applicationKey) ||
-                current.realmKey !== realmKey || (current.shopPath && current.shopPath !== shopPath))) {
+                current.realmKey !== realmKey || (existingPath && existingPath !== path))) {
                 return reply(409, {}, "configurationChanged");
             }
 
             const order = services.find(entry => entry.key === "order-service");
             if (!order || order.enabled === false || order.trustLevel !== "first-party") return reply(409, {}, "orderServiceUnavailable");
-            const pathPattern = shopPath + "/*";
-            const scope = shopPath.slice(1);
-            // Concurrent approvals for the same App contend on one catalog record, even with different paths.
-            const key = "commerce-shop-" + appKey.slice(0, 23) + "-" + createHash("sha256").update(appKey).digest("hex").slice(0, 12);
+            if (tradingOnly) {
+                const ready = current?.applicationKey === applicationKey && current.realmKey === realmKey && current.publicOrigin === origin;
+                const result = { url: origin };
+                if (ready) return reply(200, result);
+                if ((current?.revision ?? 0) !== expectedRevision) return reply(409, {}, "configurationChanged");
+                if (current?.serviceKeys.some(serviceKey => !services.some(service => service.key === serviceKey && service.enabled !== false))) {
+                    return reply(409, {}, "serviceBindingUnavailable");
+                }
+                try {
+                    await callCommerce(session, [appKey], {
+                        expectedRevision, applicationKey, realmKey, publicOrigin: origin,
+                        ...(current?.shopPath && current.shopScope ? { shopPath: current.shopPath, shopScope: current.shopScope } : {}),
+                        ...(current?.checkoutPath ? { checkoutPath: current.checkoutPath, checkoutReturnPath: current.checkoutReturnPath ?? null } : {}),
+                        adminIds: current?.adminIds ?? [user.id],
+                        serviceKeys: current?.serviceKeys ?? [],
+                        locales: current?.locales ?? ["en", "zh-CN"],
+                        defaultLocale: current?.defaultLocale ?? "en",
+                        currencies: current?.currencies ?? ["USD"],
+                        defaultCurrency: current?.defaultCurrency ?? "USD",
+                        salesEnabled: current?.salesEnabled ?? false,
+                    });
+                } catch (error) {
+                    if (error instanceof CoreError && error.status === 409 && attempt === 0) continue;
+                    return reply(error instanceof CoreError ? error.status : 503, {}, "bindingFailed");
+                }
+                return reply(200, result);
+            }
+            if (!path || !scope) return reply(400, {}, "validation");
+
+            const pathPattern = path! + "/*";
+            // Concurrent approvals for the same App contend on one catalog record per page role.
+            const key = (checkout ? "commerce-pay-" : "commerce-shop-") +
+                appKey.slice(0, 23) + "-" + createHash("sha256").update(appKey).digest("hex").slice(0, 12);
             const zone = services.find(entry => entry.entryType === "zone" && entry.pathPattern === pathPattern);
             if (zone && (zone.enabled === false || zone.gatewayTargets?.page?.serviceKey !== pageTarget.serviceKey ||
-                zone.gatewayTargets?.page?.basePath !== pageTarget.basePath)) return reply(409, {}, "routeConflict");
-            const shopScope = zone?.scope || scope;
+                zone.gatewayTargets?.page?.basePath !== pageTarget.basePath ||
+                (checkout && (zone.trustLevel !== "first-party" || (zone.scope || scope) !== scope)))) {
+                return reply(409, {}, "routeConflict");
+            }
+            const shopPath = checkout ? current?.shopPath : path;
+            const shopScope = checkout ? current?.shopScope : zone?.scope || scope;
+            const checkoutPath = checkout ? path : current?.checkoutPath;
+            const checkoutReturnPath = input.checkoutReturnPath === undefined ? current?.checkoutReturnPath ?? null
+                : input.checkoutReturnPath || null;
             // A first setup must not take over an existing namespace or publish another app accidentally.
             const overlaps = services.some(entry => {
                 if (entry === zone || entry.entryType !== "zone" || !entry.pathPattern) return false;
@@ -129,16 +188,17 @@ export async function commerceStorefrontSetup(request: Request, token: string, u
                 const first = pattern?.segments[0];
                 const asset = scope + "-static";
                 return first && (first.kind !== "static" || first.value === scope ||
-                    first.value === asset || pattern.assetCompanion?.startsWith(shopPath + "/"));
+                    first.value === asset || pattern.assetCompanion?.startsWith(path + "/"));
             });
             if (overlaps || (!zone && services.some(entry => entry.key === key)) ||
-                items.some(app => app.appKey !== appKey && app.shopScope === shopScope &&
+                !checkout && items.some(app => app.appKey !== appKey && app.shopScope === shopScope &&
                     (!zone || app.shopPath !== shopPath || app.publicOrigin !== origin))) {
                 return reply(409, {}, "routeConflict");
             }
             const ready = current?.applicationKey === applicationKey && current.shopPath === shopPath &&
-                current.shopScope === shopScope && current.publicOrigin === origin;
-            const result = { url: new URL(shopPath + "?" + new URLSearchParams({ app: appKey }), origin).href };
+                current.shopScope === shopScope && current.publicOrigin === origin && current.checkoutPath === checkoutPath &&
+                (current.checkoutReturnPath ?? null) === checkoutReturnPath;
+            const result = { url: new URL(checkout ? path : path + "?" + new URLSearchParams({ app: appKey }), origin).href };
             if (zone && ready) return reply(200, result);
             if ((current?.revision ?? 0) !== expectedRevision) return reply(409, {}, "configurationChanged");
             if (current?.serviceKeys.some(serviceKey => !services.some(service => service.key === serviceKey && service.enabled !== false))) {
@@ -148,7 +208,7 @@ export async function commerceStorefrontSetup(request: Request, token: string, u
             if (!zone) {
                 try {
                     await core("system/services", token, "POST", {
-                        key, name: "Commerce storefront (" + scope + ")", baseUrl: order.baseUrl,
+                        key, name: (checkout ? "Commerce checkout" : "Commerce storefront") + " (" + scope + ")", baseUrl: order.baseUrl,
                         entryType: "zone", pathPattern, enabled: true, trustLevel: "first-party", grants: [],
                         gatewayTargets: { page: pageTarget },
                     });
@@ -164,7 +224,9 @@ export async function commerceStorefrontSetup(request: Request, token: string, u
             if (!ready) {
                 try {
                     await callCommerce(session, [appKey], {
-                        expectedRevision, applicationKey, realmKey, shopPath, shopScope, publicOrigin: origin,
+                        expectedRevision, applicationKey, realmKey, publicOrigin: origin,
+                        ...(shopPath ? { shopPath, shopScope } : {}),
+                        ...(checkoutPath ? { checkoutPath, checkoutReturnPath } : {}),
                         adminIds: current?.adminIds ?? [user.id],
                         serviceKeys: current?.serviceKeys ?? [],
                         locales: current?.locales ?? ["en", "zh-CN"],

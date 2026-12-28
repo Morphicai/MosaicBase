@@ -73,6 +73,7 @@ export class IntrospectAuthGuard implements CanActivate {
         this.keys = options.decoratorKeys;
         this.requireClientRealm = options.requireClientRealm ?? false;
         this.sdk = new MosaicServerSdk({
+            serviceKey: this.serviceKey,
             baseUrl: options.apiBaseUrl || this.configService.get<string>("MOSAIC_API_URL") || "http://localhost:8084/api",
             cacheTtlMs: options.cacheTtlMs ?? 0,
             timeoutMs: options.timeoutMs ?? 5_000,
@@ -162,7 +163,7 @@ export class IntrospectAuthGuard implements CanActivate {
         }
     }
 
-    private readGatewayContext(request: Request): { plane: GatewayPlane; audience: string } | null {
+    private readGatewayContext(request: Request) {
         const marker = request.headers["x-mosaic-gateway"];
         const context = verifyGatewayContext(
             {
@@ -173,7 +174,7 @@ export class IntrospectAuthGuard implements CanActivate {
             { audience: this.serviceKey },
         );
         if (marker === "1" && !context) throw new UnauthorizedException("无效的 Gateway context");
-        return context ? { plane: context.plane, audience: context.audience } : null;
+        return context;
     }
 
     private extractBearerToken(request: Request): string | null {
@@ -195,6 +196,19 @@ export class IntrospectAuthGuard implements CanActivate {
     }
 
     private async handleClientMode(request: Request): Promise<boolean> {
+        const gateway = this.readGatewayContext(request);
+        if (gateway?.site) {
+            const site = gateway.site;
+            if (gateway.plane !== "publicApi" || request.get("x-mosaic-portal-origin") !== site.origin ||
+                (request.method !== "GET" && request.get("origin") !== site.origin)) throw new ForbiddenException();
+            const user = await this.sdk.getSiteSession(site, request.method, request.originalUrl).catch(() => {
+                throw new ServiceUnavailableException("Site session unavailable");
+            });
+            if (!user) throw new UnauthorizedException("Site login required");
+            Object.assign(request, { clientUser: user, siteContext: site });
+            return true;
+        }
+        if (request.headers["x-mosaic-portal-origin"]) throw new UnauthorizedException("Missing site context");
         if (this.requireClientRealm) {
             const cookie = request.cookies?.clientAccessToken;
             if (typeof cookie !== "string" || !cookie) throw new UnauthorizedException("Sign in to continue");

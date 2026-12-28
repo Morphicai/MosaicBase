@@ -1,7 +1,7 @@
 import { BadRequestException, Body, ConflictException, Controller, Get, Header, Injectable, Module, Put, Query } from "@nestjs/common";
 import { InjectRepository, TypeOrmModule } from "@nestjs/typeorm";
 import { Repository } from "typeorm";
-import { parseSiteMenuItems, type SiteMenuLink } from "@mosaic-base/site-contract";
+import { parseSiteMenuHref, parseSiteMenuItems, type SiteMenuLink } from "@mosaic-base/site-contract";
 import { PermResource } from "../../shared/decorators/perm.decorator";
 import { AllowAnonymous } from "../../shared/decorators/allow-anonymous.decorator";
 import { ResultData } from "../../shared/utils/result";
@@ -9,6 +9,7 @@ import { I18nModule } from "../i18n/i18n.module";
 import { PublicTextService } from "../i18n/public-text.service";
 import { ServiceOpsModule } from "../service-ops/service-ops.module";
 import { ServiceRegistryService } from "../service-ops/service-registry.service";
+import { PortalDomainService } from "../service-ops/portal-domain.service";
 import { SiteMenuEntity } from "./site-menu.entity";
 
 const MAIN_MENU = 1;
@@ -19,6 +20,7 @@ export class SiteMenuService {
         @InjectRepository(SiteMenuEntity) private readonly menus: Repository<SiteMenuEntity>,
         private readonly services: ServiceRegistryService,
         private readonly publicText: PublicTextService,
+        private readonly domains?: PortalDomainService,
     ) {}
 
     async getManaged() {
@@ -27,14 +29,42 @@ export class SiteMenuService {
         return { revision: 0, items: null, defaults: await this.services.listZoneRoutes() };
     }
 
+    async editor() {
+        const menu = await this.getManaged();
+        const entries = menu.defaults ?? await this.services.listZoneRoutes();
+        return { ...menu, entries, primaryOrigin: this.domains?.primaryOrigin() };
+    }
+
+    private async targets(items: ReturnType<typeof parseSiteMenuItems>) {
+        const bound = items.filter(item => item.zoneKey);
+        const targets = bound.length ? await this.domains!.links(bound) : [];
+        let index = 0;
+        const primary = this.domains?.primaryOrigin();
+        return items.map(item => {
+            if (!item.zoneKey) return item.href;
+            const target = targets[index++];
+            if (!target) return null;
+            try { return parseSiteMenuHref(target); }
+            catch {
+                return primary?.startsWith("http://") && target === primary + item.href ? item.href : null;
+            }
+        });
+    }
+
     async getPublic(language?: string): Promise<SiteMenuLink[] | null> {
         const menu = await this.menus.findOne(MAIN_MENU);
         if (!menu) return null;
-        const resolved = await this.publicText.resolve(menu.items.map(item => item.labelReference ?? null), language);
+        const [resolved, links] = await Promise.all([
+            this.publicText.resolve(menu.items.map(item => item.labelReference ?? null), language), this.targets(menu.items),
+        ]);
+        const seen = new Set<string>();
         return menu.items.flatMap((item, index) => {
             const label = resolved[index]?.text ?? item.label;
             const labelLocale = resolved[index]?.locale;
-            return label ? [{ href: item.href, label, ...(labelLocale && { labelLocale }) }] : [];
+            const href = links[index];
+            if (!href || !label || seen.has(href)) return [];
+            seen.add(href);
+            return [{ href, label, ...(labelLocale && { labelLocale }) }];
         });
     }
 
@@ -51,6 +81,8 @@ export class SiteMenuService {
         try { items = parseSiteMenuItems(submittedItems); }
         catch { throw new BadRequestException("INVALID_SITE_MENU"); }
 
+        const targets = await this.targets(items);
+        if (targets.includes(null) || new Set(targets).size !== items.length) throw new BadRequestException("INVALID_SITE_MENU_TARGET");
         const next = { revision: revision + 1, items };
         if (revision === 0) {
             try { await this.menus.insert({ id: MAIN_MENU, ...next }); }
@@ -72,7 +104,7 @@ class SiteMenuController {
     constructor(private readonly menu: SiteMenuService) {}
 
     @Get()
-    async get() { return ResultData.ok(await this.menu.getManaged()); }
+    async get() { return ResultData.ok(await this.menu.editor()); }
 
     @Put()
     async put(@Body() body: unknown) {

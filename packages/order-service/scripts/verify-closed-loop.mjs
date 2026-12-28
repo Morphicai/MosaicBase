@@ -70,7 +70,9 @@ const appMarkets = process.env.MOSAIC_COMMERCE_TEST_APP_MARKETS === "true";
 assert(!appMarkets || federated, "Market acceptance requires the independent Mock");
 const adminPreview = process.env.MOSAIC_COMMERCE_TEST_ADMIN_PREVIEW === "true";
 const adminWorkspace = process.env.MOSAIC_COMMERCE_TEST_ADMIN_WORKSPACE === "true";
+const unifiedCheckout = process.env.MOSAIC_COMMERCE_TEST_UNIFIED_CHECKOUT === "true";
 const transactionEngine = process.env.MOSAIC_COMMERCE_TEST_TRANSACTION_ENGINE === "true";
+assert(!unifiedCheckout || federated, "Unified checkout acceptance requires the independent Mock");
 assert(!transactionEngine || federated, "Transaction engine acceptance requires the independent Mock");
 assert(!storefront || federated, "The buyer storefront requires the independent Mock");
 const refundDelay = checkoutMode === "manual" ? 1200 : 0;
@@ -80,7 +82,7 @@ Object.assign(env, {
     MOSAIC_ADMIN_PORT: String(adminPort), MOSAIC_AUTH_PUBLIC_ORIGIN: portal, MOSAIC_PORTAL_PUBLIC_URL: portal,
     SITE_PUBLIC_URL: portal, MOSAIC_ADMIN_PUBLIC_URL: adminOrigin, SITE_DOMAIN: adminOrigin,
     MOSAIC_COMMERCE_ENV: "development", MOSAIC_COMMERCE_MOCK_ENABLED: "true", MOSAIC_COMMERCE_MOCK_FAIL_FIRST: "demo/retry-pack",
-    MOSAIC_COMMERCE_MOCK_CHECKOUT: checkoutMode, MOSAIC_COMMERCE_MOCK_REFUND_DELAY_MS: String(refundDelay),
+    MOSAIC_COMMERCE_MOCK_CHECKOUT: unifiedCheckout ? "manual" : checkoutMode, MOSAIC_COMMERCE_MOCK_REFUND_DELAY_MS: String(refundDelay),
     MOSAIC_COMMERCE_MOCK_WEBHOOK_SECRET: webhookSecret,
     ...(appMarkets ? { MOSAIC_COMMERCE_SHOP_APP_KEY: "demo" } : {}),
     ...(appMarkets ? { MOSAIC_COMMERCE_MOCK_APPS: "demo,market" } : {}),
@@ -93,7 +95,7 @@ const images = Object.fromEntries(roles.map(role => {
     const key = "MOSAIC_COMMERCE_TEST_IMAGE_" + role.toUpperCase().replaceAll("-", "_");
     return [role, { image: process.env[key] || `mosaic-base/${role}:local`, pull_policy: "never" }];
 }));
-images.admin.environment = { MOSAIC_ORDER_WORKSPACE_PREVIEW: esmappHistory || adminPreview || storefront ? "esmapp" : "iframe" };
+images.admin.environment = { MOSAIC_ORDER_WORKSPACE_PREVIEW: esmappHistory || adminPreview || storefront || unifiedCheckout ? "esmapp" : "iframe" };
 const overlay = join(dir, "images.json");
 const subnet = process.env.MOSAIC_COMMERCE_TEST_SUBNET;
 const writeOverlay = () => writeFile(overlay, JSON.stringify({ services: images,
@@ -320,7 +322,7 @@ async function verifyFederated(embed, orderService, readerAccount, readerId, adm
             adminOrigin, readerAccount, readerId, esmappHistory });
         return;
     }
-    if (transactionEngine) {
+    if (transactionEngine || unifiedCheckout) {
         await platform("auth/control/connections/username-password/configuration", "POST", { publicConfig: {
             version: 1, loginIdentifiers: ["username"], registrationEnabled: true, password: { minimumLength: 10, maximumLength: 128 },
             recoveryEnabled: false, requireVerifiedIdentifier: false,
@@ -328,13 +330,19 @@ async function verifyFederated(embed, orderService, readerAccount, readerId, adm
         await platform("auth/control/connections/username-password/status", "POST", { enabled: true });
         await platform("auth/control/realms/default-client/connections/username-password", "POST", { enabled: true, isDefault: true });
         browser = await chromium.launch({ channel: process.env.MOSAIC_COMMERCE_BROWSER || "msedge", headless: true });
-        const context = await browser.newContext();
+        const context = await browser.newContext({ locale: "en-US" });
         const cookie = await createBuyer(context);
         const serviceSdk = new MosaicServerSdk({
             baseUrl: core + "/api", serviceKey: "commerce-consumer", serviceTokenSecret: env.SERVICE_TOKEN_SECRET,
         });
         const identity = await serviceSdk.getClientSession(cookie);
         assert(identity, "Expected authenticated buyer session");
+        if (unifiedCheckout) {
+            const { verifyUnifiedCheckout } = await import("./verify-unified-checkout.mjs");
+            await verifyUnifiedCheckout({ core, portal, browser, context, cookie, createBuyer, identity, serviceSdk,
+                platform, http, adminApi, adminSession, adminId, path, adminOrigin, password });
+            return;
+        }
         const { verifyTransactionEngine } = await import("./verify-transaction-engine.mjs");
         const consumer = await findService("commerce-consumer");
         const changeGrants = async grants => {
@@ -987,8 +995,9 @@ try {
     });
     console.log("PASS: container readiness and signed platform probes without a shared secret in Commerce");
     await platform("system/services", "POST", { key: "commerce-consumer", name: "Commerce consumer",
-        baseUrl: "http://order-service:8104", enabled: true, trustLevel: "first-party", entryType: "none", grants: ["order:verify", ...(transactionEngine ? ["commerce:transaction:prepare", "commerce:transaction:price",
-            "commerce:refund:request"] : []), ...(transactionEngine || process.env.MOSAIC_COMMERCE_TEST_PRODUCT_CONTENT === "true"
+        baseUrl: "http://order-service:8104", enabled: true, trustLevel: "first-party", entryType: "none", grants: ["order:verify",
+            ...(transactionEngine || unifiedCheckout ? ["commerce:transaction:prepare", "commerce:transaction:price"] : []),
+            ...(transactionEngine ? ["commerce:refund:request"] : []), ...(transactionEngine || process.env.MOSAIC_COMMERCE_TEST_PRODUCT_CONTENT === "true"
                 ? ["commerce:product-extensions:write", "commerce:fulfillment:report"] : [])] });
     await platform("system/services", "POST", { key: "commerce-ungranted", name: "Commerce ungranted",
         baseUrl: "http://order-service:8104", enabled: true, trustLevel: "first-party", entryType: "none", grants: [] });

@@ -9,6 +9,9 @@ import { tmpdir } from "os";
 import { rmSync } from "fs";
 import { TEST_ADMIN_ACCOUNT, TEST_ADMIN_PASSWORD } from "../../shared/testing/credentials";
 import { SiteService } from "./site.service";
+import { ServiceRegistryEntity } from "../service-ops/service-registry.entity";
+import { PortalDomainService } from "../service-ops/portal-domain.service";
+import { ServiceTokenService } from "../auth/service-token.service";
 
 const storageTestRoot = require("node:fs").realpathSync(require("node:fs").mkdtempSync(require("node:path").join(require("node:os").tmpdir(), "mosaic-test-media-")));
 
@@ -23,6 +26,7 @@ describe("public site settings HTTP boundary", () => {
         "CACHE_PROVIDER",
         "MOSAIC_PORTAL_PUBLIC_URL",
         "STORAGE_PROVIDER", "STORAGE_DATA_DIR",
+        "SERVICE_TOKEN_SECRET",
     ];
     const previous = Object.fromEntries(envKeys.map((key) => [key, process.env[key]]));
     async function boot() {
@@ -43,6 +47,7 @@ describe("public site settings HTTP boundary", () => {
             CACHE_PROVIDER: "memory",
             MOSAIC_PORTAL_PUBLIC_URL: "https://portal.test",
             STORAGE_PROVIDER: "local", STORAGE_DATA_DIR: storageTestRoot,
+            SERVICE_TOKEN_SECRET: randomUUID(),
         });
         await boot();
         await request(app.getHttpServer())
@@ -69,6 +74,102 @@ describe("public site settings HTTP boundary", () => {
     const http = () => request(app.getHttpServer());
     const stored = async () => (await http().get("/api/site").set("Authorization", authorization).expect(200)).body.data;
     const save = (config: unknown, expectedRevision: number) => http().put("/api/site").set("Authorization", authorization).send({ config, expectedRevision });
+    it("separates site identity approvals from ordinary publication, withdrawal and rollback", async () => {
+        const domains = app.get(PortalDomainService);
+        const origin = "https://tickets.other.test";
+        const registry = app.get(Connection).getRepository(ServiceRegistryEntity);
+        const key = "tickets-fixture";
+        await registry.insert({ key, name: key, baseUrl: "http://tickets:8900", pathPattern: "/tickets/*",
+            entryType: "zone", enabled: true, trustLevel: "first-party" });
+        const page = { kind: "page", path: "/", zoneKey: key };
+        const config = { origin, defaultApp: page };
+        const identity = { applicationKey: "client-app", realmKey: "default-client" };
+        const registration = "/api/system/portal-domains/identity";
+        const register = (expectedVersion: number, selection: unknown) => http().post(registration)
+            .set("Authorization", authorization).send({ expectedVersion, origin, identity: selection });
+        await domains.publish({ expectedVersion: 0, configuration: { ...config, identity } }, "publisher");
+        expect(await domains.siteIdentity(origin)).toBeNull();
+        await http().post(registration).send({ origin, identity, expectedVersion: 1 }).expect(401);
+        await register(1, { ...identity, redirectUri: "https://other.test/" }).expect(400);
+        await register(1, { ...identity, applicationKey: "admin-app" }).expect(400);
+        await register(1, { ...identity, realmKey: "unknown" }).expect(400);
+        await register(1, identity).expect(201);
+        const first = await domains.siteIdentity(origin);
+        expect(first).toMatchObject({ ...identity, redirectUri: origin + "/auth/site/callback", version: 2 });
+        await register(1, null).expect(409);
+        await domains.publish({ expectedVersion: 2, configuration: { ...config, defaultApp: { ...page, preferred: true } } }, "publisher");
+        expect(await domains.siteIdentity(origin)).toEqual(first);
+        await domains.disable({ origin, expectedVersion: 3 }, "publisher");
+        await domains.rollback({ origin, expectedVersion: 4, version: 2 }, "publisher");
+        expect(await domains.siteIdentity(origin)).toBeNull();
+        await register(5, identity).expect(201);
+        expect((await domains.siteIdentity(origin))!.clientId).not.toEqual(first!.clientId);
+        await expect(domains.publish({ expectedVersion: 0, configuration: { ...config, origin: origin + ":9443" } }, "admin"))
+            .rejects.toThrow("PORTAL_IDENTITY_HOST_CONFLICT");
+        await registry.update({ key }, { baseUrl: "http://replacement:8888", configurationRevision: 2 });
+        expect(await domains.siteIdentity(origin)).toBeNull();
+        await registry.update({ key }, { baseUrl: "http://tickets:8900", configurationRevision: 3 });
+        expect(await domains.siteIdentity(origin)).toBeNull();
+        await register(6, null).expect(201);
+        await domains.publish({ expectedVersion: 7, configuration: { ...config, publicReads: ["/api/unknown-service/items"] } }, "admin");
+        await register(8, identity).expect(400);
+        await domains.publish({ expectedVersion: 8, configuration: config }, "admin");
+        await domains.publish({ expectedVersion: 0, configuration: { ...config, origin: origin + ":9443" } }, "admin");
+        await register(9, identity).expect(409);
+        await registry.update({ key }, { enabled: false, configurationRevision: 4 });
+        expect(await domains.siteIdentity(origin)).toBeNull();
+        await register(9, identity).expect(400);
+    });
+
+    it("requires the owning service to request a mapping and an administrator to publish it", async () => {
+        const domain = "https://content.portal.test";
+        const zone = "domain-test-articles";
+        const endpoints = "/api/system/portal-domains";
+        const requests = "/api/manage/portal-domains/self/requests";
+        const registry = app.get(Connection).getRepository(ServiceRegistryEntity);
+        await registry.insert({
+            key: zone, name: "Domain fixture", entryType: "zone", pathPattern: "/domain-test/*",
+            baseUrl: "http://domain-test:8080", enabled: true, grants: ["portal-domain:request"],
+        });
+        const serviceToken = app.get(ServiceTokenService).issue(zone);
+        await http().post(endpoints + "/publish").send({ expectedVersion: 0, configuration: { origin: domain, defaultApp: null } }).expect(401);
+        await http().post(requests).set("Authorization", authorization).send({}).expect(401);
+        const submitted = await http().post(requests).set("Authorization", "Bearer " + serviceToken).send({
+            origin: domain, expectedVersion: 0, mapping: { kind: "page", path: "/read", zoneKey: zone },
+        }).expect(201);
+        const { id } = submitted.body.data;
+        await http().post(endpoints + "/requests/" + id + "/approve").set("Authorization", "Bearer " + serviceToken).send({}).expect(401);
+        const found = await http().get(endpoints).set("Authorization", authorization).expect(200);
+        expect(found.body.data.pending).toEqual(expect.arrayContaining([expect.objectContaining({ id, requester: zone })]));
+        const approved = await http().post(endpoints + "/requests/" + id + "/approve")
+            .set("Authorization", authorization).send({}).expect(201);
+        expect(approved.body.data).toMatchObject({ host: "content.portal.test", version: 1, action: "approve", actor: TEST_ADMIN_ACCOUNT });
+        await http().post(endpoints + "/requests/" + id + "/approve").set("Authorization", authorization).send({}).expect(409);
+        const menu = "/api/site/menu";
+        const selected = { label: "Document", href: "/domain-test/42", zoneKey: zone };
+        const literal = { label: "Original", href: "/domain-test" };
+        const external = { label: "External", href: "https://external.test/help" };
+        const current = (await http().get(menu).set("Authorization", authorization).expect(200)).body.data;
+        await http().put(menu).set("Authorization", authorization)
+            .send({ expectedRevision: current.revision, items: [{ ...selected, zoneKey: "wrong-zone" }] }).expect(400);
+        await http().put(menu).set("Authorization", authorization)
+            .send({ expectedRevision: current.revision, items: [selected, literal, external] }).expect(200);
+        const published = await http().post(endpoints + "/publish").set("Authorization", authorization)
+            .send({ expectedVersion: 1, configuration: { origin: domain, defaultApp: null, mounts: [
+                { kind: "page", path: "/read", zoneKey: zone, preferred: true },
+            ] } }).expect(201);
+        expect(published.body.data.configuration.mounts[0].preferred).toBe(true);
+        const paths = JSON.stringify(["/", selected.href, "/domain-test/unknown?token=test"]);
+        const links = await http().get("/api/public/site-links").query({ paths }).expect(200);
+        expect(links.body.data).toEqual(["https://portal.test/", domain + "/read/42", null]);
+        const publicMenu = async () => (await http().get("/api/public/site/menu").expect(200)).body.data.items;
+        expect(await publicMenu()).toEqual([{ label: selected.label, href: domain + "/read/42" }, literal, external]);
+        await http().post(endpoints + "/disable").set("Authorization", authorization)
+            .send({ origin: domain, expectedVersion: 2 }).expect(201);
+        expect((await publicMenu())[0].href).toBe("https://portal.test/domain-test/42");
+        await registry.update({ key: zone }, { enabled: false });
+        expect(await publicMenu()).toEqual([literal, external]);
+    });
     it("resolves published translation references via the public batch endpoint", async () => {
         const reference = {
             kind: "message", namespace: "portal", key: "auth.signInPassword",

@@ -51,6 +51,7 @@ export const GRANT_CODES = [
     "messaging:send",
     "messaging:send-direct",
     "messaging:read",
+    "portal-domain:request",
 ] as const;
 
 export type GrantCode = (typeof GRANT_CODES)[number];
@@ -76,6 +77,7 @@ const EXPLICIT_ONLY_GRANTS: readonly string[] = [
     "messaging:send",
     "messaging:send-direct",
     "messaging:read",
+    "portal-domain:request",
 ];
 
 /**

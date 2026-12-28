@@ -2,8 +2,9 @@ import { BadRequestException, ConflictException, Injectable, NotFoundException, 
 import { ConfigService } from "@nestjs/config";
 import { readFileSync } from "node:fs";
 import { createHmac, timingSafeEqual } from "node:crypto";
-import type { CheckoutAction, ConnectionRef, PaymentProvider, PaymentRequest, PaymentResult, PriceSource, ProviderCatalog, ProviderConnection, ProviderQuoteRequest } from "@mosaic-base/commerce-contract";
+import type { CheckoutAction, ConnectionRef, PaymentProvider, PaymentRequest, PaymentResult, PriceSource, ProviderCatalog, ProviderConnection, ProviderPricePreviewRequest, ProviderQuoteRequest } from "@mosaic-base/commerce-contract";
 import { PaddleCatalog, PaddleProviderError } from "@mosaic-base/commerce-provider-paddle/server";
+import { effectiveConnectionOrigins, findApprovedExecutionOrigin } from "./commerce-checkout-claim";
 
 interface PaddleDeploymentConnection {
     appKey: string;
@@ -65,9 +66,15 @@ export class PaddlePaymentProvider implements PaymentProvider {
         return this.call(() => this.paddle.quote(request));
     }
 
+    previewPrice(request: ProviderPricePreviewRequest) {
+        return this.call(() => this.paddle.previewPrice(request));
+    }
+
     async validateSales(connection: ProviderConnection): Promise<void> {
         const entry = this.accounts.get(this.connectionKey(connection));
-        if (!entry || connection.mode !== "sandbox" || !connection.checkoutOrigin?.startsWith("https://") ||
+        const origins = effectiveConnectionOrigins(connection);
+        if (!entry || connection.mode !== "sandbox" || !origins.length ||
+            origins.some(item => !item.origin.startsWith("https://")) ||
             !entry.clientToken?.startsWith("test_") || !entry.webhookSecretEnv) {
             throw new ConflictException("Paddle sandbox checkout and notifications must be configured");
         }
@@ -90,10 +97,31 @@ export class PaddlePaymentProvider implements PaymentProvider {
 
     checkoutAction(connection: ProviderConnection, result: PaymentResult): Extract<CheckoutAction, { type: "paddle" }> | undefined {
         const clientToken = this.accounts.get(this.connectionKey(connection))?.clientToken;
-        if (connection.mode !== "sandbox" || !clientToken?.startsWith("test_") || !connection.checkoutOrigin ||
+        const origins = effectiveConnectionOrigins(connection);
+        if (connection.mode !== "sandbox" || !clientToken?.startsWith("test_") || !origins.length ||
             !result.externalRef || result.verification === "review" || result.status !== "pending" ||
             result.evidence?.state !== "pending" || result.evidence.providerStatus !== "billed") return;
-        return { type: "paddle", transactionId: result.externalRef, clientToken, mode: "sandbox", origin: connection.checkoutOrigin };
+        let resolvedOrigin = connection.checkoutOrigin ?? origins[0].origin;
+        if (result.checkoutReturnUrl) {
+            try {
+                const candidateOrigin = new URL(result.checkoutReturnUrl).origin;
+                const approved = findApprovedExecutionOrigin(connection, candidateOrigin);
+                if (!approved) return;
+                resolvedOrigin = approved.origin;
+            } catch {
+                return;
+            }
+        }
+        return {
+            type: "paddle",
+            transactionId: result.externalRef,
+            clientToken,
+            mode: "sandbox",
+            origin: resolvedOrigin,
+            paymentId: result.paymentId,
+            orderNo: result.orderNo,
+            ...(result.quote?.expiresAt ? { expiresAt: result.quote.expiresAt } : {}),
+        };
     }
 
     query(request: PaymentRequest): Promise<PaymentResult> {

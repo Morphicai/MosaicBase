@@ -276,7 +276,7 @@ MOSAIC_OAUTH_INTERACTION_COOKIE_DOMAIN=example.com
 | `MOSAIC_OAUTH_ISSUER` / `MOSAIC_MCP_RESOURCE_URL` | Required stable OAuth issuer and MCP resource identifier. Use the Portal public origin and its `/mcp` URL; production startup fails when either is absent |
 | `MOSAIC_OAUTH_JWKS_PATH` | OAuth signing key path inside the persistent `oauth-identity` volume; keep it stable across Core recreation |
 | `MOSAIC_OAUTH_INTERACTION_COOKIE_DOMAIN` | Required when Portal and Admin use different hostnames. Set their narrowest shared parent (for example `example.com`); it scopes only the short-lived signed interaction cookie, never access/refresh tokens. Production startup fails if the hostnames differ and this is absent or invalid |
-| `MOSAIC_PORTAL_TRUST_PROXY` | Trust forwarded client IP only at the Portal ingress. Keep `true` behind Traefik; use `false` only for a direct public Portal with no trusted proxy |
+| `MOSAIC_PORTAL_TRUST_PROXY` | Trust forwarded client IP and the external protocol when Portal is reachable only through an ingress that overwrites those headers |
 | `MOSAIC_MCP_UPSTREAM_TIMEOUT_MS` | Portal → Core MCP inactivity timeout (default 120000). Long writes must be queried for their actual state before retrying |
 | `STORAGE_PROVIDER` / `STORAGE_DATA_DIR` | Bootstrap provider for an empty instance (default `local`) and the persistent media directory; existing policy is never overridden by the environment |
 | `MOSAIC_STORAGE_SECRET_ENCRYPTION_KEY` | Required for remotely hosted connections: independent, stable 32 random bytes, Base64-encoded. Not needed for pure `local` |
@@ -304,6 +304,19 @@ deployment defaults never overwrite an existing choice.
 Cloud authentication, reverse-proxy HTTPS, callback URLs, multi-host setups and additional storage
 are accepted per deployment. The partner, marketing and order businesses are not open, are not
 registered by default, and are not required configuration for this installation.
+
+### Multiple public domains on one Portal
+
+Point each public HTTPS origin at the same Portal and configure the ingress to keep the original `Host` and overwrite `X-Forwarded-Proto`. Behind that ingress, set `MOSAIC_PORTAL_TRUST_PROXY=true` and `MOSAIC_PORTAL_MULTI_DOMAIN=true`. Give Portal and Core the same private `MOSAIC_PORTAL_ROUTING_SECRET`. `MOSAIC_PORTAL_PUBLIC_URL` identifies the existing primary origin. Health probes use the Portal's private container address or loopback.
+
+1. The application developer registers the page entry and its assets through the existing service directory. With the explicit `portal-domain:request` grant, the service can submit an application to `POST /api/manage/portal-domains/self/requests` with `origin`, `expectedVersion` and a `mapping` containing `kind`, `path` and `zoneKey`. The service identity must own the entry.
+2. The administrator opens **Service management → Domain mappings**. Select the default application and any additional page or asset entries. Preview and publish the configuration or approve an application. To serve Blog at the domain root, select its existing `/blog/*` entry as the default and mount the existing Content asset entry at `/content-static`.
+3. Enable the capabilities required by that site. `assets` includes existing public media reads, and `locale` includes the public site dictionary. Add exact public GET and HEAD endpoints under `publicReads` where a page needs an already registered business API. For a public shop, these are the configured application's catalogue reads. OAuth, buyer sessions and provider callbacks each require their existing application and Origin configuration.
+4. Verify the homepage, a deep link and application assets from the new origin. Disable the entire origin or restore an eligible revision from **History**. Disabling a single mount retains a failed route until a later publication removes that entry.
+
+Advanced rules accept `aliases`, `protectedPaths` and `publicReads`. An alias specifies `path`, whether the match is `exact`, and the target `origin` and `destination`. An exact alias can point to an approved page on the deployment's primary Origin. Use it for shared menu links that open a primary-site page from a mapped domain. Add a `query` allowlist for public parameters. Enter existing callback path prefixes in `protectedPaths` to preserve their original routing.
+
+If a root-mounted application must also accept links with its original prefix, add an explicit page mount for that prefix, select the same approved entry, and enable **Keep original path**. For example, a Shop host can serve both `/orders` and `/shop/orders`. An exact alias from `/shop` to `/` can preserve the public `app` and `product` parameters. A Blog prefix alias from `/blog` to `/` can preserve article paths and the public search parameters `q` and `page`. Requests with other parameters still use the explicit mount. On a test deployment, verify the original main-domain URL, both paths on the mapped host, a page with query parameters, and the scripts and styles referenced by each page. Shop login, checkout and payment returns use the approved shop Origin.
 
 ## Release and support status
 

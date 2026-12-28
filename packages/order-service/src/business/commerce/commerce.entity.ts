@@ -1,6 +1,7 @@
 import { Column, Entity, Index, PrimaryColumn } from "typeorm";
 import type { BillingContact, BillingPeriodView, ChannelBinding, ChannelPriceOption, ChannelPricing, CommerceExtensions, FulfillmentView, OrderKind, OrderQuote,
     OrderStatus, PaymentMode, PaymentStatus, Product, ProductSnapshot, ProductText, ProviderCapabilityRef, ProviderConnection, ProviderEvent, ProviderNotification, ProviderSubscription,
+    CheckoutExecutionMode, CheckoutOperation, ConnectionExecutionOrigin,
     ReceiptEvidence, RefundView }
     from "@mosaic-base/commerce-contract";
 
@@ -39,6 +40,7 @@ export class CommerceProviderConnection implements ProviderConnection {
     @Column("varchar", { name: "account_id", length: 96, nullable: true }) accountId?: string;
     @Column("simple-json", { nullable: true }) capability?: ProviderCapabilityRef;
     @Column("varchar", { name: "checkout_origin", length: 255, nullable: true }) checkoutOrigin: string | null;
+    @Column("simple-json", { name: "execution_origins", nullable: true }) executionOrigins?: ConnectionExecutionOrigin[] | null;
     @Column("simple-json", { name: "sales_check", nullable: true }) salesCheck?: {
         checkedAt: string; passed: boolean; version: string | null; checks: { key: string; passed: boolean }[];
     } | null;
@@ -63,6 +65,7 @@ export class CommerceChannelBinding implements ChannelBinding {
 
 @Entity("op_biz_quote")
 export class CommerceQuote {
+    @Column("varchar", { name: "checkout_session_id", length: 36, nullable: true }) checkoutSessionId?: string;
     @Index("uq_commerce_external_quote_request", { unique: true })
     @Column("varchar", { name: "external_request_key", length: 64, nullable: true }) externalRequestKey?: string;
     @Column("simple-json", { name: "external_purchase", nullable: true }) externalPurchase?: {
@@ -103,6 +106,18 @@ export class CommerceOrder {
     @Column("varchar", { name: "paid_at", length: 24, nullable: true }) paidAt: string | null;
 }
 
+export type PaymentCheckoutEntry = {
+    origin: string;
+    prefix: string;
+    clientId?: string;
+    checkoutUrl?: string;
+    mode?: CheckoutExecutionMode;
+    executionOrigin?: string;
+    recoveryUrl?: string;
+    connectionId?: string;
+    checkoutId?: string;
+};
+
 @Entity("op_biz_payment")
 @Index("uq_commerce_payment_slot", ["orderNo", "slot"], { unique: true })
 @Index("uq_commerce_payment_retry", ["orderNo", "source"], { unique: true })
@@ -124,6 +139,8 @@ export class CommercePayment {
     @Column("varchar", { name: "external_attempt_id", length: 192, nullable: true }) externalAttemptId: string | null;
     @Column("varchar", { name: "provider_creation_started_at", length: 24, nullable: true }) providerCreationStartedAt?: string | null;
     @Column("varchar", { name: "provider_checkout_released_at", length: 24, nullable: true }) providerCheckoutReleasedAt?: string | null;
+    @Column("simple-json", { name: "checkout_entry", nullable: true })
+    checkoutEntry?: PaymentCheckoutEntry | null;
     @Column("simple-json", { name: "provider_checkout_identity", nullable: true }) providerCheckoutIdentity?: { customerId: string; addressId: string };
     @Column("simple-json", { name: "receipt_evidence", nullable: true }) receiptEvidence?: ReceiptEvidence;
     @Column("varchar", { length: 10, nullable: true }) verification?: "pending" | "confirmed" | "review";
@@ -247,12 +264,64 @@ export class CommerceSubscriptionGroupSlot {
     @Column("varchar", { name: "order_no", length: 36 }) orderNo: string;
 }
 
+export type CheckoutHandoffBinding = {
+    checkoutPath: string;
+    publicOrigin: string;
+    applicationKey: string;
+    checkoutReturnPath?: string;
+    checkoutReturnBinding?: string;
+    delegatedOperations: CheckoutOperation[];
+    delegatedConnections?: string[];
+    sourceVersion?: number;
+    originProtocol?: "v1" | "v2";
+    issuedAt: string;
+    expiresAt: string;
+};
+
+export type CheckoutSource = {
+    kind: "product" | "draft" | "order";
+    publicOrigin: string;
+    checkoutPath?: string | null;
+    applicationKey?: string;
+    checkoutReturnPath?: string;
+    checkoutReturnBinding?: string;
+    shopPath?: string;
+    origin?: string;
+    site?: { origin: string; prefix: string; clientId: string; version?: number; resourceKeys?: string[] };
+    serviceKey?: string;
+};
+
+@Entity("op_biz_checkout")
+@Index("uq_commerce_checkout_order_request", ["appKey", "realmKey", "userId", "orderRequestHash"], { unique: true })
+export class CommerceCheckout {
+    @PrimaryColumn("varchar", { length: 36 }) sessionId: string;
+    @Index("uq_commerce_checkout_request", { unique: true })
+    @Column("varchar", { length: 64 }) requestKey: string;
+    @Column("varchar", { length: 50 }) appKey: string;
+    @Column("varchar", { length: 100 }) realmKey: string;
+    @Column("varchar", { length: 128 }) userId: string;
+    @Column("varchar", { length: 80 }) productCode: string;
+    @Column("simple-json") source: CheckoutSource;
+    @Column("varchar", { length: 36, nullable: true }) quoteId: string | null;
+    @Index("uq_commerce_checkout_order", { unique: true })
+    @Column("varchar", { length: 36, nullable: true }) orderNo: string | null;
+    @Column("varchar", { length: 24 }) expiresAt: string;
+    @Column("int", { default: 1 }) revision?: number;
+    @Column("varchar", { length: 24, nullable: true }) createdAt?: string | null;
+    @Column("varchar", { length: 64, nullable: true }) fingerprint?: string | null;
+    @Column("varchar", { length: 64, nullable: true }) orderRequestHash?: string | null;
+    @Column("simple-json", { nullable: true }) handoff?: CheckoutHandoffBinding | null;
+}
+
 @Entity("op_biz_commerce_app")
 export class CommerceAppRecord {
     @PrimaryColumn("varchar", { name: "app_key", length: 50 }) appKey: string;
     @Column("varchar", { length: 64, nullable: true }) applicationKey?: string;
     @Column("varchar", { length: 100 }) realmKey: string;
     @Column("varchar", { length: 255 }) publicOrigin: string;
+    @Column("varchar", { length: 64, nullable: true }) checkoutPath?: string | null;
+    @Column("varchar", { length: 255, nullable: true }) checkoutReturnPath?: string | null;
+    @Column("varchar", { length: 64, nullable: true }) checkoutReturnBinding?: string | null;
     @Index("ix_commerce_shop_scope")
     @Column("varchar", { length: 50, nullable: true }) shopScope?: string;
     @Column("varchar", { length: 64, nullable: true }) shopPath?: string;
@@ -264,6 +333,7 @@ export class CommerceAppRecord {
     @Column("varchar", { length: 3 }) defaultCurrency: string;
     @Column("boolean") salesEnabled: boolean;
     @Column("int") revision: number;
+    @Column("boolean", { default: true }) legacyOneTimeEnabled?: boolean;
 }
 
 @Entity("op_biz_commerce_app_audit")
@@ -328,6 +398,6 @@ export class CommerceProductType {
     @Column("varchar", { name: "default_delivery_service", length: 80, nullable: true }) defaultDeliveryService?: string | null;
 }
 
-export const commerceEntities = [CommerceProductType, CommerceProductCategory, CommerceSubscriptionGroup, CommerceAppRecord, CommerceAppAudit, CommerceSubscriptionGroupSlot, CommerceProduct, CommerceProviderConnection, CommerceChannelBinding, CommerceQuote,
+export const commerceEntities = [CommerceCheckout, CommerceProductType, CommerceProductCategory, CommerceSubscriptionGroup, CommerceAppRecord, CommerceAppAudit, CommerceSubscriptionGroupSlot, CommerceProduct, CommerceProviderConnection, CommerceChannelBinding, CommerceQuote,
     CommerceOrder, CommercePayment, CommerceFulfillment, CommerceEvent, CommerceSubscription, CommerceBillingPeriod,
     CommerceDeliverySequence, CommerceRefund, CommerceProviderTransaction, CommerceProviderNotification];

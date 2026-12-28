@@ -122,3 +122,20 @@ test('diagnose is a read-authorized POST that still enforces origin, and impact 
     await assert.rejects(serviceManagement(new Request(origin + '/api/' + impact), impact, { perms: ['platform:service:write'] }, 'test', origin), { status: 403 });
     assert.deepEqual(await (await serviceManagement(new Request(origin + '/api/' + impact), impact, { perms: ['platform:service:read'] }, 'test', origin)).json(), { route: '/api/system/' + impact });
 });
+
+test('only a super administrator at the correct origin can submit a site identity registration', async () => {
+    const origin = 'https://admin.test';
+    const route = 'portal-domains/identity';
+    const body = { origin: 'https://tickets.test', expectedVersion: 4, identity: { applicationKey: 'client-app', realmKey: 'default-client' } };
+    const post = (from = origin) => new Request(origin + '/api/' + route, {
+        method: 'POST', headers: { Origin: from, 'Content-Type': 'application/json' }, body: JSON.stringify(body),
+    });
+    const previous = forwards;
+    const admin = { type: 0, perms: ['*'] };
+    await assert.rejects(serviceManagement(post(), route, { type: 1, perms: ['platform:service:write'] }, 'test', origin), { status: 403 });
+    await assert.rejects(serviceManagement(post('https://other.test'), route, admin, 'test', origin), { status: 403 });
+    assert.equal(forwards, previous);
+    const response = await serviceManagement(post(), route, admin, 'test', origin);
+    assert.deepEqual(await response.json(), { route: '/api/system/portal-domains/identity' });
+    assert.deepEqual(lastBody, body);
+});

@@ -50,6 +50,10 @@ export class CommerceMockProvider implements SubscriptionPaymentProvider {
     private readonly checkoutMode: "manual" | "automatic";
     private readonly refundDelay: number;
 
+    get checkoutExecutionMode(): "manual" | "automatic" {
+        return this.checkoutMode;
+    }
+
     constructor(private readonly configuration: ConfigService) {
         this.failFirst = new Set((configuration.get<string>("COMMERCE_MOCK_FAIL_FIRST") || "")
             .split(",").map(value => value.trim()).filter(Boolean));

@@ -1,4 +1,5 @@
 @import "tailwindcss";
+@import "@mosaic-base/site-kit/auth.css";
 
 /* v4 默认不读 JS 配置:@config 接回 tailwind.config.js 的调色板与设计令牌
    (primary-* / neutral / 语义色 / 排版间距),缺失时这些类永不生成。 */

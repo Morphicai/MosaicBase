@@ -4,7 +4,7 @@ import { EntityManager, Repository } from "typeorm";
 import { createHash } from "node:crypto";
 import { isPublicTextReference, type TextReference } from "@mosaic-base/site-contract";
 import { validate as validatePermissionCode } from "@mosaic-base/permission";
-import { parseRoutePattern, isReservedRootedPattern, matchRoutePattern, compareRouteSpecificity, ROUTE_PATTERN_MAX_LENGTH, type ParsedRoutePattern } from "@mosaic-base/common";
+import { parseRoutePattern, isReservedRootedPattern, matchRoutePattern, findBestRouteMatch, ROUTE_PATTERN_MAX_LENGTH } from "@mosaic-base/common";
 import { ServiceRegistryEntity } from "./service-registry.entity";
 import { ServiceEventService } from "./service-event.service";
 import {
@@ -54,6 +54,26 @@ export interface ServiceEntry {
     grants?: string[];
     /** 归到哪条记录之下(另一条记录的 key)。空=顶层。只支持两层,父必须是顶层记录 */
     parentKey?: string;
+}
+
+export function pageOnlyTarget(row: {
+    key: string;
+    entryType?: string | null;
+    pathPattern?: string | null;
+    scope?: string | null;
+    gatewayTargets?: ServiceEntry["gatewayTargets"] | null;
+    healthPath?: string | null;
+    metricsPath?: string | null;
+    toolsPath?: string | null;
+    declarationOwnerId?: number | null;
+    manifestVersion?: number | null;
+}): string | undefined {
+    const targets = row.gatewayTargets;
+    const target = targets?.page?.serviceKey;
+    if (!target || target === row.key || !targets || Object.keys(targets).length !== 1) return;
+    if (row.entryType !== "zone" || !row.pathPattern || row.scope || row.metricsPath || row.toolsPath) return;
+    if (row.healthPath && row.healthPath !== "/health") return;
+    if (row.declarationOwnerId == null && row.manifestVersion !== 2) return target;
 }
 
 /** embed 菜单节点。父节点可以没有 embedUrl(纯分组,点击只展开) */
@@ -162,6 +182,7 @@ function toGovernanceEntry(row: ServiceRegistryEntity): { key: string; sortOrder
         builtin: boolean;
         declarationManaged: boolean;
         declarationOwnerId: number | null;
+        pageTargetServiceKey?: string;
         gatewayRollbackAvailable: boolean;
         installStatus: ServiceRegistryEntity["installStatus"];
         installFingerprint: string | null;
@@ -176,6 +197,7 @@ function toGovernanceEntry(row: ServiceRegistryEntity): { key: string; sortOrder
         builtin: isBuiltinCoreServiceKey(row.key),
         declarationManaged: row.manifestVersion === 2 || row.declarationOwnerId != null,
         declarationOwnerId: row.declarationOwnerId ?? null,
+        pageTargetServiceKey: pageOnlyTarget(row),
         gatewayRollbackAvailable: row.gatewayConfigPrevious != null,
         installStatus: row.installStatus,
         installFingerprint: row.installFingerprint ?? null,
@@ -321,6 +343,7 @@ export class ServiceRegistryService implements OnApplicationBootstrap {
     async resolveGatewayTarget(
         scope: string,
         plane: "page" | "publicApi" | "admin" | "internal",
+        manager?: EntityManager,
     ): Promise<{
         scope: string;
         plane: string;
@@ -329,12 +352,13 @@ export class ServiceRegistryService implements OnApplicationBootstrap {
         basePath: string;
         entryType: "none" | "embed" | "zone";
     } | null> {
-        const owner = await this.repo.findOne({ where: { scope } });
+        const repository = manager?.getRepository(ServiceRegistryEntity) ?? this.repo;
+        const owner = await repository.findOne({ where: { scope } });
         if (!owner || owner.enabled === false || !owner.scope) return null;
         const configured = owner.gatewayTargets?.[plane];
         if (!configured && (owner.declarationOwnerId != null || owner.manifestVersion === 2)) return null;
         const target = configured?.serviceKey
-            ? await this.repo.findOne({ where: { key: configured.serviceKey } })
+            ? await repository.findOne({ where: { key: configured.serviceKey } })
             : owner;
         if (!target || target.enabled === false) return null;
         return {
@@ -460,7 +484,11 @@ export class ServiceRegistryService implements OnApplicationBootstrap {
 
     /** zone 路由表(主 zone 的分发与全局导航按 TTL 拉取;匿名接口消费,只出这四个字段,不出 target 地址) */
     async listZoneRoutes(): Promise<Array<{ key: string; pathPattern: string; menuTitle: string | null; menuTitleReference?: TextReference; sortOrder: number | null }>> {
-        return (await this.rows())
+        return this.zoneRoutes(await this.rows());
+    }
+
+    private zoneRoutes(rows: ServiceRegistryEntity[]) {
+        return rows
             .filter((row) => row.enabled !== false && row.entryType === "zone" && row.pathPattern)
             .map((row) => ({
                 key: row.key,
@@ -471,85 +499,75 @@ export class ServiceRegistryService implements OnApplicationBootstrap {
             }));
     }
 
-    /**
-     * 页面命名空间的 Gateway 侧裁决(spec: c-end-page-namespace)。
-     * Portal 用同一 pattern 引擎把 zone 流量送进 Gateway,这里再按注册表自行匹配出
-     * 目标行——安全边界不信任门面的判定。返回:
-     * - `null`:未命中任何注册(走 scope 首段模型或平台回退);
-     * - `'disabled'`:仅被停用行命中(fail-closed,不得静默落回平台 UI);
-     * - 匹配行:附 mountRoot(pattern 静态头)与 rest(去头后路径),供
-     *   joinPath(basePath) 按既有约定转发(zone 全路径 / notes 去前缀)。
-     */
-    async matchZonePage(pathname: string): Promise<
-        | null
-        | "disabled"
-        | {
-              key: string;
-              scope: string | null;
-              entryType: "none" | "embed" | "zone";
-              serviceKey: string;
-              baseUrl: string;
-              basePath: string;
-              mountRoot: string;
-              rest: string;
-          }
-    > {
-        const rows = (await this.rows()).filter((row) => row.entryType === "zone" && row.pathPattern);
-        let best: { row: ServiceRegistryEntity; parsed: ParsedRoutePattern; viaAsset: boolean } | null = null;
-        let disabledHit = false;
+    async matchZonePage(pathname: string) {
+        const rows = (await this.rows()).filter(row => row.entryType === "zone" && row.pathPattern);
+        const entries = rows.map(row => ({ key: row.key, pathPattern: row.pathPattern!, enabled: row.enabled }));
+        const active = entries.filter(entry => entry.enabled);
+        const match = findBestRouteMatch(pathname, active);
+        if (!match) return findBestRouteMatch(pathname, entries) ? "disabled" as const : null;
+        const entry = await this.portalZone(match.key);
+        return entry && this.resolvePortalZone(entry, pathname, match.viaAsset) || "disabled" as const;
+    }
+
+    /** One read per navigation, irrespective of the number of declared entries and upstream owners. */
+    async portalDirectory(manager?: EntityManager) {
+        const rows = await this.rows(manager);
+        const byKey = new Map(rows.map(row => [row.key, row]));
+        const byId = new Map(rows.map(row => [row.id, row]));
+        const zones = new Map<string, ReturnType<ServiceRegistryService["zoneContract"]>>();
         for (const row of rows) {
-            const parsed = parseRoutePattern(row.pathPattern!);
-            if (!parsed) continue;
-            // 资产伴生(/{根}-static/*,Next Multi-Zones 的 assetPrefix 约定):同属该行,全路径转发
-            const companion = parsed.assetCompanion ? parseRoutePattern(parsed.assetCompanion) : null;
-            const selfMatch = matchRoutePattern(parsed, pathname);
-            const assetMatch = companion ? matchRoutePattern(companion, pathname) : false;
-            if (!selfMatch && !assetMatch) continue;
-            if (row.enabled === false) {
-                disabledHit = true;
-                continue;
-            }
-            const candidate = { row, parsed: selfMatch ? parsed : companion!, viaAsset: !selfMatch };
-            if (!best || (candidate.viaAsset === best.viaAsset ? compareRouteSpecificity(candidate.parsed, best.parsed) > 0 : !candidate.viaAsset)) {
-                best = candidate;
-            }
+            if (row.entryType !== "zone" || !row.enabled) continue;
+            const target = byKey.get(row.gatewayTargets?.page?.serviceKey || row.key);
+            const owner = row.declarationOwnerId ? byId.get(row.declarationOwnerId) : undefined;
+            zones.set(row.key, this.zoneContract(row, target, owner));
         }
-        if (!best) return disabledHit ? "disabled" : null;
-        if (best.viaAsset) {
-            const configuredAsset = best.row.gatewayTargets?.page;
-            const targetAsset = configuredAsset?.serviceKey ? await this.repo.findOne({ where: { key: configuredAsset.serviceKey } }) : best.row;
-            if (!targetAsset || targetAsset.enabled === false) return "disabled";
-            return {
-                key: best.row.key,
-                scope: best.row.scope ?? null,
-                entryType: best.row.entryType,
-                serviceKey: targetAsset.key,
-                baseUrl: targetAsset.baseUrl,
-                basePath: "",
-                mountRoot: "",
-                rest: pathname,
-            };
-        }
+        return { entries: this.zoneRoutes(rows), zones, byId };
+    }
+
+    /** Read the approved contract and upstream together. Management and dispatch use the same view. */
+    async portalZone(key: string, manager?: EntityManager) {
+        const row = await this.getRawByKey(key, manager);
+        if (!row?.enabled || row.entryType !== "zone" || !row.pathPattern) return null;
+        const keyOfTarget = row.gatewayTargets?.page?.serviceKey;
+        const target = keyOfTarget && keyOfTarget !== row.key ? await this.getRawByKey(keyOfTarget, manager) : row;
+        const owner = row.declarationOwnerId && row.declarationOwnerId !== target?.id
+            ? await (manager?.getRepository(ServiceRegistryEntity) ?? this.repo).findOne(row.declarationOwnerId) : undefined;
+        return this.zoneContract(row, target, owner);
+    }
+
+    private zoneContract(row: ServiceRegistryEntity, target?: ServiceRegistryEntity | null, owner?: ServiceRegistryEntity) {
+        const pattern = row.pathPattern && parseRoutePattern(row.pathPattern);
+        if (!pattern || !target?.enabled || (row.declarationOwnerId && row.declarationOwnerId !== target.id && !owner?.enabled)) return null;
+        const basePath = row.gatewayTargets?.page?.basePath ?? "";
+        const contract = createHash("sha256").update(JSON.stringify([
+            row.id, row.declarationOwnerId, row.pathPattern, row.scope, basePath,
+            target.id, target.key, target.trustLevel,
+        ])).digest("hex");
+        return { row, target, basePath, pattern, contract };
+    }
+
+    resolvePortalZone(entry: NonNullable<Awaited<ReturnType<ServiceRegistryService["portalZone"]>>>, pathname: string, companion = false) {
+        const pattern = companion && entry.pattern.assetCompanion
+            ? parseRoutePattern(entry.pattern.assetCompanion)
+            : companion ? null : entry.pattern;
+        if (!pattern || !matchRoutePattern(pattern, pathname)) return null;
         const head: string[] = [];
-        for (const segment of best.parsed.segments) {
+        for (const segment of entry.pattern.segments) {
             if (segment.kind !== "static") break;
             head.push(segment.value!);
         }
-        const mountRoot = head.join("/");
-        const root = `/${mountRoot}`;
-        const rest = mountRoot && pathname !== root && pathname.startsWith(`${root}/`) ? pathname.slice(root.length) || "/" : pathname === root ? "/" : pathname;
-        const configured = best.row.gatewayTargets?.page;
-        const target = configured?.serviceKey ? await this.repo.findOne({ where: { key: configured.serviceKey } }) : best.row;
-        if (!target || target.enabled === false) return "disabled";
+        const mountRoot = head.length ? "/" + head.join("/") : "";
+        const rest = mountRoot && pathname.startsWith(mountRoot + "/") ? pathname.slice(mountRoot.length)
+            : pathname === mountRoot ? "/" : pathname;
         return {
-            key: best.row.key,
-            scope: best.row.scope ?? null,
-            entryType: best.row.entryType,
-            serviceKey: target.key,
-            baseUrl: target.baseUrl,
-            basePath: configured?.basePath ?? "",
-            mountRoot: mountRoot ? root : "",
-            rest,
+            key: entry.row.key,
+            scope: entry.row.scope,
+            entryType: entry.row.entryType,
+            serviceKey: entry.target.key,
+            baseUrl: entry.target.baseUrl,
+            basePath: companion ? "" : entry.basePath,
+            mountRoot: companion ? "" : mountRoot,
+            rest: companion ? pathname : rest,
         };
     }
 
@@ -946,8 +964,8 @@ export class ServiceRegistryService implements OnApplicationBootstrap {
      * 覆盖同 key 项——配置声明始终优先(Requirement 6.2),数据库独有的
      * key 不受影响。最后按 sortOrder/id 在内存中重新排序输出。
      */
-    private async rows(): Promise<ServiceRegistryEntity[]> {
-        const dbRows = await this.repo.find({ order: { sortOrder: "ASC", id: "ASC" } });
+    private async rows(manager?: EntityManager): Promise<ServiceRegistryEntity[]> {
+        const dbRows = await (manager?.getRepository(ServiceRegistryEntity) ?? this.repo).find({ order: { sortOrder: "ASC", id: "ASC" } });
         const merged = new Map<string, ServiceRegistryEntity>();
         for (const row of dbRows) merged.set(row.key, row);
         for (const cfg of builtinCoreServices()) merged.set(cfg.key, toBuiltinCoreServiceRow(cfg));

@@ -10,6 +10,7 @@ import cookieParser from "cookie-parser";
 import { AppModule } from "./app.module";
 import { GatewayExceptionFilter } from "./shared/filters/gateway-exception.filter";
 import { CommerceAccess } from "./business/commerce/commerce.access";
+import { isAllowedCommerceV2PublicRoute } from "./business/commerce/commerce-v2-routes";
 import { mountBuyerStorefront } from "./storefront";
 
 async function bootstrap() {
@@ -36,12 +37,17 @@ async function bootstrap() {
     const infrastructure = ["/health", "/metrics-lite", "/.well-known/mosaic-manifest", "/.well-known/mosaic-install"];
     if (infrastructure.includes(req.path)) {
       if (context?.plane === "internal") return next();
-    } else if (context?.plane === "page" && /^\/storefront(?:\/|$)/.test(req.path)
+    } else if (context?.plane === "page" && /^\/(?:storefront|checkout)(?:\/|$)/.test(req.path)
         && (req.method === "GET" || req.method === "HEAD")) {
+      if (req.path.startsWith("/checkout") && (context.site || req.get("x-mosaic-portal-origin"))) return res.sendStatus(404);
       res.locals.commerceShopScope = context.scope;
+      res.locals.commerceSite = context.site;
       return next();
     } else if (context?.scope === "commerce") {
-      if (context.plane === "publicApi" && req.path.startsWith("/public/v1/")) return next();
+      if (context.plane === "publicApi" && (req.path.startsWith("/public/v1/") || isAllowedCommerceV2PublicRoute(req.method, req.path))) {
+        res.locals.commerceSite = context.site;
+        return next();
+      }
       if (context.plane === "admin" && req.path.startsWith("/admin/")) return next();
       if (context.plane === "internal" && req.path.startsWith("/v1/")) return next();
     }

@@ -16,7 +16,9 @@ export function ContentLayout({ children, chrome, canSetLocale, canSignIn }: {
   const [update, setUpdate] = useState<ContentUpdate | null>(null);
   const pathname = usePathname();
   const query = useSearchParams().toString();
-  const address = pageAddress(pathname, query);
+  const address = typeof window === 'undefined'
+    ? pageAddress(pathname, query)
+    : pageAddress(window.location.pathname, new URLSearchParams(window.location.search).toString());
 
   async function refreshContent(locale: string) {
     const url = new URL(window.location.href);
@@ -54,5 +56,6 @@ export function useContentView(initial: ContentView) {
     view: context?.update ? context.update.view : initial,
     copy: context?.chrome.copy ?? initial.copy,
     nav: context?.chrome.nav ?? [],
+    homeHref: context?.chrome.homeHref ?? "/",
   };
 }

@@ -23,6 +23,8 @@ export class AuthClient {
   private readonly unsubscribeInvalidation?: () => void;
   private verification: { revision: number; promise: Promise<AuthResult<{ user: AuthUser | null }>> } | null = null;
   private refreshFlight: Promise<AuthResult<{ user: AuthUser | null }>> | null = null;
+  private restoreFlight: Promise<AuthResult<{ user: AuthUser | null }>> | null = null;
+  private restoreAbort?: AbortController;
   private revision = 0;
   private disposed = false;
   private readonly transactionOwners = new Map<string, string>();
@@ -61,6 +63,7 @@ export class AuthClient {
   dispose(): void {
     if (this.disposed) return;
     this.disposed = true;
+    this.restoreAbort?.abort();
     this.revision += 1;
     this.transactionOwners.clear();
     for (const stop of this.challengeSubscriptions) stop();
@@ -299,6 +302,40 @@ export class AuthClient {
     finally { if (this.verification === flight) this.verification = null; }
   }
 
+  /** Restore a session in this browser without changing its current page. */
+  async restoreSession(): Promise<AuthResult<{ user: AuthUser | null }>> {
+    if (!this.options.siteSession) return this.getUser();
+    if (this.restoreFlight) return this.restoreFlight;
+    const controller = new AbortController();
+    this.restoreAbort = controller;
+    const running = this.restoreAndVerify(controller.signal);
+    this.restoreFlight = running;
+    try { return await running; }
+    finally {
+      this.restoreFlight = null;
+      this.restoreAbort = undefined;
+    }
+  }
+
+  /** Start the platform's interactive site sign-in while preserving the local return path. */
+  signInAtSite(returnTo: string): void {
+    if (this.disposed || !this.options.siteSession) throw new Error("Site sign-in is unavailable");
+    this.restoreAbort?.abort();
+    this.options.siteSession.signIn(returnTo);
+  }
+
+  private async restoreAndVerify(signal: AbortSignal): Promise<AuthResult<{ user: AuthUser | null }>> {
+    const revision = this.revision;
+    const local = await this.getUser();
+    if (local.error || local.data.user || this.revision !== revision || signal.aborted) return local;
+    const restored = await this.options.siteSession!.restore(signal).catch(() => false);
+    if (!restored || this.revision !== revision || signal.aborted) return local;
+    this.revision += 1;
+    const result = await this.getUser();
+    if (result.data?.user) this.options.invalidation?.publish();
+    return result;
+  }
+
   async refreshSession(): Promise<AuthResult<{ user: AuthUser | null }>> {
     if (this.refreshFlight) return this.refreshFlight;
     const running = this.refreshAndVerify();
@@ -309,6 +346,7 @@ export class AuthClient {
 
   async signOut(): Promise<AuthResult<{ success: true }>> {
     this.revision += 1; // An older verification must not restore this session.
+    this.restoreAbort?.abort();
     const result = await this.options.transport.request<null>({ method: "POST", path: "/auth/session/logout", noStore: true });
     if (result.error) {
       this.setUnavailable();

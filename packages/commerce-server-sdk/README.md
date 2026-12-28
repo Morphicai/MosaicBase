@@ -46,3 +46,14 @@ Use `writeProductExtension(productCode, serviceKey, extension)` for managed cata
 When a refund remains requested or unknown, call `recoverRefund(orderNo, refundId)` with the original refund ID. Commerce queries the original connection before any supported idempotent resubmission.
 
 Commerce rechecks the issuing service's current transaction and pricing grants at confirmation and checkout. A revoked service leaves already paid orders available for authorized reconciliation.
+
+## Hosted checkout
+
+A service that prepared the draft can hand confirmation to the approved checkout page. The application can use this entry without a Shop.
+
+```ts
+const link = await commerce.createCheckout(draft.quoteId);
+return { checkoutUrl: link.url };
+```
+
+Redirect the authenticated buyer to this URL. The draft stays bound to the original service, buyer and quoted terms. Once reserved for checkout, confirm the draft only on that page. The service can retry with the same quote ID to recover the link. On return, call `commerce.getOrder(orderNo)` and verify the buyer, accepted quote and payment status against the stored purchase intent. [Configuration and site grants](../order-service/README.md#unified-checkout-for-one-time-purchases)

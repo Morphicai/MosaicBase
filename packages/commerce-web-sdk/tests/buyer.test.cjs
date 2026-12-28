@@ -1,6 +1,6 @@
 const { test } = require("node:test");
 const assert = require("node:assert/strict");
-const { CommerceBuyerSdk } = require("../dist/index.js");
+const { CommerceBuyerSdk, matchesPurchaseQuote } = require("../dist/index.js");
 
 const quote = { quoteId: "quote", productCode: "tokens", bindingId: "channel", providerCode: "mock", mode: "mock",
     currency: "USD", amountMinor: 700, subtotalMinor: 700, taxMinor: 0, expiresAt: new Date(Date.now() + 60_000).toISOString(),
@@ -10,6 +10,41 @@ const original = { appKey: "demo", orderNo: "order", status: "pending", product:
 const action = { type: "browser-mf", paymentId: "payment", origin: "https://shop.example", capabilityId: "app.commerce-mock.payment",
     scope: "checkout", contractMajor: 1, context: "ticket", expiresAt: quote.expiresAt };
 const success = data => ({ code: 200, data });
+
+test("the displayed terms authorize only the matching unexpired quote", async () => {
+    const channel = { bindingId: quote.bindingId, mode: "sandbox", demoBilling: true, price: null,
+        displayPrice: { amountMinor: 700, currency: "USD" }, checkoutPrice: { amountMinor: 762, currency: "USD" } };
+    const sdk = new CommerceBuyerSdk({
+        get: async () => success({ items: [{ ...original.product, channels: [channel] }] }),
+        post: async () => success({ ...quote, ...channel.checkoutPrice, mode: channel.mode }),
+    }, "demo");
+    const [product] = await sdk.listProducts();
+    const [option] = product.channels;
+    assert.equal(option.demoBilling, true);
+    assert.deepEqual(option.checkoutPrice, channel.checkoutPrice);
+    const displayed = { ...option.checkoutPrice, productCode: product.productCode, bindingId: option.bindingId, mode: option.mode };
+    const fresh = await sdk.quote(product.productCode, { bindingId: option.bindingId, demoBilling: option.demoBilling });
+    assert.equal(matchesPurchaseQuote(fresh, displayed), true);
+    for (const changed of [{ amountMinor: 763 }, { currency: "EUR" }, { bindingId: "other" }, { priceOptionId: "plan" },
+        { productCode: "other" }, { mode: "live" }, { billingInterval: "month" }]) {
+        assert.equal(matchesPurchaseQuote({ ...fresh, ...changed }, displayed), false);
+    }
+    assert.equal(matchesPurchaseQuote(fresh, displayed, Date.parse(fresh.expiresAt)), false);
+});
+
+test("a custom storefront supplies quote inputs without changing server pricing", async () => {
+    const input = { bindingId: "channel", priceOptionId: "europe", locale: "de-DE", currency: "EUR",
+        billing: { email: "buyer@example.com", countryCode: "DE", postalCode: "10115" } };
+    const sdk = new CommerceBuyerSdk({ post: async (path, body) => {
+        assert.equal(path, "/commerce/v1/apps/demo/products/tokens/quotes");
+        assert.deepEqual(body, input);
+        return success({ ...quote, ...input, amountMinor: 833, currency: "EUR" });
+    } }, "demo");
+    const result = await sdk.quote("tokens", input);
+    assert.equal(result.amountMinor, 833);
+    assert.equal(result.currency, "EUR");
+    assert.equal(result.billing, undefined);
+});
 
 test("recovers a lost create response with the same request and checks the original payment", async () => {
     const requests = [];
@@ -115,4 +150,23 @@ test("confirms an external transaction with a stable request ID", async () => {
     assert.equal(first.extensions.dental.data.label, "Voucher");
     assert.deepEqual(calls[0], calls[1]);
     assert.deepEqual(calls[0].body, { quoteId: "quote", requestId: "transaction:quote" });
+});
+
+test("checkout intent accepts a bound HTTPS page and rejects stale or malformed checkout links", async () => {
+    const input = { productCode: "tokens", requestId: "purchase-flow" };
+    const sessionId = "b431a20e-ad61-4249-a020-d0f73c629430";
+    const link = { sessionId, expiresAt: quote.expiresAt, url: "https://primary.example/pay/" + sessionId };
+    let reply = link;
+    const sdk = new CommerceBuyerSdk({ post: async (path, body) => {
+        assert.equal(path, "/commerce/v1/apps/demo/checkouts");
+        assert.deepEqual(body, input);
+        return success(reply);
+    } }, "demo");
+    assert.deepEqual(await sdk.createCheckout(input), link);
+    for (const change of [{ sessionId: "other" }, { expiresAt: new Date(0).toISOString() },
+        { url: "https://primary.example/pay/other" }, { url: "http://primary.example/pay/" + sessionId },
+        { url: link.url + "?returnTo=https://outside.example" }, { url: "https://a@primary.example/pay/" + sessionId }]) {
+        reply = { ...link, ...change };
+        await assert.rejects(sdk.createCheckout(input), { code: "checkout_unavailable" });
+    }
 });

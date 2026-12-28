@@ -5,7 +5,7 @@ import { isEditableContentText, type EditableContentText } from "./content-refer
 export const SESSION_COOKIE = "mosaic_admin_session";
 export const OAUTH_RETURN_COOKIE = "mosaic_oauth_return";
 export const LOCALE_COOKIE = "mosaic_admin_locale";
-export const ADMIN_THEME_KEY = "mosaic-admin-theme";
+export { ADMIN_THEME_KEY } from "./admin-theme";
 export type LoginProtection = { challengeRequired: boolean; retryAfterSeconds: number };
 export type CoreFailure = "unavailable" | "unauthenticated" | "recoveryRequired" | "forbidden" | "validation" | "invalidLogin" | "challengeRequired" | "loginRateLimited" | "disabledAccount" | "alreadyInstalled" | "notFound";
 export class CoreError extends Error {

@@ -96,12 +96,15 @@ export function Connections({ api, canWrite, t, workspace }) {
   const [editing, setEditing] = useState(false);
   const [detail, setDetail] = useState(null);
   const [events, setEvents] = useState([]);
+  const [originsText, setOriginsText] = useState("");
   const { run, busy, error } = useAction();
   const load = async () => setData(await api("provider-connections"));
   const readDetail = async id => {
     const root = `provider-connections/${encode(id)}`;
     const [connection, diagnostic] = await Promise.all([api(root), api(root + "/events")]);
     setDetail(connection);
+    const list = connection.effectiveExecutionOrigins ?? (connection.checkoutOrigin ? [{ origin: connection.checkoutOrigin }] : []);
+    setOriginsText(list.map(item => item.recoveryPath ? `${item.origin} ${item.recoveryPath}` : item.origin).join("\n"));
     setEvents(diagnostic.items);
   };
   useEffect(() => { run(load); }, [api]);
@@ -167,6 +170,23 @@ export function Connections({ api, canWrite, t, workspace }) {
       <p>{t("最近核验", "Last readiness check")} · {detail.salesCheck?.checkedAt ?? t("待核验", "Not checked")}</p>
       {detail.salesCheck && <ul className="list-disc pl-5">{detail.salesCheck.checks.map(check =>
         <li key={check.key}>{t(...checkLabels[check.key])} · {check.passed ? t("通过", "Passed") : t("未通过", "Failed")}</li>)}</ul>}
+      <div className="grid gap-2">
+        <h3 className="font-semibold">{t("获准执行域与恢复路径", "Approved execution origins & recovery paths")}</h3>
+        <p className="text-sm text-muted-foreground">{t("每行一个精确 HTTPS Origin，可选空格后填写恢复路径模板（如 https://cms.example.com /orders/{orderNo}）。禁止通配符。",
+          "One exact HTTPS origin per line, optionally followed by a recovery path template (e.g. https://cms.example.com /orders/{orderNo}). Wildcards are rejected.")}</p>
+        <textarea className="min-h-20 rounded-md border bg-background p-2 text-sm font-mono"
+          value={originsText} onChange={event => setOriginsText(event.target.value)} readOnly={!canWrite} />
+        {canWrite && <div><Button type="button" variant="outline" disabled={busy} onClick={() => run(async () => {
+          const executionOrigins = originsText.split(/\r?\n/).map(line => line.trim()).filter(Boolean).map(line => {
+            const [origin, recoveryPath] = line.split(/\s+/);
+            return { origin, ...(recoveryPath ? { recoveryPath } : {}) };
+          });
+          await api(`provider-connections/${encode(detail.connectionId)}/execution-origins`, "PUT", {
+            executionOrigins, expectedSalesRevision: detail.salesRevision,
+          });
+          await Promise.all([load(), readDetail(detail.connectionId)]);
+        })}>{t("保存执行域", "Save execution origins")}</Button></div>}
+      </div>
       <h3 className="font-semibold">{t("事件诊断", "Event diagnostics")}</h3>
       {events.length ? <Records title={t("事件诊断", "Event diagnostics")} labels={[t("事件", "Event"), t("交易引用", "Provider reference"),
         t("接收时间", "Received at"), t("核验状态", "Verification"), t("原因", "Reason"), t("操作", "Actions")]}>

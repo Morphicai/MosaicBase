@@ -17,3 +17,7 @@ export {
     ROUTE_PATTERN_MAX_LENGTH,
 } from './utils/route-pattern';
 export type { ParsedRoutePattern, RouteSegment, RouteSegmentKind, RouteEntryLike, RouteMatch, RouteSimulation, RouteSimulationEntry } from './utils/route-pattern';
+export {
+    normalizePortalOrigin, portalPathSuffix, joinPortalPath, rebasePortalPath,
+    PORTAL_ROUTING_SECRET_HEADER, PORTAL_ORIGIN_HEADER, PORTAL_MOUNT_HEADER, PORTAL_ZONE_HEADER,
+} from './utils/portal-origin';

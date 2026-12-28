@@ -14,6 +14,7 @@ import { uiText } from '../lib/ui-text';
 interface Runtime {
   getSdk<K extends keyof BrowserCapabilities>(key: K): Promise<BrowserCapabilities[K]>;
   enableAuth(): void;
+  restoreSiteSession: boolean;
   epoch: number;
   locale: string;
   language?: string;
@@ -28,8 +29,8 @@ function deferred() {
 }
 
 /** App UI stays mounted while an optional browser capability loads or fails. */
-export function SiteRuntime({ bootstrap, realmKey, initialState, initialConfig, initialLocale, defaultLanguage, languageFromUrl = true, children }: {
-  bootstrap: Bootstrap; realmKey: string; initialState: AuthState; initialConfig?: AuthPublicConfig; initialLocale?: LocaleSnapshot; defaultLanguage?: string; languageFromUrl?: boolean; children: ReactNode;
+export function SiteRuntime({ bootstrap, realmKey, initialState, initialConfig, initialLocale, defaultLanguage, languageFromUrl = true, restoreSiteSession = false, children }: {
+  bootstrap: Bootstrap; realmKey: string; initialState: AuthState; initialConfig?: AuthPublicConfig; initialLocale?: LocaleSnapshot; defaultLanguage?: string; languageFromUrl?: boolean; restoreSiteSession?: boolean; children: ReactNode;
 }) {
   const pathname = usePathname() || '';
   const query = useSearchParams();
@@ -40,7 +41,7 @@ export function SiteRuntime({ bootstrap, realmKey, initialState, initialConfig, 
   const text = uiText(language);
   // RSC refresh can deserialize an identical mapping as a new object. Keep the current Auth/Shell until the mapping changes.
   const mapping = useMemo(() => JSON.stringify(bootstrap), [bootstrap]);
-  const [authEnabled, enable] = useState(initialState.status === 'authenticated' || pathname.startsWith('/auth') || pathname === '/profile');
+  const [authEnabled, enable] = useState(restoreSiteSession || initialState.status === 'authenticated' || pathname.startsWith('/auth') || pathname === '/profile');
   const [initialVerification, setInitialVerification] = useState(() => initialState.status === 'authenticated');
   const initialSubject = useRef(initialState.status === 'authenticated' ? initialState.user?.userId : undefined);
   const [auth, setAuth] = useState<AuthClient | null>(null), [failed, setFailed] = useState(false);
@@ -105,7 +106,7 @@ export function SiteRuntime({ bootstrap, realmKey, initialState, initialConfig, 
         const module = await loader!.load(selected) as { createAuthShellHost: typeof createAuthShellHost };
         if (!active) return;
         let hasReady = false;
-        host = module.createAuthShellHost({ realmKey, start, initialUserId: initialSubject.current,
+        host = module.createAuthShellHost({ realmKey, start, initialUserId: initialSubject.current, restoreSiteSession,
           onPending: reason => {
             if (!active) return;
             if (reason === 'identity-changed') {
@@ -132,8 +133,8 @@ export function SiteRuntime({ bootstrap, realmKey, initialState, initialConfig, 
       }
     })().catch(failed);
     return () => { active = false; ready.reject(new Error('Application scope retired')); if (host) void host.dispose(); else void current?.dispose(); };
-  }, [mapping, realmKey, authEnabled, attempt, localeHost]);
-  return <Context.Provider value={{ getSdk, enableAuth: () => enable(true), epoch, locale, language }}>
+  }, [mapping, realmKey, authEnabled, attempt, localeHost, restoreSiteSession]);
+  return <Context.Provider value={{ getSdk, enableAuth: () => enable(true), restoreSiteSession, epoch, locale, language }}>
     <AuthProvider client={auth} realmKey={realmKey} initialState={initialState} initialConfig={initialConfig} locale={language} preserveInitialState={initialVerification} verifyOnAttach={false}>
       {(failed || retrying) && <div data-testid="site-capability-notice" role={retrying ? 'status' : 'alert'} aria-busy={retrying} className="border-b border-border bg-muted text-foreground">
         <div className="mx-auto flex max-w-7xl flex-col items-start gap-3 px-4 py-3 text-sm sm:flex-row sm:items-center sm:justify-between sm:px-6">

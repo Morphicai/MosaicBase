@@ -1,11 +1,11 @@
 import { BadRequestException, ConflictException, Injectable, Logger, OnApplicationBootstrap } from "@nestjs/common";
 import { Interval } from "@nestjs/schedule";
 import { InjectRepository } from "@nestjs/typeorm";
-import { Brackets, In, Not, Repository } from "typeorm";
+import { Brackets, In, IsNull, Not, Repository } from "typeorm";
 import { ServiceRegistryEntity } from "../service-registry.entity";
 import { ServiceManifestHistoryEntity } from "../service-manifest-history.entity";
 import { ServiceInstallReconcilerService } from "../service-install-reconciler.service";
-import { ServiceRegistryService } from "../service-registry.service";
+import { pageOnlyTarget, ServiceRegistryService } from "../service-registry.service";
 import { assertServiceBaseline, changesServiceConfiguration, ServiceConfigurationBaseline } from "../service-configuration";
 import { forEachServiceBounded, serviceCheck } from "../service-check";
 import {
@@ -174,9 +174,7 @@ export class ServiceManifestService implements OnApplicationBootstrap {
         // 拉取过 manifest——后一个 OR 分支让新登记的 Discovery_Anchor/Builtin_Subapp
         // （entryType 默认 "none"，直到首次拉取后经 REVIEW_FIELDS 裁决升级）也能被
         // 60 秒节拍捡到，不必等管理员先手动改 entryType。这条查询条件只影响
-        // fetchAll()（谁被纳入这一轮批量拉取），不影响 fetchOne(row) 本身，也与
-        // 下面 clearStaleFailures() 按 entryType 反选清理残留失败态是完全独立的
-        // 两件事，不需要同步修改。
+        // fetchAll() 的批量候选，实际拉取仍跳过只转发页面的入口。
         const rows = await this.repo
             .createQueryBuilder("r")
             .where("r.enabled = :enabled", { enabled: true })
@@ -190,7 +188,7 @@ export class ServiceManifestService implements OnApplicationBootstrap {
             .andWhere("r.declarationOwnerId IS NULL AND (r.manifestVersion IS NULL OR r.manifestVersion <> :discoveryVersion)", { discoveryVersion: 2 })
             .getMany();
         await forEachServiceBounded(rows,async (row) => {
-                if (!row.baseUrl) return;
+                if (!row.baseUrl || pageOnlyTarget(row)) return;
                 try {
                     const outcome = await this.fetchOne(row);
                     // Requirement 3.1:不按 entryType 过滤——这里不判断 outcome.kind 是否
@@ -223,16 +221,16 @@ export class ServiceManifestService implements OnApplicationBootstrap {
      * 变成一条谁也不会再更新的僵尸记录。而收窄范围的**全部目的**就是消除
      * 长期常红的噪声，留着僵尸等于没收。
      *
-     * 写在每轮末尾而不是做一次性 migration：范围是按 `entry_type` 算的，
-     * 而 `entry_type` 随时可以被管理员改回来。一次性脚本只能清当时那批。
-     * 没有可清的时候一次写都不发生，所以它会自然收敛到零成本。
+     * 每轮仅清理失败观测。配置修订和声明历史仍供管理员追溯。
      */
     private async clearStaleFailures(): Promise<void> {
-        const stale = await this.repo.find({ where: { entryType: Not(In(MANIFEST_ENTRY_TYPES)) } });
-        const keys = stale.filter((r) => r.manifestError || r.manifestFailedAt).map((r) => r.key);
-        if (keys.length === 0) return;
-        await this.repo.update({ key: In(keys) }, { manifestFailedAt: null, manifestError: null });
-        this.logger.log(`已清理 ${keys.length} 个不参与 manifest 的服务的残留失败态: ${keys.join(", ")}`);
+        const failed = await this.repo.find({ where: [
+            { manifestError: Not(IsNull()) }, { manifestFailedAt: Not(IsNull()) },
+        ] });
+        await forEachServiceBounded(failed, async (row) => {
+            if (!MANIFEST_ENTRY_TYPES.includes(row.entryType) || pageOnlyTarget(row))
+                await this.updateObservation(row, { manifestFailedAt: null, manifestError: null });
+        });
     }
 
     /**
@@ -272,7 +270,8 @@ export class ServiceManifestService implements OnApplicationBootstrap {
             // 列里存的是 `parsed.declared`(自声明字段),不是整个 ParsedManifest——
             // version / ignored / revision 是解析产物,不属于子应用的声明内容。
             // 形状已在 `shapeOfPermissions` 落库前校验过,这里不再复校
-            const perms = (row.manifest as DeclaredManifest | null)?.permissions ?? null;
+            const isPageOnly = Boolean(pageOnlyTarget(row));
+            const perms = isPageOnly ? null : (row.manifest as DeclaredManifest | null)?.permissions ?? null;
             return {
                 key: row.key,
                 id: row.id,
@@ -281,23 +280,21 @@ export class ServiceManifestService implements OnApplicationBootstrap {
                 // 拉取器只拉 enabled 且有 baseUrl 的。停用的服务留着上一次的 manifest
                 // 不清，所以要让面板能区分「没声明」和「停用了所以不再拉」
                 enabled: row.enabled !== false,
-                probed: Boolean(row.baseUrl),
-                source: row.baseUrl ? manifestSource(row) : null,
-                hasManifest: Boolean(row.manifest),
-                manifestVersion: row.manifestVersion ?? null,
-                fingerprint: row.manifestFingerprint ?? null,
-                fetchedAt: row.manifestFetchedAt ?? null,
-                // 失败态与现状并存是有意的：一份半年前的 manifest 被当成现状
-                // 比拉不到更危险，所以现状留着、失败单独记
-                failedAt: row.manifestFailedAt ?? null,
-                error: row.manifestError ?? null,
-                ignoredFields: row.manifestFingerprint
+                probed: !isPageOnly && Boolean(row.baseUrl),
+                source: !isPageOnly && row.baseUrl ? manifestSource(row) : null,
+                hasManifest: !isPageOnly && Boolean(row.manifest),
+                manifestVersion: isPageOnly ? null : row.manifestVersion ?? null,
+                fingerprint: isPageOnly ? null : row.manifestFingerprint ?? null,
+                fetchedAt: isPageOnly ? null : row.manifestFetchedAt ?? null,
+                failedAt: isPageOnly ? null : row.manifestFailedAt ?? null,
+                error: isPageOnly ? null : row.manifestError ?? null,
+                ignoredFields: !isPageOnly && row.manifestFingerprint
                     ? (ignoredByFp.get(row.manifestFingerprint) ?? [])
                     : [],
-                pending: Boolean(row.manifestPending),
-                pendingFingerprint: row.manifestPendingFingerprint ?? null,
-                pendingAt: row.manifestPendingAt ?? null,
-                pendingFields: (row.manifestPendingFields ?? []) as PendingField[],
+                pending: !isPageOnly && Boolean(row.manifestPending),
+                pendingFingerprint: isPageOnly ? null : row.manifestPendingFingerprint ?? null,
+                pendingAt: isPageOnly ? null : row.manifestPendingAt ?? null,
+                pendingFields: isPageOnly ? [] : (row.manifestPendingFields ?? []) as PendingField[],
                 resources: perms
                     ? Object.entries(perms).map(([resource, entry]: [string, any]) => ({
                           resource: `${row.key}:${resource}`,
@@ -313,6 +310,7 @@ export class ServiceManifestService implements OnApplicationBootstrap {
         const row = await this.repo.findOne({ key });
         if (!row) throw new Error(`服务不存在: ${key}`);
         assertServiceBaseline(row, baseline);
+        if (pageOnlyTarget(row)) throw new ConflictException("SERVICE_MANIFEST_NOT_APPLICABLE");
         this.assertPendingFingerprint(row, baseline.expectedFingerprint);
         const pending = row.manifestPending as Record<string, unknown> | null;
         if (!pending || !row.manifestPendingFingerprint) return { key, approved: false };
@@ -340,6 +338,7 @@ export class ServiceManifestService implements OnApplicationBootstrap {
         const row = await this.repo.findOne({ key });
         if (!row) throw new Error(`服务不存在: ${key}`);
         assertServiceBaseline(row, baseline);
+        if (pageOnlyTarget(row)) throw new ConflictException("SERVICE_MANIFEST_NOT_APPLICABLE");
         this.assertPendingFingerprint(row, baseline.expectedFingerprint);
         if (!row.manifestPendingFingerprint) return { key, rejected: false };
         const changed = await this.updateObservation(
@@ -361,6 +360,7 @@ export class ServiceManifestService implements OnApplicationBootstrap {
 
     /** Read-only diagnostics never apply declarations or write observation/history rows. */
     async inspectOne(row: ServiceRegistryEntity, signal?: AbortSignal) {
+        if (pageOnlyTarget(row)) return { state: "skipped", code: "SERVICE_MANIFEST_NOT_APPLICABLE" };
         const checkedAt = new Date().toISOString();
         try {
             const secret = row.scope ? process.env.MOSAIC_INTERNAL_CALL_SECRET : undefined;
@@ -388,6 +388,7 @@ export class ServiceManifestService implements OnApplicationBootstrap {
 
     async fetchOne(row: ServiceRegistryEntity, options: {signal?:AbortSignal} = {}): Promise<FetchOutcome> {
         if (row.manifestVersion === 2) return { kind: "rejected", reason: "APPLICATION_DECLARATION_MANAGED" };
+        if (pageOnlyTarget(row)) return { kind: "rejected", reason: "SERVICE_MANIFEST_NOT_APPLICABLE" };
         const generation=++this.sequence;this.generations.set(row.key,generation);
         try {
         // 字符串拼接而不是 new URL：baseUrl 可含路径前缀，new URL 的绝对路径会把它吃掉

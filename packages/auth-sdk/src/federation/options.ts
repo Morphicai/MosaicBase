@@ -1,6 +1,7 @@
 import type { AuthPublicConfig, AuthState } from '../types';
 export interface AuthFactoryOptions {
   realmKey: string;
+  applicationKey?: string;
   initialState?: AuthState;
   initialConfig?: AuthPublicConfig;
 }

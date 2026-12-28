@@ -52,7 +52,7 @@ export class ServiceProbeService implements OnApplicationBootstrap {
         const seen = new Set<string>();
         await forEachServiceBounded(entries,async (svc) => {
                 // Declaration entries route to their owning service; only the owner has a runtime to probe.
-                if (svc.declarationOwnerId != null || !svc.baseUrl || svc.enabled === false) return;
+                if (svc.declarationOwnerId != null || svc.pageTargetServiceKey || !svc.baseUrl || svc.enabled === false) return;
                 seen.add(svc.key);
                 const status=await this.probeOne(svc.key,svc);
                 if(generation===this.generation)this.statuses.set(svc.key,status);

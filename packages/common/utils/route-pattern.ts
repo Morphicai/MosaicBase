@@ -72,7 +72,11 @@ function assetCompanionOf(segments: RouteSegment[]): string | null {
  * 外部约定的回调(/auth/callback 之类)因此不可被任何业务 pattern 抢占,包括 `/*`。
  * 清单须随壳新增固定路由同步(spec: c-end-page-namespace)。
  */
-export const SHELL_RESERVED_ROUTES: ReadonlyArray<string> = ["/api", "/auth", "/embed", "/profile", "/mf"];
+export const SHELL_RESERVED_ROUTES: ReadonlyArray<string> = [
+    "/api", "/auth", "/embed", "/profile", "/mf", "/admin", "/internal", "/_mosaic",
+    "/oauth", "/mcp", "/socket.io", "/.well-known/mosaic/apps",
+    "/.well-known/oauth-authorization-server", "/.well-known/oauth-protected-resource",
+];
 
 /** Raw application discovery files are only read directly from registered origins. */
 export function isPrivateApplicationDiscoveryPath(pathname: string): boolean {
@@ -85,6 +89,7 @@ export function isPrivateApplicationDiscoveryPath(pathname: string): boolean {
 
 /** 命中壳保留路由时返回其清单项(段边界前缀语义:/auth 覆盖 /auth/**,但不覆盖 /authx) */
 export function matchShellReservedRoute(path: string): string | null {
+    if (isPrivateApplicationDiscoveryPath(path)) return "/.well-known";
     const pathSegments = splitPath(path);
     for (const reserved of SHELL_RESERVED_ROUTES) {
         const reservedSegments = reserved.slice(1).split("/");
@@ -99,9 +104,9 @@ export function matchShellReservedRoute(path: string): string | null {
 export function isReservedRootedPattern(raw: string): string | null {
     const parsed = parseRoutePattern(raw);
     if (!parsed) return null;
-    const first = parsed.segments[0];
-    if (!first || first.kind !== "static") return null;
-    return SHELL_RESERVED_ROUTES.find((reserved) => reserved === `/${first.value}`) ?? null;
+    const root = parsed.segments.findIndex(segment => segment.kind !== "static");
+    const staticSegments = root === -1 ? parsed.segments : parsed.segments.slice(0, root);
+    return matchShellReservedRoute("/" + staticSegments.map(segment => segment.value).join("/"));
 }
 
 /** 路径切段:根为 [],尾斜杠与重复斜杠不参与语义 */

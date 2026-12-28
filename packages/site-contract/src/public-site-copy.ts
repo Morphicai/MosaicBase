@@ -26,6 +26,7 @@ export const publicSiteCopy = {
     "site.signInTitle": ["Sign in", "登录"],
     "site.signOut": ["Sign out", "退出登录"],
     "site.profile": ["Profile", "个人中心"],
+    "auth.siteReauthenticate": ["Sign in again to continue to the site that requested access.", "请重新验证身份，完成后会返回发起登录的站点。"],
     "site.signInDescription": ["Sign in to continue on this page.", "登录后返回当前页面。"],
     "site.closeSignIn": ["Close sign-in dialog", "关闭登录窗口"],
     "site.fullSignIn": ["Open the full sign-in page", "打开独立登录页"],
@@ -129,6 +130,21 @@ export const publicSiteCopy = {
 
 export type PublicSiteCopyKey = keyof typeof publicSiteCopy;
 export type PublicSiteCopy = Record<PublicSiteCopyKey, string> & { fallbackLocales?: Partial<Record<PublicSiteCopyKey, string>> };
+
+export function resolvePublicSiteCopy(locale: string, dictionary?: {
+    messages: Record<string, string>;
+    resolvedLocales?: Record<string, string>;
+}): PublicSiteCopy {
+    const builtInLocale = locale === 'zh-CN' ? 'zh-CN' : 'en-US';
+    const fallbackLocales: NonNullable<PublicSiteCopy['fallbackLocales']> = {};
+    const pairs = Object.entries(publicSiteCopy).map(([key, values]) => {
+        const text = dictionary?.messages[key]?.trim();
+        const resolved = text ? dictionary?.resolvedLocales?.[key] : builtInLocale;
+        if (resolved && resolved !== locale) fallbackLocales[key as PublicSiteCopyKey] = resolved;
+        return [key, text || values[builtInLocale === 'zh-CN' ? 1 : 0]];
+    });
+    return { ...Object.fromEntries(pairs), fallbackLocales } as PublicSiteCopy;
+}
 
 export function defaultPasswordLoginLabel(): { displayName: string; displayNameReference: MetadataTextValue } {
     const key = "auth.signInPassword";

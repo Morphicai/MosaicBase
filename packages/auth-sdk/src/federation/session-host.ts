@@ -6,6 +6,7 @@ export interface AuthShellHostOptions {
   realmKey: string;
   /** The host's server-verified subject, used only as the initial scope. The browser still verifies it. */
   initialUserId?: string;
+  restoreSiteSession?: boolean;
   start(subject: Subject): Promise<Shell>;
   onReady(shell: Shell, auth: AuthClient): void;
   onPending(reason?: 'identity-changed'): void;
@@ -53,7 +54,7 @@ export function createAuthShellHost(options: AuthShellHostOptions) {
         const auth = await (shell.getSdk as (key: string) => Promise<AuthClient>)('auth.client');
         if (closed || attempt !== revision) { await shell.dispose(); return; }
         current = { shell, auth, subject };
-        const result = await auth.getUser();
+        const result = await (options.restoreSiteSession && !subject.userId ? auth.restoreSession() : auth.getUser());
         if (closed || attempt !== revision) return;
         stop = auth.onAuthStateChange((_event, state) => observe(state));
         if (result.error) options.onPending();

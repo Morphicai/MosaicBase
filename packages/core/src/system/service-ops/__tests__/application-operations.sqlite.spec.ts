@@ -67,6 +67,53 @@ describe("application operations on isolated migrated SQLite", () => {
         expect((await registry.resolveGatewayTarget("ops-separate", "admin"))?.serviceKey).toBe("ops-independent");
     });
 
+    it("diagnoses the service behind a public page and clears stale page-entry failures", async () => {
+        const owner = await registry.upsert("ops-owner", entry, "fixture", { expectedRevision: 0 });
+        const route = {
+            name: "Shop", baseUrl: entry.baseUrl, entryType: "zone" as const, pathPattern: "/shop/*", healthPath: "/health",
+            gatewayTargets: { page: { serviceKey: owner.key, basePath: "/storefront" } },
+        };
+        const page = await registry.upsert("ops-shop", route, "fixture", { expectedRevision: 0 });
+        const repository = connection.getRepository(ServiceRegistryEntity);
+        await repository.update({ id: page.id }, {
+            manifestError: "HTTP 404", manifestFailedAt: new Date(),
+            manifest: { permissions: { sample: { actions: { read: {} } } } },
+            manifestPending: { name: "Outdated page entry", entryType: "embed" },
+        });
+        const probe = new ServiceProbeService(registry);
+        const manifests = new ServiceManifestService(repository, connection.getRepository(ServiceManifestHistoryEntity), {} as any, registry);
+        const operations = new ApplicationOperationsService(registry, probe, manifests);
+        const original = global.fetch;
+        const fetch = jest.fn(async (url: string) => url.endsWith("/health")
+            ? new Response(null, { status: 204 })
+            : new Response(null, { status: 404 }));
+        global.fetch = fetch as typeof global.fetch;
+        try {
+            expect(await registry.matchZonePage("/shop/orders/123")).toMatchObject({
+                serviceKey: owner.key, basePath: "/storefront", rest: "/orders/123",
+            });
+            expect((await manifests.listStatus()).find(row => row.key === page.key)).toMatchObject({ probed: false, error: null, hasManifest: false, pending: false, resources: [] });
+            await probe.probeAll();
+            expect(probe.getStatus()).toEqual(expect.arrayContaining([expect.objectContaining({ key: owner.key, ok: true })]));
+            expect(probe.getStatus().some(row => row.key === page.key)).toBe(false);
+            await manifests.fetchAll();
+            expect(await registry.getRawByKey(page.key)).toMatchObject({
+                manifestError: null, manifestFailedAt: null, configurationRevision: page.configurationRevision,
+            });
+            fetch.mockClear();
+            expect((await operations.diagnose(owner.key)).services).toEqual(expect.arrayContaining([
+                expect.objectContaining({ key: page.key, state: "skipped", reason: "page_entry", pageTargetServiceKey: owner.key }),
+            ]));
+            expect(fetch).toHaveBeenCalledTimes(2);
+            await registry.upsert(page.key, { ...route, enabled: false }, "fixture",
+                { expectedServiceId: page.id, expectedRevision: page.configurationRevision });
+            expect(await registry.matchZonePage("/shop")).toBe("disabled");
+            expect(await registry.getByKey(owner.key)).toMatchObject({ enabled: true });
+        } finally {
+            global.fetch = original;
+        }
+    });
+
     it('a late manifest cannot overwrite a newer successful observation',async()=>{
         await registry.upsert('ops-example',entry,'fixture',{expectedRevision:0});
         const row=await registry.getRawByKey('ops-example');

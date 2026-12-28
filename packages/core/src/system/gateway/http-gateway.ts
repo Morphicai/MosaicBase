@@ -1,9 +1,16 @@
+import type { SiteLoginService } from "../site-login/site-login.service";
 import { Express } from "express";
 import { createProxyMiddleware } from "http-proxy-middleware";
 import { request as httpRequest, type IncomingMessage, type OutgoingHttpHeaders } from "node:http";
 import { request as httpsRequest } from "node:https";
+import { timingSafeEqual } from "node:crypto";
 import type { Duplex } from "node:stream";
-import { GatewayService } from "./gateway.service";
+import {
+    joinPortalPath, normalizePortalOrigin, portalPathSuffix, PORTAL_MOUNT_HEADER, PORTAL_ORIGIN_HEADER,
+    PORTAL_ROUTING_SECRET_HEADER, PORTAL_ZONE_HEADER,
+} from "@mosaic-base/common";
+import { GatewayService, type GatewayRouteMatch } from "./gateway.service";
+import { mappedPageLocation, pageRedirectStatuses } from "./portal-page-redirect";
 import { Logger } from "../../shared/libs/log4js/log4j.util";
 import { LOCALE_COOKIE } from "../site/public-locale";
 function headerValue(value: string | string[] | undefined) {
@@ -12,7 +19,40 @@ function headerValue(value: string | string[] | undefined) {
 function isLoopback(ip?: string) {
     return ip === "127.0.0.1" || ip === "::1" || ip === "::ffff:127.0.0.1";
 }
+
+function takePortalOrigin(req: IncomingMessage): string | null | false {
+    const secret = process.env.MOSAIC_PORTAL_ROUTING_SECRET;
+    const token = req.headers[PORTAL_ROUTING_SECRET_HEADER];
+    const origin = req.headers[PORTAL_ORIGIN_HEADER];
+    for (const header of [PORTAL_ROUTING_SECRET_HEADER, PORTAL_ORIGIN_HEADER, PORTAL_MOUNT_HEADER, PORTAL_ZONE_HEADER])
+        delete req.headers[header];
+    if (token === undefined && origin === undefined) return null;
+    if (!secret || typeof token !== "string" || Buffer.byteLength(secret) !== Buffer.byteLength(token) ||
+        !timingSafeEqual(Buffer.from(secret), Buffer.from(token))) return false;
+    delete req.headers["x-mosaic-internal-secret"];
+    return normalizePortalOrigin(origin) ?? false;
+}
+
+function portalHeaders(route?: GatewayRouteMatch["portal"]): Record<string, string> {
+    if (!route) return {};
+    const url = new URL(route.origin);
+    return {
+        [PORTAL_ORIGIN_HEADER]: route.origin,
+        [PORTAL_MOUNT_HEADER]: route.prefix || "/",
+        [PORTAL_ZONE_HEADER]: route.originalPrefix || "/",
+        "x-forwarded-host": url.host,
+        "x-forwarded-proto": url.protocol.slice(0, -1),
+    };
+}
+
+function anonymousPortalRequest(req: IncomingMessage) {
+    delete req.headers.authorization;
+    const locale = req.headers.cookie?.split(";").map(part => part.trim()).find(part => part.startsWith(LOCALE_COOKIE + "="));
+    if (locale) req.headers.cookie = locale;
+    else delete req.headers.cookie;
+}
 const privatePlatformCookie = (name: string) =>
+    name.startsWith("__Host-mosaic-") || name.startsWith("_mosaic_site_") ||
     name === "mosaic_admin_session" ||
     name.startsWith("mosaic_embed_") ||
     name === "clientRefreshToken" ||
@@ -41,6 +81,7 @@ type GatewayUpgradeRoute = {
     traceparent: string;
     context: string;
     signature: string;
+    portal?: GatewayRouteMatch["portal"];
 };
 
 /** WebSocket 等 HTTP Upgrade 的上游隧道:与普通请求同一套 Cookie 过滤与签名上下文头。 */
@@ -59,6 +100,7 @@ function proxyUpgrade(req: IncomingMessage, socket: Duplex, head: Buffer, route:
         traceparent: route.traceparent,
         "X-Mosaic-Gateway-Context": route.context,
         "X-Mosaic-Gateway-Signature": route.signature,
+        ...portalHeaders(route.portal),
     };
     delete headers["x-mosaic-internal-secret"];
     if (cookie) headers.cookie = cookie;
@@ -109,7 +151,7 @@ function proxyUpgrade(req: IncomingMessage, socket: Duplex, head: Buffer, route:
 }
 
 /** Shared production middleware; mount before any body parser. */
-export function mountGateway(expressApp: Express, gatewayService: GatewayService, httpServer?: import("node:http").Server): void {
+export function mountGateway(expressApp: Express, gatewayService: GatewayService, httpServer?: import("node:http").Server, sites?: SiteLoginService): void {
     // Gateway upgrades resolve a registered upstream. The built-in Engine.IO
     // transport has its own listener and performs its own session authorization.
     httpServer?.on("upgrade", function gatewayUpgrade(req, socket, head) {
@@ -119,6 +161,18 @@ export function mountGateway(expressApp: Express, gatewayService: GatewayService
         Logger.log(JSON.stringify({ component: "gateway", event: "upgrade", path: req.url }), "Gateway");
         void (async () => {
             try {
+                const origin = takePortalOrigin(req);
+                if (origin === false) { socket.end("HTTP/1.1 403 Forbidden\r\nConnection: close\r\n\r\n"); return; }
+                if (origin) {
+                    const mapped = await gatewayService.resolvePortal(origin, req.url ?? "/", req.method ?? "GET");
+                    if (mapped.kind !== "proxy") {
+                        socket.end("HTTP/1.1 404 Not Found\r\nConnection: close\r\n\r\n");
+                        return;
+                    }
+                    if (mapped.anonymous) anonymousPortalRequest(req);
+                    proxyUpgrade(req, socket, head, mapped.route);
+                    return;
+                }
                 const route = await gatewayService.resolve(
                     req.url ?? "/",
                     headerValue(req.headers["x-request-id"]),
@@ -142,6 +196,7 @@ export function mountGateway(expressApp: Express, gatewayService: GatewayService
         })();
     });
 
+    const upstreamPaths = new WeakMap<IncomingMessage, string>();
     const gatewayProxy = createProxyMiddleware({
         target: "http://127.0.0.1",
         changeOrigin: true,
@@ -150,6 +205,7 @@ export function mountGateway(expressApp: Express, gatewayService: GatewayService
         pathRewrite: (_path, req) => (req as any).__mosaicGatewayRoute?.localPath,
         onProxyReq: (proxyReq, req) => {
             const route = (req as any).__mosaicGatewayRoute;
+            if (route.mappedPage) upstreamPaths.set(req, proxyReq.path);
             // This credential authorizes entry to the platform, never the upstream.
             proxyReq.removeHeader('X-Mosaic-Internal-Secret');
             const cookie = filterRequestCookies(route.plane, headerValue(req.headers.cookie));
@@ -163,10 +219,16 @@ export function mountGateway(expressApp: Express, gatewayService: GatewayService
             proxyReq.setHeader("traceparent", route.traceparent);
             proxyReq.setHeader("X-Mosaic-Gateway-Context", route.context);
             proxyReq.setHeader("X-Mosaic-Gateway-Signature", route.signature);
+            for (const [key, value] of Object.entries(portalHeaders(route.portal))) proxyReq.setHeader(key, value);
         },
-        onProxyRes: (proxyRes, req) => {
-            const requestId = (req as any).__mosaicGatewayRoute?.requestId;
-            const route = (req as any).__mosaicGatewayRoute;
+        onProxyRes: (proxyRes, req, res) => {
+            const route: GatewayRouteMatch | undefined = (req as any).__mosaicGatewayRoute;
+            const requestId = route?.requestId;
+            if (route?.portal) {
+                proxyRes.headers["cache-control"] = "private, no-store";
+                delete proxyRes.headers["cdn-cache-control"];
+                delete proxyRes.headers["surrogate-control"];
+            }
             const cookies = proxyRes.headers["set-cookie"];
             if (cookies) {
                 const allowed = route ? cookies.filter(value => allowResponseCookie(route.plane, value)) : [];
@@ -174,9 +236,28 @@ export function mountGateway(expressApp: Express, gatewayService: GatewayService
                 else delete proxyRes.headers["set-cookie"];
             }
             const location = proxyRes.headers.location;
-            if (route && typeof location === "string" && location.startsWith("/")) {
+            const status = proxyRes.statusCode ?? 0;
+            if (route?.mappedPage && typeof location === "string" && (pageRedirectStatuses.has(status) || status === 201)) {
+                const upstreamPath = upstreamPaths.get(req);
+                const rewritten = upstreamPath && mappedPageLocation(route, upstreamPath, req.method ?? "GET", status, location);
+                if (rewritten) proxyRes.headers.location = rewritten;
+                else if (status === 201) delete proxyRes.headers.location;
+                else {
+                    Logger.error(JSON.stringify({ component: "gateway", event: "portal_redirect_rejected", requestId }), "Gateway");
+                    res.writeHead(502, { "Content-Type": "application/json", "Cache-Control": "no-store", "X-Request-Id": route.requestId });
+                    res.end(JSON.stringify({ code: 502, msg: "Portal redirect unavailable", data: { requestId } }));
+                    proxyRes.resume();
+                    return;
+                }
+            } else if (!route?.mappedPage && route && typeof location === "string" && location.startsWith("/")) {
                 const basePath = route.targetBasePath || "";
-                if (location === basePath || (basePath && location.startsWith(`${basePath}/`))) {
+                if (route.portal && basePath && !location.startsWith("//")) {
+                    const index = location.search(/[?#]/);
+                    const localPath = index < 0 ? location : location.slice(0, index);
+                    const suffix = portalPathSuffix(localPath, basePath);
+                    if (suffix !== null) proxyRes.headers.location = joinPortalPath(route.portal.prefix, suffix) +
+                        (index < 0 ? "" : location.slice(index));
+                } else if (location === basePath || (basePath && location.startsWith(`${basePath}/`))) {
                     const externalPrefix =
                         route.externalPrefix !== undefined
                             ? route.externalPrefix
@@ -224,7 +305,39 @@ export function mountGateway(expressApp: Express, gatewayService: GatewayService
 
     // Gateway 在 body parser 之前运行，保证上传、SSE、WebSocket 和原始请求体不被提前消费。
     expressApp.use(async (req, res, next) => {
+        const portalOrigin = takePortalOrigin(req);
         try {
+            if (portalOrigin === false) return res.status(403).setHeader("Cache-Control", "no-store").end();
+            if (sites && await sites.protocol(req, res, portalOrigin)) return;
+            if (portalOrigin) {
+                const authorized = await sites?.authorizeApi(req, res, portalOrigin, gatewayService);
+                if (authorized === true) return;
+                if (authorized) {
+                    anonymousPortalRequest(req);
+                    authorized.portal = { origin: portalOrigin, prefix: "", originalPrefix: "" };
+                    (req as any).__mosaicGatewayRoute = authorized;
+                    return gatewayProxy(req, res, next);
+                }
+                res.setHeader("Cache-Control", "private, no-store");
+                const mapped = await gatewayService.resolvePortal(
+                    portalOrigin, req.originalUrl, req.method, headerValue(req.headers["x-request-id"]), headerValue(req.headers.traceparent),
+                );
+                if (mapped.kind === "error") return res.status(mapped.status).json({
+                    code: mapped.status,
+                    msg: mapped.status === 503 ? "Portal route unavailable" : "Portal route not found",
+                });
+                if (mapped.kind === "redirect") return res.redirect(mapped.status, mapped.location);
+                if (mapped.kind === "core") {
+                    anonymousPortalRequest(req);
+                    req.headers[PORTAL_ORIGIN_HEADER] = portalOrigin;
+                    req.url = mapped.path;
+                    return next();
+                }
+                await sites?.page(req, res, mapped.route, portalOrigin, gatewayService);
+                if (mapped.anonymous) anonymousPortalRequest(req);
+                (req as any).__mosaicGatewayRoute = mapped.route;
+                return gatewayProxy(req, res, next);
+            }
             const route = await gatewayService.resolve(
                 req.originalUrl,
                 req.headers["x-request-id"] as string | undefined,
@@ -248,6 +361,7 @@ export function mountGateway(expressApp: Express, gatewayService: GatewayService
             (req as any).__mosaicGatewayRoute = route;
             return gatewayProxy(req, res, next);
         } catch (error) {
+            if ((portalOrigin || req.originalUrl.startsWith("/api/site-oidc/")) && !res.headersSent) return res.status(503).json({ code: 503, msg: "Portal directory unavailable" });
             return next(error);
         }
     });

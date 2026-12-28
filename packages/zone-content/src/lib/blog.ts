@@ -1,25 +1,28 @@
 import 'server-only';
 import { cache } from 'react';
 import { headers } from 'next/headers';
-import { readSiteLocale, getChromeSite, fetchZoneNav, fetchSiteMenu, getDefaultLanguage, getSite, publicSiteText, withPublicSdk } from '@mosaic-base/site-kit/server';
-import { uiText } from '@mosaic-base/site-kit';
+import { apiBaseUrl, readSiteLocale, readPortalMount, getChromeSite, fetchZoneNav, fetchSiteHome, fetchSiteMenu, getDefaultLanguage, getSite, publicSiteText, withPublicSdk } from '@mosaic-base/site-kit/server';
+import { createPortalLinks, uiText } from '@mosaic-base/site-kit';
 import { localizedCategory } from '@mosaic-base/site-contract';
 import type { Article } from '@mosaic-base/client-sdk';
 import { numericId, type ContentRoot } from './content-path';
 import { readSections, sectionDisplay } from './section-display';
 
 export const blogPreference = cache(async () => readSiteLocale(await headers()));
+export const blogMount = cache(async () => readPortalMount(await headers()));
 
 export const readContentChrome = cache(async (fixedLanguage?: string) => {
   const preference = await blogPreference();
   const language = fixedLanguage ?? preference.locale;
-  const [site, copy, menu] = await Promise.all([
+  const origin = (await blogMount())?.origin;
+  const [site, copy, menu, homeHref] = await Promise.all([
     getChromeSite(language),
     publicSiteText(language),
     fetchSiteMenu(language).catch(() => null),
+    fetchSiteHome(origin).catch(() => "/"),
   ]);
-  const nav = await fetchZoneNav(uiText(language), copy, language).catch(() => []);
-  return { site, nav, menu, preference, language, copy };
+  const nav = await fetchZoneNav(uiText(language), copy, language, origin).catch(() => []);
+  return { site, nav, menu, homeHref, preference, language, copy };
 });
 
 export const blogCategory = () => process.env.MOSAIC_CONTENT_BLOG_CATEGORY?.trim();
@@ -32,10 +35,16 @@ export const readBlog = cache(async (entry?: string, keyword = '', page = 1, fix
   if (fixedLanguage && !supported.includes(fixedLanguage)) return null;
   const preferred = fixedLanguage ?? (supported.includes(preference.locale) ? preference.locale : supported[0]);
   if (!preferred) throw new Error('No site content language available');
-  const base = (fixedLanguage ? '/' + fixedLanguage : '') + '/' + root;
-  const [copy, sections, defaultLanguage] = await Promise.all([
+  const internalBase = (fixedLanguage ? '/' + fixedLanguage : '') + '/' + root;
+  const mount = await blogMount();
+  const [copy, sections, defaultLanguage, site] = await Promise.all([
     publicSiteText(preferred), readSections(preferred), getDefaultLanguage().catch(() => 'en-US'),
+    mount && getChromeSite(preferred),
   ]);
+  const publicHref = (path: string) => mount?.href(path, site?.publicUrl ? new URL(path, site.publicUrl).href : path) ?? path;
+  const base = publicHref(internalBase);
+  const internalDetailBase = root === 'article' ? '/article/content' : internalBase;
+  const detailBase = publicHref(internalDetailBase);
   const localizeArticle = <T extends Article>(article: T): T => article.category
     ? { ...article, category: localizedCategory(article.category, preferred, defaultLanguage) }
     : article;
@@ -94,12 +103,30 @@ export const readBlog = cache(async (entry?: string, keyword = '', page = 1, fix
   });
   if (!target) return null;
   const { data: resource, label } = target;
+  // An explicit submount or alias can take ownership below the current list.
+  // Check concrete links together before rendering or sending the homepage projection.
+  async function reachable<T>(rows: T[], path: (row: T) => string): Promise<T[]> {
+    if (!mount || !rows.length) return rows;
+    const mosaic = createPortalLinks(apiBaseUrl());
+    const accepted: T[] = [];
+    for (let i = 0; i < rows.length; i += 25) {
+      const group = rows.slice(i, i + 25);
+      const targets = await mosaic.urls(group.map(path), mount);
+      group.forEach((row, index) => { if (targets[index]) accepted.push(row); });
+    }
+    return accepted;
+  }
   const data = resource.kind === 'detail' ? { ...resource, article: localizeArticle(resource.article) }
-    : resource.kind === 'list' ? { ...resource, items: resource.items.map(localizeArticle) }
-      : resource;
+    : resource.kind === 'list' ? { ...resource, items: (await reachable(resource.items, article =>
+        internalDetailBase + '/' + encodeURIComponent(fixedLanguage ? article.slug : article.id))).map(localizeArticle) }
+    : resource.kind === 'directory' ? { ...resource, sections: await reachable(resource.sections, section =>
+        internalBase + '/' + section.id) }
+    : resource;
   return {
-    data, preference, base, layout, description: ('description' in target ? target.description : description), listHref: base + (categoryId ? '/' + categoryId : ''),
-    detailPrefix: root === 'article' ? '/article/content' : base,
+    data, preference, base, layout, description: ('description' in target ? target.description : description),
+    listHref: categoryId ? publicHref(internalBase + '/' + categoryId) : base,
+    detailPrefix: detailBase === '/' ? '' : detailBase,
+    detailHref: entry ? publicHref(internalDetailBase + '/' + encodeURIComponent(entry)) : undefined,
     copy, sectionLabel: baseLabel,
     title: data.kind === 'detail' ? data.article.title : label,
   };

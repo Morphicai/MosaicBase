@@ -8,6 +8,7 @@
  * - `./ui`     站点 chrome 与设计系统组件
  */
 export * from './lib/locale';
+export { createPortalLinks, type PortalMountAddress } from './lib/portal-links';
 export * from './lib/ui-text';
 export * from './lib/utils';
 export * from './lib/site-icons';

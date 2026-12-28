@@ -1,0 +1,260 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mosaic Base 多域名与应用挂载 · 设计报告</title>
+<style>
+  :root { color-scheme: light; --ink: #162735; --muted: #4a5e6d; --accent: #165954; --line: #cfdcd9; --paper: #fff; --bg: #f1f5f3; --soft: #e7f1ed; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink); font: 16px/1.7 system-ui, -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif; }
+  header { background: #193630; color: #fff; }
+  .wrap { max-width: 69rem; margin-inline: auto; padding-inline: clamp(1rem, 4vw, 3rem); }
+  header .wrap { padding-block: clamp(2rem, 7vw, 4.5rem) 1.8rem; }
+  h1, h2, h3 { margin-block: 0 .6rem; line-height: 1.35; }
+  h1 { font-size: clamp(1.9rem, 5vw, 3.35rem); }
+  h2 { font-size: clamp(1.4rem, 3vw, 1.8rem); }
+  h3 { font-size: 1.05rem; }
+  p { margin-block: .5rem 1rem; }
+  a { color: var(--accent); text-underline-offset: .18em; }
+  a:focus-visible, .table:focus-visible { outline: 2px solid #226f67; outline-offset: 3px; }
+  header a { color: #fff; }
+  .status { color: #c4dfd4; font-size: .9rem; }
+  .summary { max-width: 43rem; font-size: 1.125rem; }
+  nav { display: flex; flex-wrap: wrap; gap: .4rem 1.25rem; margin-block-start: 1.4rem; }
+  main { padding-block: 2rem 4rem; }
+  section { padding-block: 1.65rem; border-block-end: 1px solid var(--line); scroll-margin-block-start: 1.2rem; }
+  section:first-child { padding-block-start: 0; }
+  .table { margin-block: 1.1rem; overflow-x: auto; border: 1px solid var(--line); border-radius: .55rem; background: var(--paper); }
+  table { width: 100%; min-width: 33rem; border-collapse: collapse; text-align: start; }
+  caption { text-align: start; padding: .75rem 1rem; font-weight: 650; }
+  th, td { padding: .65rem 1rem; border-block-start: 1px solid var(--line); text-align: start; vertical-align: top; }
+  thead { background: var(--soft); }
+  code { font: .94em ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace; overflow-wrap: anywhere; }
+  p code, li code { background: var(--soft); padding: .08em .3em; border-radius: .24rem; }
+  ol, ul { padding-inline-start: 1.5rem; }
+  li + li { margin-block-start: .5rem; }
+  figure { margin: 1.1rem 0 1.5rem; }
+  figcaption { margin-block-end: .8rem; font-weight: 650; }
+  .layers { list-style: none; padding: 0; margin: 0; }
+  .layers li { display: grid; grid-template-columns: minmax(8rem, 25%) 1fr; gap: .3rem 1rem; position: relative;
+    margin-block-end: 1.35rem; padding: .65rem 1rem; border: 1px solid var(--line); border-radius: .4rem; background: var(--paper); }
+  .layers li:not(:last-child)::after { content: "↓"; position: absolute; inset: 100% 0 auto; text-align: center; line-height: 1.35rem; color: var(--accent); }
+  .layers .new-layer { border-inline-start: .25rem solid var(--accent); background: var(--soft); }
+  .sequence { padding: .85rem 1rem; border: 1px solid var(--line); border-radius: .55rem; background: var(--paper); }
+  .sequence-head, .messages li { display: grid; grid-template-columns: repeat(var(--lanes), minmax(0, 1fr)); }
+  .sequence-head { gap: .3rem; text-align: center; }
+  .sequence-head span { padding: .35rem .2rem; border-radius: .35rem; background: var(--soft); font-weight: 650; font-size: .88rem; }
+  .messages { margin: .35rem 0 0; padding: .3rem 0; list-style: none;
+    background: linear-gradient(to right, transparent calc(50% - 1px), var(--line) 50%, transparent calc(50% + 1px)) 0 0 / calc(100% / var(--lanes)) 100% repeat-x; }
+  .messages li { margin: 0; }
+  .message { grid-column: var(--from) / calc(var(--to) + 1); min-width: 0; margin: .27rem calc(50% / (var(--to) - var(--from) + 1)) .58rem;
+    padding: .2rem .3rem .38rem; position: relative; background: var(--paper); border-block-end: 2px solid var(--accent); text-align: center; font-size: .9rem; }
+  .message::after { content: ""; position: absolute; inset-block-end: -5px; inset-inline-end: 0; width: .45rem; height: .45rem;
+    border-block-start: 2px solid var(--accent); border-inline-end: 2px solid var(--accent); transform: rotate(45deg); }
+  .message.return { border-block-end-style: dashed; }
+  .message.reverse::after { inset-inline: 0 auto; transform: rotate(-135deg); }
+  .actors { position: absolute; width: 1px; height: 1px; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  .diagram-note { margin-block: .65rem 0; color: var(--muted); font-size: .92rem; }
+  .responsibilities { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .75rem; }
+  .responsibilities article { background: var(--paper); border: 1px solid var(--line); border-radius: .45rem; padding: .85rem 1rem; }
+  .responsibilities ol { margin: 0; }
+  .finding { padding: .75rem 1rem; border-inline-start: .25rem solid #a06027; background: #fcf5e7; }
+  .sources { color: var(--muted); font-size: .9rem; }
+  @media (max-width: 42rem) {
+    .layers li, .responsibilities { grid-template-columns: minmax(0, 1fr); }
+    .sequence-head { display: none; }
+    .messages { background: none; }
+    .messages li { display: block; }
+    .message { margin: 0; padding: .5rem .6rem; text-align: start; border-block-end: 0; border-inline-start: 2px solid var(--accent); }
+    .message::after { display: none; }
+    .actors { position: static; display: block; width: auto; height: auto; margin-block-end: .18rem; overflow: visible; clip-path: none; white-space: normal; color: var(--accent); }
+    table { min-width: 0; table-layout: fixed; font-size: .9rem; }
+    th, td { padding: .55rem .6rem; overflow-wrap: anywhere; }
+    #mapping th:first-child { width: 40%; }
+    #mapping th:nth-child(2) { width: 24%; }
+    #boundaries th:first-child { width: 34%; }
+  }
+  @media print {
+    body, header { background: #fff; color: #172735; }
+    header a, .status { color: #165954; }
+    .table { overflow: visible; }
+    table { min-width: auto; }
+    tr { break-inside: avoid; }
+  }
+</style>
+</head>
+<body>
+<header>
+  <div class="wrap">
+    <p class="status">Mosaic Base · 设计定稿 · 2026-12-26 · 待实现</p>
+    <h1>Mosaic Base 多域名与应用挂载</h1>
+    <p class="summary">在现有路径路由前增加一层域名映射。同一个 Portal 接收多个域名的请求，按 Host 和外部路径选择已批准的应用入口。DNS、HTTPS 和证书由部署方现有的入口处理。</p>
+    <nav aria-label="报告目录">
+      <a href="#architecture">分层架构</a>
+      <a href="#mapping">地址映射</a>
+      <a href="#routing">两张时序图</a>
+      <a href="#roles">三方职责</a>
+      <a href="#application">应用接入</a>
+      <a href="#boundaries">风险与范围</a>
+      <a href="#acceptance">实施与验收</a>
+    </nav>
+  </div>
+</header>
+<main class="wrap">
+  <section id="architecture" aria-labelledby="architecture-title">
+    <h2 id="architecture-title">分层架构</h2>
+    <figure aria-labelledby="layers-title">
+      <figcaption id="layers-title">新增的是域名映射层，业务继续使用原有子路由</figcaption>
+      <ol class="layers">
+        <li><strong>部署方入口</strong><span>DNS 和 HTTPS 已接入。现有反代将不同 Host 的请求送到同一个 Portal。</span></li>
+        <li><strong>Portal</strong><span>接收 HTTP 请求，透传受信的外部 Host 和协议。保留平台固定入口的优先级。</span></li>
+        <li class="new-layer"><strong>Core 域名映射</strong><span>读取管理员已发布的 Host 配置，按外部路径选中子路由挂载，未命中时使用该域的默认应用。结果是一个已有页面入口及该入口下的路径。</span></li>
+        <li><strong>服务目录与 Gateway</strong><span>按选中的 Page Zone 核对入口状态，复用已有上游、内部前缀、资源与授权规则。网关继续负责将请求转给目标服务。</span></li>
+        <li><strong>子应用</strong><span>原有路由处理详情、查询和业务状态。同一套 Blog 路由可以承接主域的 <code>/blog/42</code> 与子域的 <code>/42</code>。</span></li>
+      </ol>
+    </figure>
+    <p><strong>优先复用原路径。</strong>应用可以先在新域的原有子路径提供服务，例如 <code>blog.brand.test/blog/42</code>。将域名根入口设为同域跳转即可沿用现有导航。若希望浏览器地址保持为 <code>blog.brand.test/42</code>，再增加根路径映射，核对应用生成的链接和资源地址能否跟随公开挂载。</p>
+  </section>
+
+  <section id="mapping" aria-labelledby="mapping-title">
+    <h2 id="mapping-title">域名映射引用现有页面入口</h2>
+    <p>以部署方已将各域流量送到同一个 Portal 为前提。管理员登记完整 Host，为每个域选择默认应用、可用的平台入口和可选的子路径挂载。同一父域的子域及不同根域使用同一套配置。</p>
+    <p>一条映射包含<strong>外部 Host、外部路径前缀、目标页面入口</strong>。目标引用服务目录里已有的 Page Zone，沿用它已批准的目标服务、内部前缀和资源配置。新增域名只新增引用。现有路径登记、服务身份与上游地址继续由服务目录管理。</p>
+    <div class="table" role="region" aria-label="地址映射示例" tabindex="0">
+      <table>
+        <caption>一套部署同时服务品牌站、店铺与独立知识库</caption>
+        <thead><tr><th scope="col">用户访问</th><th scope="col">引用的入口</th><th scope="col">应用收到</th></tr></thead>
+        <tbody>
+          <tr><td><code>www.brand.test/</code></td><td>品牌域的默认应用</td><td>产品站 <code>/</code></td></tr>
+          <tr><td><code>www.brand.test/shop/orders</code></td><td>已有 <code>/shop/*</code></td><td>Shop <code>/storefront/orders</code></td></tr>
+          <tr><td><code>shop.brand.test/</code></td><td>同一 <code>/shop/*</code> 作为默认入口</td><td>Shop <code>/storefront</code></td></tr>
+          <tr><td><code>shop.brand.test/orders</code></td><td>同一 <code>/shop/*</code> 作为默认入口</td><td>Shop <code>/storefront/orders</code></td></tr>
+          <tr><td><code>www.brand.test/blog/42</code></td><td>已有 <code>/blog/*</code></td><td>内容应用 <code>/blog/42</code></td></tr>
+          <tr><td><code>blog.brand.test/42</code></td><td>同一 <code>/blog/*</code> 作为默认入口</td><td>内容应用 <code>/blog/42</code></td></tr>
+          <tr><td><code>help.product.test/42</code></td><td>已有 <code>/articles/*</code></td><td>独立知识库 <code>/articles/42</code></td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p>先命中某个 Host 的映射，再把外部前缀后的剩余路径还原为该入口原有的路径，由现有 Gateway 按选中的入口转发。例如 <code>blog.brand.test/42</code> 还原为该入口的 <code>/blog/42</code>，随后应用收到 <code>/blog/42</code>。转发时保留查询参数，映射结果仍须符合该入口的路径范围。路径按段匹配，<code>/shop</code> 不匹配 <code>/shopping</code>。旧地址如 <code>/shop/order</code> 可登记精确别名，跳到该站的 <code>/shop/orders</code>。</p>
+    <p>两种发布方式由管理员逐条选择。<strong>代理挂载</strong>保留当前浏览器 URL，适合两个地址同时提供服务。<strong>重定向</strong>把公开页面的 <code>GET</code>、<code>HEAD</code> 引向已登记的规范入口，保留详情路径。跨域跳转只携带显式允许的公开查询参数，登录回调、支付回跳和写请求沿各自已审核的入口处理。审批时检查跳转链和循环。切换期使用临时重定向，稳定后再决定是否永久化。</p>
+  </section>
+
+  <section id="routing" aria-labelledby="routing-title">
+    <h2 id="routing-title">从配置发布到请求分发</h2>
+    <figure aria-labelledby="publish-sequence-title">
+      <figcaption id="publish-sequence-title">时序一 · 应用登记与域名映射发布</figcaption>
+      <div class="sequence" style="--lanes: 4">
+        <div class="sequence-head" aria-hidden="true"><span>子应用开发者</span><span>管理员</span><span>Core</span><span>服务目录</span></div>
+        <ol class="messages">
+          <li><div class="message" style="--from: 1; --to: 3"><strong class="actors">子应用开发者 → Core</strong>经现有流程提交页面入口 <code>/blog/*</code> 与关联资源</div></li>
+          <li><div class="message" style="--from: 2; --to: 3"><strong class="actors">管理员 → Core</strong>审核并启用页面入口</div></li>
+          <li><div class="message" style="--from: 3; --to: 4"><strong class="actors">Core → 服务目录</strong>发布已批准的 Page Zone</div></li>
+          <li><div class="message" style="--from: 2; --to: 3"><strong class="actors">管理员 → Core</strong>配置或批准域名映射，选择已有 <code>/blog/*</code> 作为默认入口</div></li>
+          <li><div class="message" style="--from: 3; --to: 4"><strong class="actors">Core → 服务目录</strong>核对入口仍启用、资源范围及目标身份</div></li>
+          <li><div class="message reverse return" style="--from: 2; --to: 3"><strong class="actors">Core → 管理员</strong>校验域内冲突，发布并返回 Host 配置版本</div></li>
+        </ol>
+      </div>
+      <p class="diagram-note">已有入口可从绑定步骤开始。管理员可直接配置，也可批准已提交的申请。冲突拒绝发布，已生效版本继续接流量。</p>
+    </figure>
+    <figure aria-labelledby="request-sequence-title">
+      <figcaption id="request-sequence-title">时序二 · 子域根路径代理到已有子路由</figcaption>
+      <div class="sequence" style="--lanes: 5">
+        <div class="sequence-head" aria-hidden="true"><span>浏览器</span><span>Portal</span><span>Core / Gateway</span><span>服务目录</span><span>Blog</span></div>
+        <ol class="messages">
+          <li><div class="message" style="--from: 1; --to: 2"><strong class="actors">浏览器 → Portal</strong><code>GET blog.brand.test/42</code></div></li>
+          <li><div class="message" style="--from: 2; --to: 3"><strong class="actors">Portal → Core / Gateway</strong>转交受信 Host 和 <code>/42</code></div></li>
+          <li><div class="message" style="--from: 3; --to: 4"><strong class="actors">Core / Gateway → 服务目录</strong>命中该域默认入口，核对已有 <code>/blog/*</code></div></li>
+          <li><div class="message reverse return" style="--from: 3; --to: 4"><strong class="actors">服务目录 → Core / Gateway</strong>返回该入口的批准目标与内部路径规则</div></li>
+          <li><div class="message" style="--from: 3; --to: 5"><strong class="actors">Core / Gateway → Blog</strong>按原入口转发 <code>GET /blog/42</code></div></li>
+          <li><div class="message reverse return" style="--from: 3; --to: 5"><strong class="actors">Blog → Core / Gateway</strong>原详情路由返回页面及资源链接</div></li>
+          <li><div class="message reverse return" style="--from: 1; --to: 3"><strong class="actors">Core / Gateway → Portal → 浏览器</strong>经 Portal 回传响应，浏览器地址仍为 <code>blog.brand.test/42</code></div></li>
+        </ol>
+      </div>
+      <p class="diagram-note">主域的 <code>/blog/42</code> 和子域的 <code>/42</code> 到达同一个页面入口，详情逻辑由同一个子路由处理。若选用重定向，浏览器先收到跳转响应，再向已登记地址发起新请求。</p>
+    </figure>
+    <h3>Core / Gateway 的裁决顺序</h3>
+    <ol>
+      <li><strong>核对 Host 与环境。</strong>入口覆盖客户端传入的转发头。Core 只采信受信代理链传入的规范化 Host 和协议。主域显式保留现有站点规则。未知或停用域返回未挂载，路由目录不可用返回暂不可用。内部健康探针保持专用入口。</li>
+      <li><strong>处理平台保留入口。</strong>统一 Portal 与 Gateway 的保留路径清单，覆盖 API、认证、个人中心、MF、OAuth、MCP 与发现协议。按 Host 的用途决定哪些可访问，业务挂载和默认应用均无法抢占。</li>
+      <li><strong>解析域内显式页面和资源。</strong>复用已有路径具体度规则。审批拒绝同一 Host 内的外部路径冲突与资源归属冲突。不同 Host 可以使用相同外部路径，分别引用目录中的不同入口。Gateway 按所选入口继续解析，避免在全局路径表再次选到其他应用。</li>
+      <li><strong>落到该 Host 的默认应用。</strong>域内显式规则之后才使用默认应用。新域名绑定中的显式入口停用、上游失败或返回 404 时保留该结果，避免落到另一应用。原主域已有的路径式 Zone 继续遵守现行规范，包括停用后回到默认站的空态或 404。同一套匹配语义覆盖 HTTP 和启用的 Upgrade。</li>
+    </ol>
+    <p><strong>管理员配置或批准。</strong>有发布权限的管理员可在服务管理中创建并启用映射，也可审核业务方提交的映射申请。两种操作发布同一种映射。申请在批准前不接流量。生效时验证 Host、外部路径、目标入口和资源。改绑需审核，目标入口停用或移除后，相关映射停止分发。修改、停用与回滚记录 Host、配置版本、操作员和时间，无需修改 DNS 或重新部署 Portal。</p>
+    <p>Portal 路由缓存按 Host 和版本区分，撤销生效后，新请求服从 Core 的当前裁决。CDN、SSR 和应用响应缓存也按公开 Host 与挂载区分，会话响应使用私有缓存策略。撤销或回滚时失效对应域的旧响应缓存。</p>
+    <p class="finding"><strong>已复现的反例。</strong>把默认应用当作普通 <code>/*</code> 登记时，<code>/docs-static/_next/static/app.js</code> 在 Portal 命中 Docs 资源，在 Core 却命中根应用。定稿把默认应用放在显式资产之后，并统一两端裁决。现有 Portal 12 项、Gateway 14 项测试通过，这个组合应补入回归。</p>
+    <p class="sources"><a href="../../packages/portal/src/server.ts">Portal 当前分发</a> · <a href="../../packages/core/src/system/gateway/gateway.service.ts">Gateway 当前裁决</a> · <a href="../../packages/core/src/system/service-ops/service-registry.entity.ts">服务目录全局路径索引</a> · <a href="../../packages/core/src/system/service-ops/manifest/application-discovery.service.ts">应用声明投影</a> · <a href="../../openspec/specs/c-end-page-namespace/spec.md">当前页面命名空间规范</a></p>
+  </section>
+
+  <section id="roles" aria-labelledby="roles-title">
+    <h2 id="roles-title">三个角色分别做什么</h2>
+    <div class="responsibilities">
+      <article>
+        <h3>子应用开发者</h3>
+        <ol>
+          <li>按现有方式交付并登记页面入口、资源和需要的 API，例如 <code>/blog/*</code> 与现有资产路径。</li>
+          <li>说明原路径能否直接挂载。需要改变外部前缀时，复用挂载信息生成链接、资源和回跳地址，业务路由仍接原路径。</li>
+          <li>自测首页、详情、静态资源和应用内跳转。域名映射可由业务方提交申请。</li>
+        </ol>
+      </article>
+      <article>
+        <h3>Core 开发者</h3>
+        <ol>
+          <li>实现可审核的 Host 默认入口和路径映射，记录目标入口引用、状态及版本。</li>
+          <li>统一 Portal 与 Gateway 裁决。先选 Host 和入口，再复用已有路径解析、上游与授权。统一保护平台保留入口。</li>
+          <li>按需提供受信的外部 Origin 和前缀给公共链接层。验证不同域隔离、停用和单域回滚，沿用现有子路由测试。</li>
+        </ol>
+      </article>
+      <article>
+        <h3>管理员</h3>
+        <ol>
+          <li>确认部署方已将域名和 HTTPS 接到 Portal，确认要引用的应用入口已启用。</li>
+          <li>选 Host、默认应用、子路径及代理或跳转方式。可直接发布，也可审核业务方申请。</li>
+          <li>打开真实地址检查首页、深链和资产，确认回滚版本。需要回切时只停用或恢复该 Host 的映射。</li>
+        </ol>
+      </article>
+    </div>
+  </section>
+
+  <section id="application" aria-labelledby="application-title">
+    <h2 id="application-title">应用按已审核的外部挂载生成地址</h2>
+    <ul>
+      <li><strong>页面和导航。</strong>应用先沿用原路径。确实要让外部前缀与原路径不同的应用，才需要用已验证的外部 Origin 和挂载前缀生成链接、分页与同站重定向。Shop 当前从浏览器地址的第一段推断前缀，Blog 固定生成 <code>/blog/&lt;id&gt;</code>。把这些差异收在公共链接逻辑，原有详情、订单和权限逻辑继续使用应用本身的路由与数据。站点菜单只列当前域已开放入口。</li>
+      <li><strong>资源。</strong>同一 Host 下多个应用各自登记资产前缀，默认应用拥有该域没有单独认领的默认框架资源。验证 JS、CSS、图片、字体、favicon 与公开文件。资源前缀和内部路径由已审核入口声明。Next 的 <code>assetPrefix</code> 可用于框架静态文件，应用的 <code>public/</code> 文件仍需自己的路径约定。</li>
+      <li><strong>规范地址与会话。</strong>公开页面按站点策略生成 canonical 和 sitemap。需要语言切换的公开域由平台按已批准 Origin 同源校验。需要登录的域单独验证相应的 Realm、OAuth 回调和各域自己的 Cookie。Shop 当前的建单、店铺启用和 Paddle 回跳依赖一个受信 Origin，首轮将支付留在现有店铺入口。</li>
+    </ul>
+    <p class="sources"><a href="../../packages/order-service/storefront-app/src/main.jsx">Shop 路径</a> · <a href="../../packages/order-service/src/storefront.ts">Shop 资源及配置分发</a> · <a href="../../packages/zone-content/src/components/blog/BlogPage.tsx">Blog 链接与 canonical</a> · <a href="../../packages/core/src/system/site/public-locale.controller.ts">语言写入</a> · <a href="../../packages/core/src/system/auth/auth-introspect.controller.ts">店铺绑定审核</a> · <a href="https://nextjs.org/docs/app/api-reference/config/next-config-js/assetPrefix">Next.js 资源规则</a></p>
+  </section>
+
+  <section id="boundaries" aria-labelledby="boundaries-title">
+    <h2 id="boundaries-title">通用范围与关键边界</h2>
+    <div class="table" role="region" aria-label="业务场景和适用边界" tabindex="0">
+      <table>
+        <thead><tr><th scope="col">业务需求</th><th scope="col">方案如何覆盖</th></tr></thead>
+        <tbody>
+          <tr><td>多品牌域使用同一应用</td><td>多个 Host 引用同一入口。可按域选择独立呈现或跳转到规范域。</td></tr>
+          <tr><td>不同域访问不同应用</td><td>每个 Host 选择自己的默认应用和路由，允许各自使用同一路径和不同上游。</td></tr>
+          <tr><td>同域组合产品、Blog 和 Shop</td><td>默认应用处理其余页面，Blog 和 Shop 通过子路由挂载。服务身份、已批准权限和业务数据保持各自的归属。</td></tr>
+          <tr><td>客户自有域名</td><td>部署方完成客户域授权、DNS 和 HTTPS。域可访问 Portal 后，管理员配置或批准它到现有应用入口的映射。</td></tr>
+          <tr><td>独立内容、登录或交易</td><td>按应用设置站点配置、Realm 和收款来源，逐项验证业务归属。路由绑定只确定请求交给哪个应用。</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p><strong>域名复用有浏览器边界。</strong>改绑同一 Host 时，旧标签页、本地存储、Cookie 和 Service Worker 仍属于该 Origin。首轮在受信第一方的公开 Dev 域演练改绑。公开域默认关闭会话续期，并只开放约定的公开 API。跨租户或跨信任边界使用新 Host。已认证站点上线前要用旧标签页核对资源、会话与写入行为。</p>
+    <p class="sources"><a href="../../packages/core/src/system/gateway/http-gateway.ts">Gateway 凭据转发</a> · <a href="../../packages/core/src/system/site/site.service.ts">当前单站配置</a> · <a href="../../ROADMAP.md">项目路线图</a></p>
+  </section>
+
+  <section id="acceptance" aria-labelledby="acceptance-title">
+    <h2 id="acceptance-title">实施顺序与验收</h2>
+    <ol>
+      <li><strong>统一裁决。</strong>先固定 Host、路径、资源和保留入口的规则，补齐根应用与 Docs 资产冲突回归。核对现有主域的 Default Site、Blog、Shop、登录和协议入口。</li>
+      <li><strong>验证通用接入。</strong>先确认两个测试域已到达同一 Portal。为来自两个独立应用的既有页面入口配置相同外部路径，验证不同 Host 可以激活，同一 Host 冲突被拒。覆盖同父域的子域与两个不同根域，并核对待审批映射、管理员配置发布、并发改绑、停用、未知 Host、目录错误与旧缓存。交错访问相同路径和资源地址时，各自读取正确内容。</li>
+      <li><strong>验证真实应用。</strong>两个 Dev HTTPS 域共用同一 Portal。A 保持默认应用和子路由。B 先直接复用 <code>/blog/*</code>，验证两个域上的 <code>/blog/42</code> 都能打开同一篇文章。随后验证 B 的根映射 <code>/42</code>、导航、语言、图片和 canonical。换绑 Shop 时用隔离配置核对 A 的 <code>/shop/orders</code> 与 B 的 <code>/orders</code>。新域登录、查单和支付按业务单独验收。</li>
+      <li><strong>单域启用与回退。</strong>改绑、停用再恢复一个 Host，另一个 Host 和既有主站始终可用。核对保留入口、应用资源、旧标签页和审计记录。默认以一次恢复已批准版本为回滚演练；出现异常时撤回该 Host 的新版绑定。</li>
+    </ol>
+    <p><strong>共享 Dev 已验收。</strong>Blog 与 Shop 的 HTTPS 子域进入同一个 Portal，各自在根路径打开对应应用。验收覆盖真实内容、公开资源、菜单、语言和单域改绑与恢复。Shop 子域用于浏览商品，购买和查单走主站店铺。</p>
+    <p class="sources"><a href="../../openspec/changes/archive/2026-12-26-add-portal-domain-mappings/tasks.md">共享 Dev 验收记录</a></p>
+  </section>
+</main>
+</body>
+</html>

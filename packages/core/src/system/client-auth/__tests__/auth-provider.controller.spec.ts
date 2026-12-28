@@ -23,6 +23,8 @@ describe("AuthProviderController", () => {
         };
         const enrollment: any = { enroll: jest.fn(async () => ({ user: { userId: "u2", nickname: "Native User" }, tokens: { accessToken: "platform-access", refreshToken: "platform-refresh", expiresIn: 60, sessionId: "sid-2" } })) };
         const sessions: any = {
+            siteLoginEnabled: jest.fn(() => false),
+            revokeCenter: jest.fn(),
             publicProfile: jest.fn(async (user: any) => Object.fromEntries(Object.entries(user).filter(([key]) => key !== "passwordHash"))),
             rotateRefreshToken: jest.fn(async () => ({ accessToken: "platform-access", refreshToken: "platform-refresh", expiresIn: 60, sessionId: "sid-3" })),
             verifyAccessToken: jest.fn(async () => ({ user: { userId: "u1", username: "safe", passwordHash: "hidden" }, realm: "default-client", sid: "sid-1" })),
@@ -108,6 +110,19 @@ describe("AuthProviderController", () => {
         expect(result.data).toEqual({ user: { userId: "u2", nickname: "Native User" } });
         expect(response.cookie).toHaveBeenCalledTimes(2);
         expect(JSON.stringify(result)).not.toContain("platform-access");
+    });
+
+    it("rejects sibling-site logout and refresh before changing a central session", async () => {
+        const { controller, sessions, response } = setup();
+        sessions.siteLoginEnabled.mockReturnValue(true);
+        const request = { headers: { "sec-fetch-site": "same-site" }, cookies: { "__Host-mosaic-center": "id" } } as any;
+        await expect(controller.logout(request, response)).rejects.toThrow("Primary site");
+        await expect(controller.refresh(request, response)).rejects.toThrow("Primary site");
+        expect(response.clearCookie).not.toHaveBeenCalled();
+        expect(sessions.revokeCenter).not.toHaveBeenCalled();
+        request.headers["sec-fetch-site"] = "same-origin";
+        await controller.logout(request, response);
+        expect(sessions.revokeCenter).toHaveBeenCalledWith("id");
     });
 
     it("rotates only the platform session Cookie on the Auth session endpoint", async () => {

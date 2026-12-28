@@ -3,7 +3,14 @@ import type { NestExpressApplication } from "@nestjs/platform-express";
 import type { Request, Response } from "express";
 import { join } from "node:path";
 import { readFile } from "node:fs/promises";
+import { joinPortalPath } from "@mosaic-base/common/dist/utils/portal-origin";
+import { readRequestLocale } from "@mosaic-base/shell/bootstrap";
 import type { CommerceAccess } from "./business/commerce/commerce.access";
+
+function shopMount(req: Request, fallback: string): string {
+    const prefix = req.get("x-mosaic-portal-mount");
+    return prefix && /^\/(?:[a-z][a-z0-9-]*(?:\/[a-z][a-z0-9-]*)*)?$/.test(prefix) ? prefix : fallback;
+}
 
 export function mountBuyerStorefront(app: NestExpressApplication, access: CommerceAccess, config: ConfigService) {
     const returnPaths = (config.get<string>("COMMERCE_SHOP_RETURN_PATHS") ?? "/").split(",").map(path => path.trim());
@@ -11,30 +18,69 @@ export function mountBuyerStorefront(app: NestExpressApplication, access: Commer
         throw new Error("Invalid COMMERCE_SHOP_RETURN_PATHS");
     }
     const directory = join(process.cwd(), "dist/shop");
-    app.useStaticAssets(join(directory, "assets"), { prefix: "/storefront/assets/", immutable: true, maxAge: "1y", index: false });
+    const apiBaseUrl = config.get<string>("MOSAIC_API_URL") || "http://localhost:8084/api";
+    for (const path of ["/storefront", "/checkout"]) {
+        app.useStaticAssets(join(directory, "assets"), { prefix: path + "/assets/", immutable: true, maxAge: "1y", index: false });
+    }
     const router = app.getHttpAdapter();
     router.get("/storefront/config.json", async (req: Request, res: Response, next: (error: unknown) => void) => {
         try {
             const { primary: app, apps: shops } = await access.shopApplications(res.locals.commerceShopScope);
             if (!app?.shopPath) return res.sendStatus(404);
-            const selected = req.query.app === undefined ? app : shops.find(shop => shop.appKey === req.query.app);
+            const site = res.locals.commerceSite;
+            const eligible = site ? shops.filter(shop => shop.appKey === site.appKey &&
+                shop.realmKey === site.realmKey && shop.applicationKey === site.applicationKey) : shops;
+            const selected = req.query.app === undefined ? eligible.find(shop => shop.appKey === (site?.appKey ?? app.appKey)) :
+                eligible.find(shop => shop.appKey === req.query.app);
             if (!selected) return res.sendStatus(404);
+            const siteLogin = Boolean(site?.resourceKey || site?.resourceKeys?.length);
             return res.set("Cache-Control", "no-store").json({
-                shops: shops.map(({ appKey }) => ({ appKey })),
+                shops: eligible.map(({ appKey }) => ({ appKey })),
                 appKey: selected.appKey, realmKey: selected.realmKey, applicationKey: selected.applicationKey,
-                shopPath: app.shopPath, returnPaths,
+                shopPath: shopMount(req, app.shopPath), returnPaths,
+                publicOnly: Boolean(req.get("x-mosaic-portal-origin")) && !siteLogin,
+                siteLogin,
+                primaryShopUrl: new URL(app.shopPath, selected.publicOrigin).href,
             });
         } catch (error) { next(error); }
     });
+    const render = async (req: Request, res: Response, page: "index" | "checkout", mount: string,
+        login?: { realmKey?: string; applicationKey?: string; appKey?: string }) => {
+        const [html, preference] = await Promise.all([
+            readFile(join(directory, page + ".html"), "utf8"),
+            readRequestLocale({ apiBaseUrl, headers: { get: name => req.get(name) || null } }),
+        ]);
+        const localeMetadata = JSON.stringify(preference).replace(/</g, "\\u003c");
+        const marker = page === "index" ? "/__MOSAIC_SHOP_MOUNT__" : "/__MOSAIC_CHECKOUT_MOUNT__";
+        return res.set("Cache-Control", "no-store").type("html").send(html
+            .replace('<html lang="en">', `<html lang="${preference.locale}">`)
+            .replace('{"shopLocale":null}', () => localeMetadata)
+            .replace('{"checkoutLogin":null}', () => JSON.stringify({ checkoutLogin: login }).replace(/</g, "\\u003c"))
+            .replaceAll(marker + "/", joinPortalPath(mount, "/"))
+            .replace(`content="${marker}"`, `content="${mount}"`));
+    };
     const index = async (req: Request, res: Response, next: (error: unknown) => void) => {
         try {
             const { primary: app } = await access.shopApplications(res.locals.commerceShopScope);
             if (!app?.shopPath || req.params.orderNo && !/^[a-f0-9-]{36}$/.test(req.params.orderNo)) return res.sendStatus(404);
-            const html = await readFile(join(directory, "index.html"), "utf8");
-            return res.set("Cache-Control", "no-store").type("html").send(html.replaceAll("/shop/assets/", app.shopPath + "/assets/"));
+            return await render(req, res, "index", shopMount(req, app.shopPath));
         } catch (error) { next(error); }
     };
     router.get("/storefront", index);
     router.get("/storefront/subscriptions", index);
+    router.get("/storefront/orders", index);
     router.get("/storefront/orders/:orderNo", index);
+    const checkout = async (req: Request, res: Response, next: (error: unknown) => void) => {
+        try {
+            const mount = "/" + res.locals.commerceShopScope;
+            if (!/^\/[a-z][a-z0-9-]{0,49}$/.test(mount) ||
+                (req.params.sessionId && !/^[a-f0-9-]{36}$/i.test(req.params.sessionId))) return res.sendStatus(404);
+            const login = await access.checkoutLogin(mount, req.params.sessionId);
+            if (!login) return res.sendStatus(404);
+            res.set({ "X-Frame-Options": "DENY", "Referrer-Policy": "no-referrer", "X-Robots-Tag": "noindex" });
+            return await render(req, res, "checkout", mount, login);
+        } catch (error) { next(error); }
+    };
+    router.get("/checkout", checkout);
+    router.get("/checkout/:sessionId", checkout);
 }

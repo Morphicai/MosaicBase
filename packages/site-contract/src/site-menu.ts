@@ -12,6 +12,8 @@ export interface SiteMenuLink {
 }
 
 export interface SiteMenuItem {
+    /** Explicitly bind this logical path to a registered page. Omit for literal links. */
+    zoneKey?: string;
     href: string;
     label: string;
     labelReference?: TextReference;
@@ -47,13 +49,15 @@ function itemList<T extends { href: string }>(value: unknown, parse: (item: unkn
 
 export function parseSiteMenuItems(value: unknown): SiteMenuItem[] {
     return itemList(value, input => {
-        const { href, label, labelReference } = object(input, ["href", "label", "labelReference"]);
+        const { href, label, labelReference, zoneKey } = object(input, ["href", "label", "labelReference", "zoneKey"]);
+        if (zoneKey !== undefined && (typeof zoneKey !== "string" || !/^[a-z][a-z0-9-]{0,49}$/.test(zoneKey) ||
+            typeof href !== "string" || !href.startsWith("/"))) throw new Error("Invalid site menu entry");
         if (typeof label !== "string" || label.length > SITE_MENU_LABEL_LIMIT ||
             (!label.trim() && !labelReference) ||
             (labelReference !== undefined && !isPublicTextReference(labelReference, SITE_MENU_LABEL_LIMIT))) {
             throw new Error("Invalid site menu label");
         }
-        return { href: parseSiteMenuHref(href), label: label.trim(), ...(labelReference && { labelReference }) };
+        return { href: parseSiteMenuHref(href), label: label.trim(), ...(typeof zoneKey === "string" && { zoneKey }), ...(labelReference && { labelReference }) };
     });
 }
 

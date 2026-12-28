@@ -23,15 +23,21 @@
       "types": "./dist/ui.d.ts",
       "default": "./dist/ui.js"
     },
+    "./chrome": {
+      "types": "./dist/chrome.d.ts",
+      "default": "./dist/chrome.js"
+    },
     "./reference-input": {
       "types": "./dist/components/TextReferenceInput.d.ts",
       "default": "./dist/components/TextReferenceInput.js"
     },
-    "./styles.css": "./styles.css"
+    "./styles.css": "./styles.css",
+    "./auth.css": "./auth.css"
   },
   "files": [
     "dist",
-    "styles.css"
+    "styles.css",
+    "auth.css"
   ],
   "scripts": {
     "build": "tsc",

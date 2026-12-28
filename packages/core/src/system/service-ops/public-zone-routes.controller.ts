@@ -1,10 +1,11 @@
-import { Controller, Get, HttpException, HttpStatus, Req } from "@nestjs/common";
+import { BadRequestException, Controller, Get, Header, HttpException, HttpStatus, Query, Req } from "@nestjs/common";
 import { ApiOperation, ApiTags } from "@nestjs/swagger";
 import { Request } from "express";
-import { parseRoutePattern } from "@mosaic-base/common";
+import { normalizePortalOrigin, parseRoutePattern, PORTAL_ORIGIN_HEADER } from "@mosaic-base/common";
 import { AnonymousAuth } from "../../shared/decorators/auth-mode.decorator";
 import { ResultData } from "../../shared/utils/result";
 import { ServiceRegistryService } from "./service-registry.service";
+import { PortalDomainService } from "./portal-domain.service";
 
 /**
  * zone 路由表的内部读口:主 zone(mosaic-portal)按 TTL 拉取可用 scope 的页面命名空间 pattern。
@@ -28,7 +29,7 @@ function checkRate(ip: string): boolean {
 @AnonymousAuth("internal")
 @Controller("public")
 export class PublicZoneRoutesController {
-    constructor(private readonly registry: ServiceRegistryService) {}
+    constructor(private readonly registry: ServiceRegistryService, private readonly domains: PortalDomainService) {}
 
     @Get("zone-routes")
     @ApiOperation({ summary: "enabled zone 的路由表(主 zone 生成 rewrites 用)" })
@@ -40,20 +41,58 @@ export class PublicZoneRoutesController {
         return ResultData.ok(await this.registry.listZoneRoutes());
     }
 
+    @Get("site-links")
+    @AnonymousAuth("external")
+    @Header("Cache-Control", "no-store")
+    async links(@Query("paths") raw: string, @Query("origin") origin?: string,
+        @Query("prefix") prefix?: string, @Query("original") original?: string) {
+        let paths: unknown;
+        try { paths = typeof raw === "string" && raw.length <= 6000 && JSON.parse(raw); }
+        catch { throw new BadRequestException("PORTAL_LINKS_INVALID"); }
+        if (!Array.isArray(paths) || paths.length > 50 || !paths.every(path => typeof path === "string"))
+            throw new BadRequestException("PORTAL_LINKS_INVALID");
+        const local = origin !== undefined || prefix !== undefined || original !== undefined;
+        if (local && (!origin || normalizePortalOrigin(origin) !== origin || typeof prefix !== "string" || typeof original !== "string"))
+            throw new BadRequestException("PORTAL_MOUNT_INVALID");
+        const current = local ? { origin: origin!, prefix: prefix!, original: original! } : undefined;
+        return ResultData.ok(await this.domains.links(paths.map(href => ({ href })), current));
+    }
+
     @Get("site-navigation")
     @AnonymousAuth("external")
-    async navigation(): Promise<ResultData> {
-        const routes = await this.registry.listZoneRoutes();
-        const links = routes.flatMap(({ pathPattern, menuTitle, sortOrder }) => {
+    @Header("Cache-Control", "no-store")
+    async navigation(@Req() request: Request, @Query("chrome") chrome?: string): Promise<ResultData> {
+        const origin = request.get(PORTAL_ORIGIN_HEADER);
+        const routes = await this.domains.navigationEntries(origin);
+        const links = routes.flatMap(entry => {
+            const { pathPattern, menuTitle, sortOrder } = entry;
             const pattern = parseRoutePattern(pathPattern);
-            if (!pattern || pattern.segments.some(segment => segment.kind === "param")) return [];
-            const href = "/" + pattern.segments.flatMap(segment => segment.kind === "static" ? [segment.value] : []).join("/");
-            const root = href.split("/")[1];
+            if (!pattern) return [];
+            const original = "/" + pattern.segments.flatMap(segment => segment.kind === "static" ? [segment.value] : []).join("/");
+            if (!origin && pattern.segments.some(segment => segment.kind === "param")) return [];
+            const href = entry.publicHref;
+            const root = original.split("/")[1];
             if (!menuTitle && !["products", "use-cases", "blog", "docs"].includes(root)) return [];
             return [{ href, label: menuTitle || root, order: sortOrder ?? 100 }];
         }).sort((a, b) => a.order - b.order || a.href.localeCompare(b.href));
         const navigation = new Map<string, { href: string; label: string }>();
         for (const { href, label } of links) if (!navigation.has(href)) navigation.set(href, { href, label });
-        return ResultData.ok([...navigation.values()]);
+        const items = [...navigation.values()];
+        return ResultData.ok(chrome === "1" ? { items, homeHref: this.homeHref() } : items);
+    }
+
+    private homeHref() {
+        const origin = this.domains.primaryOrigin();
+        return origin ? origin + "/" : "/";
+    }
+
+    @Get("portal-entries")
+    @Header("Cache-Control", "no-store")
+    async portalEntries(@Query("origin") requested: string, @Query("navigation") navigation?: string) {
+        const origin = normalizePortalOrigin(requested);
+        if (navigation === "1") return ResultData.ok({
+            rows: await this.domains.navigationEntries(origin ?? undefined), homeHref: this.homeHref(),
+        });
+        return ResultData.ok(origin ? await this.domains.publicEntries(origin) : []);
     }
 }

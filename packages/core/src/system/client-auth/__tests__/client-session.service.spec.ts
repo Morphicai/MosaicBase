@@ -45,6 +45,28 @@ describe("ClientSessionService", () => {
         expect(await service.verify(tokens.sessionId, "7", "default-client", "client")).toBeNull();
     });
 
+    it("does not restore a center when logout races with primary SID rotation", async () => {
+        const { service, user, state } = setup();
+        jest.spyOn(service, "siteLoginEnabled").mockReturnValue(true);
+        const values = new Map<string, unknown>();
+        const revoked = new Set<string>();
+        state.getTransaction = async (key: string) => values.get(key);
+        state.claimTransaction = async () => true;
+        state.isSessionRevoked = async (id: string) => revoked.has(id);
+        state.revokeSession = async (id: string) => { revoked.add(id); };
+        state.updateTransaction = async (key: string, value: unknown) => { values.set(key, value); };
+        const first = await service.issue(user);
+        const center = first.centerId!;
+        const normal = state.updateTransaction;
+        state.updateTransaction = async (key: string, value: unknown) => {
+            if (key === "center:" + center) await service.revokeCenter(center);
+            await normal(key, value);
+        };
+        expect(await service.rotateRefreshToken(first.refreshToken)).toBeNull();
+        expect(await service.centerSession(center)).toBeNull();
+        expect(revoked.has("center:" + center)).toBe(true);
+    });
+
     it("separates invalid or revoked Cookies from a session store outage", async () => {
         const { service, user, state } = setup();
         const tokens = await service.issue(user, "local-password", "default-client");

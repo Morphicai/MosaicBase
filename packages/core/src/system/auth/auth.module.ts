@@ -13,6 +13,7 @@ import { AuthStrategy } from "./auth.strategy";
 import { AuthIntrospectController } from "./auth-introspect.controller";
 import { ServiceTokenService } from "./service-token.service";
 import { ServiceGrantGuard } from "../../shared/guards/service-grant.guard";
+import { PortalDomainRequestController } from "../service-ops/portal-domain.controller";
 
 @Module({
     imports: [
@@ -23,7 +24,7 @@ import { ServiceGrantGuard } from "../../shared/guards/service-grant.guard";
         ClientUserModule,
         ServiceOpsModule,
     ],
-    controllers: [AuthIntrospectController, EmbedSessionController],
+    controllers: [AuthIntrospectController, EmbedSessionController, PortalDomainRequestController],
     // ServiceGrantGuard 挂在这里而非全局:它只对声明了 @RequireGrant 的接口生效,
     // 全局注册会让每个请求都白跑一次 reflector 查找。需要用它的模块 import AuthModule 即可
     providers: [AuthService, AuthStrategy, ServiceTokenService, ServiceGrantGuard],

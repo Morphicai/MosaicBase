@@ -2,7 +2,7 @@ import type { Metadata } from 'next';
 import { notFound, redirect } from 'next/navigation';
 import type { ContentRoot } from '../../lib/content-path';
 import { BlogUnavailable, BlogView } from './BlogView';
-import { blogPreference, blogQuery, readBlog, readBlogMeta } from '../../lib/blog';
+import { blogMount, blogPreference, blogQuery, readBlog, readBlogMeta } from '../../lib/blog';
 import { publicSiteText } from '@mosaic-base/site-kit/server';
 
 export type Query = { q?: string | string[]; page?: string | string[] };
@@ -17,7 +17,9 @@ export async function renderBlog(query: Query, entry?: string, fixedLanguage?: s
   if (!result) notFound();
   if (result.data.kind === 'redirect') {
     const params = new URLSearchParams({ ...(keyword ? { q: keyword } : {}), ...(page !== 1 ? { page: String(page) } : {}) });
-    redirect('/blog/' + result.data.id + (params.size ? '?' + params : ''));
+    const path = result.detailPrefix + '/' + result.data.id + (params.size ? '?' + params : '');
+    const mount = await blogMount();
+    redirect(mount ? new URL(path, mount.origin).href : path);
   }
   return <BlogView initial={result} keyword={keyword} fixedLanguage={fixedLanguage} />;
 }
@@ -26,8 +28,9 @@ export async function blogMetadata(query: Query, entry?: string, fixedLanguage?:
   try {
     const { result, site } = await readBlogMeta(entry, fixedLanguage, root, categoryId);
     if (!result || result.data.kind === 'redirect') return { robots: { index: false } };
-    const path = entry ? result.detailPrefix + '/' + encodeURIComponent(entry) : result.listHref;
-    const canonical = site ? new URL(path, site.publicUrl).href : path;
+    const path = result.detailHref ?? result.listHref;
+    const origin = (await blogMount())?.origin ?? site?.publicUrl;
+    const canonical = origin ? new URL(path, origin).href : path;
     const article = result.data.kind === 'detail' ? result.data.article : undefined;
     return { title: article?.seoTitle || result.title, description: article?.seoDescription || article?.summary || site?.description,
       alternates: { canonical }, ...(blogQuery(query).keyword ? { robots: { index: false, follow: true } } : {}),

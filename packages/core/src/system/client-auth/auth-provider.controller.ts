@@ -1,5 +1,5 @@
 import { RequireSuperAdmin } from "../../shared/decorators/super-admin.decorator";
-import { Body, Controller, Get, HttpCode, Param, Post, Query, Req, Res, ServiceUnavailableException } from "@nestjs/common";
+import { Body, Controller, ForbiddenException, Get, HttpCode, Param, Post, Query, Req, Res, ServiceUnavailableException } from "@nestjs/common";
 import { ApiOperation, ApiTags } from "@nestjs/swagger";
 import { ConfigService } from "@nestjs/config";
 import { Request, Response } from "express";
@@ -95,14 +95,25 @@ export class AuthProviderController {
         }
     }
 
+    private requirePrimaryBrowser(request: Request) {
+        if (!this.sessions.siteLoginEnabled()) return;
+        const source = request.headers.origin;
+        const context = request.headers["sec-fetch-site"];
+        if ((source && source !== new URL(process.env.MOSAIC_PORTAL_PUBLIC_URL!).origin) ||
+            (context && context !== "same-origin")) throw new ForbiddenException("Primary site request required");
+    }
+
     @Post("session/logout")
     @AnonymousAuth("external")
     @HttpCode(200)
     @ApiOperation({ summary: "撤销当前平台 Session 并清除 Cookie" })
     async logout(@Req() request: Request, @Res({ passthrough: true }) response: Response): Promise<ResultData> {
         noStore(response);
+        this.requirePrimaryBrowser(request);
         try {
             const accessToken = request.cookies?.clientAccessToken;
+            const center = request.cookies?.["__Host-mosaic-center"];
+            if (center) await this.sessions.revokeCenter(center);
             const session = accessToken ? await this.sessions.verifyAccessToken(accessToken) : null;
             if (session) await this.sessions.revoke(session.sid);
             if (request.cookies?.clientRefreshToken) await this.sessions.revokeRefreshToken(request.cookies.clientRefreshToken);
@@ -112,6 +123,7 @@ export class AuthProviderController {
             const options = this.cookieOptions();
             response.clearCookie("clientAccessToken", options);
             response.clearCookie("clientRefreshToken", options);
+            if (this.sessions.siteLoginEnabled()) response.clearCookie("__Host-mosaic-center", { secure: true, path: "/" });
         }
         return ResultData.ok(null, "退出成功");
     }
@@ -252,6 +264,7 @@ export class AuthProviderController {
     @ApiOperation({ summary: "轮换平台 C端 session Cookie" })
     async refresh(@Req() request: Request, @Res({ passthrough: true }) response: Response): Promise<ResultData> {
         noStore(response);
+        this.requirePrimaryBrowser(request);
         const refreshToken = request.cookies?.clientRefreshToken;
         if (!refreshToken) return ResultData.fail(401, "Refresh token not found");
         const tokens = await this.sessions.rotateRefreshToken(refreshToken);
@@ -263,6 +276,9 @@ export class AuthProviderController {
     private writeSessionCookies(response: Response, tokens: ClientSessionTokens): void {
         noStore(response);
         const base = this.cookieOptions();
+        if (tokens.centerId) response.cookie("__Host-mosaic-center", tokens.centerId, {
+            httpOnly: true, sameSite: "lax", secure: true, path: "/", maxAge: 7 * 86400_000,
+        });
         response.cookie("clientAccessToken", tokens.accessToken, { ...base, maxAge: tokens.expiresIn * 1000 });
         response.cookie("clientRefreshToken", tokens.refreshToken, { ...base, maxAge: 7 * 24 * 60 * 60 * 1000 });
     }

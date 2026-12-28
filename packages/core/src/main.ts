@@ -17,6 +17,7 @@ import { useContainer } from "class-validator";
 import { BRAND_NAME } from "@mosaic-base/brand";
 
 import { AppModule } from "./app.module";
+import { SiteLoginService } from "./system/site-login/site-login.service";
 import { mountGateway } from "./system/gateway/http-gateway";
 import { GatewayService } from "./system/gateway/gateway.service";
 import { CapabilityRegistry } from "./system/federation/capability-registry.service";
@@ -62,11 +63,6 @@ async function bootstrap() {
         // use it. Running migrations must never create an installation record.
         await app.get(Connection).runMigrations({ transaction: "each" });
 
-        // Provider must receive untouched OAuth form bodies; application parsers are mounted below.
-        const protocolServer = app.getHttpAdapter().getInstance();
-        protocolServer.use(app.get(OAuthService).protocolMiddleware());
-        protocolServer.use("/mcp", app.get(McpService).bearerMiddleware());
-
         // 启用 class-validator 的依赖注入
         // 这样自定义验证装饰器可以注入 NestJS 的服务
         useContainer(app.select(AppModule), { fallbackOnErrors: true });
@@ -87,6 +83,13 @@ async function bootstrap() {
             max: 100000, // 限制15分钟内最多只能访问100000次（已大幅放宽）
         }),
     );
+
+    // Decide the public Host before platform handlers consume the request. A verified
+    // mapped browser asset may be rewritten into the existing registry asset handler.
+    const server = app.getHttpAdapter().getInstance();
+    mountGateway(server, app.get(GatewayService), app.getHttpServer(), app.get(SiteLoginService));
+    server.use(app.get(OAuthService).protocolMiddleware());
+    server.use("/mcp", app.get(McpService).bearerMiddleware());
 
     const mfIdentity = app.get(CapabilityIdentity);
     mountRegistryAssets(app.getHttpAdapter().getInstance(), app.get(CapabilityRegistry), app.get(CapabilityArtifacts), async (request, asset) => {
@@ -124,8 +127,6 @@ async function bootstrap() {
     // 项目依赖当前文档功能，最好不要改变当前地址
     // 生产环境使用 nginx 可以将当前文档地址 屏蔽外部访问
     SwaggerModule.setup("/api/docs", app, document);
-
-    mountGateway(app.getHttpAdapter().getInstance(), app.get(GatewayService), app.getHttpServer());
 
     // 必须注册在 mountGateway 之后:被 Gateway 代理转发的页面响应由上游应用
     // 自己持有安全头(Next 页面需要内联 flight 脚本,平台 CSP 的 script-src 'self'

@@ -1,6 +1,7 @@
 import { Injectable } from "@nestjs/common";
 import { createHmac, randomUUID } from "node:crypto";
-import { isPrivateApplicationDiscoveryPath } from "@mosaic-base/common";
+import { isPrivateApplicationDiscoveryPath, matchShellReservedRoute } from "@mosaic-base/common";
+import { PortalDomainService } from "../service-ops/portal-domain.service";
 import { ServiceRegistryService } from "../service-ops/service-registry.service";
 import { ServiceTokenService, deriveServiceSecret } from "../auth/service-token.service";
 
@@ -19,6 +20,8 @@ export interface GatewayRouteMatch {
     signature: string;
     /** pattern 匹配行的对外根(如 /blog);Location 回写用它替代 scope 前缀 */
     externalPrefix?: string;
+    portal?: { origin: string; prefix: string; originalPrefix: string; zoneKey?: string };
+    mappedPage?: { zoneRoot: string; resolvePath: (url: string, method: string) => string | null };
 }
 
 export interface GatewayRouteUnavailable {
@@ -56,6 +59,7 @@ export class GatewayService {
     constructor(
         private readonly registry: ServiceRegistryService,
         private readonly serviceTokens?: ServiceTokenService,
+        private readonly portalDomains?: PortalDomainService,
     ) {}
 
     async resolve(
@@ -78,8 +82,7 @@ export class GatewayService {
         };
         // 页面命名空间先走 pathPattern 裁决(spec: c-end-page-namespace)——注册表
         // 自行判定,不信任 Portal 门面;`/:locale/…` 这类首段非 scope 的路径只有这里能命中。
-        const reservedEntrypoint = pathOnly === "/api" || pathOnly === "/admin" || pathOnly === "/internal" ||
-            pathOnly.startsWith("/api/") || pathOnly.startsWith("/admin/") || pathOnly.startsWith("/internal/");
+        const reservedEntrypoint = matchShellReservedRoute(pathOnly);
         if (!reservedEntrypoint && (!parsed || parsed.plane === "page")) {
             const zone = await this.registry.matchZonePage(pathOnly);
             if (zone === "disabled") {
@@ -91,35 +94,9 @@ export class GatewayService {
                     reason: "disabled",
                 };
             }
-            if (zone) {
-                const resolvedRequestId = requestId && /^[A-Za-z0-9._:-]{1,128}$/.test(requestId) ? requestId : randomUUID();
-                const resolvedTraceparent = isTraceparent(traceparent) ? traceparent! : makeTraceparent();
-                const scope = zone.scope || zone.mountRoot.replace(/^\//, "") || "zone";
-                const context: GatewayContext = {
-                    plane: "page",
-                    scope,
-                    audience: zone.serviceKey,
-                    requestId: resolvedRequestId,
-                    traceparent: resolvedTraceparent,
-                    issuedAt: Math.floor(Date.now() / 1000),
-                };
-                const encoded = Buffer.from(JSON.stringify(context), "utf8").toString("base64url");
-                return {
-                    plane: "page",
-                    scope,
-                    serviceKey: zone.serviceKey,
-                    baseUrl: zone.baseUrl,
-                    targetBasePath: zone.basePath,
-                    localPath: `${joinPath(zone.basePath, zone.rest, zone.entryType)}${query}`,
-                    requestId: resolvedRequestId,
-                    traceparent: resolvedTraceparent,
-                    context: encoded,
-                    signature: createHmac("sha256", this.contextSecret(zone.serviceKey)).update(encoded).digest("base64url"),
-                    externalPrefix: zone.mountRoot,
-                };
-            }
+            if (zone) return this.pageRoute(zone, query, requestId, traceparent);
         }
-        if (!parsed) return null;
+        if (!parsed || (parsed.plane === "page" && reservedEntrypoint)) return null;
 
         const target = await this.registry.resolveGatewayTarget(parsed.scope, parsed.plane);
         const resolvedRequestId = requestId && /^[A-Za-z0-9._:-]{1,128}$/.test(requestId) ? requestId : randomUUID();
@@ -178,6 +155,66 @@ export class GatewayService {
         };
     }
 
+    async resolvePortal(origin: string, url: string, method: string, requestId?: string, traceparent?: string) {
+        if (!this.portalDomains) return { kind: "error" as const, status: 503 };
+        const choice = await this.portalDomains.route(origin, url, method);
+        if (choice.kind === "zone") {
+            const route = this.pageRoute(choice.route, choice.search, requestId, traceparent);
+            const prefix = choice.mount.preservePath ? choice.route.mountRoot : choice.mount.path;
+            route.externalPrefix = prefix === "/" ? "" : prefix;
+            route.portal = { origin, prefix, originalPrefix: choice.originalPrefix, zoneKey: choice.mount.zoneKey };
+            if (choice.mount.kind === "page") {
+                route.mappedPage = {
+                    zoneRoot: choice.route.mountRoot,
+                    resolvePath: (url, method) => {
+                        const next = choice.follow(url, method);
+                        return next && joinPath(next.route.basePath, next.route.rest, next.route.entryType) + next.search;
+                    },
+                };
+            }
+            return { kind: "proxy" as const, route, anonymous: true };
+        }
+        if (choice.kind === "site") {
+            const siteUrl = process.env.MOSAIC_SITE_URL;
+            if (!siteUrl) return { kind: "error" as const, status: 503 };
+            const route = this.pageRoute({
+                scope: "site", mountRoot: "", serviceKey: "mosaic-default-site", baseUrl: siteUrl,
+                basePath: "", rest: url, entryType: "zone",
+            }, "", requestId, traceparent);
+            route.portal = { origin, prefix: "", originalPrefix: "" };
+            return { kind: "proxy" as const, route, anonymous: true };
+        }
+        if (choice.kind === "publicApi") {
+            const route = await this.resolve(url, requestId, traceparent);
+            if (!route || "kind" in route || route.plane !== "publicApi")
+                return { kind: "error" as const, status: 404 };
+            route.portal = { origin, prefix: "", originalPrefix: "" };
+            return { kind: "proxy" as const, route, anonymous: true };
+        }
+        return choice;
+    }
+
+    private pageRoute(zone: {
+        scope: string | null; mountRoot: string; serviceKey: string; baseUrl: string; basePath: string;
+        rest: string; entryType: "none" | "embed" | "zone";
+    }, query: string, requestId?: string, traceparent?: string): GatewayRouteMatch {
+        const resolvedRequestId = requestId && /^[A-Za-z0-9._:-]{1,128}$/.test(requestId) ? requestId : randomUUID();
+        const resolvedTraceparent = isTraceparent(traceparent) ? traceparent! : makeTraceparent();
+        const scope = zone.scope || zone.mountRoot.replace(/^\//, "") || "zone";
+        const context: GatewayContext = {
+            plane: "page", scope, audience: zone.serviceKey, requestId: resolvedRequestId,
+            traceparent: resolvedTraceparent, issuedAt: Math.floor(Date.now() / 1000),
+        };
+        const encoded = Buffer.from(JSON.stringify(context), "utf8").toString("base64url");
+        return {
+            plane: "page", scope, serviceKey: zone.serviceKey, baseUrl: zone.baseUrl, targetBasePath: zone.basePath,
+            localPath: joinPath(zone.basePath, zone.rest, zone.entryType) + query,
+            requestId: resolvedRequestId, traceparent: resolvedTraceparent, context: encoded,
+            signature: createHmac("sha256", this.contextSecret(zone.serviceKey)).update(encoded).digest("base64url"),
+            externalPrefix: zone.mountRoot,
+        };
+    }
+
     parse(pathname: string): { plane: GatewayPlane; scope: string; localPath: string; query: string } | null {
         const queryIndex = pathname.indexOf("?");
         const rawPath = queryIndex === -1 ? pathname : pathname.slice(0, queryIndex);
@@ -213,6 +250,12 @@ export class GatewayService {
         return { plane: "page", scope, localPath: slash === -1 ? "/" : rest.slice(slash) || "/", query };
     }
 
+    bindSite(route: GatewayRouteMatch, site: object) {
+        const context = JSON.parse(Buffer.from(route.context, "base64url").toString());
+        route.context = Buffer.from(JSON.stringify({ ...context, site })).toString("base64url");
+        route.signature = createHmac("sha256", this.contextSecret(route.serviceKey)).update(route.context).digest("base64url");
+    }
+
     private contextSecret(serviceKey: string): string {
         const secret = process.env.GATEWAY_CONTEXT_SECRET || process.env.SERVICE_TOKEN_SECRET;
         if (!secret) throw new Error("GATEWAY_CONTEXT_SECRET 或 SERVICE_TOKEN_SECRET 未配置");
@@ -246,7 +289,7 @@ function makeTraceparent(): string {
 
 function isScope(scope: string): boolean {
     return /^[a-z][a-z0-9-]{0,49}$/.test(scope) && !new Set([
-        "api", "admin", "internal", "auth", "system", "health", "metrics-lite", "docs", "public",
+        "api", "admin", "internal", "auth", "site-oidc", "system", "health", "metrics-lite", "docs", "public",
         "login", "register", "captcha", "update", "m",
         "dictionary", "i18n", "user-data", "client-user", "category", "form", "document", "site",
         "article", "article-version", "environment", "perm", "role", "user", "service",

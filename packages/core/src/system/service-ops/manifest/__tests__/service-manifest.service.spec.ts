@@ -53,6 +53,7 @@ const mkRow = (over: Record<string, unknown> = {}) =>
  */
 const matchOne = (actual: any, cond: any): boolean => {
     if (cond && typeof cond === "object" && "_type" in cond) {
+        if (cond._type === "isNull") return actual == null;
         if (cond._type === "in") return (cond._value as any[]).includes(actual);
         if (cond._type === "not") return !matchOne(actual, cond._value);
         throw new Error(`mock 未支持的 FindOperator: ${cond._type}`);
@@ -70,7 +71,8 @@ const matchOne = (actual: any, cond: any): boolean => {
  */
 const mkRepo = (rows: any[]) => ({
     find: jest.fn().mockImplementation(async (opts?: any) =>
-        rows.filter((r) => !opts?.where || Object.entries(opts.where).every(([k, v]) => matchOne(r[k], v))),
+        rows.filter((r) => !opts?.where || [opts.where].flat().some(where =>
+            Object.entries(where).every(([k, v]) => matchOne(r[k], v)))),
     ),
     // fetchAll() 的 applied 分支重新 findOne() 拿最新落库的 row 交给 reconciler
     // （见 service-manifest.service.ts 的协作调用点注释）。这里按 key 在内存行里
@@ -264,7 +266,7 @@ describe("收窄范围后清理僵尸失败态", () => {
             ([, patch]: any[]) => JSON.stringify(Object.keys(patch).sort()) === '["manifestError","manifestFailedAt"]',
         );
         expect(clearing).toBeDefined();
-        expect(clearing[0].key._value).toEqual(["mosaic-core"]);
+        expect(clearing[0]).toMatchObject({ key: "mosaic-core", configurationRevision: 1 });
     });
 
     it("没有僵尸时一次写都不发生", async () => {

@@ -22,7 +22,7 @@ export class CommerceCatalogService {
     constructor(private readonly db: CommerceDatabase, private readonly access: CommerceAccess,
         private readonly channels: CommerceChannelsService) {}
 
-    async list(appKey: string, activeOnly: boolean, subscriptionGroup?: string, locale?: string, status?: CommerceProduct["status"], categoryKey?: string, summary = false, productCode?: string) {
+    async list(appKey: string, activeOnly: boolean, subscriptionGroup?: string, locale?: string, status?: CommerceProduct["status"], categoryKey?: string, summary = false, productCode?: string, connections?: readonly string[]) {
         const where = { appKey, ...(activeOnly ? { status: "active" as const } : status ? { status } : {}),
             ...(subscriptionGroup && { subscriptionGroup }), ...(categoryKey && !activeOnly && { categoryKey }), ...(productCode && { productCode }) };
         const { entries, app } = await this.db.snapshot(async manager => {
@@ -37,7 +37,8 @@ export class CommerceCatalogService {
                 return { product,
                 category: !summary && categoryKey ? await manager.findOne(CommerceProductCategory, { appKey, categoryKey }) : undefined,
                 type: !summary && typeKey ? await this.productType(manager, appKey, typeKey) : undefined,
-                channels: await this.channels.saleChannels(manager, appKey, product.productCode) };
+                channels: (await this.channels.saleChannels(manager, appKey, product.productCode))
+                    .filter(({ connection }) => !connections || connections.includes(connection.connectionId)) };
             }));
             return { entries, app };
         });
