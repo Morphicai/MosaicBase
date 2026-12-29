@@ -1,6 +1,7 @@
-import { Body, Controller, Delete, ForbiddenException, Get, Header, Param, Post, Req } from "@nestjs/common";
+import { Body, Controller, Delete, Get, Header, Param, Post, Req } from "@nestjs/common";
 import type { Request } from "express";
 import { Perm } from "../../../shared/decorators/perm.decorator";
+import { RequireSuperAdmin } from "../../../shared/decorators/super-admin.decorator";
 import { ResultData } from "../../../shared/utils/result";
 import { ApplicationDiscoveryService } from "./application-discovery.service";
 
@@ -42,11 +43,10 @@ export class ApplicationDiscoveryController {
     }
 
     @Post(":key/esmapp/revoke")
-    @Perm("platform:service:write")
+    @RequireSuperAdmin()
     async revokeEsmApp(@Param("key") key: string, @Body() body: Parameters<ApplicationDiscoveryService["revokeEsmApp"]>[1], @Req() req: Request) {
-        const user = (req as Request & { user?: { account?: string; type?: number } }).user;
-        if (user?.type !== 0) throw new ForbiddenException("APPLICATION_ESMAPP_APPROVAL_REQUIRED");
-        return ResultData.ok(await this.discovery.revokeEsmApp(key, body, String(user.account ?? "")));
+        const user = (req as Request & { user?: { account?: string } }).user;
+        return ResultData.ok(await this.discovery.revokeEsmApp(key, body, String(user?.account ?? "")));
     }
 
     @Post(":key/enabled")

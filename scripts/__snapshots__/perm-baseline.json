@@ -1,7 +1,7 @@
 {
   "counts": {
-    "total": 665,
-    "admin": 355,
+    "total": 699,
+    "admin": 363,
     "codes": 72
   },
   "endpoints": [
@@ -518,6 +518,14 @@
       "code": "platform:mf:read"
     },
     {
+      "endpoint": "mosaic-core GET /system/portal-domains/history",
+      "code": "platform:service:read"
+    },
+    {
+      "endpoint": "mosaic-core GET /system/portal-domains",
+      "code": "platform:service:read"
+    },
+    {
       "endpoint": "mosaic-core GET /system/secrets/bindings/options",
       "code": "platform:secrets:bind"
     },
@@ -994,6 +1002,26 @@
       "code": "platform:mf:activate"
     },
     {
+      "endpoint": "mosaic-core POST /system/portal-domains/disable",
+      "code": "platform:service:write"
+    },
+    {
+      "endpoint": "mosaic-core POST /system/portal-domains/preview",
+      "code": "platform:service:write"
+    },
+    {
+      "endpoint": "mosaic-core POST /system/portal-domains/publish",
+      "code": "platform:service:write"
+    },
+    {
+      "endpoint": "mosaic-core POST /system/portal-domains/requests/:id/approve",
+      "code": "platform:service:write"
+    },
+    {
+      "endpoint": "mosaic-core POST /system/portal-domains/rollback",
+      "code": "platform:service:write"
+    },
+    {
       "endpoint": "mosaic-core POST /system/secrets/environments",
       "code": "platform:secrets:write"
     },
@@ -1342,6 +1370,10 @@
       "code": "order-service:product:write"
     },
     {
+      "endpoint": "order-service PUT /admin/v1/apps/:appKey/provider-connections/:connectionId/execution-origins",
+      "code": "order-service:provider:write"
+    },
+    {
       "endpoint": "order-service PUT /admin/v1/apps/:appKey/subscription-groups/:groupKey",
       "code": "order-service:product:write"
     },
@@ -1541,6 +1573,8 @@
       "mosaic-core GET /system/messaging/scenes/:key/grants",
       "mosaic-core GET /system/messaging/templates",
       "mosaic-core GET /system/mf/registry",
+      "mosaic-core GET /system/portal-domains",
+      "mosaic-core GET /system/portal-domains/history",
       "mosaic-core GET /system/service-applications/:appId/operations",
       "mosaic-core GET /system/services",
       "mosaic-core GET /system/services/:key/impact",
@@ -1643,6 +1677,11 @@
       "mosaic-core POST /system/mf/identities",
       "mosaic-core POST /system/mf/identities/revoke",
       "mosaic-core POST /system/mf/selection",
+      "mosaic-core POST /system/portal-domains/disable",
+      "mosaic-core POST /system/portal-domains/preview",
+      "mosaic-core POST /system/portal-domains/publish",
+      "mosaic-core POST /system/portal-domains/requests/:id/approve",
+      "mosaic-core POST /system/portal-domains/rollback",
       "mosaic-core POST /system/service-applications/:appId/diagnose",
       "mosaic-core POST /system/services",
       "mosaic-core POST /system/services/:key/gateway/rollback",
@@ -1823,6 +1862,8 @@
       "mosaic-core GET /system/messaging/scenes",
       "mosaic-core GET /system/messaging/templates",
       "mosaic-core GET /system/mf/registry",
+      "mosaic-core GET /system/portal-domains",
+      "mosaic-core GET /system/portal-domains/history",
       "mosaic-core GET /system/service-applications/:appId/operations",
       "mosaic-core GET /system/services",
       "mosaic-core GET /system/services/:key/impact",
@@ -1897,6 +1938,8 @@
       "mosaic-core GET /system/deploy/targets",
       "mosaic-core GET /system/events",
       "mosaic-core GET /system/mf/registry",
+      "mosaic-core GET /system/portal-domains",
+      "mosaic-core GET /system/portal-domains/history",
       "mosaic-core GET /system/service-applications/:appId/operations",
       "mosaic-core GET /system/services",
       "mosaic-core GET /system/services/:key/impact",
@@ -2090,8 +2133,10 @@
       "mosaic-core GET /public/form/:slug",
       "mosaic-core GET /public/locale",
       "mosaic-core GET /public/mf/registry",
+      "mosaic-core GET /public/portal-entries",
       "mosaic-core GET /public/short-link/resolve/:token",
       "mosaic-core GET /public/site",
+      "mosaic-core GET /public/site-links",
       "mosaic-core GET /public/site-navigation",
       "mosaic-core GET /public/site/extensions",
       "mosaic-core GET /public/zone-routes",
@@ -2188,10 +2233,13 @@
       "mosaic-core POST /auth/links/pending/complete",
       "mosaic-core POST /files/client-upload",
       "mosaic-core POST /system/short-link/client-shorten",
+      "order-service GET /public/v1/apps/:appKey/orders",
       "order-service GET /public/v1/apps/:appKey/orders/:orderNo",
       "order-service GET /public/v1/apps/:appKey/subscriptions",
       "order-service GET /public/v1/apps/:appKey/subscriptions/:subscriptionId",
       "order-service GET /public/v1/apps/:appKey/transactions/:quoteId",
+      "order-service GET /public/v2/apps/:appKey/checkouts/:checkoutId",
+      "order-service POST /public/v1/apps/:appKey/checkouts",
       "order-service POST /public/v1/apps/:appKey/orders",
       "order-service POST /public/v1/apps/:appKey/orders/:orderNo/pay",
       "order-service POST /public/v1/apps/:appKey/orders/:orderNo/payments/:paymentId/checkout",
@@ -2199,6 +2247,21 @@
       "order-service POST /public/v1/apps/:appKey/orders/:orderNo/payments/:paymentId/paddle-checkout",
       "order-service POST /public/v1/apps/:appKey/products/:code/quotes",
       "order-service POST /public/v1/apps/:appKey/subscriptions/:subscriptionId/cancel",
+      "order-service POST /public/v1/checkout/:sessionId/cancel",
+      "order-service POST /public/v1/checkout/:sessionId/complete",
+      "order-service POST /public/v1/checkout/:sessionId/confirm",
+      "order-service POST /public/v1/checkout/:sessionId/open",
+      "order-service POST /public/v1/checkout/:sessionId/quote",
+      "order-service POST /public/v1/checkout/:sessionId/refresh",
+      "order-service POST /public/v1/checkout/:sessionId/view",
+      "order-service POST /public/v2/apps/:appKey/checkouts",
+      "order-service POST /public/v2/apps/:appKey/checkouts/:checkoutId/cancel",
+      "order-service POST /public/v2/apps/:appKey/checkouts/:checkoutId/complete",
+      "order-service POST /public/v2/apps/:appKey/checkouts/:checkoutId/confirm",
+      "order-service POST /public/v2/apps/:appKey/checkouts/:checkoutId/handoff",
+      "order-service POST /public/v2/apps/:appKey/checkouts/:checkoutId/pay",
+      "order-service POST /public/v2/apps/:appKey/checkouts/:checkoutId/quote",
+      "order-service POST /public/v2/apps/:appKey/checkouts/:checkoutId/refresh",
       "partner-service GET /channels",
       "partner-service GET /channels/:channelId/statistics",
       "partner-service GET /channels/summary",
@@ -2236,12 +2299,15 @@
       "mosaic-core GET /service/user-profile/basic/:userId",
       "mosaic-core GET /service/user-profile/full/:userId",
       "mosaic-core POST /auth/internal-commerce-app-binding",
+      "mosaic-core POST /auth/internal-commerce-checkout-authorization",
       "mosaic-core POST /auth/internal-commerce-draft-authorization",
       "mosaic-core POST /auth/internal-introspect",
+      "mosaic-core POST /auth/internal-oidc-actor",
       "mosaic-core POST /manage/content/self/models/:modelKey/declarations",
       "mosaic-core POST /manage/content/self/models/:modelKey/records",
       "mosaic-core POST /manage/messaging/self/direct/:channel",
       "mosaic-core POST /manage/messaging/self/messages",
+      "mosaic-core POST /manage/portal-domains/self/requests",
       "mosaic-core POST /service/cache/delete",
       "mosaic-core POST /service/cache/get",
       "mosaic-core POST /service/cache/has",
@@ -2258,6 +2324,7 @@
       "order-service GET /v1/apps/:appKey/subscription-groups",
       "order-service GET /v1/apps/:appKey/subscriptions",
       "order-service GET /v1/apps/:appKey/subscriptions/:subscriptionId",
+      "order-service POST /v1/apps/:appKey/checkouts",
       "order-service POST /v1/apps/:appKey/orders/:orderNo/refunds",
       "order-service POST /v1/apps/:appKey/orders/:orderNo/refunds/:refundId/recover",
       "order-service POST /v1/apps/:appKey/transactions",
@@ -2323,6 +2390,7 @@
       "mosaic-core POST /auth/onboarding/sources/:sourceType/:sourceKey/configuration",
       "mosaic-core POST /auth/trials/realms/:realmKey/begin",
       "mosaic-core POST /oauth/clients/:clientId/revoke",
+      "mosaic-core POST /system/application-declarations/:key/esmapp/revoke",
       "mosaic-core POST /system/deploy/onboarding/enrollments/:ticket",
       "mosaic-core POST /system/deploy/repositories/connections",
       "mosaic-core POST /system/deploy/repositories/github/flows",
@@ -2330,6 +2398,7 @@
       "mosaic-core POST /system/deploy/repositories/github/flows/:id/creation",
       "mosaic-core POST /system/deploy/repositories/github/flows/:id/verify-installation",
       "mosaic-core POST /system/deploy/repository-credentials/:ticket",
+      "mosaic-core POST /system/portal-domains/identity",
       "mosaic-core PUT /user/:id/super-admin",
       "partner-service DELETE /partners/:partnerId/clear-data",
       "partner-service DELETE /partners/clear-all-data",
