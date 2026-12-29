@@ -163,4 +163,113 @@ describe("ClientSessionService", () => {
         expect(await service.rotateRefreshToken(rotated.refreshToken)).toBeNull();
     });
 
+    it("persists verifiedOidcActor only for generic-oidc, preserves it with centerId across rotation, and enforces strict readVerifiedOidcActor bounds", async () => {
+        const { service, user, rows, connection, binding, realm, state } = setup();
+        const oidcConnection: any = Object.assign(connection, { connectionKey: "sso-oidc", driverKey: "generic-oidc", archivedAt: null });
+        const connectionsMock = (service as any).connections;
+        connectionsMock.findOne = jest.fn(async ({ where }: any) => {
+            if (where.enabled === true && !oidcConnection.enabled) return null;
+            if (where.connectionKey && where.connectionKey !== oidcConnection.connectionKey) return null;
+            if (where.connectionId && String(where.connectionId) !== String(oidcConnection.connectionId)) return null;
+            return oidcConnection;
+        });
+        const values = new Map<string, unknown>();
+        const revoked = new Set<string>();
+        state.getTransaction = jest.fn(async (key: string) => values.get(key));
+        state.claimTransaction = jest.fn(async () => true);
+        state.updateTransaction = jest.fn(async (key: string, value: unknown) => { values.set(key, value); });
+        state.isSessionRevoked = jest.fn(async (id: string) => revoked.has(id));
+        state.revokeSession = jest.fn(async (id: string) => { revoked.add(id); });
+        jest.spyOn(service, "siteLoginEnabled").mockReturnValue(true);
+
+        const actor = { issuer: "https://idp.example.com", subject: "sub-123" };
+        const issued = await service.issueFor(user, realm as any, "3", "generic-oidc", undefined, undefined, undefined, undefined, undefined, actor);
+        expect(issued.centerId).toBeTruthy();
+        expect(rows[0].metadata.verifiedOidcActor).toEqual(actor);
+        const jwtPayload = new JwtService({ secret: "test-secret" }).verify(issued.accessToken, { issuer: "test-auth", audience: "client" });
+        expect(jwtPayload).not.toHaveProperty("verifiedOidcActor");
+        expect(jwtPayload).not.toHaveProperty("issuer");
+        expect(await service.verifyAccessToken(issued.accessToken)).not.toHaveProperty("verifiedOidcActor");
+
+        const beforeRead = Date.now();
+        const receipt = await service.readVerifiedOidcActor(issued.accessToken, {
+            realmKey: "default-client", connectionKey: "sso-oidc", issuer: "https://idp.example.com",
+        });
+        expect(receipt).toMatchObject({
+            issuer: "https://idp.example.com",
+            subject: "sub-123",
+            realmKey: "default-client",
+            connectionKey: "sso-oidc",
+        });
+        const expiresMs = Date.parse(receipt!.expiresAt);
+        expect(expiresMs).toBeGreaterThan(beforeRead);
+        expect(expiresMs).toBeLessThanOrEqual(Date.now() + 30_000);
+
+        // Non-generic-oidc sessions never persist verifiedOidcActor even when supplied.
+        const localIssued = await service.issueFor(user, realm as any, "3", "local-password", undefined, undefined, undefined, undefined, undefined, actor);
+        expect(rows.find(row => row.sid === localIssued.sessionId)?.metadata.verifiedOidcActor).toBeUndefined();
+        expect(await service.readVerifiedOidcActor(localIssued.accessToken, {
+            realmKey: "default-client", connectionKey: "sso-oidc", issuer: "https://idp.example.com",
+        })).toBeNull();
+
+        // Refresh rotation preserves both centerId and verifiedOidcActor.
+        const rotated = await service.rotateRefreshToken(issued.refreshToken);
+        expect(rotated).not.toBeNull();
+        expect(rotated!.centerId).toBe(issued.centerId);
+        expect(rows.find(row => row.sid === rotated!.sessionId)?.metadata.verifiedOidcActor).toEqual(actor);
+        expect(await service.readVerifiedOidcActor(rotated!.accessToken, {
+            realmKey: "default-client", connectionKey: "sso-oidc", issuer: "https://idp.example.com",
+        })).toMatchObject({ issuer: "https://idp.example.com", subject: "sub-123" });
+
+        // Wrong realm, connectionKey, or issuer must fail closed.
+        expect(await service.readVerifiedOidcActor(rotated!.accessToken, {
+            realmKey: "other-realm", connectionKey: "sso-oidc", issuer: "https://idp.example.com",
+        })).toBeNull();
+        expect(await service.readVerifiedOidcActor(rotated!.accessToken, {
+            realmKey: "default-client", connectionKey: "other-conn", issuer: "https://idp.example.com",
+        })).toBeNull();
+        expect(await service.readVerifiedOidcActor(rotated!.accessToken, {
+            realmKey: "default-client", connectionKey: "sso-oidc", issuer: "https://evil.example.com",
+        })).toBeNull();
+
+        // Disabled connection, archived connection, and disabled binding must fail closed.
+        oidcConnection.enabled = false;
+        expect(await service.readVerifiedOidcActor(rotated!.accessToken, {
+            realmKey: "default-client", connectionKey: "sso-oidc", issuer: "https://idp.example.com",
+        })).toBeNull();
+        oidcConnection.enabled = true;
+        oidcConnection.archivedAt = new Date();
+        expect(await service.readVerifiedOidcActor(rotated!.accessToken, {
+            realmKey: "default-client", connectionKey: "sso-oidc", issuer: "https://idp.example.com",
+        })).toBeNull();
+        oidcConnection.archivedAt = null;
+        binding.enabled = false;
+        expect(await service.readVerifiedOidcActor(rotated!.accessToken, {
+            realmKey: "default-client", connectionKey: "sso-oidc", issuer: "https://idp.example.com",
+        })).toBeNull();
+        binding.enabled = true;
+
+        // Revoking the center session immediately revokes readVerifiedOidcActor.
+        await service.revokeCenter(rotated!.centerId!);
+        expect(await service.readVerifiedOidcActor(rotated!.accessToken, {
+            realmKey: "default-client", connectionKey: "sso-oidc", issuer: "https://idp.example.com",
+        })).toBeNull();
+
+        // Direct session revocation also fails closed.
+        const fresh = await service.issueFor(user, realm as any, "3", "generic-oidc", undefined, undefined, undefined, undefined, undefined, actor);
+        await service.revoke(fresh.sessionId);
+        expect(await service.readVerifiedOidcActor(fresh.accessToken, {
+            realmKey: "default-client", connectionKey: "sso-oidc", issuer: "https://idp.example.com",
+        })).toBeNull();
+
+        // Short provider lease clamps readVerifiedOidcActor receipt expiresAt below 30s.
+        const shortLease = new Date(Date.now() + 8_000);
+        const leased = await service.issueFor(user, realm as any, "3", "generic-oidc", shortLease, undefined, undefined, undefined, undefined, actor);
+        const leasedReceipt = await service.readVerifiedOidcActor(leased.accessToken, {
+            realmKey: "default-client", connectionKey: "sso-oidc", issuer: "https://idp.example.com",
+        });
+        expect(leasedReceipt).not.toBeNull();
+        expect(Date.parse(leasedReceipt!.expiresAt)).toBeLessThanOrEqual(shortLease.getTime());
+    });
+
 });

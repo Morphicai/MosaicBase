@@ -54,6 +54,8 @@ import { SupabaseJwksProvider } from "./providers/supabase.provider";
 import { WeChatMiniProvider, WeChatWebProvider } from "./providers/wechat.provider";
 import { FeishuWebProvider } from "./providers/feishu.provider";
 import { AuthProviderController } from "./auth-provider.controller";
+import { OidcActorController } from "./oidc-actor.controller";
+import { ServiceOpsModule } from "../service-ops/service-ops.module";
 import { AdminSsoController } from "./admin-sso.controller";
 import { AdminSsoCompletionService } from "./admin-sso-completion.service";
 import { AdminIdentityLinkService } from "./admin-identity-link.service";
@@ -73,7 +75,7 @@ import { I18nModule } from "../i18n/i18n.module";
 import { NotificationModule } from "../messaging/notification.module";
 
 @Module({
-    imports: [ConfigModule, NotificationModule, forwardRef(() => AuthModule), forwardRef(() => UserModule), forwardRef(() => I18nModule), JwtModule.registerAsync({
+    imports: [ConfigModule, NotificationModule, ServiceOpsModule, forwardRef(() => AuthModule), forwardRef(() => UserModule), forwardRef(() => I18nModule), JwtModule.registerAsync({
         imports: [ConfigModule],
         inject: [ConfigService],
         useFactory: (config: ConfigService) => ({
@@ -104,7 +106,7 @@ import { NotificationModule } from "../messaging/notification.module";
         AuthOnboardingRunEntity,
         AuthOnboardingPlanEntity,
     ])],
-    controllers: [AuthCredentialController, AuthControlPlaneController, AuthProviderController, AuthOnboardingController, AccountIdentifierClaimController, AdminSsoController, AdminInvitationController],
+    controllers: [AuthCredentialController, AuthControlPlaneController, AuthProviderController, AuthOnboardingController, AccountIdentifierClaimController, AdminSsoController, AdminInvitationController, OidcActorController],
     providers: [AuthAccountSecurityService,
         AuthCredentialService,
         AuthStateStoreService,

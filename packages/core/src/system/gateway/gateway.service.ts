@@ -22,6 +22,10 @@ export interface GatewayRouteMatch {
     externalPrefix?: string;
     portal?: { origin: string; prefix: string; originalPrefix: string; zoneKey?: string };
     mappedPage?: { zoneRoot: string; resolvePath: (url: string, method: string) => string | null };
+    anonymous?: boolean;
+    allowLocaleCookie?: boolean;
+    allowUpgrade?: boolean;
+    publicCache?: boolean;
 }
 
 export interface GatewayRouteUnavailable {
@@ -157,12 +161,19 @@ export class GatewayService {
 
     async resolvePortal(origin: string, url: string, method: string, requestId?: string, traceparent?: string) {
         if (!this.portalDomains) return { kind: "error" as const, status: 503 };
-        const choice = await this.portalDomains.route(origin, url, method);
+        const normalizedMethod = (method || "GET").toUpperCase();
+        const readable = normalizedMethod === "GET" || normalizedMethod === "HEAD";
+        const choice = await this.portalDomains.route(origin, url, normalizedMethod);
         if (choice.kind === "zone") {
             const route = this.pageRoute(choice.route, choice.search, requestId, traceparent);
             const prefix = choice.mount.preservePath ? choice.route.mountRoot : choice.mount.path;
             route.externalPrefix = prefix === "/" ? "" : prefix;
             route.portal = { origin, prefix, originalPrefix: choice.originalPrefix, zoneKey: choice.mount.zoneKey };
+            route.anonymous = true;
+            route.allowLocaleCookie = choice.capabilities.includes("locale") && choice.mount.kind !== "asset";
+            route.allowUpgrade = choice.capabilities.includes("upgrade") && choice.mount.kind !== "asset";
+            route.publicCache = choice.capabilities.includes("cache") && readable &&
+                (!choice.hasIdentity || choice.mount.kind === "asset");
             if (choice.mount.kind === "page") {
                 route.mappedPage = {
                     zoneRoot: choice.route.mountRoot,
@@ -182,6 +193,10 @@ export class GatewayService {
                 basePath: "", rest: url, entryType: "zone",
             }, "", requestId, traceparent);
             route.portal = { origin, prefix: "", originalPrefix: "" };
+            route.anonymous = true;
+            route.allowLocaleCookie = choice.capabilities.includes("locale");
+            route.allowUpgrade = choice.capabilities.includes("upgrade");
+            route.publicCache = choice.capabilities.includes("cache") && readable && !choice.hasIdentity;
             return { kind: "proxy" as const, route, anonymous: true };
         }
         if (choice.kind === "publicApi") {
@@ -189,7 +204,20 @@ export class GatewayService {
             if (!route || "kind" in route || route.plane !== "publicApi")
                 return { kind: "error" as const, status: 404 };
             route.portal = { origin, prefix: "", originalPrefix: "" };
+            route.anonymous = true;
+            route.allowLocaleCookie = false;
+            route.allowUpgrade = false;
+            route.publicCache = false;
             return { kind: "proxy" as const, route, anonymous: true };
+        }
+        if (choice.kind === "core") {
+            const localeCorePath = choice.path.startsWith("/api/public/locale") || choice.path.startsWith("/api/i18n/portal");
+            return {
+                kind: "core" as const,
+                path: choice.path,
+                allowLocaleCookie: choice.capabilities.includes("locale") && localeCorePath,
+                publicCache: choice.capabilities.includes("cache") && readable && !localeCorePath,
+            };
         }
         return choice;
     }

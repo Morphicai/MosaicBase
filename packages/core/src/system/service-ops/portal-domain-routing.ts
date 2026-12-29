@@ -5,7 +5,7 @@ import {
     normalizePortalOrigin, parseRoutePattern, portalPathSuffix, rebasePortalPath,
 } from "@mosaic-base/common";
 
-export const portalCapabilities = ["assets", "site", "locale", "discovery"] as const;
+export const portalCapabilities = ["assets", "site", "locale", "discovery", "cache", "upgrade"] as const;
 export type PortalCapability = typeof portalCapabilities[number];
 
 export type PortalMappingInput = {

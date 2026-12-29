@@ -377,7 +377,10 @@ describe("AuthProviderRuntimeService", () => {
             expect.any(Number),
         );
         await service.complete(started.transactionId, {});
-        expect(sessions.issueFor).toHaveBeenCalledWith(expect.anything(), expect.anything(), "7", "generic-oidc", undefined, expect.any(Date), undefined, undefined);
+        expect(sessions.issueFor).toHaveBeenCalledWith(
+            expect.anything(), expect.anything(), "7", "generic-oidc", undefined, expect.any(Date), undefined, undefined, undefined,
+            { issuer: "https://issuer.test", subject: "subject-1" },
+        );
     });
 
     it("publishes only enabled standard Realm methods and exposes a safe local credential descriptor", async () => {
@@ -449,7 +452,9 @@ describe("AuthProviderRuntimeService", () => {
         await runtime.complete(started.transactionId, { values: { identifier: "native-user", password: "secure-password" } }, "127.0.0.1");
         expect(verify).toHaveBeenCalledWith(expect.objectContaining({ connectionId: "local-1" }), "domain-1", "shop", "127.0.0.1", expect.anything(), { identifier: "native-user", password: "secure-password" });
         expect(directory.resolveOrCreate).toHaveBeenCalledWith(expect.objectContaining({ issuer: "mosaic://local/default-client-users", subject: "client-user:9" }));
-        expect(sessions.issueFor).toHaveBeenCalledWith(expect.objectContaining({ userId: "9" }), expect.anything(), "local-1", "local-password", undefined, expect.any(Date), undefined, undefined);
+        expect(sessions.issueFor).toHaveBeenCalledWith(
+            expect.objectContaining({ userId: "9" }), expect.anything(), "local-1", "local-password", undefined, expect.any(Date), undefined, undefined, undefined, undefined,
+        );
     });
 
     it("rejects an archived Connection even if an old binding still exists", async () => {

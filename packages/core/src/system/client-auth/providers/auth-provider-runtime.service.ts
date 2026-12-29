@@ -554,7 +554,18 @@ export class AuthProviderRuntimeService {
                 if (!stored) throw new ServiceUnavailableException("Account linking could not be started");
                 throw linkRequired(linkId, resolveCompletionRedirect(realm));
             }
-            const tokens = await this.sessions.issueFor(user, realm, connectionId, connection.driverKey, connection.sessionPolicy?.requireProviderLease ? identity.expiresAt : undefined, identity.authenticatedAt, undefined, identity.accountSecurity ? { subject: identity.subject, version: identity.accountSecurity.version } : undefined);
+            const tokens = await this.sessions.issueFor(
+                user,
+                realm,
+                connectionId,
+                connection.driverKey,
+                connection.sessionPolicy?.requireProviderLease ? identity.expiresAt : undefined,
+                identity.authenticatedAt,
+                undefined,
+                identity.accountSecurity ? { subject: identity.subject, version: identity.accountSecurity.version } : undefined,
+                undefined,
+                connection.driverKey === "generic-oidc" ? { issuer: identity.issuer, subject: identity.subject } : undefined,
+            );
             await this.markTransaction(transactionId, AuthTransactionStatus.CONSUMED);
             if (transaction.context.challengeSchema) await this.state.setChallenge(transactionId, { ...(transaction.context.challengeSchema as AuthChallengeSchema), status: "confirmed" }, 60);
             return { user, tokens, completionRedirectUri: resolveCompletionRedirect(realm) };

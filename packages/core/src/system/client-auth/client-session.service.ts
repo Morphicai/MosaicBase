@@ -25,6 +25,24 @@ export interface ClientSessionTokens {
     centerId?: string;
 }
 
+export interface VerifiedOidcActor {
+    issuer: string;
+    subject: string;
+}
+
+export interface VerifiedOidcActorReceipt extends VerifiedOidcActor {
+    realmKey: string;
+    connectionKey: string;
+    expiresAt: string;
+}
+
+function readVerifiedOidcActor(value: unknown): VerifiedOidcActor | undefined {
+    if (!value || typeof value !== "object") return undefined;
+    const { issuer, subject } = value as Partial<VerifiedOidcActor>;
+    if (typeof issuer !== "string" || !issuer || typeof subject !== "string" || !subject) return undefined;
+    return { issuer, subject };
+}
+
 export interface VerifiedClientSession {
     user: ClientUserEntity;
     sid: string;
@@ -97,7 +115,7 @@ export class ClientSessionService {
         return { realm, connection };
     }
 
-    async issueFor(user: ClientUserEntity, realm: AuthRealmEntity, connectionId: string, authMethod: string, providerLeaseExpiresAt?: Date, authenticatedAt?: Date, refreshVersions?: { connection: number; binding: number; integration: number }, providerSecurity?: ProviderAccountSecurity, existingCenter?: string | null): Promise<ClientSessionTokens> {
+    async issueFor(user: ClientUserEntity, realm: AuthRealmEntity, connectionId: string, authMethod: string, providerLeaseExpiresAt?: Date, authenticatedAt?: Date, refreshVersions?: { connection: number; binding: number; integration: number }, providerSecurity?: ProviderAccountSecurity, existingCenter?: string | null, oidcActor?: VerifiedOidcActor): Promise<ClientSessionTokens> {
         const domain = await this.domains.findOne({ where: { identityDomainId: realm.identityDomainId, enabled: true } });
         const connection = await this.connections.findOne({ where: { connectionId } });
         const binding = await this.bindings.findOne({ where: { realmId: realm.realmId, connectionId } });
@@ -121,6 +139,9 @@ export class ClientSessionService {
         const sid = randomUUID();
         const now = new Date();
         const expiresAt = new Date(now.getTime() + refreshSeconds * 1000);
+        const verifiedOidcActor = connection.driverKey === "generic-oidc" && authMethod === "generic-oidc"
+            ? readVerifiedOidcActor(oidcActor)
+            : undefined;
 
         await this.sessions.save(this.sessions.create({
             sid,
@@ -133,7 +154,12 @@ export class ClientSessionService {
             expiresAt,
             revokedAt: null,
             status: AuthSessionStatus.ACTIVE,
-            metadata: { sourceVersions: refreshVersions || versions, providerLeaseExpiresAt: providerLeaseExpiresAt?.toISOString() || null, ...(providerSecurity ? { accountSecurity: providerSecurity } : {}) },
+            metadata: {
+                sourceVersions: refreshVersions || versions,
+                providerLeaseExpiresAt: providerLeaseExpiresAt?.toISOString() || null,
+                ...(providerSecurity ? { accountSecurity: providerSecurity } : {}),
+                ...(verifiedOidcActor ? { verifiedOidcActor } : {}),
+            },
         }));
 
         const claims = { sub: user.userId, username: user.username, type: "client_user", realm: realm.realmKey, sid };
@@ -197,7 +223,18 @@ export class ClientSessionService {
                 await this.state.isSessionRevoked("center:" + previous.centerId))) return null;
             await this.revoke(payload.sid);
             const lease = typeof session.metadata?.providerLeaseExpiresAt === "string" ? new Date(session.metadata.providerLeaseExpiresAt) : undefined;
-            return await this.issueFor(active.user, realm, session.connectionId, session.authMethod, lease, session.authenticatedAt, session.metadata.sourceVersions as any, session.metadata.accountSecurity as any, previous?.centerId);
+            return await this.issueFor(
+                active.user,
+                realm,
+                session.connectionId,
+                session.authMethod,
+                lease,
+                session.authenticatedAt,
+                session.metadata.sourceVersions as any,
+                session.metadata.accountSecurity as any,
+                previous?.centerId,
+                readVerifiedOidcActor(session.metadata.verifiedOidcActor),
+            );
         } catch {
             return null;
         }
@@ -219,6 +256,45 @@ export class ClientSessionService {
         catch { return null; }
         if (payload.type !== "client_user" || !payload.sub || !payload.sid || !payload.realm) return null;
         return this.verifyStrict(payload.sid, payload.sub, payload.realm, "client");
+    }
+
+    async readVerifiedOidcActor(
+        token: string,
+        expected: { realmKey: string; connectionKey: string; issuer: string },
+    ): Promise<VerifiedOidcActorReceipt | null> {
+        const verified = await this.verifyAccessToken(token);
+        if (!verified || verified.realm !== expected.realmKey || verified.authMethod !== "generic-oidc") return null;
+        const connection = await this.connections.findOne({ where: {
+            connectionId: verified.connectionId,
+            connectionKey: expected.connectionKey,
+            enabled: true,
+        } });
+        if (!connection || connection.archivedAt || connection.driverKey !== "generic-oidc") return null;
+        const session = await this.sessions.findOne({ where: {
+            sid: verified.sid,
+            userId: verified.user.userId,
+            connectionId: verified.connectionId,
+            status: AuthSessionStatus.ACTIVE,
+        } });
+        if (!session || session.authMethod !== "generic-oidc") return null;
+        const binding = await this.bindings.findOne({ where: {
+            realmId: session.realmId,
+            connectionId: session.connectionId,
+            enabled: true,
+        } });
+        const actor = readVerifiedOidcActor(session.metadata?.verifiedOidcActor);
+        const claims = this.jwt.decode(token) as { exp?: number } | null;
+        const lease = typeof session.metadata?.providerLeaseExpiresAt === "string"
+            ? Date.parse(session.metadata.providerLeaseExpiresAt)
+            : Number.POSITIVE_INFINITY;
+        const expires = Math.min(session.expiresAt.getTime(), lease, Number(claims?.exp) * 1000, Date.now() + 30_000);
+        if (!binding || actor?.issuer !== expected.issuer || !Number.isFinite(expires) || expires <= Date.now()) return null;
+        return {
+            ...actor,
+            realmKey: verified.realm,
+            connectionKey: connection.connectionKey,
+            expiresAt: new Date(expires).toISOString(),
+        };
     }
 
     async revokeRefreshToken(refreshToken: string): Promise<void> {

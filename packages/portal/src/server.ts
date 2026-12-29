@@ -25,7 +25,68 @@ export interface PortalOptions {
 }
 const HOP_HEADERS = ['connection', 'keep-alive', 'proxy-authenticate', 'proxy-authorization', 'te', 'trailer', 'transfer-encoding', 'upgrade'];
 const ROUTING_HEADERS = [PORTAL_ROUTING_SECRET_HEADER, PORTAL_ORIGIN_HEADER, PORTAL_MOUNT_HEADER, PORTAL_ZONE_HEADER];
+const CACHEABLE_STATUSES = new Set([200, 301, 304, 308]);
+const CACHE_DIRECTIVE_TOKEN = /^[!#$%&'*+\-.^_`|~0-9a-z]+$/;
 type TrustedRouting = { origin: string; secret: string };
+
+function isPublicCacheControl(value: string | string[] | number | undefined): boolean {
+  if (value === undefined || typeof value === 'number') return false;
+  const raw = Array.isArray(value) ? value.join(',') : value;
+  let hasPublic = false;
+  let index = 0;
+  while (index < raw.length) {
+    while (index < raw.length && (raw[index] === ',' || raw[index] === ' ' || raw[index] === '\t')) index++;
+    if (index >= raw.length) break;
+    const start = index;
+    while (index < raw.length && raw[index] !== ',' && raw[index] !== '=' && raw[index] !== ' ' && raw[index] !== '\t') index++;
+    const name = raw.slice(start, index).toLowerCase();
+    if (!CACHE_DIRECTIVE_TOKEN.test(name)) return false;
+    while (index < raw.length && (raw[index] === ' ' || raw[index] === '\t')) index++;
+    let hasValue = false;
+    if (raw[index] === '=') {
+      hasValue = true;
+      index++;
+      while (index < raw.length && (raw[index] === ' ' || raw[index] === '\t')) index++;
+      if (raw[index] === '"') {
+        index++;
+        let closed = false;
+        while (index < raw.length) {
+          if (raw[index] === '\\') { index += 2; continue; }
+          if (raw[index] === '"') { index++; closed = true; break; }
+          index++;
+        }
+        if (!closed) return false;
+      } else {
+        while (index < raw.length && raw[index] !== ',' && raw[index] !== ' ' && raw[index] !== '\t') index++;
+      }
+      while (index < raw.length && (raw[index] === ' ' || raw[index] === '\t')) index++;
+    }
+    if (index < raw.length && raw[index] !== ',') return false;
+    if (name === 'private' || name === 'no-store') return false;
+    if (name === 'public') {
+      if (hasValue) return false;
+      hasPublic = true;
+    }
+    if (raw[index] === ',') index++;
+  }
+  return hasPublic;
+}
+
+function isCdnCacheHeader(name: string): boolean {
+  const lower = name.toLowerCase();
+  return lower === 'cdn-cache-control' ||
+    lower === 'surrogate-control' ||
+    lower === 'fastly-cache-control' ||
+    /^[a-z0-9-]+-cdn-cache-control$/.test(lower);
+}
+
+function ensureVaryHost(existing: string | string[] | number | undefined): string {
+  const tokens = (Array.isArray(existing) ? existing.join(',') : typeof existing === 'string' ? existing : '')
+    .split(',').map(part => part.trim()).filter(Boolean);
+  if (tokens.includes('*')) return '*';
+  if (!tokens.some(token => token.toLowerCase() === 'host')) tokens.push('Host');
+  return tokens.join(', ');
+}
 
 function proxyHeaders(req: IncomingMessage, target: URL, routing?: TrustedRouting, blocked?: Set<string>): OutgoingHttpHeaders {
   const headers: OutgoingHttpHeaders = { ...req.headers };
@@ -87,9 +148,23 @@ export function proxyHttp(req: IncomingMessage, res: ServerResponse, origin: str
       }
     }
     if (options.routing) {
-      res.setHeader('Cache-Control', 'private, no-store');
-      res.removeHeader('CDN-Cache-Control');
-      res.removeHeader('Surrogate-Control');
+      const method = (req.method || 'GET').toUpperCase();
+      const upstreamCookies = response.headers['set-cookie'];
+      const hasSetCookie = Boolean(
+        (Array.isArray(upstreamCookies) ? upstreamCookies.length : upstreamCookies) || res.getHeader('set-cookie'),
+      );
+      const canPublicCache = (method === 'GET' || method === 'HEAD') &&
+        CACHEABLE_STATUSES.has(res.statusCode) &&
+        !hasSetCookie &&
+        isPublicCacheControl(response.headers['cache-control']);
+      if (canPublicCache) {
+        res.setHeader('Vary', ensureVaryHost(res.getHeader('vary')));
+      } else {
+        res.setHeader('Cache-Control', 'private, no-store');
+        for (const key of res.getHeaderNames()) {
+          if (isCdnCacheHeader(key)) res.removeHeader(key);
+        }
+      }
     }
     pipeline(response, res, () => {});
   });
@@ -123,7 +198,11 @@ export function proxyUpgrade(req: IncomingMessage, socket: Duplex, head: Buffer,
     socket.on('error', () => upSocket.destroy());
     const lines = [`HTTP/1.1 ${upRes.statusCode || 101} ${upRes.statusMessage || 'Switching Protocols'}`];
     for (const [key, value] of Object.entries(upRes.headers)) {
-      if (value !== undefined) lines.push(`${key}: ${Array.isArray(value) ? value.join(', ') : value}`);
+      if (Array.isArray(value)) {
+        for (const item of value) lines.push(`${key}: ${item}`);
+      } else if (value !== undefined) {
+        lines.push(`${key}: ${value}`);
+      }
     }
     socket.write(`${lines.join('\r\n')}\r\n\r\n`);
     if (upHead?.length) socket.write(upHead);

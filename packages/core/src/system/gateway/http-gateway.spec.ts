@@ -14,6 +14,7 @@ describe("Gateway HTTP credential forwarding", () => {
                 "authPendingLink=upstream; Path=/",
                 "mosaic_locale=zh-CN; Path=/",
                 "application_session=own; Path=/fixture",
+                ...(request.headers["x-mosaic-portal-origin"] ? ["tossed=bad; Domain=.example.test; Path=/"] : []),
             ]);
             response
                 .setHeader("Content-Type", "application/json")
@@ -21,6 +22,7 @@ describe("Gateway HTTP credential forwarding", () => {
                     JSON.stringify({
                         cookie: request.headers.cookie || "",
                         authorization: request.headers.authorization || "",
+                        acceptLanguage: request.headers["accept-language"] || "",
                         internalSecret: request.headers['x-mosaic-internal-secret'] || '',
                     }),
                 );
@@ -46,6 +48,19 @@ describe("Gateway HTTP credential forwarding", () => {
                 context: "fixture",
                 signature: "fixture",
             }),
+        } as any, undefined, {
+            protocol: async () => false,
+            authorizeApi: async (req: any) => req.path === "/api/fixture/authorized" ? {
+                plane: "publicApi",
+                scope: "fixture",
+                serviceKey: "fixture",
+                baseUrl: `http://127.0.0.1:${(upstream.address() as any).port}`,
+                localPath: "/echo",
+                requestId: "fixture",
+                traceparent: "fixture",
+                context: "fixture",
+                signature: "fixture",
+            } : undefined,
         } as any);
         gateway = app.listen(0, "127.0.0.1");
         await new Promise<void>((resolve) => gateway.once("listening", resolve));
@@ -85,4 +100,24 @@ describe("Gateway HTTP credential forwarding", () => {
             expect(response.headers["set-cookie"]).toEqual(["application_session=own; Path=/fixture"]);
         },
     );
+    it("blocks Domain= cookie tossing on non-anonymous mapped portal API routes while allowing host-only app cookies", async () => {
+        const previous = process.env.MOSAIC_PORTAL_ROUTING_SECRET;
+        process.env.MOSAIC_PORTAL_ROUTING_SECRET = "gateway-spec-secret";
+        try {
+            const response = await require("supertest")(origin)
+                .get("/api/fixture/authorized")
+                .set("Cookie", "mosaic_locale=zh-CN; clientAccessToken=secret")
+                .set("Accept-Language", "zh-CN")
+                .set("X-Mosaic-Portal-Origin", "https://shop.example.test")
+                .set("X-Mosaic-Portal-Routing-Secret", "gateway-spec-secret");
+            expect(response.status).toBe(200);
+            expect(response.headers["cache-control"]).toBe("private, no-store");
+            expect(response.headers["set-cookie"]).toEqual(["application_session=own; Path=/fixture"]);
+            expect(response.body.cookie).toBe("");
+            expect(response.body.acceptLanguage).toBe("");
+        } finally {
+            if (previous === undefined) delete process.env.MOSAIC_PORTAL_ROUTING_SECRET;
+            else process.env.MOSAIC_PORTAL_ROUTING_SECRET = previous;
+        }
+    });
 });

@@ -51,6 +51,29 @@ describe("Portal domain dispatch through real HTTP and persisted policy", () => 
             }, deriveServiceSecret(process.env.GATEWAY_CONTEXT_SECRET!, audience), { audience, plane: "page" });
             if (audience && !context) { response.writeHead(403).end(); return; }
             response.setHeader("Cache-Control", "public, max-age=600");
+            if (request.url === "/blog/cache-cdn") {
+                response.setHeader("CDN-Cache-Control", "public, max-age=3600");
+                response.setHeader("Surrogate-Control", "max-age=3600");
+                response.setHeader("Vary", "Accept-Encoding");
+            }
+            if (request.url === "/blog/cache-private") {
+                response.setHeader("Cache-Control", "private, max-age=600");
+                response.setHeader("CDN-Cache-Control", "public, max-age=3600");
+                response.setHeader("Cloudflare-CDN-Cache-Control", "public, max-age=3600");
+                response.setHeader("Fastly-Cache-Control", "public, max-age=3600");
+            }
+            if (request.url === "/blog/cache-quoted-bypass") {
+                response.setHeader("Cache-Control", 'no-cache="x-foo, public, x-bar", max-age=60');
+                response.setHeader("Cloudflare-CDN-Cache-Control", "public, max-age=3600");
+            }
+            if (request.url === "/blog/cache-public-param") {
+                response.setHeader("Cache-Control", "public=1, max-age=60");
+                response.setHeader("CDN-Cache-Control", "public, max-age=3600");
+            }
+            if (request.url === "/blog/set-cookie-test") {
+                response.setHeader("Set-Cookie", ["host_only=1; Path=/", "tossed=1; Domain=.mosaic.test; Path=/"]);
+                response.setHeader("CDN-Cache-Control", "public, max-age=3600");
+            }
             if (request.url === "/blog/go?x=1") response.writeHead(307, { Location: "/blog/42?a=2" });
             if (request.url === "/blog/missing") response.statusCode = 404;
             const redirects: Record<string, [number, string]> = {
@@ -82,11 +105,14 @@ describe("Portal domain dispatch through real HTTP and persisted policy", () => 
             });
             response.end(JSON.stringify({ name, path: request.url, origin: request.headers["x-mosaic-portal-origin"],
                 mount: request.headers["x-mosaic-portal-mount"], secret: request.headers["x-mosaic-portal-routing-secret"],
-                cookie: request.headers.cookie }));
+                cookie: request.headers.cookie, acceptLanguage: request.headers["accept-language"] }));
         });
         server.on("upgrade", (request, socket) => socket.end(
             "HTTP/1.1 101 Switching Protocols\r\nConnection: Upgrade\r\nUpgrade: fixture\r\n" +
-            `X-Fixture-Target: ${name}\r\nX-Fixture-Path: ${request.url}\r\n\r\n`,
+            "Set-Cookie: ws_session=secret; Path=/\r\n" +
+            `X-Fixture-Target: ${name}\r\nX-Fixture-Path: ${request.url}\r\n` +
+            `X-Fixture-Auth: ${request.headers.authorization ?? ""}\r\n` +
+            `X-Fixture-Cookie: ${request.headers.cookie ?? ""}\r\n\r\n`,
         ));
         return server;
     }
@@ -120,10 +146,29 @@ describe("Portal domain dispatch through real HTTP and persisted policy", () => 
         mountGateway(app, new GatewayService(registry, undefined, domains), server);
         app.get("/api/public/locale", (request, response) => response.json({ verifiedOrigin: request.get("x-mosaic-portal-origin") }));
         app.get("/api/i18n/portal", (_request, response) => response.json({ namespace: "portal" }));
-        app.get("/api/proxy/file/:key", (request, response) => response.json({
-            key: request.params.key,
-            authorization: request.get("authorization") ?? null,
-        }));
+        app.get("/api/proxy/file/:key", (request, response) => {
+            if (request.params.key === "array-public.png") {
+                response.writeHead(200, [
+                    "Content-Type", "application/json",
+                    "Cache-Control", "public, max-age=3600",
+                    "Cloudflare-CDN-Cache-Control", "public, max-age=3600",
+                ]);
+                response.end(JSON.stringify({ key: request.params.key }));
+                return;
+            }
+            if (request.params.key === "partial.png") {
+                response.writeHead(206, {
+                    "Content-Type": "application/json",
+                    "Cache-Control": "public, max-age=3600",
+                });
+                response.end(JSON.stringify({ key: request.params.key }));
+                return;
+            }
+            response.json({
+                key: request.params.key,
+                authorization: request.get("authorization") ?? null,
+            });
+        });
         core = await listen(server);
         portal = await listen(createPortal({
             apiBaseUrl: core + "/api", siteUrl: process.env.MOSAIC_SITE_URL, publicUrl: main,
@@ -133,7 +178,7 @@ describe("Portal domain dispatch through real HTTP and persisted policy", () => 
             })),
         }));
         await domains.publish({ expectedVersion: 0, configuration: {
-            origin: blog, defaultApp: mount("page", "/", "blog"), capabilities: ["assets", "locale"],
+            origin: blog, defaultApp: mount("page", "/", "blog"), capabilities: ["assets", "locale", "upgrade"],
             mounts: [mount("asset", "/content-static", "blog-assets", true), mount("page", "/read", "blog"),
                 mount("page", "/blog", "blog", true)],
             aliases: [{ path: "/blog", exact: false, origin: blog, destination: "/", query: ["q", "page"] }],
@@ -408,6 +453,156 @@ describe("Portal domain dispatch through real HTTP and persisted policy", () => 
             .rejects.toThrow("PORTAL_ALIAS_TARGET_INVALID");
         await db.getRepository(ServiceRegistryEntity).update({ key: "marketing" }, { enabled: false });
         await through(origin, "/summary").expect(404).expect(response => expect(response.headers.location).toBeUndefined());
+    });
+
+    it("enforces opt-in upgrade capability, strict Origin validation, and anonymous upgrade credential/Set-Cookie isolation", async () => {
+        const upgrade = (targetUrl: string, headers: Record<string, string>) =>
+            new Promise<{ kind: "upgrade"; headers: Record<string, unknown> } | { kind: "response"; status: number }>((resolve, reject) => {
+                const req = httpRequest(targetUrl, {
+                    headers: { Connection: "Upgrade", Upgrade: "fixture", ...headers },
+                });
+                req.once("upgrade", (response, socket) => { socket.destroy(); resolve({ kind: "upgrade", headers: response.headers }); });
+                req.once("response", response => { response.resume(); resolve({ kind: "response", status: response.statusCode ?? 0 }); });
+                req.once("error", reject);
+                req.end();
+            });
+
+        // shop does not opt into "upgrade": must return 403.
+        expect(await upgrade(portal + "/read/socket", { Host: new URL(shop).host, Origin: shop }))
+            .toEqual({ kind: "response", status: 403 });
+        // Asset mount on blog must never allow upgrade even when host opts into "upgrade".
+        expect(await upgrade(portal + "/content-static/socket", { Host: new URL(blog).host, Origin: blog }))
+            .toEqual({ kind: "response", status: 403 });
+
+        // blog opts into "upgrade": mismatched Origin rejected 403; matching Origin succeeds and strips auth/cookies/Set-Cookie.
+        expect(await upgrade(portal + "/read/socket", { Host: new URL(blog).host, Origin: "http://evil.test" }))
+            .toEqual({ kind: "response", status: 403 });
+        expect(await upgrade(portal + "/read/socket", { Host: new URL(blog).host, Origin: blog + "/" }))
+            .toEqual({ kind: "response", status: 403 });
+        expect(await upgrade(portal + "/read/socket", { Host: new URL(blog).host, Origin: "http://blog.mosaic.test." }))
+            .toEqual({ kind: "response", status: 403 });
+        const allowed = await upgrade(portal + "/read/socket", {
+            Host: new URL(blog).host,
+            Origin: blog,
+            Authorization: "Bearer secret",
+            Cookie: "clientAccessToken=secret; mosaic_locale=zh-CN",
+        });
+        expect(allowed.kind).toBe("upgrade");
+        if (allowed.kind === "upgrade") {
+            expect(allowed.headers["set-cookie"]).toBeUndefined();
+            expect(allowed.headers["x-fixture-auth"]).toBe("");
+            expect(allowed.headers["x-fixture-cookie"]).toBe("mosaic_locale=zh-CN");
+        }
+
+        // HTTPS mapped host requires an exact matching Origin header (missing Origin rejected 403).
+        const secureOrigin = "https://ws.mosaic.test";
+        await domains.publish({ expectedVersion: 0, configuration: {
+            origin: secureOrigin, defaultApp: mount("page", "/", "blog"), capabilities: ["upgrade"], mounts: [],
+        } }, "admin");
+        const trustedHeaders = {
+            "X-Mosaic-Portal-Origin": secureOrigin,
+            "X-Mosaic-Portal-Routing-Secret": routingSecret,
+        };
+        expect(await upgrade(core + "/socket", trustedHeaders)).toEqual({ kind: "response", status: 403 });
+        expect(await upgrade(core + "/socket", { ...trustedHeaders, Origin: "https://evil.test" })).toEqual({ kind: "response", status: 403 });
+        expect(await upgrade(core + "/socket.io/", { ...trustedHeaders, Origin: secureOrigin })).toEqual({ kind: "response", status: 403 });
+        expect((await upgrade(core + "/socket", { ...trustedHeaders, Origin: secureOrigin })).kind).toBe("upgrade");
+    });
+
+    it("strips anonymous mapped Set-Cookie and enables opt-in public cache with Vary: Host and locale-cookie protection", async () => {
+        // Default mapped host (no "cache"): strips Set-Cookie and forces private, no-store.
+        const defaultCookieRes = await through(blog, "/set-cookie-test").expect(200);
+        expect(defaultCookieRes.headers["set-cookie"]).toBeUndefined();
+        expect(defaultCookieRes.headers["cache-control"]).toBe("private, no-store");
+        expect(defaultCookieRes.headers["cdn-cache-control"]).toBeUndefined();
+
+        const defaultCdnRes = await through(blog, "/cache-cdn").expect(200);
+        expect(defaultCdnRes.headers["cache-control"]).toBe("private, no-store");
+        expect(defaultCdnRes.headers["cdn-cache-control"]).toBeUndefined();
+
+        // Opt-in "cache" mapped host: preserves public cache + CDN headers + Vary: Host when safe.
+        const cachedOrigin = "http://cached.mosaic.test";
+        await domains.publish({ expectedVersion: 0, configuration: {
+            origin: cachedOrigin,
+            defaultApp: mount("page", "/", "blog"),
+            capabilities: ["assets", "locale", "cache"],
+            mounts: [mount("asset", "/content-static", "blog-assets", true)],
+        } }, "admin");
+
+        const publicPage = await through(cachedOrigin, "/cache-cdn").expect(200);
+        expect(publicPage.headers["cache-control"]).toBe("public, max-age=600");
+        expect(publicPage.headers["cdn-cache-control"]).toBe("public, max-age=3600");
+        expect(publicPage.headers["surrogate-control"]).toBe("max-age=3600");
+        expect(publicPage.headers.vary).toBe("Accept-Encoding, Host, Accept-Language");
+
+        // Locale cookie on a mapped page must fall back to private, no-store to prevent cross-locale cache poisoning.
+        const localizedPage = await through(cachedOrigin, "/cache-cdn").set("Cookie", "mosaic_locale=zh-CN").expect(200);
+        expect(localizedPage.headers["cache-control"]).toBe("private, no-store");
+        expect(localizedPage.headers["cdn-cache-control"]).toBeUndefined();
+
+        // Asset mount strips locale cookie + Accept-Language and remains publicly cacheable with Vary: Host.
+        const assetRes = await through(cachedOrigin, "/content-static/_next/static/app.js")
+            .set("Cookie", "mosaic_locale=zh-CN").set("Accept-Language", "zh-CN").expect(200);
+        const assetBody = JSON.parse(assetRes.text);
+        expect(assetBody.cookie).toBeUndefined();
+        expect(assetBody.acceptLanguage).toBeUndefined();
+        expect(assetRes.headers["cache-control"]).toBe("public, max-age=600");
+        expect(assetRes.headers.vary).toBe("Host");
+
+        // Mapped host with "cache" but without "locale" strips Accept-Language and varies only on Host.
+        const nonLocaleCached = "http://static.mosaic.test";
+        await domains.publish({ expectedVersion: 0, configuration: {
+            origin: nonLocaleCached, defaultApp: mount("page", "/", "blog"), capabilities: ["assets", "cache"], mounts: [],
+        } }, "admin");
+        const staticPage = await through(nonLocaleCached, "/cache-cdn")
+            .set("Cookie", "mosaic_locale=zh-CN").set("Accept-Language", "zh-CN").expect(200);
+        const staticBody = JSON.parse(staticPage.text);
+        expect(staticBody.cookie).toBeUndefined();
+        expect(staticBody.acceptLanguage).toBeUndefined();
+        expect(staticPage.headers["cache-control"]).toBe("public, max-age=600");
+        expect(staticPage.headers.vary).toBe("Accept-Encoding, Host");
+
+        // Core mapped routes enforce private, no-store (even for header arrays) when "cache" is off,
+        // add Vary: Host directly from Core on cacheable 200 when "cache" is on, and block 206 caching.
+        const uncachedCoreArray = await require("supertest")(core).get("/api/proxy/file/array-public.png")
+            .set("X-Mosaic-Portal-Origin", blog).set("X-Mosaic-Portal-Routing-Secret", routingSecret).expect(200);
+        expect(uncachedCoreArray.headers["cache-control"]).toBe("private, no-store");
+        expect(uncachedCoreArray.headers["cloudflare-cdn-cache-control"]).toBeUndefined();
+
+        const cachedCoreArray = await require("supertest")(core).get("/api/proxy/file/array-public.png")
+            .set("X-Mosaic-Portal-Origin", cachedOrigin).set("X-Mosaic-Portal-Routing-Secret", routingSecret).expect(200);
+        expect(cachedCoreArray.headers["cache-control"]).toBe("public, max-age=3600");
+        expect(cachedCoreArray.headers.vary).toBe("Host");
+
+        const cachedCorePartial = await require("supertest")(core).get("/api/proxy/file/partial.png")
+            .set("X-Mosaic-Portal-Origin", cachedOrigin).set("X-Mosaic-Portal-Routing-Secret", routingSecret).expect(206);
+        expect(cachedCorePartial.headers["cache-control"]).toBe("private, no-store");
+
+        // Private/quoted-bypass/parameterized-public cache-control, vendor CDN headers, Set-Cookie, 404, POST force private, no-store.
+        const privatePage = await through(cachedOrigin, "/cache-private").expect(200);
+        expect(privatePage.headers["cache-control"]).toBe("private, no-store");
+        expect(privatePage.headers["cdn-cache-control"]).toBeUndefined();
+        expect(privatePage.headers["cloudflare-cdn-cache-control"]).toBeUndefined();
+        expect(privatePage.headers["fastly-cache-control"]).toBeUndefined();
+
+        const quotedBypass = await through(cachedOrigin, "/cache-quoted-bypass").expect(200);
+        expect(quotedBypass.headers["cache-control"]).toBe("private, no-store");
+        expect(quotedBypass.headers["cloudflare-cdn-cache-control"]).toBeUndefined();
+
+        const publicParam = await through(cachedOrigin, "/cache-public-param").expect(200);
+        expect(publicParam.headers["cache-control"]).toBe("private, no-store");
+        expect(publicParam.headers["cdn-cache-control"]).toBeUndefined();
+
+        const cookiePage = await through(cachedOrigin, "/set-cookie-test").expect(200);
+        expect(cookiePage.headers["set-cookie"]).toBeUndefined();
+        expect(cookiePage.headers["cache-control"]).toBe("private, no-store");
+        expect(cookiePage.headers["cdn-cache-control"]).toBeUndefined();
+
+        const missingPage = await through(cachedOrigin, "/missing").expect(404);
+        expect(missingPage.headers["cache-control"]).toBe("private, no-store");
+
+        const postRes = await require("supertest")(portal).post("/cache-cdn").set("Host", new URL(cachedOrigin).host).expect(200);
+        expect(postRes.headers["cache-control"]).toBe("private, no-store");
     });
 
     it("applies approval, compare-and-swap and revocation per host", async () => {

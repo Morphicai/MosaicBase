@@ -234,7 +234,14 @@ export function PortalDomainsManager({ canWrite, zh, canRegisterIdentity }: {
             </div>
             <fieldset className="flex flex-wrap gap-3">
                 <legend className="mb-2 font-medium">{t("Platform entrances", "平台入口")}</legend>
-                {([["assets", "MF assets", "MF 制品"], ["site", "Site APIs", "站点接口"], ["locale", "Language", "语言"], ["discovery", "Discovery", "公开发现"]] as const).map(([key, english, chinese]) =>
+                {([
+                    ["assets", "MF assets", "MF 制品"],
+                    ["site", "Site APIs", "站点接口"],
+                    ["locale", "Language", "语言"],
+                    ["discovery", "Discovery", "公开发现"],
+                    ["cache", "Public cache", "公开缓存"],
+                    ["upgrade", "WebSocket upgrade", "WebSocket 升级"],
+                ] as const).map(([key, english, chinese]) =>
                     <Label key={key} className="flex gap-2"><input type="checkbox" checked={draft.capabilities.includes(key)} onChange={event => setDraft({
                         ...draft, capabilities: event.target.checked ? [...draft.capabilities, key] : draft.capabilities.filter(item => item !== key),
                     })} />{t(english, chinese)}</Label>)

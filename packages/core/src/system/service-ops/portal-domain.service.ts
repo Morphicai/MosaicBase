@@ -207,10 +207,17 @@ export class PortalDomainService {
                 location: alias.rule.origin + alias.path + alias.search,
             };
         }
+        if (choice.kind === "site") return {
+            kind: "site" as const, capabilities: config.capabilities, hasIdentity: Boolean(config.identity),
+        };
+        if (choice.kind === "core") return { ...choice, capabilities: config.capabilities };
         if (choice.kind !== "mount") return choice;
         const { mount } = choice;
         const result = await this.destination(mount, request.path);
-        if (result.kind !== "zone") return result;
+        if (result.kind === "error") return result;
+        if (result.kind === "site") return {
+            kind: "site" as const, capabilities: config.capabilities, hasIdentity: Boolean(config.identity),
+        };
 
         const follow = (url: string, followMethod: string) => {
             const candidate = portalRequestPath(url);
@@ -220,7 +227,10 @@ export class PortalDomainService {
             const route = this.zoneRoute(mount, result.zone, candidate.path);
             return route && { route, search: candidate.search };
         };
-        return { ...result, search: request.search, follow };
+        return {
+            ...result, search: request.search, follow,
+            capabilities: config.capabilities, hasIdentity: Boolean(config.identity),
+        };
     }
 
     private selectRoute(config: PortalDomainConfiguration, request: PortalRequestPath, method: string) {

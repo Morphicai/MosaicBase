@@ -41,6 +41,8 @@ export const GRANT_CODES = [
     "auth:introspect",
     // 仅 Remote Provider 显式获授；绝不能因 first-party 默认集合而自动拥有。
     "identity:assert",
+    // 仅经显式授予且绑定白名单的服务可读取当前 Generic OIDC 会话已核验的外部主体。
+    "auth:oidc-actor:read",
     // Node bootstrap is private to explicitly granted application owners.
     "shell-config:read",
     // 应用用自己的服务身份提交模型声明、读写本应用的记录。
@@ -61,6 +63,7 @@ export type GrantCode = (typeof GRANT_CODES)[number];
  * 新增这类 grant 时在这里登记，而不是依赖默认集合里的逐项排除。
  */
 const EXPLICIT_ONLY_GRANTS: readonly string[] = [
+    "auth:oidc-actor:read",
     "order:verify",
     "commerce:product-extensions:write",
     "commerce:transaction:prepare",

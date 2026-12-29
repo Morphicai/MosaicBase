@@ -259,6 +259,109 @@ test('WebSocket upgrades tunnel to the site upstream and reach the embedded hand
   }
 });
 
+test('Mapped-domain ingress preserves public cache headers with Vary: Host only on safe cacheable responses', async () => {
+  const upstream = createServer((req, res) => {
+    if (req.url === '/public-cdn') {
+      res.writeHead(200, {
+        'Cache-Control': 'public, max-age=600',
+        'CDN-Cache-Control': 'public, max-age=3600',
+        'Surrogate-Control': 'max-age=3600',
+        Vary: 'Accept-Encoding',
+      }).end('ok');
+      return;
+    }
+    if (req.url === '/redirect-308') {
+      res.writeHead(308, { Location: '/target', 'Cache-Control': 'public, max-age=60' }).end();
+      return;
+    }
+    if (req.url === '/private-cdn') {
+      res.writeHead(200, {
+        'Cache-Control': 'private, max-age=600',
+        'CDN-Cache-Control': 'public, max-age=3600',
+        'Surrogate-Control': 'max-age=3600',
+        'Cloudflare-CDN-Cache-Control': 'public, max-age=3600',
+        'Fastly-Cache-Control': 'public, max-age=3600',
+      }).end('private');
+      return;
+    }
+    if (req.url === '/quoted-bypass') {
+      res.writeHead(200, {
+        'Cache-Control': 'no-cache="x-foo, public, x-bar", max-age=60',
+        'Cloudflare-CDN-Cache-Control': 'public, max-age=3600',
+      }).end('bypass');
+      return;
+    }
+    if (req.url === '/public-param') {
+      res.writeHead(200, {
+        'Cache-Control': 'public=1, max-age=60',
+        'CDN-Cache-Control': 'public, max-age=3600',
+      }).end('param');
+      return;
+    }
+    if (req.url === '/with-cookie') {
+      res.writeHead(200, {
+        'Cache-Control': 'public, max-age=600',
+        'CDN-Cache-Control': 'public, max-age=3600',
+        'Set-Cookie': 'a=1; Path=/',
+      }).end('cookie');
+      return;
+    }
+    if (req.url === '/missing') {
+      res.writeHead(404, { 'Cache-Control': 'public, max-age=600', 'CDN-Cache-Control': 'public, max-age=3600' }).end('nope');
+      return;
+    }
+    res.writeHead(200, { 'Cache-Control': 'public, max-age=600' }).end('ok');
+  });
+  const base = await listen(upstream);
+  const portal = createPortal({
+    apiBaseUrl: base + '/api',
+    publicUrl: 'http://main.mosaic.test',
+    multiDomain: true,
+    routingSecret: 'mapped-cache-secret',
+    render: (_req, res) => res.end('site'),
+  });
+  const origin = await listen(portal);
+  const mappedHost = { Host: 'cached.mosaic.test' };
+  try {
+    const pub = await raw(origin + '/public-cdn', { headers: mappedHost });
+    assert.equal(pub.status, 200);
+    assert.equal(pub.headers['cache-control'], 'public, max-age=600');
+    assert.equal(pub.headers['cdn-cache-control'], 'public, max-age=3600');
+    assert.equal(pub.headers['surrogate-control'], 'max-age=3600');
+    assert.equal(pub.headers.vary, 'Accept-Encoding, Host');
+
+    const head = await raw(origin + '/public-cdn', { method: 'HEAD', headers: mappedHost });
+    assert.equal(head.status, 200);
+    assert.equal(head.headers['cache-control'], 'public, max-age=600');
+    assert.equal(head.headers.vary, 'Accept-Encoding, Host');
+
+    const redir = await raw(origin + '/redirect-308', { headers: mappedHost });
+    assert.equal(redir.status, 308);
+    assert.equal(redir.headers['cache-control'], 'public, max-age=60');
+    assert.equal(redir.headers.vary, 'Host');
+
+    for (const [path, method, expectedStatus] of [
+      ['/private-cdn', 'GET', 200],
+      ['/quoted-bypass', 'GET', 200],
+      ['/public-param', 'GET', 200],
+      ['/with-cookie', 'GET', 200],
+      ['/missing', 'GET', 404],
+      ['/public-cdn', 'POST', 200],
+    ]) {
+      const res = await raw(origin + path, { method, headers: mappedHost });
+      assert.equal(res.status, expectedStatus, `${method} ${path}`);
+      assert.equal(res.headers['cache-control'], 'private, no-store', `${method} ${path}`);
+      assert.equal(res.headers['cdn-cache-control'], undefined, `${method} ${path}`);
+      assert.equal(res.headers['surrogate-control'], undefined, `${method} ${path}`);
+      assert.equal(res.headers['cloudflare-cdn-cache-control'], undefined, `${method} ${path}`);
+      assert.equal(res.headers['fastly-cache-control'], undefined, `${method} ${path}`);
+    }
+  } finally {
+    await close(portal);
+    await close(upstream);
+  }
+});
+
 test('Upgrade tunnel strips the external Origin (Next dev HMR rejects non-localhost origins)', async () => {
   const held = [];
   let seenOrigin = 'unset', seenForwardedHost;
