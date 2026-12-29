@@ -226,3 +226,46 @@ test("Paddle recovers a billed transaction after a lost response and verifies th
     assert.equal(disputed.evidence.amountMinor, 820);
     assert.equal(disputed.status, "pending");
 });
+
+test("listRefunds paginates dashboard-initiated and Mosaic refunds and blocks cursor cycles", async () => {
+    const transactionId = "txn_" + "8".repeat(26);
+    const adj1 = "adj_" + "1".repeat(26);
+    const adj2 = "adj_" + "2".repeat(26);
+    let cyclic = false;
+    const paddle = new PaddleCatalog(() => account, async rawUrl => {
+        const url = new URL(rawUrl);
+        if (url.pathname === "/") return Response.json({ data: { api: { environment: "sandbox" }, caller: { auth_type: "api_key", account: { id: account.sellerId } } } });
+        assert.equal(url.pathname, "/adjustments");
+        assert.equal(url.searchParams.get("transaction_id"), transactionId);
+        assert.equal(url.searchParams.get("action"), "refund");
+        if (!url.searchParams.get("after")) {
+            return Response.json({
+                data: [{
+                    id: adj1, action: "refund", transaction_id: transactionId, status: "approved",
+                    reason: "Customer requested in Paddle Dashboard", currency_code: "USD", totals: { total: "250" },
+                }],
+                meta: { pagination: { has_more: true, next: `https://sandbox-api.paddle.com/adjustments?after=${adj1}` } },
+            });
+        }
+        if (cyclic) {
+            return Response.json({
+                data: [],
+                meta: { pagination: { has_more: true, next: `https://sandbox-api.paddle.com/adjustments?after=${adj1}` } },
+            });
+        }
+        return Response.json({
+            data: [{
+                id: adj2, action: "refund", transaction_id: transactionId, status: "pending_approval",
+                reason: "[Mosaic refund 00000000-0000-4000-8000-000000000001] Admin partial", currency_code: "USD", totals: { total: "150" },
+            }],
+            meta: { pagination: { has_more: false, next: null } },
+        });
+    });
+    const items = await paddle.listRefunds(demo, transactionId);
+    assert.deepEqual(items, [
+        { externalTransactionId: transactionId, externalRefundId: adj1, amountMinor: 250, currency: "USD", status: "approved" },
+        { externalTransactionId: transactionId, externalRefundId: adj2, amountMinor: 150, currency: "USD", status: "pending_approval", refundId: "00000000-0000-4000-8000-000000000001" },
+    ]);
+    cyclic = true;
+    await assert.rejects(paddle.listRefunds(demo, transactionId), /Invalid Paddle adjustment cursor/);
+});

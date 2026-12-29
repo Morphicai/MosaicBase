@@ -274,6 +274,25 @@ export class PaddleCatalog implements ProviderCatalog {
         }
     }
 
+    async listRefunds(connection: ConnectionRef, externalTransactionId: string): Promise<RefundEvidence[]> {
+        const transactionId = id(externalTransactionId, "txn");
+        const query = new URLSearchParams({ transaction_id: transactionId, action: "refund" });
+        const cursors = new Set<string>();
+        const seen = new Map<string, RefundEvidence>();
+        for (;;) {
+            const { data, meta } = await this.read<PaddleAdjustment[]>(connection, `/adjustments?${query}`);
+            for (const adjustment of data) {
+                const evidence = this.transactionRefundEvidence(transactionId, adjustment);
+                seen.set(evidence.externalRefundId, evidence);
+            }
+            if (!meta?.pagination?.has_more) return [...seen.values()];
+            const after = new URL(meta.pagination.next ?? "", "https://api.paddle.com").searchParams.get("after");
+            if (!after || cursors.has(after)) throw new PaddleProviderError("unavailable", "Invalid Paddle adjustment cursor");
+            cursors.add(id(after, "adj"));
+            query.set("after", after);
+        }
+    }
+
     private async transaction(connection: ConnectionRef, reference: string) {
         const { data } = await this.read<PaddleTransaction>(connection, `/transactions/${id(reference, "txn")}`);
         if (data.id !== reference) throw new PaddleProviderError("unavailable", "Paddle returned a different transaction");
@@ -306,6 +325,27 @@ export class PaddleCatalog implements ProviderCatalog {
         return {
             externalTransactionId: request.externalTransactionId, externalRefundId: id(adjustment.id, "adj"),
             amountMinor: request.amountMinor, currency: request.currency, status,
+        };
+    }
+
+    private transactionRefundEvidence(externalTransactionId: string, adjustment: PaddleAdjustment): RefundEvidence {
+        const { status } = adjustment;
+        const amountMinor = money(adjustment.totals.total);
+        if (adjustment.transaction_id !== externalTransactionId || adjustment.action !== "refund" ||
+            !/^[A-Z]{3}$/.test(adjustment.currency_code) || amountMinor <= 0 ||
+            (status !== "pending_approval" && status !== "approved" && status !== "rejected")) {
+            throw new PaddleProviderError("unavailable", "Paddle adjustment does not match the original transaction");
+        }
+        const refundId = typeof adjustment.reason === "string"
+            ? /^\[Mosaic refund ([a-f0-9-]+)\] /.exec(adjustment.reason)?.[1]
+            : undefined;
+        return {
+            externalTransactionId,
+            externalRefundId: id(adjustment.id, "adj"),
+            amountMinor,
+            currency: adjustment.currency_code,
+            status,
+            ...(refundId ? { refundId } : {}),
         };
     }
     private readonly validated = new Map<string, Promise<void>>();

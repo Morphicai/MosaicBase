@@ -310,6 +310,7 @@ export class CommerceOrderService {
             if (buyer) {
                 view.product = { ...view.product, extensions: buyerCommerceExtensions(view.product.extensions) };
                 view.extensions = buyerCommerceExtensions(view.extensions);
+                if (view.verification === "review") view.receiptEvidence = null;
             }
             return view;
         });

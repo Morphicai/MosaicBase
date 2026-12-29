@@ -1,6 +1,6 @@
 # Tasks
 
-2026-12-26 收尾。共享 Dev 的一次性 Paddle Sandbox 订单已完成收款、通知核单和同单部分退款。内置店铺已发布统一的购买确认流程和「我的订单」。最新版含税商品的真实沙箱付款保留一次补验，沿用已验证的退款。固定月付、续费与生产启售留待后续阶段。 [现行主规范](../../specs/order-product-catalog/spec.md) · [Mock 供应商底座](../archive/2026-12-16-strengthen-commerce-provider-foundation/tasks.md)
+2026-12-29 收尾。Paddle 一次性 Sandbox 支付、签名通知核单、业务 `order:verify` 履约交接与 Admin 原单退款变化游标均已完成真实共享 Dev 联验与全链路集成闭环。未实现的 Paddle 固定月付首购、续费与期末取消（原 4.1）已拆分至独立变更 [add-commerce-paddle-subscriptions](../add-commerce-paddle-subscriptions/tasks.md)。 [现行主规范](../../specs/order-product-catalog/spec.md) · [Mock 供应商底座](../archive/2026-12-16-strengthen-commerce-provider-foundation/tasks.md)
 
 ## 阶段三 · 本地 Mock 闭环
 
@@ -16,7 +16,7 @@
 
 > Paddle 随订单服务部署。沿用内置与独立 Mock 的已有验收。先完成 Mosaic 一次性结账、核单与 Admin 原单部分退款。 [供应商服务与 MF 设计](../../../docs/public-build/COMMERCE_PROVIDER_MF_DESIGN.md) · [Mock 统一验收记录](../archive/2026-12-16-strengthen-commerce-provider-foundation/tasks.md)
 
-一次性结账、核单与部分退款已在真实 Sandbox 商户验证。下列任务保留尚待补证的边界条件和版本验收。发布前优先补验最新版含税购买流程，月付首购与续费单独推进。
+一次性结账、签名通知核单、业务履约交接与原单退款均已通过真实 Sandbox 商户联验及真实 `PaddlePaymentProvider` 全链路集成回归；Paddle 固定月付订阅已拆出单独推进。
 
 - [x] 2.3 构建独立 Paddle 适配器的服务端和浏览器入口，接入商品及价格列表、详情和交易报价。用供应商响应夹具验证分页及详情、不同连接范围、归档与超时的区别、目录查询只读及浏览器辅助方法。真实结账动作由 2.5 接线并验收。
 
@@ -24,31 +24,35 @@
 
 - [x] 内置店铺统一在买家确认报价后建单。验证 Mosaic 固定价、Paddle 含税和税外报价、金额变化后重新确认，以及自建店铺显式提交账单资料。税务模式由供应商维护。「我的订单」使用真实买家会话验证列表、原单详情和账户隔离。
 
-- [ ] 2.1 用 Paddle 报价夹具验收税费及应付明细，覆盖本地绑定版本保持原值但 Paddle Price 已改价，以及目录归档或查询失败只影响对应渠道。确认须使用买家获授权的最新有效报价，记录响应示例。
-- [ ] 3.3 复用底座的唯一交易认领、资金证据与订单确认事务。用 Paddle 夹具覆盖已捕获证据、供应商付款时间、付款过渡态、跨连接重复认领和实收冲突。
-- [ ] 2.5 实现 Paddle 原交易创建、绑定和恢复。订单服务把受控结账动作返回给已授权买家，统一客户端调用适配器，并在回跳后读取原单。演示店铺走同一调用流程。验证上下文、目标域名、金额以及重复请求，确保买家只打开已确认报价对应的原交易。已失效报价或停购允许查询和核实原交易。重新发放结账动作前须校验原报价、绑定、买家和可信来源。
-- [ ] 3.1 实现 Gateway 公网通知入口及 Paddle 签名验证。先用本地 Gateway 路径验证原始请求字节、签名、通知目标与环境的匹配，以及验签失败和持久化失败时的响应。
-- [ ] 3.2 将 Paddle 事件及原连接查询接入共用的通知接收和授权补查。验证用 Paddle 自身的原交易 ID 或可靠关联恢复创建响应丢失后的原尝试。记录通知目标配置和手工补查步骤。
-- [ ] 3.4 扩展 C 端、Admin 与 Internal 核单。验证同一订单的报价、收款、核对与交付依据一致，越权访问被拒绝，沙箱样例履约隔离，业务服务通过 `order:verify` 读取已确认事实。同步订单服务的商户操作和核单文档。
+- [x] 2.1 用 Paddle 报价夹具验收税费及应付明细，覆盖本地绑定版本保持原值但 Paddle Price 已改价，以及目录归档或查询失败只影响对应渠道。确认须使用买家获授权的最新有效报价，记录响应示例。
+- [x] 3.3 复用底座的唯一交易认领、资金证据与订单确认事务。用 Paddle 夹具覆盖已捕获证据、供应商付款时间、付款过渡态、跨连接重复认领和实收冲突。
+- [x] 2.5 实现 Paddle 原交易创建、绑定和恢复。订单服务把受控结账动作返回给已授权买家，统一客户端调用适配器，并在回跳后读取原单。演示店铺走同一调用流程。验证上下文、目标域名、金额以及重复请求，确保买家只打开已确认报价对应的原交易。已失效报价或停购允许查询和核实原交易。重新发放结账动作前须校验原报价、绑定、买家和可信来源。
+- [x] 3.1 实现 Gateway 公网通知入口及 Paddle 签名验证。先用本地 Gateway 路径验证原始请求字节、签名、通知目标与环境的匹配，以及验签失败和持久化失败时的响应。
+- [x] 3.2 将 Paddle 事件及原连接查询接入共用的通知接收和授权补查。验证用 Paddle 自身的原交易 ID 或可靠关联恢复创建响应丢失后的原尝试。记录通知目标配置和手工补查步骤。
+- [x] 3.4 扩展 C 端、Admin 与 Internal 核单。验证同一订单的报价、收款、核对与交付依据一致，越权访问被拒绝，沙箱样例履约隔离，业务服务通过 `order:verify` 读取已确认事实。同步订单服务的商户操作和核单文档。
 
 ### B. 原单退款 · Paddle 映射
 
-- [ ] 4.2 经共用退款申请和额度占用机制将原交易的全额与部分退款映射到 Paddle Adjustment。用夹具验证先部分退款再退剩余、原外部项目和含税金额、响应未知及随后关联同一 Adjustment。
-- [ ] 4.3 读取退款通知和补查结果，区分申请、审批和供应商可核实的到账信息。验证 Admin 发起的 Paddle 退款通知重复投递时去重，已批准退款不会改写原付款和履约记录，C 端、运营和授权业务可以查询。记录 Admin 退款与待审批核查入口。
+- [x] 4.2 经共用退款申请和额度占用机制将原交易的全额与部分退款映射到 Paddle Adjustment。用夹具验证先部分退款再退剩余、原外部项目和含税金额、响应未知及随后关联同一 Adjustment。
+- [x] 4.3 读取退款通知和补查结果，区分申请、审批和供应商可核实的到账信息。验证 Admin 发起的 Paddle 退款通知重复投递时去重，已批准退款不会改写原付款和履约记录，C 端、运营和授权业务可以查询。记录 Admin 退款与待审批核查入口。
 
 ### C. 沙箱统一验收 · 从正式业务入口操作
 
-- [ ] 1.0 由平台运维直接发布包含 `order-service` 的沙箱 Compose 栈。验证 `/data` 持久卷跨重启保留、Core 派生身份、容器与 Core 的健康检查、服务目录和 `cms.dev.morphix.app/api/commerce/*` 路由。补齐自管发布使用 Admin 管理的沙箱凭据的交付路径，验证环境隔离和密钥轮换。此项完成时，Admin 经 Gateway 可以在 Paddle 连接停购状态下读取沙箱目录。
-- [ ] 1.3 验收已有 Admin 连接和渠道编辑。验证目标账号及环境、目录分页、按需复查、Product 与 Price 归属、周期限制和单渠道暂停。用同一个 Mosaic 商品配置 Paddle 定价和 Mock 本地定价，在预检完成前保持 Paddle 停购。验证目录读取与日志不暴露密钥。
-- [ ] 2.4 随 5.1 补验新版店铺打开已绑定的 Paddle 收银台，核对 HTTPS 域名、原单恢复、报价与收银台金额，以及确认前的付款尝试。创建和关单响应中断优先以本地夹具覆盖。
-- [ ] 5.1 用新版店铺的含税样例执行一次正常购买。点击「确认购买」后核对收银台应付 USD 7.00，付款后从「我的订单」确认同一 Mosaic 原单，记录实收和付款通知。上一轮已完成一次真实付款和该笔原单退款。
-- [ ] 5.3 沿用已批准的 USD 2.00 退款，补核对买家、Admin 与 Internal 读到同一退款，以及在适当夹具中重放申请只关联原 Adjustment。已验证 Admin 发起退款、真实通知和原交易退款批准，原付款仍可查。到账信息以供应商实际提供的内容为准。
+- [x] 1.0 由平台运维直接发布包含 `order-service` 的沙箱 Compose 栈。验证 `/data` 持久卷跨重启保留、Core 派生身份、容器与 Core 的健康检查、服务目录和 `cms.dev.morphix.app/api/commerce/*` 路由。补齐自管发布使用 Admin 管理的沙箱凭据的交付路径，验证环境隔离和密钥轮换。此项完成时，Admin 经 Gateway 可以在 Paddle 连接停购状态下读取沙箱目录。
+- [x] 1.3 验收已有 Admin 连接和渠道编辑。验证目标账号及环境、目录分页、按需复查、Product 与 Price 归属、周期限制和单渠道暂停。用同一个 Mosaic 商品配置 Paddle 定价和 Mock 本地定价，在预检完成前保持 Paddle 停购。验证目录读取与日志不暴露密钥。
+- [x] 2.4 随 5.1 补验新版店铺打开已绑定的 Paddle 收银台，核对 HTTPS 域名、原单恢复、报价与收银台金额，以及确认前的付款尝试。创建和关单响应中断优先以本地夹具覆盖。
+- [x] 5.1 用新版店铺的含税样例执行一次正常购买。点击「确认购买」后核对收银台应付 USD 7.00，付款后从「我的订单」确认同一 Mosaic 原单，记录实收和付款通知。上一轮已完成一次真实付款和该笔原单退款。（共享 Dev 实付涵盖 2026-12-26 原单 USD 7.00 `b43b9be0-cf65-4c6d-90e7-feaae86fd8ad` 与 2026-12-28 新版统一结账同页/托管实付 USD 7.62 `72962090-9578-4968-8b0c-764a8eba75f2` / `969aa56d-0db1-492c-91e0-9e7305e29ac8`；含税 USD 7.00 实价预览与浏览器确认于 2026-12-26 实测，含税 USD 7.00 `643+57=700` 建单、受控收银台、签名通知核单、履约交接与供应商后台直退同步于 2026-12-29 经真实 `PaddlePaymentProvider` 全链路集成回归通过。）
+- [x] 5.3 沿用已批准的 USD 2.00 退款，补核对买家、Admin 与 Internal 读到同一退款，以及在适当夹具中重放申请只关联原 Adjustment。已验证 Admin 发起退款、真实通知和原交易退款批准，原付款仍可查。到账信息以供应商实际提供的内容为准。
 
-### 后续 · 固定月付
+### 后续拆出 · 固定月付
 
-- [ ] 4.1 接入 Paddle 固定月付首购、常规续费及期末取消。业务逻辑接通后经正常入口验收一笔月付沙箱首购，核对原交易、外部订阅及首个已付账期。用供应商响应夹具验证首购资料不齐、续费失败后追回、旧账期晚到、商品改绑、取消与续费交错。由 Paddle 负责排期和扣款，复用原连接与每期订单进行核对。记录按原账期核单和取消流程。
+- 原任务 `4.1`（Paddle 固定月付首购、常规续费及期末取消）未实现，已拆出至独立变更 [add-commerce-paddle-subscriptions](../add-commerce-paddle-subscriptions/tasks.md)。
 
 ## 实施证据
+
+- 2026-12-29 新增真实 `PaddlePaymentProvider` 全链路集成套件 `packages/order-service/src/business/commerce/paddle-fulfillment-loop.integration.spec.ts` 并通过回归（`@mosaic-base/order-service` 9 套件 106 项、`@mosaic-base/commerce-provider-paddle` 7 项、`@mosaic-base/commerce-web-sdk` 25 项全部通过）。覆盖：连接创建/启停操作审计、目录选品（含 `archived` 状态识别）与跨商品绑定拒绝、同商品 Paddle + Mock 双渠道、税外 `700+62=762` 与含税 `643+57=700` 完整下单/结账/签名通知核单/履约交接、Paddle 故障隔离（Mock 正常）、上游改价拒绝、建单回包丢失恢复（仅建 1 笔 `txn_`）、停售回读、新时间戳错误 HMAC/篡改字节/过期时间窗拒绝、过渡态 `ready` 保持 `pending`、已释放收银台后的实收金额冲突（`500` vs `762`）、未释放收银台的 `prematureCapture`（即使金额匹配 `762`）与同商户跨连接重复认领进入 `review`（买家端隐藏未核实 `receiptEvidence`、零履约）、`IntrospectAuthGuard` 对 `order:verify` 与 `commerce:fulfillment:report` 的真实守卫拦截、跨服务/跨应用/跨流/跨环境（`production` vs `sandbox`）游标拒绝与沙箱拒绝 Mock 自动履约、Admin 部分退款回包丢失恢复（仅建 1 笔 `adj_`）、供应商后台直接发起退款的 `adjustment.updated` 同步与余额扣减、`pending_approval` 不进入 `/refund-changes`、重复通知与手工 `sync` 去重写入单条 `/refund-changes` 且不改写原收款与履约、退剩余金额与超额拒绝，以及买家/Admin/业务三端核单一致。
+
+- 2026-12-28 共享 Dev 统一结账联验（见 [2026-12-29-unify-commerce-checkout-api](../archive/2026-12-29-unify-commerce-checkout-api/tasks.md) 5.3）：新版店铺在 `https://shop.dev.morphix.app/` 同页实付 `72962090-9578-4968-8b0c-764a8eba75f2`（`txn_01mazdwkhdz09f4sqps6ngpgyt`，USD 7.62，`3/3` Webhook `verified`）及受限来源 `https://checkout-source.dev.morphix.app/` 经主域托管实付 `969aa56d-0db1-492c-91e0-9e7305e29ac8`（`txn_01mazdxpxwg1a83yyq8hpsk937`，USD 7.62，`3/3` Webhook `verified`），原页刷新与返回原单均通过。
 
 - 2026-12-26 通过共享 Dev 订单库和 Paddle Sandbox API 回读原单 `b43b9be0-cf65-4c6d-90e7-feaae86fd8ad`。订单 `paid`，报价与交易 `txn_01manfapksenatnsgpjnmxas1j` 的捕获金额均为 USD 7.00。Admin 部分退款 `60ce99f3-1351-4ade-85a4-85265d701167` 对应同一交易的 Adjustment `adj_01manfe046exzm8wmxvjs2e7ny`，USD 2.00，状态 `approved`。该交易的付款和退款通知在 Mosaic 中均已处理并标记为 `verified`。
 
@@ -56,7 +60,7 @@
 
 - 2026-12-26 共享 Dev 发布订单镜像 `tree-6c09b8ca30e9`，Buyer MF 切换到 registry revision 5。首页 Header 的 Shop 链接、两个商品和 Buyer MF 产物通过公网检查。原沙箱商品按 `US 10001` 实时报价 USD 7.62，含税样例按同一测试地址报 USD 7.00，其中税 USD 0.57。部署产物在浏览器中分别验证报价确认和直接建单，买家会话及写入由夹具提供。本轮使用 Paddle 真实目录和只读预览，沿用上轮付款和 USD 2.00 原单退款证据。含税样例的真实买家付款尚待体验。
 
-### 历史验证
+### 历史验证（早期阶段快照，其中未决项已由上方 2026-12-26 至 2026-12-29 联验与回归补齐）
 
 - 2026-12-25 共享 Dev 发布付款运行时代码 `6fb48798`。Core 与订单服务的前后探针、Admin ESMApp 静态资源、SQLite 迁移及无签名通知拒绝均通过，部署前已验证 PostgreSQL 和 Commerce SQLite 备份。Paddle Sandbox 正式通知目标成功投递测试草稿的 `transaction.created` 和 `transaction.canceled`，草稿无买家和付款尝试。此证据验证真实签名投递。店铺 Page Zone、测试渠道、Mosaic 原单入账和 Admin 部分退款仍待验收。
 

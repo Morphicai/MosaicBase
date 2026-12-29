@@ -333,7 +333,7 @@ export class CommerceAdminController {
     @Perm("order-service:provider:write")
     async createConnection(@Param("appKey") appKey: string, @Body() input: CreateConnectionDto, @Req() request: CommerceRequest) {
         await this.access.admin(appKey, request);
-        return ResultData.ok(await this.channels.createConnection(appKey, input));
+        return ResultData.ok(await this.channels.createConnection(appKey, input, String(request.user!.id)));
     }
 
     @Patch("apps/:appKey/provider-connections/:connectionId")
@@ -341,7 +341,7 @@ export class CommerceAdminController {
     async updateConnection(@Param("appKey") appKey: string, @Param("connectionId") id: string,
         @Body() input: UpdateConnectionDto, @Req() request: CommerceRequest) {
         await this.access.admin(appKey, request);
-        return ResultData.ok(await this.channels.setSalesEnabled(appKey, id, input.salesEnabled));
+        return ResultData.ok(await this.channels.setSalesEnabled(appKey, id, input.salesEnabled, String(request.user!.id)));
     }
 
     @Put("apps/:appKey/provider-connections/:connectionId/execution-origins")

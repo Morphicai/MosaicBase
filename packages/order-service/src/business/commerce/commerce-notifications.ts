@@ -61,12 +61,26 @@ export class CommerceNotifications implements OnModuleInit, OnModuleDestroy {
             await this.record(appKey, connectionId, { eventId: event.event_id, connection: source,
                 kind: "payment", paymentId: binding.attemptId, externalRef });
         }
-        if (event.event_type === "adjustment.updated" && event.data?.action === "refund" && typeof event.data.reason === "string") {
-            const refundId = /^\[Mosaic refund ([a-f0-9-]+)\] /.exec(event.data.reason)?.[1];
+        if (event.event_type === "adjustment.updated" && event.data?.action === "refund") {
             const externalRef = event.data.id;
-            if (!refundId || !eventId.test(refundId) || !externalRef || !/^adj_[a-z0-9]{26}$/.test(externalRef)) return;
-            await this.record(appKey, connectionId, { eventId: event.event_id, connection: source,
-                kind: "refund", refundId, externalRef });
+            if (!externalRef || !/^adj_[a-z0-9]{26}$/.test(externalRef)) return;
+            const refundId = typeof event.data.reason === "string"
+                ? /^\[Mosaic refund ([a-f0-9-]+)\] /.exec(event.data.reason)?.[1]
+                : undefined;
+            if (refundId && eventId.test(refundId)) {
+                await this.record(appKey, connectionId, { eventId: event.event_id, connection: source,
+                    kind: "refund", refundId, externalRef });
+                return;
+            }
+            const externalTxnId = event.data.transaction_id;
+            if (!externalTxnId || !/^txn_[a-z0-9]{26}$/.test(externalTxnId)) return;
+            const payment = await this.db.read(manager => manager.findOne(CommercePayment, {
+                appKey, externalRef: externalTxnId, status: "succeeded",
+            }));
+            if (!payment) return;
+            await this.record(appKey, connectionId, {
+                eventId: event.event_id, orderNo: payment.orderNo, kind: "refund", paymentId: payment.paymentId, externalRef,
+            });
         }
     }
 
@@ -190,7 +204,11 @@ export class CommerceNotifications implements OnModuleInit, OnModuleDestroy {
         try {
             if ("connection" in notification) ({ outcome, orderNo } = await this.processProvider(notification));
             else {
-                const scope = { connectionId, paymentId: notification.paymentId };
+                const scope = {
+                    connectionId,
+                    paymentId: notification.paymentId,
+                    ...(notification.externalRef ? { externalRef: notification.externalRef } : {}),
+                };
                 orderNo = notification.orderNo;
                 if (notification.kind === "payment") outcome = await this.payments.reconcile(appKey, orderNo, scope);
                 else {

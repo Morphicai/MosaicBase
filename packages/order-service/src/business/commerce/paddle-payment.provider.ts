@@ -25,6 +25,7 @@ export class PaddlePaymentProvider implements PaymentProvider {
     readonly refunds: NonNullable<PaymentProvider["refunds"]> = {
         request: request => this.call(() => this.paddle.requestRefund(request)),
         query: request => this.call(() => this.paddle.lookupRefund(request)),
+        list: (connection, externalTransactionId) => this.call(() => this.paddle.listRefunds(connection, externalTransactionId)),
     };
     private readonly accounts = new Map<string, PaddleDeploymentConnection>();
     private readonly paddle: PaddleCatalog;

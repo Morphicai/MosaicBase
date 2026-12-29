@@ -112,8 +112,19 @@ export class CommerceRefundsService {
         for (const refund of work.refunds) {
             if (!refund.requestId) continue;
             const result = await work.provider.query(this.refundRequest(work.original, refund));
-            if (scope?.externalRef && result?.externalRefundId !== scope.externalRef) throw new ServiceUnavailableException("Provider refund is not yet verified");
+            if (scope?.refundId && scope.externalRef && result?.externalRefundId !== scope.externalRef) {
+                throw new ServiceUnavailableException("Provider refund is not yet verified");
+            }
             if (result) await this.recordVerified(appKey, refund.connectionId, orderNo, result, refund.refundId);
+        }
+        if (!scope?.refundId && work.provider.list) {
+            const listed = await work.provider.list(work.original.connection, work.original.payment.externalRef!);
+            if (scope?.externalRef && !listed.some(item => item.externalRefundId === scope.externalRef)) {
+                throw new ServiceUnavailableException("Provider refund is not yet verified");
+            }
+            for (const item of listed) {
+                await this.recordVerified(appKey, work.original.connection.connectionId, orderNo, item);
+            }
         }
     }
 
@@ -142,7 +153,14 @@ export class CommerceRefundsService {
                 (application?.externalRefundId && application.externalRefundId !== evidence.externalRefundId)) {
                 throw new ConflictException("Refund does not match its original application");
             }
-            const existing = linked ?? application;
+            const hinted = !refundId && !linked && evidence.refundId
+                ? await manager.findOne(CommerceRefund, { refundId: evidence.refundId, connectionId, orderNo })
+                : undefined;
+            const matchedHint = hinted && !hinted.externalRefundId &&
+                hinted.amountMinor === evidence.amountMinor && hinted.currency === evidence.currency
+                ? hinted
+                : undefined;
+            const existing = linked ?? application ?? matchedHint;
             if (existing && (existing.orderNo !== orderNo || existing.currency !== evidence.currency ||
                 existing.amountMinor !== evidence.amountMinor)) {
                 throw new ConflictException("Refund evidence conflicts with the original refund");

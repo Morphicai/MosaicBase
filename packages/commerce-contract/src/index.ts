@@ -527,6 +527,7 @@ export interface RefundEvidence extends Money {
     externalTransactionId: string;
     externalRefundId: string;
     status: "pending_approval" | "approved" | "rejected";
+    refundId?: string;
 }
 
 export interface ProviderNotification {
@@ -534,6 +535,7 @@ export interface ProviderNotification {
     orderNo: string;
     kind: "payment" | "refund";
     paymentId: string;
+    externalRef?: string;
 }
 
 export type ProviderEvent = {
@@ -617,6 +619,7 @@ export interface PaymentProvider {
         readonly idempotentRequest?: boolean;
         request(request: RefundRequest): Promise<RefundEvidence>;
         query(request: RefundRequest): Promise<RefundEvidence | null>;
+        list?(connection: ConnectionRef, externalTransactionId: string): Promise<RefundEvidence[]>;
     };
     verifyNotification?(connection: ConnectionRef, rawBody: Uint8Array, signature: string): ProviderNotification | null;
     isAvailable(): boolean;

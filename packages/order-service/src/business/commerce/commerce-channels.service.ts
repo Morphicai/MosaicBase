@@ -147,7 +147,7 @@ export class CommerceChannelsService {
         return this.providers.candidates();
     }
 
-    async createConnection(appKey: string, input: CreateConnectionDto) {
+    async createConnection(appKey: string, input: CreateConnectionDto, actor = "system") {
         const executionOrigins = input.executionOrigins !== undefined ? normalizeExecutionOrigins(input.executionOrigins) : null;
         const checkoutOrigin = input.checkoutOrigin ?? executionOrigins?.[0]?.origin ?? null;
         const connection: CommerceProviderConnection = { ...input, appKey, accountLabel: input.accountLabel.trim(),
@@ -173,7 +173,26 @@ export class CommerceChannelsService {
         }
         if (connection.salesEnabled) await this.validateSales(connection);
         try {
-            await this.db.transaction(manager => manager.insert(CommerceProviderConnection, connection));
+            await this.db.transaction(async manager => {
+                await manager.insert(CommerceProviderConnection, connection);
+                await manager.insert(CommerceAppAudit, {
+                    id: randomUUID(),
+                    appKey,
+                    actor,
+                    createdAt: new Date().toISOString(),
+                    configuration: {
+                        action: "connection_created",
+                        connectionId: connection.connectionId,
+                        providerCode: connection.providerCode,
+                        mode: connection.mode,
+                        accountId: connection.accountId,
+                        checkoutOrigin: connection.checkoutOrigin,
+                        executionOrigins: connection.executionOrigins,
+                        salesEnabled: connection.salesEnabled,
+                        salesRevision: connection.salesRevision,
+                    } as unknown as CommerceAppRecord,
+                });
+            });
         } catch (error) {
             if (isUniqueViolation(error)) throw new ConflictException("Payment connection already exists");
             throw error;
@@ -181,21 +200,57 @@ export class CommerceChannelsService {
         return connection;
     }
 
-    async setSalesEnabled(appKey: string, connectionId: string, salesEnabled: boolean) {
+    async setSalesEnabled(appKey: string, connectionId: string, salesEnabled: boolean, actor = "system") {
         const key = { appKey, connectionId };
         const connection = await this.db.transaction(async manager => {
             await manager.update(CommerceProviderConnection, key, {
                 salesRevision: () => "sales_revision + 1",
                 ...(!salesEnabled ? { salesEnabled: false } : {}),
             });
-            return requireConnection(manager, appKey, connectionId);
+            const current = await requireConnection(manager, appKey, connectionId);
+            if (!salesEnabled) {
+                await manager.insert(CommerceAppAudit, {
+                    id: randomUUID(),
+                    appKey,
+                    actor,
+                    createdAt: new Date().toISOString(),
+                    configuration: {
+                        action: "connection_sales_disabled",
+                        connectionId,
+                        providerCode: current.providerCode,
+                        mode: current.mode,
+                        salesEnabled: false,
+                        salesRevision: current.salesRevision,
+                    } as unknown as CommerceAppRecord,
+                });
+            }
+            return current;
         });
         if (!salesEnabled) return connection;
 
         const salesCheck = await this.checkSales(connection);
         const salesRevision = connection.salesRevision + 1;
-        const update = await this.db.transaction(manager => manager.update(CommerceProviderConnection,
-            { ...key, salesRevision: connection.salesRevision }, { salesRevision, salesCheck, salesEnabled: salesCheck.passed }));
+        const update = await this.db.transaction(async manager => {
+            const res = await manager.update(CommerceProviderConnection,
+                { ...key, salesRevision: connection.salesRevision }, { salesRevision, salesCheck, salesEnabled: salesCheck.passed });
+            if (res.affected) {
+                await manager.insert(CommerceAppAudit, {
+                    id: randomUUID(),
+                    appKey,
+                    actor,
+                    createdAt: new Date().toISOString(),
+                    configuration: {
+                        action: salesCheck.passed ? "connection_sales_enabled" : "connection_sales_check_failed",
+                        connectionId,
+                        providerCode: connection.providerCode,
+                        mode: connection.mode,
+                        salesEnabled: salesCheck.passed,
+                        salesRevision,
+                    } as unknown as CommerceAppRecord,
+                });
+            }
+            return res;
+        });
         if (!update.affected) throw new ConflictException("A newer sales command superseded this check. Refresh and retry");
         if (!salesCheck.passed) throw new ConflictException("Connection readiness checks failed");
         return { ...connection, salesEnabled, salesCheck, salesRevision };

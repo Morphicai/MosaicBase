@@ -326,4 +326,4 @@ Node MF 与订单服务共享进程权限，Browser MF 与买家页面共享宿�
 
 1. **在本地 Compose 部署独立 Mock。** 保留 Commerce 三类路由，为 Mock 分配独立服务地址及持久卷。Mock 实现手动和自动付款、交易查询、模拟事件和退款，发布 Node 和 Browser 目标。通过 Services 登记并激活发行，核对 Node 授权、Browser 制品和结账入口，验证跨应用、跨连接和未经授权的请求会被拒绝。
 2. **用正常业务入口验收。** 通过 Commerce Admin 配置供应商连接、渠道和商品。从店铺验证改价与渠道不可用、手动付款与自动付款。买家关页后，经统一事件入口和原交易补查完成同一笔入账。通过 Internal 核单并读取唯一履约交接，再从 Admin 发起原单退款。验收通知重复或提前到达、源服务超时后恢复，以及关闭收银台和取消付款的不同结果。
-3. **验证发行切换、停购和恢复。** 使用另一个兼容 Mock 发行，记录 Node 重启与 Browser 新文档的生效版本。先停售并查询存量付款、订阅和退款，再验证新单结账及回滚后的旧单查证。完成后再制定 Paddle 的契约映射和沙箱验收。 [Paddle 后续实施](../../openspec/changes/add-commerce-paddle-checkout/tasks.md)
+3. **验证发行切换、停购和恢复。** 使用另一个兼容 Mock 发行，记录 Node 重启与 Browser 新文档的生效版本。先停售并查询存量付款、订阅和退款，再验证新单结账及回滚后的旧单查证。完成后再制定 Paddle 的契约映射和沙箱验收。 [Paddle 一次性归档](../../openspec/changes/archive/2026-12-29-add-commerce-paddle-checkout/tasks.md) · [Paddle 订阅后续](../../openspec/changes/add-commerce-paddle-subscriptions/tasks.md)
