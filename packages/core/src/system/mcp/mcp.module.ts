@@ -25,6 +25,8 @@ import { PermModule } from "../perm/perm.module";
 import { RepositoryManagementMcpService } from "./repository-management-mcp.service";
 import { ClientAuthModule } from "../client-auth/client-auth.module";
 import { AuthSetupMcpService } from "./auth-setup-mcp.service";
+import { ServiceOpsModule } from "../service-ops/service-ops.module";
+import { ServiceGovernanceMcpService } from "./service-governance-mcp.service";
 import { RepositoryManagementCommandEntity } from "../deploy/repositories/repository-management.entity";
 
 /**
@@ -35,9 +37,9 @@ import { RepositoryManagementCommandEntity } from "../deploy/repositories/reposi
  * 审计：每次 tools/call 记录审计日志（字段白名单 + 脱敏）。
  */
 @Module({
-    imports: [TypeOrmModule.forFeature([RepositoryManagementCommandEntity, AuthProviderIntegrationEntity, AuthRealmEntity, AuthIdentityDomainEntity]), ConfigModule, OAuthModule, ManagedContentModule, OperationLogModule, AuthModule, ArticleModule, CategoryModule, SiteModule, SiteMenuModule, DeployModule, PermModule, ClientAuthModule],
+    imports: [TypeOrmModule.forFeature([RepositoryManagementCommandEntity, AuthProviderIntegrationEntity, AuthRealmEntity, AuthIdentityDomainEntity]), ConfigModule, OAuthModule, ManagedContentModule, OperationLogModule, AuthModule, ArticleModule, CategoryModule, SiteModule, SiteMenuModule, DeployModule, PermModule, ClientAuthModule, ServiceOpsModule],
     controllers: [McpController],
-    providers: [McpService, McpToolsRegistry, McpAuditService, BuiltInContentService, McpSkillService, ApplicationLifecycleMcpService, DeploymentOnboardingMcpService, RepositoryManagementMcpService, AuthSetupMcpService],
+    providers: [McpService, McpToolsRegistry, McpAuditService, BuiltInContentService, McpSkillService, ApplicationLifecycleMcpService, DeploymentOnboardingMcpService, RepositoryManagementMcpService, AuthSetupMcpService, ServiceGovernanceMcpService],
     exports: [McpService, McpToolsRegistry],
 })
 export class McpModule {}

@@ -1,8 +1,9 @@
-import { GRANT_CODES } from "../service-ops/service-trust.constants";
+import { GRANT_CODES, SERVICE_TRUST_LEVELS } from "../service-ops/service-trust.constants";
 import { Injectable } from "@nestjs/common";
 import { REPOSITORY_ONBOARDING_DESCRIPTORS, REPOSITORY_ONBOARDING_FLOW_VERSION } from "@mosaic-base/repository-provider";
 import { OnboardingError } from "../deploy/onboarding/onboarding-flow.service";
-import { AUTH_SETUP_SCOPES, BOOTSTRAP_SCOPES, DEPLOY_APPROVAL_SCOPE, DEPLOY_SCOPES } from "../oauth/oauth.service";
+import { AUTH_SETUP_SCOPES, BOOTSTRAP_SCOPES, DEPLOY_APPROVAL_SCOPE, DEPLOY_SCOPES, SERVICE_ADMIN_SCOPE, SERVICE_SCOPES } from "../oauth/oauth.service";
+import { portalCapabilities, portalPublicApiMethods } from "../service-ops/portal-domain-routing";
 import { COOLIFY_TARGET_DRIVER_DESCRIPTOR } from "../deploy/drivers/coolify-descriptor";
 import {
     assertContentContract, ContentModelDefinitionSchema, ContentModelKeySchema, ContentRecordKeySchema,
@@ -13,7 +14,7 @@ import { CONTENT_COMMAND_ID_SCHEMA } from "./content-provider.registry";
 export interface McpTool {
     name: string;
     /** Execution domain selects the shared business services for this tool. */
-    domain: "cms" | "deployment" | "setup" | "auth";
+    domain: "cms" | "deployment" | "setup" | "auth" | "service";
     requiredScope?: string;
     requiredAnyScopes?: string[];
     description: string;
@@ -58,6 +59,58 @@ const approvalRelease = { ...runtimeInput, deploymentId };
 const approvalScopeFields = Object.keys(runtimeInput);
 const approvalReleaseFields = Object.keys(approvalRelease);
 const [authRead, authWrite] = AUTH_SETUP_SCOPES;
+const [serviceRead, serviceWrite] = SERVICE_SCOPES;
+const serviceKey = { type: "string", pattern: "^[a-z][a-z0-9-]{0,49}$" } as const;
+const serviceId = { type: "integer", minimum: 1, maximum: 2147483646 } as const;
+const serviceRevision = { type: "integer", minimum: 0, maximum: 2147483646 } as const;
+const portalVersion = { type: "integer", minimum: 0, maximum: 2147483646 } as const;
+const portalOrigin = { type: "string", minLength: 8, maxLength: 260, pattern: "^https?://[^\\s/?#@]+/?$" } as const;
+const portalMountSchema = schema({
+    kind: { type: "string", enum: ["page", "asset"] },
+    path: { type: "string", minLength: 1, maxLength: 200 },
+    zoneKey: serviceKey,
+    targetPrefix: { type: "string", minLength: 1, maxLength: 200 },
+    preservePath: { type: "boolean" },
+    companion: { type: "boolean" },
+    exact: { type: "boolean" },
+    preferred: { type: "boolean" },
+    enabled: { type: "boolean" },
+    pattern: { type: "string", minLength: 1, maxLength: 220 },
+    contract: { type: "string", minLength: 1, maxLength: 128 },
+}, ["kind", "path", "zoneKey"]);
+const portalAliasSchema = schema({
+    path: { type: "string", minLength: 1, maxLength: 200 },
+    exact: { type: "boolean" },
+    origin: portalOrigin,
+    destination: { type: "string", minLength: 1, maxLength: 200 },
+    query: { type: "array", maxItems: 50, items: { type: "string", minLength: 1, maxLength: 50 } },
+    permanent: { type: "boolean" },
+}, ["path", "origin", "destination"]);
+const portalPublicApiSchema = schema({
+    scope: serviceKey,
+    path: { type: "string", minLength: 1, maxLength: 200 },
+    methods: { type: "array", minItems: 1, maxItems: portalPublicApiMethods.length, uniqueItems: true, items: { type: "string", enum: [...portalPublicApiMethods] } },
+}, ["scope", "path", "methods"]);
+const portalProtocolDelegationSchema = schema({
+    method: { type: "string", enum: ["GET"] },
+    path: { type: "string", enum: ["/oauth/consent"] },
+    zoneKey: serviceKey,
+    targetPath: { type: "string", minLength: 1, maxLength: 200 },
+    contract: { type: "string", minLength: 1, maxLength: 128 },
+}, ["method", "path", "zoneKey"]);
+const portalConfigurationSchema = schema({
+    origin: portalOrigin,
+    enabled: { type: "boolean" },
+    capabilities: { type: "array", maxItems: portalCapabilities.length, uniqueItems: true, items: { type: "string", enum: [...portalCapabilities] } },
+    sharedSiteAssets: { type: "boolean" },
+    defaultApp: { oneOf: [{ type: "null" }, portalMountSchema] },
+    mounts: { type: "array", maxItems: 50, items: portalMountSchema },
+    aliases: { type: "array", maxItems: 50, items: portalAliasSchema },
+    protectedPaths: { type: "array", maxItems: 50, items: { type: "string", minLength: 1, maxLength: 200 } },
+    publicReads: { type: "array", maxItems: 50, items: { type: "string", minLength: 1, maxLength: 200 } },
+    publicApis: { type: "array", maxItems: 50, items: portalPublicApiSchema },
+    protocolDelegations: { type: "array", maxItems: 50, items: portalProtocolDelegationSchema },
+}, ["origin", "defaultApp"]);
 const authKey = { type: "string", pattern: "^[a-z][a-z0-9-]{0,63}$" };
 const authDisplayName = { type: "string", minLength: 1, maxLength: 100, pattern: "\\S" };
 const approvalRevision = { type: "integer", minimum: 1, maximum: 2147483646 };
@@ -239,6 +292,78 @@ export class McpToolsRegistry {
         { name: "deploy_start_application", domain: "deployment", requiredScope: deployWrite, description: "启动精确匹配的已有应用实例，不创建部署。", inputSchema: schema(runtimeInput, ["appId", "envName", "targetId"]) },
         { name: "deploy_stop_application", domain: "deployment", requiredScope: deployWrite, description: "停止精确匹配的已有应用实例，不删除路由或授权。", inputSchema: schema(runtimeInput, ["appId", "envName", "targetId"]) },
         { name: "deploy_restart_application", domain: "deployment", requiredScope: deployWrite, description: "重启精确匹配的已有应用实例，不触发重新部署。", inputSchema: schema(runtimeInput, ["appId", "envName", "targetId"]) },
+        { name: "service_list", domain: "service", requiredAnyScopes: [serviceRead, serviceWrite], description: "列出已登记服务及其配置版本、可见性和安装观测状态。", inputSchema: schema({}) },
+        { name: "service_list_applications", domain: "service", requiredAnyScopes: [serviceRead, serviceWrite], description: "列出已登记应用声明的候选摘要、运行时状态和审批基线。", inputSchema: schema({}) },
+        { name: "service_get_application", domain: "service", requiredAnyScopes: [serviceRead, serviceWrite], description: "读取单个已登记应用声明的状态、候选指纹与 ESMApp 审批情况。", inputSchema: schema({ key: serviceKey }, ["key"]) },
+        { name: "service_upsert_manual", domain: "service", requiredScope: serviceWrite, description: "创建或更新手动登记服务条目（支持 zone mapped-only）；禁止通过此工具设置同源 Admin ESMApp。", inputSchema: schema({
+            key: serviceKey, expectedRevision: serviceRevision, expectedServiceId: serviceId,
+            name: { type: "string", minLength: 1, maxLength: 100 },
+            baseUrl: { type: "string", minLength: 8, maxLength: 500 },
+            healthPath: { type: "string", maxLength: 200 },
+            metricsPath: { type: "string", maxLength: 200 },
+            toolsPath: { type: "string", maxLength: 200 },
+            enabled: { type: "boolean" },
+            entryType: { type: "string", enum: ["none", "embed", "zone"] },
+            embedUrl: { type: "string", maxLength: 500 },
+            menuTitle: { type: "string", maxLength: 100 },
+            menuIcon: { type: "string", maxLength: 80 },
+            scope: serviceKey,
+            permCode: { oneOf: [{ type: "null" }, { type: "string", maxLength: 120 }] },
+            permCodes: { oneOf: [{ type: "null" }, { type: "array", maxItems: 50, items: { type: "string", minLength: 1, maxLength: 120 } }] },
+            pathPattern: { type: "string", minLength: 1, maxLength: 200 },
+            portalVisibility: { type: "string", enum: ["primary", "mapped-only"] },
+            gatewayTargets: { type: "object", additionalProperties: schema({ serviceKey, basePath: { type: "string", maxLength: 200 } }, ["serviceKey"]) },
+            trustLevel: { type: "string", enum: [...SERVICE_TRUST_LEVELS] },
+            grants: { type: "array", uniqueItems: true, maxItems: GRANT_CODES.length, items: { enum: [...GRANT_CODES] } },
+            parentKey: serviceKey,
+        }, ["key", "expectedRevision", "name", "baseUrl"]) },
+        { name: "service_remove_manual", domain: "service", requiredScope: serviceWrite, description: "按服务 ID 和配置版本删除手动登记的服务条目。", inputSchema: schema({
+            key: serviceKey, expectedServiceId: serviceId, expectedRevision: serviceRevision,
+        }, ["key", "expectedServiceId", "expectedRevision"]) },
+        { name: "service_register_application", domain: "service", requiredScope: serviceWrite, description: "通过内网源站地址发现并登记声明式应用，等待审批后暴露入口。", inputSchema: schema({
+            origin: { type: "string", minLength: 8, maxLength: 500, pattern: "^https?://[^\\s/?#@]+/?$" },
+        }, ["origin"]) },
+        { name: "service_approve_application", domain: "service", requiredScope: serviceWrite, description: "按候选指纹和基线版本批准应用声明与授权；批准同源 Admin ESMApp 需额外具备 platform:service:admin 和超级管理员身份。", inputSchema: schema({
+            key: serviceKey, expectedServiceId: serviceId, expectedRevision: serviceRevision, expectedSourceRevision: approvalRevision,
+            expectedDeploymentAttempt: { oneOf: [{ type: "string", minLength: 1, maxLength: 128 }, { type: "null" }] },
+            expectedFingerprint: manifestDigest,
+            grants: { type: "array", uniqueItems: true, maxItems: GRANT_CODES.length, items: { enum: [...GRANT_CODES] } },
+            esmAppEntries: { type: "array", uniqueItems: true, maxItems: 32, items: { type: "string", minLength: 1, maxLength: 80 } },
+            trustEsmAppCode: { type: "boolean", const: true },
+        }, ["key", "expectedServiceId", "expectedRevision", "expectedSourceRevision", "expectedFingerprint", "grants"]) },
+        { name: "service_set_application_enabled", domain: "service", requiredScope: serviceWrite, description: "按服务 ID 和配置版本启用或停用已登记的声明式应用。", inputSchema: schema({
+            key: serviceKey, expectedServiceId: serviceId, expectedRevision: serviceRevision, enabled: { type: "boolean" },
+        }, ["key", "expectedServiceId", "expectedRevision", "enabled"]) },
+        { name: "service_remove_application", domain: "service", requiredScope: serviceWrite, description: "按基线版本移除已停用的声明式应用登记。", inputSchema: schema({
+            key: serviceKey, expectedServiceId: serviceId, expectedRevision: serviceRevision, expectedSourceRevision: approvalRevision,
+        }, ["key", "expectedServiceId", "expectedRevision", "expectedSourceRevision"]) },
+        { name: "service_revoke_esmapp", domain: "service", requiredScope: SERVICE_ADMIN_SCOPE, description: "仅限超级管理员：撤回声明式应用的同源 Admin ESMApp 执行权限。", inputSchema: schema({
+            key: serviceKey, expectedServiceId: serviceId, expectedRevision: serviceRevision,
+        }, ["key", "expectedServiceId", "expectedRevision"]) },
+        { name: "portal_domain_list", domain: "service", requiredAnyScopes: [serviceRead, serviceWrite], description: "列出当前已生效的 Portal 域名映射、待审挂载申请和主域地址。", inputSchema: schema({}) },
+        { name: "portal_domain_history", domain: "service", requiredAnyScopes: [serviceRead, serviceWrite], description: "按 origin 读取指定映射域的完整发布历史版本。", inputSchema: schema({ origin: portalOrigin }, ["origin"]) },
+        { name: "portal_domain_preview", domain: "service", requiredScope: serviceWrite, description: "校验并预览域名映射配置（不含站点身份），不写入发布历史。", inputSchema: schema({ configuration: portalConfigurationSchema }, ["configuration"]) },
+        { name: "portal_domain_publish", domain: "service", requiredScope: serviceWrite, description: "按 expectedVersion 发布域名映射配置（不含站点身份登记）。", inputSchema: schema({
+            expectedVersion: portalVersion, configuration: portalConfigurationSchema,
+        }, ["expectedVersion", "configuration"]) },
+        { name: "portal_domain_approve_request", domain: "service", requiredScope: serviceWrite, description: "批准指定待审的 Portal 域名挂载申请。", inputSchema: schema({
+            requestId: repositoryId,
+        }, ["requestId"]) },
+        { name: "portal_domain_disable", domain: "service", requiredScope: serviceWrite, description: "按 expectedVersion 停用指定映射域。", inputSchema: schema({
+            origin: portalOrigin, expectedVersion: portalVersion,
+        }, ["origin", "expectedVersion"]) },
+        { name: "portal_domain_rollback", domain: "service", requiredScope: serviceWrite, description: "按 expectedVersion 将指定映射域回滚到历史版本。", inputSchema: schema({
+            origin: portalOrigin, expectedVersion: portalVersion, version: approvalRevision,
+        }, ["origin", "expectedVersion", "version"]) },
+        { name: "portal_domain_set_identity", domain: "service", requiredScope: SERVICE_ADMIN_SCOPE, description: "仅限超级管理员：登记或撤回指定映射域的站点身份（Site Login）。", inputSchema: schema({
+            origin: portalOrigin, expectedVersion: portalVersion,
+            identity: {
+                oneOf: [
+                    { type: "null" },
+                    schema({ realmKey: authKey, applicationKey: authKey, api: { type: "object" } }, ["realmKey", "applicationKey"]),
+                ],
+            },
+        }, ["origin", "expectedVersion", "identity"]) },
     ];
 
     filterByScopes(scopes: string[]): McpTool[] {

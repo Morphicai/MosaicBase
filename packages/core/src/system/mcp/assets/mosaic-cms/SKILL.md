@@ -35,6 +35,9 @@ Skill Resource：`mosaic://skills/mosaic-cms/SKILL.md`。Resource 只读；更�
 | `platform:content-model:activate` | 自定义模型启用/停用 |
 | `platform:site:read` | 内置站点配置与导航菜单读取 |
 | `platform:site:write` | 站点配置更新、导航菜单保存和语言影响预览 |
+| `platform:service:read` | 服务目录、应用声明候选、域名映射与发布历史只读查询 |
+| `platform:service:write` | 手动服务维护、应用声明登记/审批/启停/移除，以及域名映射预览/发布/审批/停用/回滚 |
+| `platform:service:admin` | 仅限超级管理员：映射域站点身份（Site Login）登记/撤回，以及第一方同源 Admin ESMApp 批准/撤回 |
 
 通用工具先按 scopes 判断可用性，再按目标模型检查精确 scope 和当前用户业务权限。站点配置还要求当前用户的 `platform:document:*`；博客要求 `platform:content:*`。工具隐藏不是安全边界。
 
@@ -50,6 +53,15 @@ Skill Resource：`mosaic://skills/mosaic-cms/SKILL.md`。Resource 只读；更�
 4. 验收时可用 `auth_create_client_realm` 创建隔离入口，再用 `auth_set_method_publication` 指定 Realm、命令 ID 和绑定 revision。供应商方式用 `sourceKey` 和 `methodKey`，已有内置用户名密码绑定用 `connectionKey: "username-password"`。启用、暂停及撤销共用这个工具。首次绑定的 revision 为 0。超时先回读；精确重放沿用原命令 ID。
 5. 用明确配置目标 Realm 的官方 Auth SDK 发起登录，回调后读取可信会话。仅在 Supabase 缺少回调白名单时使用其管理后台补齐。
 
+## 服务治理与域名映射
+
+具备 `platform:service:read`、`platform:service:write` 的操作者可通过 `service_*` 与 `portal_domain_*` 工具管理服务目录、应用声明和 Portal 多域名映射。高风险动作单独使用 `platform:service:admin`，并要求每次调用时仍是超级管理员。
+
+- `service_list`、`service_list_applications`、`service_get_application`、`portal_domain_list`、`portal_domain_history`：读取当前基线 ID、revision/version、候选指纹和历史记录。
+- `service_upsert_manual` / `service_remove_manual`：维护手动登记服务（支持 `entryType: "zone"` 与 `portalVisibility: "mapped-only"`），禁止传入 `adminEsmApp`。
+- `service_register_application`、`service_approve_application`、`service_set_application_enabled`、`service_remove_application`：按 `expectedServiceId`、`expectedRevision`、`expectedSourceRevision` 和 `expectedFingerprint` 管理声明式应用。传入 `esmAppEntries` 或 `trustEsmAppCode` 时同时要求 `platform:service:admin` 和超级管理员身份。
+- `portal_domain_preview`、`portal_domain_publish`、`portal_domain_approve_request`、`portal_domain_disable`、`portal_domain_rollback`：按 `expectedVersion` 治理域名映射；`preview` 与 `publish` 不包含 `identity`。
+- `service_revoke_esmapp`、`portal_domain_set_identity`：仅限具备 `platform:service:admin` 的超级管理员调用，用于撤回同源 Admin ESMApp 或登记/撤回站点身份。
 
 ## 自定义模型流程
 

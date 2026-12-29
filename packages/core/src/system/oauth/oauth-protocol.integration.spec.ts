@@ -7,7 +7,7 @@ import { randomUUID } from "node:crypto";
 import { Connection, createConnection } from "typeorm";
 import { OAuthAdapter } from "./oauth.adapter";
 import { OAuthGrantEntity, OAuthModelEntity, OAuthQuotaEntity } from "./oauth.entity";
-import { AUTH_SETUP_SCOPES, CONTENT_SCOPES, DEPLOY_SCOPES, DEPLOY_APPROVAL_SCOPE, BOOTSTRAP_SCOPES, MCP_SCOPES, OAuthService } from "./oauth.service";
+import { AUTH_SETUP_SCOPES, CONTENT_SCOPES, DEPLOY_SCOPES, DEPLOY_APPROVAL_SCOPE, BOOTSTRAP_SCOPES, SERVICE_ADMIN_SCOPE, SERVICE_SCOPES, MCP_SCOPES, OAuthService } from "./oauth.service";
 import { OAuthLoginController } from "./oauth-login.controller";
 import { OAuthController } from "./oauth.controller";
 import { McpService } from "../mcp/mcp.service";
@@ -64,7 +64,7 @@ describe("OAuth protocol integration", () => {
         const interactions = new OAuthLoginController(oauth,
             { verifyToken: async () => ({ id: "1", purpose: "normal" }) } as any,
             { read: async () => ({ authMethod: "password" }) } as any);
-        mcpService = new McpService(new McpToolsRegistry(), { log: async () => undefined } as any, oauth, {} as any, {} as any, {} as any, {} as any, {} as any, {} as any, {} as any);
+        mcpService = new McpService(new McpToolsRegistry(), { log: async () => undefined } as any, oauth, {} as any, {} as any, {} as any, {} as any, {} as any, {} as any, {} as any, {} as any);
         app.use("/mcp", mcpService.bearerMiddleware());
         app.post("/mcp", (_req, res) => { res.status(204).end(); });
         app.use(oauth.protocolMiddleware());
@@ -146,6 +146,9 @@ describe("OAuth protocol integration", () => {
         expect(consentHtml.includes("部署集成和 Portal 应用声明候选")).toBe(requestedScopes.includes(DEPLOY_APPROVAL_SCOPE));
         expect(consentHtml.includes("初始化仓库连接和部署目标（高风险）")).toBe(requestedScopes.includes("platform:deploy:bootstrap"));
         expect(consentHtml.includes("登记基础设施凭据、配置仓库连接，以及创建、探测和启用部署目标")).toBe(requestedScopes.includes("platform:deploy:bootstrap"));
+        expect(consentHtml.includes("读取服务与域名配置")).toBe(requestedScopes.includes("platform:service:read"));
+        expect(consentHtml.includes("管理服务与域名映射")).toBe(requestedScopes.includes("platform:service:write"));
+        expect(consentHtml.includes("管理域名站点身份与同源管理应用（高风险）")).toBe(requestedScopes.includes(SERVICE_ADMIN_SCOPE));
         const accepted = await request(`${consentInteraction}/consent`, { method: "POST", headers: { "content-type": "application/x-www-form-urlencoded" }, body: "decision=accept" });
         expect([accepted.status, "consent submit"]).toEqual([303, "consent submit"]);
         const callback = await request(accepted.headers.get("location")!);
@@ -356,7 +359,8 @@ describe("OAuth protocol integration", () => {
         const body = await response.json();
         for (const scope of MCP_SCOPES) expect(body.scopes_supported).toContain(scope);
         expect(body.scopes_supported).toEqual(expect.arrayContaining([...DEPLOY_SCOPES, ...BOOTSTRAP_SCOPES, ...AUTH_SETUP_SCOPES]));
-        expect(MCP_SCOPES).toHaveLength(12);
+        expect(body.scopes_supported).toEqual(expect.arrayContaining([...SERVICE_SCOPES, SERVICE_ADMIN_SCOPE]));
+        expect(MCP_SCOPES).toHaveLength(15);
         const resource = await request("/.well-known/oauth-protected-resource");
         expect(resource.status).toBe(200);
         expect((await resource.json()).scopes_supported).toEqual(body.scopes_supported.filter((scope: string) => scope !== "openid"));

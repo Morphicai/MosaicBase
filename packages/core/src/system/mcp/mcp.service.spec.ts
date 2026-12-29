@@ -21,7 +21,7 @@ describe("MCP bearer middleware", () => {
         issuer: "https://cms.example.com",
         verifyAccessToken: jest.fn(),
     };
-    const service = new McpService({} as any, {} as any, oauth as any, {} as any, {} as any, {} as any, {} as any, {} as any, {} as any, {} as any);
+    const service = new McpService({} as any, {} as any, oauth as any, {} as any, {} as any, {} as any, {} as any, {} as any, {} as any, {} as any, {} as any);
 
     beforeEach(() => { oauth.verifyAccessToken.mockReset(); });
 
@@ -54,7 +54,7 @@ describe("MCP deployment audit extraction", () => {
         const setup = { execute: jest.fn(async () => ({ state: 'CREDENTIAL_STORED' })) };
         const service = new McpService(new McpToolsRegistry(), { log: jest.fn() } as any, {
             verifyAccessToken: async () => ({ userId: "user-1", credentialVersion: 0, clientId: "client-1", grantId: "grant-1", scopes: ["platform:deploy:bootstrap"] }),
-        } as any, {} as any, {} as any, {} as any, { validateUser: async () => ({ id: "user-1", credentialVersion: 0 }) } as any, lifecycle as any, setup as any, {} as any);
+        } as any, {} as any, {} as any, {} as any, { validateUser: async () => ({ id: "user-1", credentialVersion: 0 }) } as any, lifecycle as any, setup as any, {} as any, {} as any);
         await expect(service.callTool("valid", "deploy_advance_setup", {
             flowId: "123e4567-e89b-42d3-a456-426614174000",
             commandId: "123e4567-e89b-42d3-a456-426614174001",
@@ -74,7 +74,7 @@ describe("MCP deployment audit extraction", () => {
         const lifecycle = { execute: jest.fn(async () => ({ deploymentId: "9", appId: "1", secret })) };
         const service = new McpService(new McpToolsRegistry(), audit as any, {
             verifyAccessToken: async () => ({ userId: "user-1", credentialVersion: 0, clientId: "client-1", grantId: "grant-1", scopes: ["platform:deploy:write"] }),
-        } as any, {} as any, {} as any, {} as any, { validateUser: async () => ({ id: "user-1", credentialVersion: 0 }) } as any, lifecycle as any, {} as any, {} as any);
+        } as any, {} as any, {} as any, {} as any, { validateUser: async () => ({ id: "user-1", credentialVersion: 0 }) } as any, lifecycle as any, {} as any, {} as any, {} as any);
         await service.callTool("valid", "deploy_trigger_deployment", {
             commandId: "123e4567-e89b-42d3-a456-426614174001", appId: "1", envName: "prod", targetId: "2", manifestDigest: "a".repeat(64),
         });
@@ -100,7 +100,7 @@ describe("MCP live authorization for client authentication", () => {
         const service = new McpService(new McpToolsRegistry(), audit as any, {
             verifyAccessToken: async () => ({ userId: "12", credentialVersion: 0, clientId: "client", grantId: "grant", scopes }),
         } as any, {} as any, {} as any, {} as any, { validateUser: async () => ({ id: "12", credentialVersion: 0, type }) } as any,
-        {} as any, {} as any, setup as any);
+        {} as any, {} as any, setup as any, {} as any);
         await expect(service.callTool("valid", "auth_list_setup", {})).rejects.toThrow("insufficient_scope");
         scopes = ["platform:auth:read"];
         await expect(service.callTool("valid", "auth_list_setup", {})).resolves.toEqual({ realms: [] });
@@ -111,6 +111,34 @@ describe("MCP live authorization for client authentication", () => {
         expect(setup.execute).toHaveBeenCalledTimes(1);
         expect(audit.log).toHaveBeenLastCalledWith(expect.objectContaining({
             status: "failed", failureCode: "AUTH_MANAGEMENT_ACCESS_DENIED", auth: expect.objectContaining({ realmKey: "isolated" }),
+        }));
+    });
+});
+
+describe("MCP dispatch and audit extraction for service governance", () => {
+    it("routes service and portal_domain tools through serviceGovernance with redacted audit metadata", async () => {
+        const serviceGovernance = { execute: jest.fn(async () => ({ version: 3, origin: "https://sub.example.test", secret: "canary" })) };
+        const audit = { log: jest.fn(async () => undefined) };
+        let scopes = ["platform:content:read"];
+        const service = new McpService(new McpToolsRegistry(), audit as any, {
+            verifyAccessToken: async () => ({ userId: "1", credentialVersion: 0, clientId: "client", grantId: "grant", scopes }),
+        } as any, {} as any, {} as any, {} as any, { validateUser: async () => ({ id: "1", account: "admin", credentialVersion: 0, type: 0 }) } as any,
+        {} as any, {} as any, {} as any, serviceGovernance as any);
+        await expect(service.callTool("valid", "portal_domain_unknown", {})).rejects.toThrow("insufficient_scope");
+        scopes = ["platform:service:write"];
+        await expect(service.callTool("valid", "portal_domain_publish", {
+            expectedVersion: 2,
+            configuration: { origin: "https://sub.example.test", defaultApp: null },
+        })).resolves.toMatchObject({ version: 3 });
+        expect(serviceGovernance.execute).toHaveBeenCalledWith(
+            "portal_domain_publish",
+            expect.objectContaining({ expectedVersion: 2 }),
+            expect.objectContaining({ id: "1", account: "admin" }),
+            ["platform:service:write"],
+        );
+        expect(audit.log).toHaveBeenLastCalledWith(expect.objectContaining({
+            status: "success",
+            service: { serviceKey: undefined, origin: "https://sub.example.test", requestId: undefined, version: 3, action: "portal_domain_publish" },
         }));
     });
 });

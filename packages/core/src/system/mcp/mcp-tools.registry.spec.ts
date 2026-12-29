@@ -13,15 +13,29 @@ describe("McpToolsRegistry", () => {
     });
 
     describe("工具注册", () => {
-        it("注册 14 个 CMS 工具、34 个部署工具和 5 个认证工具", () => {
-            expect(registry.tools).toHaveLength(53);
-            expect(new Set(registry.tools.map(tool => tool.name)).size).toBe(53);
+        it("注册 14 个 CMS 工具、34 个部署工具、5 个认证工具和 18 个服务治理工具", () => {
+            expect(registry.tools).toHaveLength(71);
+            expect(new Set(registry.tools.map(tool => tool.name)).size).toBe(71);
             expect(registry.tools.filter(tool => tool.domain === "cms")).toHaveLength(14);
             expect(registry.tools.filter(tool => tool.domain === "auth").map(tool => tool.name)).toEqual([
                 "auth_list_setup", "auth_register_source", "auth_probe_source", "auth_create_client_realm", "auth_set_method_publication",
             ]);
             expect(registry.filterByScopes(["platform:auth:read"]).filter(tool => tool.domain === "auth").map(tool => tool.name)).toEqual(["auth_list_setup"]);
             expect(registry.filterByScopes(["platform:auth:write"]).filter(tool => tool.domain === "auth")).toHaveLength(5);
+            expect(registry.tools.filter(tool => tool.domain === "service").map(tool => tool.name)).toEqual([
+                "service_list", "service_list_applications", "service_get_application", "service_upsert_manual",
+                "service_remove_manual", "service_register_application", "service_approve_application",
+                "service_set_application_enabled", "service_remove_application", "service_revoke_esmapp",
+                "portal_domain_list", "portal_domain_history", "portal_domain_preview", "portal_domain_publish",
+                "portal_domain_approve_request", "portal_domain_disable", "portal_domain_rollback", "portal_domain_set_identity",
+            ]);
+            expect(registry.filterByScopes(["platform:service:read"]).filter(tool => tool.domain === "service").map(tool => tool.name)).toEqual([
+                "service_list", "service_list_applications", "service_get_application", "portal_domain_list", "portal_domain_history",
+            ]);
+            expect(registry.filterByScopes(["platform:service:write"]).filter(tool => tool.domain === "service")).toHaveLength(16);
+            expect(registry.filterByScopes(["platform:service:admin"]).filter(tool => tool.domain === "service").map(tool => tool.name)).toEqual([
+                "service_revoke_esmapp", "portal_domain_set_identity",
+            ]);
             expect(registry.tools.filter(tool => tool.domain === "setup").map(tool => tool.name)).toEqual([
                 "deploy_get_setup_catalog", "deploy_start_setup", "deploy_get_setup", "deploy_advance_setup",
                 "deploy_list_repository_connections", "deploy_list_repository_namespaces", "deploy_discover_repositories", "deploy_bind_repository",

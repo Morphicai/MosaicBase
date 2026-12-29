@@ -22,7 +22,9 @@ export const DEPLOY_SCOPES = ["platform:deploy:read", "platform:deploy:write"] a
 export const DEPLOY_APPROVAL_SCOPE = "platform:deploy:approve";
 export const BOOTSTRAP_SCOPES = ["platform:deploy:bootstrap"] as const;
 export const AUTH_SETUP_SCOPES = ["platform:auth:read", "platform:auth:write"] as const;
-export const MCP_SCOPES = [...CONTENT_SCOPES, ...SITE_SCOPES, ...DEPLOY_SCOPES, DEPLOY_APPROVAL_SCOPE, ...BOOTSTRAP_SCOPES, ...AUTH_SETUP_SCOPES] as const;
+export const SERVICE_SCOPES = ["platform:service:read", "platform:service:write"] as const;
+export const SERVICE_ADMIN_SCOPE = "platform:service:admin";
+export const MCP_SCOPES = [...CONTENT_SCOPES, ...SITE_SCOPES, ...DEPLOY_SCOPES, DEPLOY_APPROVAL_SCOPE, ...BOOTSTRAP_SCOPES, ...AUTH_SETUP_SCOPES, ...SERVICE_SCOPES, SERVICE_ADMIN_SCOPE] as const;
 
 export interface OAuthAccessContext {
     userId: string;

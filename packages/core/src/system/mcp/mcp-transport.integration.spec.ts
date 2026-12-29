@@ -29,6 +29,7 @@ describe("MCP Streamable HTTP transport", () => {
     let articleApi: any;
     let lifecycle: any;
     let setup: any;
+    let serviceGovernance: any;
     let previewManifestYaml: string | undefined;
 
     // Reuse the loopback listener while creating a fresh Express app and domain fixture per test.
@@ -77,7 +78,8 @@ describe("MCP Streamable HTTP transport", () => {
             return [];
         }) };
         setup = { execute: jest.fn(async () => { throw new OnboardingError("SETUP_RESOURCE_NOT_FOUND"); }) };
-        const service = new McpService(new McpToolsRegistry(), audit, oauth as any, content, builtIn, new McpSkillService(), { validateUser: async () => ({ id: "1", credentialVersion: 0, perms: currentPerms }) } as any, lifecycle, setup, {} as any);
+        serviceGovernance = { execute: jest.fn(async () => { throw new ConflictException("PORTAL_PATH_CONFLICT: /dup"); }) };
+        const service = new McpService(new McpToolsRegistry(), audit, oauth as any, content, builtIn, new McpSkillService(), { validateUser: async () => ({ id: "1", credentialVersion: 0, perms: currentPerms }) } as any, lifecycle, setup, {} as any, serviceGovernance);
         app = express();
         app.use("/mcp", service.bearerMiddleware());
         app.all("/mcp", (req, res) => void service.handleRequest(req, res));
@@ -509,6 +511,20 @@ describe("MCP Streamable HTTP transport", () => {
             expect((await call(name, {}, "unknown-tool")).error.data.failureCode).toBe("MCP_TOOL_NOT_FOUND");
         expect(audit.log).toHaveBeenCalledWith(expect.objectContaining({ commandId: limitedCommandId, requestId: "bind-limited", failureCode: "SETUP_RATE_LIMITED" }));
         expect(lifecycle.execute).not.toHaveBeenCalled();
+    });
+
+    it("filters service governance tools by scope and normalizes domain conflicts over HTTP", async () => {
+        currentScopes = ["platform:service:read"];
+        const readTools = (await responseBody(await rpc({ jsonrpc: "2.0", id: 80, method: "tools/list", params: {} }))).result.tools.map((tool: any) => tool.name);
+        expect(readTools).toEqual(["service_list", "service_list_applications", "service_get_application", "portal_domain_list", "portal_domain_history"]);
+        const denied = await responseBody(await rpc({ jsonrpc: "2.0", id: 81, method: "tools/call", params: { name: "portal_domain_disable", arguments: { origin: "https://sub.example.test", expectedVersion: 1 } } }));
+        expect(denied.error.data.failureCode).toBe("INSUFFICIENT_SCOPE");
+
+        currentScopes = ["platform:service:write"];
+        const conflict = await responseBody(await rpc({ jsonrpc: "2.0", id: 82, method: "tools/call", params: { name: "portal_domain_publish", arguments: { expectedVersion: 1, configuration: { origin: "https://sub.example.test", defaultApp: null } } } }));
+        expect(conflict.result.isError).toBe(true);
+        expect(conflict.result.structuredContent).toMatchObject({ failureCode: "PORTAL_PATH_CONFLICT", httpStatus: 409 });
+        expect(serviceGovernance.execute).toHaveBeenCalledTimes(1);
     });
 
 });

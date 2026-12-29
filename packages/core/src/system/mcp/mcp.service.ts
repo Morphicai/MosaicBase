@@ -22,6 +22,7 @@ import { builtInModel, unsupportedCapability } from "./content-provider.registry
 import { CMS_SKILL_URI, McpSkillService } from "./mcp-skill.service";
 import { DeploymentOnboardingMcpService } from "./deployment-onboarding-mcp.service";
 import { AuthSetupMcpService } from "./auth-setup-mcp.service";
+import { ServiceGovernanceMcpService } from "./service-governance-mcp.service";
 import { UserType } from "../../shared/enums/user.enum";
 import { ApplicationLifecycleMcpService } from "./application-lifecycle-mcp.service";
 
@@ -39,6 +40,7 @@ export class McpService {
         private readonly lifecycle: ApplicationLifecycleMcpService,
         private readonly setup: DeploymentOnboardingMcpService,
         private readonly authSetup: AuthSetupMcpService,
+        private readonly serviceGovernance: ServiceGovernanceMcpService,
     ) {}
 
     bearerMiddleware(): RequestHandler {
@@ -144,7 +146,9 @@ export class McpService {
         try {
             if (!tool) {
                 const hasDeployScope = payload.scopes.some(scope => scope === "platform:deploy:read" || scope === "platform:deploy:write" || scope === "platform:deploy:approve" || scope === "platform:deploy:bootstrap");
+                const hasServiceScope = payload.scopes.some(scope => scope === "platform:service:read" || scope === "platform:service:write" || scope === "platform:service:admin");
                 if (name.startsWith("deploy_") && !hasDeployScope) throw new Error("insufficient_scope");
+                if ((name.startsWith("service_") || name.startsWith("portal_domain_")) && !hasServiceScope) throw new Error("insufficient_scope");
                 throw new Error("tool_not_found");
             }
             if (!this.tools.allowsScopes(tool, payload.scopes)) throw new Error("insufficient_scope");
@@ -199,6 +203,21 @@ export class McpService {
                         action: typeof auditInput.action === "string" ? auditInput.action : undefined,
                     },
                 }),
+                ...(tool?.domain === "service" && {
+                    service: {
+                        serviceKey: typeof auditInput.key === "string" ? auditInput.key : typeof (result as any)?.key === "string" ? (result as any).key : undefined,
+                        origin: typeof auditInput.origin === "string"
+                            ? auditInput.origin
+                            : typeof (auditInput.configuration as any)?.origin === "string" ? (auditInput.configuration as any).origin : undefined,
+                        requestId: typeof auditInput.requestId === "string" ? auditInput.requestId : undefined,
+                        version: typeof (result as any)?.version === "number"
+                            ? (result as any).version
+                            : typeof auditInput.version === "number"
+                                ? auditInput.version
+                                : typeof auditInput.expectedVersion === "number" ? auditInput.expectedVersion : undefined,
+                        action: name,
+                    },
+                }),
             });
         }
     }
@@ -215,6 +234,7 @@ export class McpService {
             if (user.type !== UserType.SUPER_ADMIN) throw new ForbiddenException("AUTH_MANAGEMENT_ACCESS_DENIED");
             return this.authSetup.execute(name, params, String(user.id), clientId);
         }
+        if (domain === "service") return this.serviceGovernance.execute(name, params, user, scopes);
         if (domain !== "cms") throw new Error("tool_not_found");
         const context = { scopes, user };
         const builtIn = builtInModel(params.modelKey);

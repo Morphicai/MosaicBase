@@ -4,7 +4,7 @@ import { OnboardingError } from "../deploy/onboarding/onboarding-flow.service";
 import { safeManifestIssueField } from "../deploy/manifest/manifest";
 
 export type McpFailureKind = "protocol" | "business" | "internal";
-export type McpFailureDomain = "cms" | "deployment" | "setup" | "auth";
+export type McpFailureDomain = "cms" | "deployment" | "setup" | "auth" | "service";
 
 const SETUP_STATUS: Readonly<Record<string, number>> = {
     MCP_INTERNAL_ERROR: 500,
@@ -78,6 +78,37 @@ const DEPLOYMENT_PERMISSION_CODES = new Set([
 const DEPLOYMENT_UNAVAILABLE_CODES = new Set([
     "REMOTE_UNAVAILABLE", "REPO_BRANCH_LIST_INCOMPLETE", "REPO_GRANT_KEY_LIST_INCOMPLETE",
     "REPO_GRANT_REVOKE_UNCONFIRMED", "MANAGED_REPO_SUPPLIER_KEY_UNAVAILABLE", "PROJECTION_UNAVAILABLE", "PROJECTION_TIMEOUT",
+]);
+const SERVICE_ALLOWED_CODES = new Set([
+    "SERVICE_MANAGEMENT_ACCESS_DENIED", "SERVICE_CONFIGURATION_BASELINE_REQUIRED", "SERVICE_CONFIGURATION_CONFLICT",
+    "SERVICE_CONFIGURATION_REVISION_EXHAUSTED", "APPLICATION_DECLARATION_MANAGED", "APPLICATION_ORIGIN_ALREADY_REGISTERED",
+    "APPLICATION_ORIGIN_IN_USE", "APPLICATION_MANUAL_ENTRY_EXISTS", "APPLICATION_DISCOVERY_ORIGIN_INVALID",
+    "APPLICATION_DISCOVERY_NOT_REGISTERED", "APPLICATION_DISCOVERY_NOT_ACTIVE", "APPLICATION_DISCOVERY_UNAVAILABLE",
+    "APPLICATION_DECLARATION_INVALID", "APPLICATION_CANDIDATE_CHANGED", "APPLICATION_GRANT_NOT_REQUESTED",
+    "APPLICATION_ESMAPP_APPROVAL_REQUIRED", "APPLICATION_ESMAPP_CODE_TRUST_REQUIRED", "APPLICATION_ESMAPP_DEPLOYMENT_UNVERIFIED",
+    "APPLICATION_ESMAPP_ENTRIES_INVALID", "APPLICATION_DISABLE_BEFORE_REMOVAL", "APPLICATION_DIRECTORY_REFERENCED",
+    "APPLICATION_DEPLOYMENT_IN_PROGRESS", "APPLICATION_ENABLED_REQUIRED", "APPLICATION_DISCOVERY_SOURCE_CONFLICT",
+    "APPLICATION_KEY_CHANGED", "MF_NAMESPACE_CONFLICT",
+    "PORTAL_PATH_CONFLICT", "PORTAL_RESOURCE_CONFLICT", "PORTAL_PUBLIC_API_CONFLICT", "PORTAL_PUBLIC_API_UNAVAILABLE",
+    "PORTAL_PROTOCOL_DELEGATION_CONFLICT", "PORTAL_VERSION_CHANGED", "PORTAL_VERSION_REQUIRED", "PORTAL_DOMAIN_NOT_FOUND",
+    "PORTAL_REVISION_NOT_FOUND", "PORTAL_REQUEST_NOT_FOUND", "PORTAL_REQUEST_ALREADY_PUBLISHED", "PORTAL_REQUEST_ORIGIN_CHANGED",
+    "PORTAL_ZONE_CONTRACT_CHANGED", "PORTAL_ZONE_OWNERSHIP_REQUIRED", "PORTAL_IDENTITY_INVALID", "PORTAL_IDENTITY_UNAVAILABLE",
+    "PORTAL_IDENTITY_HOST_CONFLICT", "PORTAL_SITE_API_INVALID", "PORTAL_ORIGIN_INVALID", "PORTAL_CONFIGURATION_INVALID",
+    "PORTAL_CAPABILITY_INVALID", "PORTAL_DEFAULT_REQUIRED", "PORTAL_DEFAULT_INVALID", "PORTAL_DEFAULT_ROOT_UNAVAILABLE",
+    "PORTAL_PATH_INVALID", "PORTAL_ZONE_INVALID", "PORTAL_ZONE_PATH_INVALID", "PORTAL_ASSET_PATH_REQUIRED",
+    "PORTAL_ALIAS_TARGET_INVALID", "PORTAL_ALIAS_QUERY_INVALID", "PORTAL_PUBLIC_READ_INVALID", "PORTAL_PUBLIC_API_INVALID",
+    "PORTAL_PROTOCOL_DELEGATION_INVALID", "PORTAL_RULES_INVALID", "PORTAL_PREFERRED_MOUNT_INVALID",
+    "PORTAL_PRIMARY_ORIGIN_MANAGED_BY_DEPLOYMENT", "PORTAL_RESOURCE_UNAVAILABLE", "PORTAL_OPERATOR_REQUIRED",
+    "PORTAL_ALIAS_CONFLICT", "PORTAL_PREFERRED_CONFLICT", "PORTAL_ZONE_UNAVAILABLE",
+    "APPLICATION_DUPLICATE_PLANE", "APPLICATION_ADMIN_PERMISSION_NOT_DECLARED", "APPLICATION_UNKNOWN_GRANT",
+    "APPLICATION_NOT_INTEGRATED", "APPLICATION_SOURCE_UNVERIFIED", "APPLICATION_SOURCE_MANAGED_BY_DEPLOYMENT",
+    "APPLICATION_SOURCE_REVISION_REQUIRED",
+]);
+const SERVICE_FORBIDDEN_CODES = new Set([
+    "APPLICATION_ESMAPP_APPROVAL_REQUIRED", "APPLICATION_ESMAPP_CODE_TRUST_REQUIRED", "PORTAL_OPERATOR_REQUIRED",
+]);
+const SERVICE_UNAVAILABLE_CODES = new Set([
+    "APPLICATION_DISCOVERY_UNAVAILABLE", "SERVICE_CONFIGURATION_REVISION_EXHAUSTED",
 ]);
 /** Stable domain outcomes reachable by deployment tools; arbitrary exception text is never a business code. */
 const DEPLOYMENT_BUSINESS_CODES = new Set([
@@ -155,6 +186,7 @@ export function normalizeMcpFailure(error: any, domain: McpFailureDomain = "cms"
         : rawResponse && typeof rawResponse === "object" ? rawResponse
         : typeof rawResponse === "string" && /^[A-Z][A-Z0-9_]+$/.test(rawResponse) ? { code: rawResponse } : {};
     const httpStatus = Number(error?.status || error?.getStatus?.() || response.statusCode || 500);
+    const leadingCode = responseText?.match(/^([A-Z][A-Z0-9_]+)(?::|$)/)?.[1];
     let declaredCode = error?.failureCode || response.failureCode || response.data?.failureCode || (typeof response.code === "string" && /^[A-Z][A-Z0-9_]+$/.test(response.code) ? response.code : undefined) || (typeof response.message === "string" && /^[A-Z][A-Z0-9_]+$/.test(response.message) ? response.message : undefined);
     if (domain === "deployment" && declaredCode === "PERMISSION_DENIED") declaredCode = "DEPLOYMENT_ACCESS_DENIED";
     if (domain === "deployment" && declaredCode === "CONTENT_INPUT_INVALID") declaredCode = "DEPLOYMENT_INPUT_INVALID";
@@ -180,6 +212,28 @@ export function normalizeMcpFailure(error: any, domain: McpFailureDomain = "cms"
             const failureCode = allowed.includes(declaredCode) ? declaredCode : fallback;
             if (httpStatus === 400) return { ...safe, kind: "protocol", code: -32602, failureCode, message: failureCode };
             return { ...safe, kind: "business", failureCode, message: failureCode };
+        }
+        return { ...safe, kind: "internal", code: -32603, httpStatus: 500, failureCode: "MCP_INTERNAL_ERROR", message: "MCP tool execution failed" };
+    }
+
+    if (domain === "service") {
+        const safe = { ...base, details: undefined };
+        const code = declaredCode || leadingCode;
+        if (httpStatus === 403) {
+            const failureCode = code && SERVICE_FORBIDDEN_CODES.has(code) ? code : "SERVICE_MANAGEMENT_ACCESS_DENIED";
+            return { ...safe, kind: "protocol", code: -32003, failureCode, message: failureCode };
+        }
+        if (httpStatus === 400) {
+            const failureCode = code && SERVICE_ALLOWED_CODES.has(code) ? code : "SERVICE_INPUT_INVALID";
+            return { ...safe, kind: "protocol", code: -32602, failureCode, message: failureCode };
+        }
+        if (httpStatus === 404 || httpStatus === 409) {
+            const fallback = httpStatus === 404 ? "SERVICE_RESOURCE_NOT_FOUND" : "SERVICE_CONFIGURATION_CONFLICT";
+            const failureCode = code && SERVICE_ALLOWED_CODES.has(code) ? code : fallback;
+            return { ...safe, kind: "business", failureCode, message: failureCode };
+        }
+        if (httpStatus === 503 && code && SERVICE_UNAVAILABLE_CODES.has(code)) {
+            return { ...safe, kind: "business", failureCode: code, message: code };
         }
         return { ...safe, kind: "internal", code: -32603, httpStatus: 500, failureCode: "MCP_INTERNAL_ERROR", message: "MCP tool execution failed" };
     }
