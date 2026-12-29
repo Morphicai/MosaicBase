@@ -2,7 +2,7 @@
 
 ## Why
 
-阶段三已在本地验收多渠道定价、订单快照、一次性与订阅 Mock 购买、履约交接和原单退款。Mock 异步核单及退款已完成本地验收。Paddle 接入仍待单独安排。恢复后先实现 Paddle 一次性购买与原单退款，经正常店铺、Admin 和 Internal 入口统一验收，再接固定月付。 [供应商底座](../archive/2026-12-16-strengthen-commerce-provider-foundation/proposal.md) · [实施顺序与验收证据](tasks.md)
+阶段三已在本地验收多渠道定价、订单快照、一次性与订阅 Mock 购买、履约交接和原单退款。Mock 异步核单及退款已完成本地验收。Paddle 接入仍待单独安排。恢复后先实现 Paddle 一次性购买与原单退款，经正常店铺、Admin 和 Internal 入口统一验收，再接固定月付。 [供应商底座](../2026-12-16-strengthen-commerce-provider-foundation/proposal.md) · [实施顺序与验收证据](tasks.md)
 
 ## What Changes
 
@@ -15,7 +15,7 @@
 
 - Paddle 适配器可按连接分页查询外部商品与价格、逐项按标识读取详情，并生成买家适用的报价。Admin 使用实时查询选品、核对绑定及复查供应商变更，C 端通过 Mosaic 商品的绑定取得报价。
 - Paddle 接入一次性购买。订单服务将签名通知和授权补查汇入同一核单流程，分别保存供应商资金事实与本地订单确认状态。归属或金额冲突进入待核对。由业务负责的已确认订单同时生成可续读的交付记录，由获授权的业务服务读取并自行交付。
-- 受授权的运营可对原交易发起全额或部分退款，查询供应商审批和退款记录。指定业务服务可以按独立游标发现已批准退款并回查原订单。Paddle 固定月付首购、自动续费与期末取消已拆至独立变更 [add-commerce-paddle-subscriptions](../add-commerce-paddle-subscriptions/proposal.md)。
+- 受授权的运营可对原交易发起全额或部分退款，查询供应商审批和退款记录。指定业务服务可以按独立游标发现已批准退款并回查原订单。Paddle 固定月付首购、自动续费与期末取消已拆至独立变更 [add-commerce-paddle-subscriptions](../../add-commerce-paddle-subscriptions/proposal.md)。
 
 ## Capabilities
 

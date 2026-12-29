@@ -1,14 +1,14 @@
 # Design
 
-> Paddle 作为静态适配器随订单服务发布。首期在共享 Dev 验证一次性 Sandbox 收款、订单入账与 Admin 原单退款。 [现行设计讨论](../../../docs/public-build/COMMERCE_PROVIDER_MF_DESIGN.md)
+> Paddle 作为静态适配器随订单服务发布。首期在共享 Dev 验证一次性 Sandbox 收款、订单入账与 Admin 原单退款。 [现行设计讨论](../../../../docs/public-build/COMMERCE_PROVIDER_MF_DESIGN.md)
 
-阶段三已用本地 Gateway 和独立订单镜像验收 Mock 支付与退款，并用报价夹具验证供应商定价。本设计保留给后续 Paddle 接入，Mock 已完成异步核单和退款的本地验收。恢复 Paddle 实施时，依照已验收的契约和业务入口复核本设计，再接通一次性收款及原单退款。 [供应商底座设计](../archive/2026-12-16-strengthen-commerce-provider-foundation/design.md) · [阶段三验收与后续任务](tasks.md)
+阶段三已用本地 Gateway 和独立订单镜像验收 Mock 支付与退款，并用报价夹具验证供应商定价。本设计保留给后续 Paddle 接入，Mock 已完成异步核单和退款的本地验收。恢复 Paddle 实施时，依照已验收的契约和业务入口复核本设计，再接通一次性收款及原单退款。 [供应商底座设计](../2026-12-16-strengthen-commerce-provider-foundation/design.md) · [阶段三验收与后续任务](tasks.md)
 
 ## Context
 
-阶段二的商品快照同时保存商品与固定价，付款按 `providerCode` 分发。订单服务已经拥有商品、付款、订阅账期、幂等确认和 Gateway 下的三种身份入口。阶段三把可售渠道及报价从目录固定价中拆出，复用本地确认事务。 [现有订单服务](../../../packages/order-service/README.md) · [阶段二设计](../archive/2026-12-16-add-commerce-mock-subscriptions/design.md)
+阶段二的商品快照同时保存商品与固定价，付款按 `providerCode` 分发。订单服务已经拥有商品、付款、订阅账期、幂等确认和 Gateway 下的三种身份入口。阶段三把可售渠道及报价从目录固定价中拆出，复用本地确认事务。 [现有订单服务](../../../../packages/order-service/README.md) · [阶段二设计](../2026-12-16-add-commerce-mock-subscriptions/design.md)
 
-Paddle 适配器复用 Mock 已验收的结账、通知、查证及退款底座。首期通过 `redirect` 进入受控店铺原单页，适配器保留商户 API、交易和退款证据的映射。 [Paddle 适配器](../../../packages/order-service/src/business/commerce/paddle-payment.provider.ts) · [买家付款服务](../../../packages/order-service/src/business/commerce/commerce-payment.service.ts) · [退款服务](../../../packages/order-service/src/business/commerce/commerce-refunds.service.ts)
+Paddle 适配器复用 Mock 已验收的结账、通知、查证及退款底座。首期通过 `redirect` 进入受控店铺原单页，适配器保留商户 API、交易和退款证据的映射。 [Paddle 适配器](../../../../packages/order-service/src/business/commerce/paddle-payment.provider.ts) · [买家付款服务](../../../../packages/order-service/src/business/commerce/commerce-payment.service.ts) · [退款服务](../../../../packages/order-service/src/business/commerce/commerce-refunds.service.ts)
 
 ## Goals / Non-Goals
 
@@ -182,7 +182,7 @@ sequenceDiagram
 | Internal | 核实订单、付款、账期和退款事实，分别按游标读取履约交接和已批准退款变化 | 调用服务身份、`order:verify` 和应用绑定。两类续读入口还须匹配订单指定的交付服务及环境。 |
 | Provider Webhook | 收取供应商事件并持久化待核对工作 | 受控 Gateway 路由及供应商验签。按环境和目标绑定选密钥，验签前拒绝不合规请求，验签后也按原交易查证。 |
 
-运营在 Mosaic Admin 维护密钥与连接配置。自管发布需把已登记的环境凭据受控交付给订单运行时。现有 Compose 已支持 Core 派生服务身份和 Gateway 凭据，Paddle API Key、结账客户端配置及通知验签密钥的交付是沙箱部署验收项。Admin API 只展示服务端密钥状态与引用。真实环境和沙箱分别使用连接、数据库、凭据及通知目标。 [密钥管理](../../specs/secrets-management/spec.md) · [当前 Compose 配置](../../../docker-compose.commerce.yml)
+运营在 Mosaic Admin 维护密钥与连接配置。自管发布需把已登记的环境凭据受控交付给订单运行时。现有 Compose 已支持 Core 派生服务身份和 Gateway 凭据，Paddle API Key、结账客户端配置及通知验签密钥的交付是沙箱部署验收项。Admin API 只展示服务端密钥状态与引用。真实环境和沙箱分别使用连接、数据库、凭据及通知目标。 [密钥管理](../../../specs/secrets-management/spec.md) · [当前 Compose 配置](../../../../docker-compose.commerce.yml)
 
 ## Risks / Trade-offs
 
@@ -199,7 +199,7 @@ sequenceDiagram
 
 1. 使用本地 Gateway、独立订单镜像和空订单库，重跑 Mock 一次性及订阅。测试业务先读取已确认订单的履约记录。运营在 Admin 对同一原单申请 Mock 部分退款，C 端、Admin 和 Internal 核对一致。重启后从退款游标续读，重放不会再产生退款或履约记录。
 2. 完成 Mock 供应商底座验收后，从店铺、Admin 和 Internal 的正常接口接入 Paddle 一次性支付、通知及原单退款，用供应商响应夹具核实金额、恢复、落账和审批映射。
-3. 平台运维使用现有 Compose 叠加文件直接发布独立订单镜像到隔离沙箱。由运维从 Coolify 或平台部署入口发布基础设施栈。验证 `/data` 持久卷、由 Core 提供的运行时身份、服务目录和 `cms.dev.morphix.app/api/commerce/*` 路由。单镜像集成排在沙箱闭环之后。 [Compose 配置](../../../docker-compose.commerce.yml)
+3. 平台运维使用现有 Compose 叠加文件直接发布独立订单镜像到隔离沙箱。由运维从 Coolify 或平台部署入口发布基础设施栈。验证 `/data` 持久卷、由 Core 提供的运行时身份、服务目录和 `cms.dev.morphix.app/api/commerce/*` 路由。单镜像集成排在沙箱闭环之后。 [Compose 配置](../../../../docker-compose.commerce.yml)
 4. 在已获批的 HTTPS 域名统一验收业务流程。从店铺确认 Mosaic 报价和订单，经正常结账入口做一笔一次性沙箱付款，并核对金额、确认前零扣款及原交易恢复条件。买家关页后通过签名通知和原连接查询确认订单，业务恢复后按原游标续读并核对只交接一次。
 5. 在同一笔已核实付款的沙箱原单上，从 Admin 申请一笔部分退款，读回原 Paddle Adjustment 的批准状态、退款金额与币种。对照 C 端、Admin 和 Internal 核单，确认原支付、适用账期与交付记录可追溯。验收依据是供应商确认退款结果；到账只有在该渠道提供证据时展示。订阅续费、退款拒绝和其他异常路径用供应商响应夹具覆盖。
 6. 接入固定月付，沙箱验收首购交易、外部订阅和首期；使用夹具验收续费重放、失败后追回和期末取消。一期续费复用一张 Mosaic 订单，扣款由供应商排程。

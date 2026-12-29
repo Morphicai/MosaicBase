@@ -1,6 +1,6 @@
 # Tasks
 
-2026-12-29 收尾。Paddle 一次性 Sandbox 支付、签名通知核单、业务 `order:verify` 履约交接与 Admin 原单退款变化游标均已完成真实共享 Dev 联验与全链路集成闭环。未实现的 Paddle 固定月付首购、续费与期末取消（原 4.1）已拆分至独立变更 [add-commerce-paddle-subscriptions](../add-commerce-paddle-subscriptions/tasks.md)。 [现行主规范](../../specs/order-product-catalog/spec.md) · [Mock 供应商底座](../archive/2026-12-16-strengthen-commerce-provider-foundation/tasks.md)
+2026-12-29 收尾。Paddle 一次性 Sandbox 支付、签名通知核单、业务 `order:verify` 履约交接与 Admin 原单退款变化游标均已完成真实共享 Dev 联验与全链路集成闭环。未实现的 Paddle 固定月付首购、续费与期末取消（原 4.1）已拆分至独立变更 [add-commerce-paddle-subscriptions](../../add-commerce-paddle-subscriptions/tasks.md)。 [现行主规范](../../../specs/order-product-catalog/spec.md) · [Mock 供应商底座](../2026-12-16-strengthen-commerce-provider-foundation/tasks.md)
 
 ## 阶段三 · 本地 Mock 闭环
 
@@ -14,7 +14,7 @@
 
 ## 本期 · Paddle 一次性 Sandbox 支付
 
-> Paddle 随订单服务部署。沿用内置与独立 Mock 的已有验收。先完成 Mosaic 一次性结账、核单与 Admin 原单部分退款。 [供应商服务与 MF 设计](../../../docs/public-build/COMMERCE_PROVIDER_MF_DESIGN.md) · [Mock 统一验收记录](../archive/2026-12-16-strengthen-commerce-provider-foundation/tasks.md)
+> Paddle 随订单服务部署。沿用内置与独立 Mock 的已有验收。先完成 Mosaic 一次性结账、核单与 Admin 原单部分退款。 [供应商服务与 MF 设计](../../../../docs/public-build/COMMERCE_PROVIDER_MF_DESIGN.md) · [Mock 统一验收记录](../2026-12-16-strengthen-commerce-provider-foundation/tasks.md)
 
 一次性结账、签名通知核单、业务履约交接与原单退款均已通过真实 Sandbox 商户联验及真实 `PaddlePaymentProvider` 全链路集成回归；Paddle 固定月付订阅已拆出单独推进。
 
@@ -46,13 +46,13 @@
 
 ### 后续拆出 · 固定月付
 
-- 原任务 `4.1`（Paddle 固定月付首购、常规续费及期末取消）未实现，已拆出至独立变更 [add-commerce-paddle-subscriptions](../add-commerce-paddle-subscriptions/tasks.md)。
+- 原任务 `4.1`（Paddle 固定月付首购、常规续费及期末取消）未实现，已拆出至独立变更 [add-commerce-paddle-subscriptions](../../add-commerce-paddle-subscriptions/tasks.md)。
 
 ## 实施证据
 
 - 2026-12-29 新增真实 `PaddlePaymentProvider` 全链路集成套件 `packages/order-service/src/business/commerce/paddle-fulfillment-loop.integration.spec.ts` 并通过回归（`@mosaic-base/order-service` 9 套件 106 项、`@mosaic-base/commerce-provider-paddle` 7 项、`@mosaic-base/commerce-web-sdk` 25 项全部通过）。覆盖：连接创建/启停操作审计、目录选品（含 `archived` 状态识别）与跨商品绑定拒绝、同商品 Paddle + Mock 双渠道、税外 `700+62=762` 与含税 `643+57=700` 完整下单/结账/签名通知核单/履约交接、Paddle 故障隔离（Mock 正常）、上游改价拒绝、建单回包丢失恢复（仅建 1 笔 `txn_`）、停售回读、新时间戳错误 HMAC/篡改字节/过期时间窗拒绝、过渡态 `ready` 保持 `pending`、已释放收银台后的实收金额冲突（`500` vs `762`）、未释放收银台的 `prematureCapture`（即使金额匹配 `762`）与同商户跨连接重复认领进入 `review`（买家端隐藏未核实 `receiptEvidence`、零履约）、`IntrospectAuthGuard` 对 `order:verify` 与 `commerce:fulfillment:report` 的真实守卫拦截、跨服务/跨应用/跨流/跨环境（`production` vs `sandbox`）游标拒绝与沙箱拒绝 Mock 自动履约、Admin 部分退款回包丢失恢复（仅建 1 笔 `adj_`）、供应商后台直接发起退款的 `adjustment.updated` 同步与余额扣减、`pending_approval` 不进入 `/refund-changes`、重复通知与手工 `sync` 去重写入单条 `/refund-changes` 且不改写原收款与履约、退剩余金额与超额拒绝，以及买家/Admin/业务三端核单一致。
 
-- 2026-12-28 共享 Dev 统一结账联验（见 [2026-12-29-unify-commerce-checkout-api](../archive/2026-12-29-unify-commerce-checkout-api/tasks.md) 5.3）：新版店铺在 `https://shop.dev.morphix.app/` 同页实付 `72962090-9578-4968-8b0c-764a8eba75f2`（`txn_01mazdwkhdz09f4sqps6ngpgyt`，USD 7.62，`3/3` Webhook `verified`）及受限来源 `https://checkout-source.dev.morphix.app/` 经主域托管实付 `969aa56d-0db1-492c-91e0-9e7305e29ac8`（`txn_01mazdxpxwg1a83yyq8hpsk937`，USD 7.62，`3/3` Webhook `verified`），原页刷新与返回原单均通过。
+- 2026-12-28 共享 Dev 统一结账联验（见 [2026-12-29-unify-commerce-checkout-api](../2026-12-29-unify-commerce-checkout-api/tasks.md) 5.3）：新版店铺在 `https://shop.dev.morphix.app/` 同页实付 `72962090-9578-4968-8b0c-764a8eba75f2`（`txn_01mazdwkhdz09f4sqps6ngpgyt`，USD 7.62，`3/3` Webhook `verified`）及受限来源 `https://checkout-source.dev.morphix.app/` 经主域托管实付 `969aa56d-0db1-492c-91e0-9e7305e29ac8`（`txn_01mazdxpxwg1a83yyq8hpsk937`，USD 7.62，`3/3` Webhook `verified`），原页刷新与返回原单均通过。
 
 - 2026-12-26 通过共享 Dev 订单库和 Paddle Sandbox API 回读原单 `b43b9be0-cf65-4c6d-90e7-feaae86fd8ad`。订单 `paid`，报价与交易 `txn_01manfapksenatnsgpjnmxas1j` 的捕获金额均为 USD 7.00。Admin 部分退款 `60ce99f3-1351-4ade-85a4-85265d701167` 对应同一交易的 Adjustment `adj_01manfe046exzm8wmxvjs2e7ny`，USD 2.00，状态 `approved`。该交易的付款和退款通知在 Mosaic 中均已处理并标记为 `verified`。
 
@@ -68,14 +68,14 @@
 - 2026-12-25 候选通过真实 Paddle Sandbox 建单预检。使用隔离测试买家和现有一次性测试 Price，经候选适配器生成的交易为 `billed`，报价一致，未产生付款尝试。交易随后取消，经原商户回读为 `canceled`，没有实收。本次为供应商预检，正式 Mosaic 原单的签名投递、付款和退款仍待联验。
 - 同日回读共享 Dev 配置。订单服务具有所需的 Sandbox 建单、退款、付款方式读取权限，商户关闭了保存付款方式。`demo` 尚未绑定正式店铺且 `/shop/config.json?app=demo` 返回 404，现有 Paddle 连接保持停购。正式店铺和 Paddle 通知目标、密钥需在联验部署中配齐。
 
-- 本轮收尾复跑订单服务 6 套件 32 项测试及 TypeScript 类型检查。复用下列历史 Gateway 验收记录，真实 Paddle 原单支付与退款待办保持原样。 [当前业务基线](../../../docs/public-build/COMMERCE_BUILT_IN_DESIGN.md)
+- 本轮收尾复跑订单服务 6 套件 32 项测试及 TypeScript 类型检查。复用下列历史 Gateway 验收记录，真实 Paddle 原单支付与退款待办保持原样。 [当前业务基线](../../../../docs/public-build/COMMERCE_BUILT_IN_DESIGN.md)
 
 - 阶段三本地验收 `commerce-check-820bfa89` 通过，镜像 `mosaic/order-service:mock-refunds-local`，SHA `e54a15306b2f8263fea59893655b24a982c31859c0fc3c1b375ff5b2053f3bc0`。测试业务先读取订单 `4db63b5c-16bf-4ab9-9d69-104396e62a99` 的履约记录。运营在 Admin 对 USD 7.00 原付款申请 USD 2.00 部分退款，Mock 批准退款 `a5c08afb-c000-4988-958f-d50f1e904d48`。买家、Admin 和 Internal 一致，重启后旧游标返回同一笔退款，读到新游标后无新增，重放保留原付款和履约。订阅首购、续费失败追回和期末取消通过，订单服务 29 项测试通过。
 - 本地独立镜像及空库验收 `commerce-check-88e1f1bc` 通过。一次性 Mock 订单 `76a3079f-7d0b-47bd-bb79-d22c6217396b`，固定月付首单 `ba2ec9be-1397-4dbb-9af8-475f793e9a44`、续费单 `a8d1a405-8802-469d-8201-b10185616826`。覆盖后台发布、买家报价确认、建单响应中断、三端核单、续费失败后追回、期末取消及重启。针对身份自省限流，验收脚本在原查询上有限重试。
 - Internal 履约及退款变化接口已接入 Gateway。夹具覆盖同一订单交付后收到退款、审批事务内发布、重复批准及重启续读。夹具直接提供退款结果。
 - Paddle 沙箱只读核查确认 `cms.dev.morphix.app` 可结账，商户默认链接仍为 `https://www.dev.morphix.app`。样例 Price 预览为 USD 7.00 小计、0.62 税、7.62 应付。历史 `billed` 样例没有付款尝试。后续公网收银台和有已保存付款方式的买家场景仍待验证，2.4 保持待办。
 - 开发环境已通过平台 Compose 启动 `order-service`。Core 和订单容器健康，订单库重启后仍使用原持久卷。Core 从 Admin 的 `sandbox` 环境读取 `commerce/PADDLE_SANDBOX_API_KEY`，订单镜像使用只读凭据挂载核实商户、读取 6 个沙箱商品及首个商品的 1 个价格。Paddle 销售仍处于阻断状态。
-- 已停止旧 Coolify 沙箱应用 `commerce-paddle`（应用 9）和 `commerce-sandbox`（应用 10）的容器，并移除其 Mosaic 应用登记。数据卷和 15 条部署历史已保留。新 `order-service` 已接管 `cms.dev.morphix.app/api/commerce/*`，买家商品列表、演示店铺和内部健康检查返回 200。1.0 仍待登录 Admin 并经 Gateway 验收 Paddle 沙箱目录。 [声明退役验收](../archive/2026-12-16-retire-application-declarations/tasks.md)
+- 已停止旧 Coolify 沙箱应用 `commerce-paddle`（应用 9）和 `commerce-sandbox`（应用 10）的容器，并移除其 Mosaic 应用登记。数据卷和 15 条部署历史已保留。新 `order-service` 已接管 `cms.dev.morphix.app/api/commerce/*`，买家商品列表、演示店铺和内部健康检查返回 200。1.0 仍待登录 Admin 并经 Gateway 验收 Paddle 沙箱目录。 [声明退役验收](../2026-12-16-retire-application-declarations/tasks.md)
 - 订单镜像已通过启动迁移完成数据库初始化。声明修订 5 标记独立安装为可选，Core 已清除旧的安装错误。镜像更新复用原持久卷，Core、Admin、Portal 和订单服务均健康。
 - 已在开发环境的 `demo` 配置停购连接 `paddle-sandbox` 和测试商品草稿 `sandbox-paddle-token-pack`。订单服务读取 6 个 Paddle 沙箱商品，核对测试 Price 属于选定 Product，并拒绝其他 Product 与该 Price 的绑定。测试渠道保持停用。Admin 登录后的目录验证仍待验收。
 - Paddle 一次性沙箱预检使用已切换的 Mosaic 店铺域名，从同一笔 `billed` 交易恢复收银台。账单预览、Paddle.js 和交易 API 均显示 USD 7.00 小计、0.62 税、7.62 应付。提交测试卡后，`txn_01m9yx1ymhng9m7bwhbx2m7c0s` 经 API 证实为 `completed`，实收 USD 7.62。对该交易提交一笔 USD 2.00 的部分退款，Adjustment `adj_01m9yx5d2ny9qpfr536wb8rfj5` 经 API 回读从 `pending_approval` 更新为 `approved`。
