@@ -50,7 +50,7 @@ async function startSiteFixture(portalOrigin, apiPort, context) {
   const raw = decodeURIComponent(cookie.value), token = raw.startsWith('Bearer ') ? raw : 'Bearer ' + raw;
   const apiUrl = `http://127.0.0.1:${apiPort}/api`;
   const getIdentity = serviceKey => command({ action: 'service-identity', serviceKey });
-  if (process.env.MOSAIC_ACCEPTANCE_PHASE === 'menu') {
+  if (['app', 'menu'].includes(process.env.MOSAIC_ACCEPTANCE_PHASE)) {
     const serviceKey = 'mosaic-default-site';
     const response = await fetch(apiUrl + '/system/services', {
       method: 'POST', headers: { Authorization: token, 'Content-Type': 'application/json' },
@@ -113,6 +113,11 @@ try {
   if(contentPortalOrigin) await startSiteFixture(contentPortalOrigin,apiPort,context);
   if(process.env.MOSAIC_ACCEPTANCE_PHASE==='menu') {
     await runSiteMenuAcceptance({ page, browser, origin, portalOrigin: contentPortalOrigin, chooseLanguage, check });
+    assert.deepEqual(errors, []);
+    writeFileSync(join(artifacts,'result.json'),JSON.stringify({checks,artifacts},null,2));
+    console.log('Artifacts: '+artifacts);
+  } else if(process.env.MOSAIC_ACCEPTANCE_PHASE==='app') {
+    await runIndependentAppAcceptance({page,browser,origin,portalOrigin:contentPortalOrigin,apiPort,root,artifacts,password,check,chooseLanguage,command});
     assert.deepEqual(errors, []);
     writeFileSync(join(artifacts,'result.json'),JSON.stringify({checks,artifacts},null,2));
     console.log('Artifacts: '+artifacts);
@@ -200,7 +205,6 @@ try {
     await page.setViewportSize({width:360,height:780});await page.screenshot({path:join(artifacts,'users-mobile-zh.png'),fullPage:true});
     await check('mobile account page fits without horizontal overflow',async()=>assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)));
   }
-  if(process.env.MOSAIC_ACCEPTANCE_PHASE==='app') { await runIndependentAppAcceptance({page,browser,origin,portalOrigin:contentPortalOrigin,apiPort,root,artifacts,password,check,chooseLanguage,command}); editorPrepared=true; }
   if(process.env.MOSAIC_ACCEPTANCE_PHASE==='media') { await runMediaAcceptance({page,browser,origin,portalOrigin:contentPortalOrigin,apiPort,root,artifacts,password,check,chooseLanguage,command}); editorPrepared=true; }
   if(process.env.MOSAIC_ACCEPTANCE_PHASE==='site') { await runSiteAcceptance({page,browser,origin,portalOrigin:contentPortalOrigin,apiPort,root,artifacts,password,check,chooseLanguage,command}); editorPrepared=true; }
   if(process.env.MOSAIC_ACCEPTANCE_PHASE==='i18n') { await runI18nAcceptance({page,browser,origin,portalOrigin:contentPortalOrigin,apiPort,root,artifacts,password,check,chooseLanguage,command}); editorPrepared=true; }

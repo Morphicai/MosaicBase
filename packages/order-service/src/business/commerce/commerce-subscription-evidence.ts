@@ -31,7 +31,7 @@ function verifyBinding(expected: SubscriptionBinding, actual: SubscriptionBindin
 
 export function subscriptionState(expected: SubscriptionBinding, snapshot: ProviderSubscription) {
     verifyBinding(expected, snapshot);
-    if (!Number.isInteger(snapshot.revision) || snapshot.revision < 1 || snapshot.revision > 2147483647 ||
+    if (!Number.isSafeInteger(snapshot.revision) || snapshot.revision < 1 ||
         !["active", "past_due", "canceled"].includes(snapshot.status)) {
         throw new ConflictException("Invalid provider subscription state");
     }
@@ -45,7 +45,10 @@ export function verifyTransaction(subscription: CommerceSubscription, transactio
     verifyBinding(subscriptionBinding(subscription), transaction);
     const { amountMinor, currency, productCode } = subscription.product;
     const { externalTransactionId } = transaction;
-    if (transaction.amountMinor !== amountMinor || transaction.currency !== currency || transaction.productCode !== productCode ||
+    const verifiedAmount = kind === "renewal" && subscription.providerCode === "paddle"
+        ? Number.isSafeInteger(transaction.amountMinor) && transaction.amountMinor > 0
+        : transaction.amountMinor === amountMinor;
+    if (!verifiedAmount || transaction.currency !== currency || transaction.productCode !== productCode ||
         transaction.kind !== kind || !providerReference(externalTransactionId) || !Array.isArray(transaction.attempts)) {
         throw new ConflictException("Provider transaction conflicts with the subscription terms");
     }

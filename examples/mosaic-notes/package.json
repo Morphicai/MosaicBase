@@ -20,7 +20,8 @@
     "@mosaic-base/admin-embed": "workspace:*",
     "@mosaic-base/client-sdk": "workspace:*",
     "@mosaic-base/permission": "workspace:*",
-    "@mosaic-base/server-sdk": "workspace:*"
+    "@mosaic-base/server-sdk": "workspace:*",
+    "@norejs/esmapp": "0.1.0-beta.12"
   },
   "devDependencies": {
     "@mosaic-base/app-build": "workspace:*"

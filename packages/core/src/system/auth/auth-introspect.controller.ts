@@ -411,6 +411,8 @@ export class AuthIntrospectController {
                 trustLevel = owner.trustLevel;
                 const target = await this.serviceRegistry.resolveGatewayTarget(embed.scope, "admin");
                 if (!target || target.serviceKey !== embed.serviceKey) return inactive;
+                if (embed.esmAppRevision !== undefined &&
+                    (owner.configurationRevision !== embed.esmAppRevision || !await this.serviceRegistry.approvedAdminEsmApp(owner, target))) return inactive;
             }
 
 

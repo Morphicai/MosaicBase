@@ -4,6 +4,16 @@
 
 Admin SHALL 通过已审核的服务入口配置选择 iframe 或 ESMApp。已有 iframe 入口 SHALL 继续可用。两种方式 SHALL 共享菜单、宿主链接与入口权限。ESMApp 仅对获准的可信第一方入口开放。
 
+#### Scenario: 审批同源代码信任
+
+- **WHEN** 应用已完成普通入口审批并声明了 ESMApp
+- **THEN** 宿主 SHALL 使用 iframe，直至超管明确批准已验证版本的指定入口作为可信第一方代码。代码信任只作用于该入口的同源执行。服务级信任和服务授权独立审批
+
+#### Scenario: 已启用 ESMApp 的入口发布新版本
+
+- **WHEN** 同一个已启用 ESMApp 的入口关联到新部署尝试
+- **THEN** 宿主 SHALL 暂停该入口的 ESMApp 访问并显示版本待审提示，超管可显式切回已审核的 iframe 入口。新部署的同源授权须再次明确确认，审批界面 SHALL 清除上一部署尚未保存的选择
+
 #### Scenario: 切换与回退
 
 - **WHEN** 管理员将现有履约入口切到 ESMApp，随后切回 iframe
@@ -123,6 +133,11 @@ Commerce SHALL use layout-matched skeletons for initial App, product, order, and
 
 - **WHEN** 应用在同一登记入口完成 ESMApp A → B → A 版本切换
 - **THEN** Admin 无需重新构建，重新进入工作区能加载对应版本，既有已打开页面仍可使用其配套资产和兼容 API
+
+#### Scenario: 加载已审核版本的资源
+
+- **WHEN** 注册型 ESMApp 在片段中声明客户端入口和样式
+- **THEN** 其资产文件名 SHALL 包含对应内容的完整 SHA-256。应用 SHALL 保留兼容窗口内的旧资源，每个版本的可执行依赖 SHALL 使用相同的内容寻址约定。宿主 SHALL 校验代理返回的内容，拒绝内容不匹配或重定向
 
 ### Requirement: Commerce 管理请求共用入口
 

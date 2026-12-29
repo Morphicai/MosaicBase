@@ -65,7 +65,7 @@ Create drafts, edit, publish/unpublish and delete in the embedded administration
 
 Public page branding uses the selected `site.config` MF. Optional managed text uses the `notes` namespace and relative key `heading`; built-in English/Chinese is used if absent. The published list is server HTML without executable app scripts; private pages include their own Shell bootstrap and application bundle. Both remain a same-origin Zone, not a third-party sandbox. The admin entry follows the existing opaque iframe isolation and receives live theme/locale/token renewal through `admin-embed`.
 
-The application owns migration version2 via SQLite `user_version`. Version1 is the existing administrator-managed publication table; version2 creates a separate `user_notes` table indexed by realm/user/id. No existing record is assigned to a made-up user, and no Core schema or data is changed. Startup and repeated installation preserve existing records.
+The application manages its own SQLite schema through `user_version`. Version 1 added the administrative publication table. Version 2 added private notes indexed by realm, user, and note. Version 3 records the authenticated operator for each successful administrative note write in the same transaction. Startup and repeated installation preserve existing records.
 
 Private users create/read/update/delete their own notes. Every operation constrains the verified realm and stable platform `userId`; another user's ID returns404, anonymous access returns401, and ownership or publication fields in input are rejected. Private notes never appear in the publication table, public HTML, published API or admin publication list. Only the separate administrator workflow publishes content.
 

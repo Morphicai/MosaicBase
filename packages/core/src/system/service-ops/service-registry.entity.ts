@@ -57,6 +57,10 @@ export class ServiceRegistryEntity {
     @Column({ name: "embed_url", length: 500, nullable: true })
     embedUrl: string | null;
 
+    /** The verified release whose Admin entry is explicitly trusted as first-party code. */
+    @Column({ name: "admin_esm_app", type: "simple-json", nullable: true })
+    adminEsmApp: { appId: string; deploymentId: string; codeTrust: "first-party" } | null;
+
     @Column({ name: "menu_title", length: 100, nullable: true })
     menuTitle: string | null;
 

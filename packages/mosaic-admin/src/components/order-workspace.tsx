@@ -3,6 +3,7 @@ import { useContext, useLayoutEffect, type ReactNode } from "react";
 import { useTheme } from "next-themes";
 import { WorkspacePageSkeleton } from "./workspace-presentation";
 import { Button } from "@/components/ui/button";
+import { workspaceTransport } from "@/lib/workspace-transport";
 import { ESMAppOverlayHost, ESMAppProvider } from "@norejs/esmapp/esmapp-react";
 import { NextESMAppRoute, NextESMAppWorkspace, type NextESMAppApprovedPlan } from "@norejs/esmapp/next-react";
 import { commerceBase, CommerceRouteContext, type CommerceRouteApp } from "./commerce-navigation";
@@ -19,11 +20,7 @@ export function OrderWorkspaceRoute({ approved, app }: {
     return <NextESMAppRoute {...approved} />;
 }
 
-const transport = (target: string, options?: RequestInit) => {
-    const url = new URL(target);
-    if (!url.pathname.startsWith("/admin/commerce/api/")) throw new Error("Unknown workspace API");
-    return fetch("/api/workspaces/order-service/v1/" + url.pathname.slice("/admin/commerce/api/".length) + url.search, options);
-};
+const transport = workspaceTransport("order-service", "commerce", "v1");
 
 export function OrderWorkspace({ initial, locale, children }: {
     initial?: NextESMAppApprovedPlan;

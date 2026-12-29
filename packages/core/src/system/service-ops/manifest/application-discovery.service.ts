@@ -1,6 +1,6 @@
 import { MfNamespace, reserveMfNamespace } from "../../federation/capability-discovery.entity";
 import { MfProducer } from "../../federation/capability-registry.entity";
-import { BadRequestException, ConflictException, Injectable, Logger, NotFoundException } from "@nestjs/common";
+import { BadRequestException, ConflictException, ForbiddenException, Injectable, Logger, NotFoundException } from "@nestjs/common";
 import { Interval } from "@nestjs/schedule";
 import { InjectRepository } from "@nestjs/typeorm";
 import { createHash } from "node:crypto";
@@ -33,8 +33,14 @@ type Approval = ServiceConfigurationBaseline & {
     expectedDeploymentAttempt: string | null;
     expectedFingerprint: string;
     grants: string[];
+    esmAppEntries?: string[];
+    trustEsmAppCode?: true;
 };
 type Removal = ServiceConfigurationBaseline & { expectedSourceRevision: number };
+
+function declarationEntryKey(serviceId: number, identity: string) {
+    return `decl-${serviceId}-${createHash("sha256").update(identity).digest("hex").slice(0, 24)}`;
+}
 
 function discoveryError(cause: unknown): string {
     const message = cause instanceof Error ? cause.message : "";
@@ -166,11 +172,23 @@ export class ApplicationDiscoveryService {
         const candidate = source.candidate;
         const evidence = service.enabled && !source.error && candidate && source.deploymentAttempt != null
             ? await applicationRuntimeEvidence(this.sources.manager, service, source) : null;
+        const supportsEsmApp = candidate?.declaration.entries.some(entry => entry.type === "admin" && entry.esmApp);
+        const canApproveEsmApp = !!(supportsEsmApp && evidence &&
+            (await applicationRuntimeEvidence(this.sources.manager, service, source, false, true, true)).verified);
+        const declaredAdmin = source.activeDeclaration?.entries.filter(entry => entry.type === "admin" && entry.esmApp) ?? [];
+        const projected = declaredAdmin.length
+            ? await this.sources.manager.getRepository(ServiceRegistryEntity).find({ where: { declarationOwnerId: service.id },
+                select: ["key", "adminEsmApp"] })
+            : [];
+        const activeEsmAppEntries = declaredAdmin.filter(entry => entry.type === "admin" &&
+            projected.some(row => row.key === declarationEntryKey(service.id, `scope:${entry.scope ?? key}`) && row.adminEsmApp?.codeTrust === "first-party"))
+            .map(entry => entry.id);
+        const esmAppReleaseChanged = declaredAdmin.length > 0 && source.activeDeploymentAttempt !== source.deploymentAttempt;
         const state = !service.enabled ? "stopped"
             : source.error === UNVERIFIED || (evidence?.requiresVerification && !evidence.verified) ? "unverified"
             : source.error ? "failed"
             : !candidate ? "waiting"
-            : candidate.integrationFingerprint !== source.activeFingerprint || service.baseUrl !== source.origin ? "pending"
+            : esmAppReleaseChanged || candidate.integrationFingerprint !== source.activeFingerprint || service.baseUrl !== source.origin ? "pending"
             : "active";
         return {
             key, serviceId: service.id, serviceRevision: service.configurationRevision, origin: source.origin,
@@ -178,6 +196,8 @@ export class ApplicationDiscoveryService {
             state, error: source.error, candidate, activeFingerprint: source.activeFingerprint,
             activeDeclaration: source.activeDeclaration,
             activeGrants: service.grants ?? [],
+            canApproveEsmApp, activeEsmAppEntries: esmAppReleaseChanged ? [] : activeEsmAppEntries,
+            hasEsmAppApproval: activeEsmAppEntries.length > 0,
             publicEnabled: source.publicEnabled,
             publicPath: `/.well-known/mosaic/apps/${key}.json`,
         };
@@ -259,9 +279,17 @@ export class ApplicationDiscoveryService {
         });
     }
 
-    async approve(key: string, approval: Approval, actor: string, delivery?: {
-        authorize: (manager: EntityManager, service: ServiceRegistryEntity, source: ApplicationDeclarationEntity) => Promise<void>;
+    async approve(key: string, approval: Approval, actor: string, policy?: {
+        authorize?: (manager: EntityManager, service: ServiceRegistryEntity, source: ApplicationDeclarationEntity) => Promise<void>;
+        approveEsmApp?: boolean;
     }) {
+        const modes = approval?.esmAppEntries;
+        if (modes !== undefined && (!Array.isArray(modes) || new Set(modes).size !== modes.length))
+            throw new BadRequestException("APPLICATION_ESMAPP_ENTRIES_INVALID");
+        if (modes !== undefined && !policy?.approveEsmApp)
+            throw new ForbiddenException("APPLICATION_ESMAPP_APPROVAL_REQUIRED");
+        if (modes?.length && approval.trustEsmAppCode !== true)
+            throw new ForbiddenException("APPLICATION_ESMAPP_CODE_TRUST_REQUIRED");
         await databaseTransaction(this.sources.manager, async manager => {
             const services = manager.getRepository(ServiceRegistryEntity);
             const sources = manager.getRepository(ApplicationDeclarationEntity);
@@ -278,11 +306,15 @@ export class ApplicationDiscoveryService {
                 candidate.serviceRevision !== service.configurationRevision || source.deploymentAttempt !== approval.expectedDeploymentAttempt ||
                 candidate.integrationFingerprint !== approval.expectedFingerprint)
                 throw new ConflictException("APPLICATION_CANDIDATE_CHANGED");
-            await delivery?.authorize(manager, service, source);
-            const runtime = await applicationRuntimeEvidence(manager, service, source, true, !!delivery);
+            await policy?.authorize?.(manager, service, source);
+            const runtime = await applicationRuntimeEvidence(manager, service, source, true, !!policy?.authorize || !!modes?.length, !!modes?.length);
+            if (modes?.length && !runtime.verified)
+                throw new ConflictException("APPLICATION_ESMAPP_DEPLOYMENT_UNVERIFIED");
             if (runtime.requiresVerification && !runtime.verified)
-                throw new ConflictException(delivery ? "DEPLOYMENT_APPROVAL_RUNTIME_UNVERIFIED" : "APPLICATION_CANDIDATE_CHANGED");
+                throw new ConflictException(policy?.authorize ? "DEPLOYMENT_APPROVAL_RUNTIME_UNVERIFIED" : "APPLICATION_CANDIDATE_CHANGED");
             const app = candidate.declaration;
+            if (modes?.some(id => !app.entries.some(entry => entry.id === id && entry.type === "admin" && entry.esmApp)))
+                throw new BadRequestException("APPLICATION_ESMAPP_ENTRIES_INVALID");
             const { mfReleases, ...activeDeclaration } = app;
             await reserveMfNamespace(manager, service.id, app.appKey);
             const requested = new Set(app.requests?.map(request => request.code));
@@ -291,7 +323,9 @@ export class ApplicationDiscoveryService {
             const grants = [...new Set(approval.grants)].sort();
             const projected = new Map<string, ServiceEntry>();
             const base = { name: app.name, baseUrl: source.origin, enabled: true, trustLevel: service.trustLevel, grants: [] };
-            const entryKey = (identity: string) => `decl-${service.id}-${createHash("sha256").update(identity).digest("hex").slice(0, 24)}`;
+            const previouslyOwned = await services.find({ where: { declarationOwnerId: service.id } });
+            const owned = new Map(previouslyOwned.map(entry => [entry.key, entry]));
+            const entryKey = (identity: string) => declarationEntryKey(service.id, identity);
             for (const entry of app.entries) {
                 if (entry.type === "page") {
                     const page = entryKey(`page:${entry.id}`);
@@ -316,13 +350,20 @@ export class ApplicationDiscoveryService {
                     const [resource, action, extra] = localPermission.split(":");
                     if (extra || !app.permissions?.[resource]?.includes(action))
                         throw new BadRequestException(`APPLICATION_ADMIN_PERMISSION_NOT_DECLARED: ${entry.id}`);
-                    Object.assign(current, { entryType: "embed", permCode: prefix + localPermission, menuTitle: entry.menuTitle ?? app.name, menuIcon: entry.menuIcon ?? null });
+                    const previous = owned.get(partition);
+                    const previousTarget = previous?.gatewayTargets?.admin;
+                    const keepApproval = previous?.adminEsmApp?.codeTrust === "first-party" && previous.adminEsmApp.appId === app.appKey
+                        && previous.adminEsmApp.deploymentId === source.deploymentAttempt
+                        && previous.baseUrl === source.origin
+                        && previousTarget?.serviceKey === key && previousTarget.basePath === entry.embedPath;
+                    const esmApp = entry.esmApp && (modes ? modes.includes(entry.id) : keepApproval);
+                    Object.assign(current, { entryType: "embed", permCode: prefix + localPermission,
+                        menuTitle: entry.menuTitle ?? app.name, menuIcon: entry.menuIcon ?? null,
+                        adminEsmApp: esmApp && source.deploymentAttempt ? { appId: app.appKey, deploymentId: source.deploymentAttempt, codeTrust: "first-party" } : null });
                 }
                 current.gatewayTargets![plane] = { serviceKey: key, basePath: entry.type === "admin" ? entry.embedPath : entry.basePath };
                 projected.set(partition, current);
             }
-            const previouslyOwned = await services.find({ where: { declarationOwnerId: service.id } });
-            const owned = new Map(previouslyOwned.map(entry => [entry.key, entry]));
             // Clear only this app's prior route claims inside the transaction, so approved entries can swap patterns.
             await services.update({ declarationOwnerId: service.id }, { scope: null, pathPattern: null });
             for (const [rowKey, entry] of projected) {
@@ -352,6 +393,43 @@ export class ApplicationDiscoveryService {
                 candidate: { ...candidate, serviceRevision: service.configurationRevision + 1 },
             });
             if (activated.affected !== 1) throw new ConflictException("APPLICATION_CANDIDATE_CHANGED");
+            const previousModes = previouslyOwned.filter(row => row.adminEsmApp).map(row => row.key).sort();
+            const nextModes = [...projected].filter(([, entry]) => entry.adminEsmApp).map(([entryKey]) => entryKey).sort();
+            if (modes?.length || JSON.stringify(previousModes) !== JSON.stringify(nextModes))
+                await manager.getRepository(ServiceEventEntity).save({
+                    source: "mosaic-core", type: "service.admin-render-mode.approved", by: actor,
+                    payload: { key, deploymentAttempt: source.deploymentAttempt, fingerprint: candidate.integrationFingerprint,
+                        previousEntries: previousModes, entries: nextModes, ...(modes?.length && { codeTrust: "first-party" }) },
+                });
+        });
+        return this.status(key);
+    }
+
+    async revokeEsmApp(key: string, baseline: ServiceConfigurationBaseline, actor: string) {
+        await databaseTransaction(this.sources.manager, async manager => {
+            const services = manager.getRepository(ServiceRegistryEntity);
+            const service = await services.findOne({ where: { key }, ...deploymentWriteLock(manager) });
+            assertServiceBaseline(service ?? null, baseline);
+            if (!service || service.manifestVersion !== 2) throw new NotFoundException("APPLICATION_DISCOVERY_NOT_REGISTERED");
+            const source = await manager.getRepository(ApplicationDeclarationEntity).findOne({ serviceId: service.id });
+            if (!source) throw new NotFoundException("APPLICATION_DISCOVERY_NOT_REGISTERED");
+            const entries = (await services.find({ where: { declarationOwnerId: service.id } })).filter(row => row.adminEsmApp);
+            if (!entries.length) return;
+            const revision = service.configurationRevision + 1;
+            const updated = await services.update({ id: service.id, configurationRevision: service.configurationRevision }, { configurationRevision: revision });
+            if (updated.affected !== 1) throw new ConflictException("SERVICE_CONFIGURATION_CONFLICT");
+            for (const entry of entries) {
+                const projected = await services.update({ id: entry.id, configurationRevision: entry.configurationRevision },
+                    { adminEsmApp: null, configurationRevision: entry.configurationRevision + 1 });
+                if (projected.affected !== 1) throw new ConflictException("SERVICE_CONFIGURATION_CONFLICT");
+            }
+            if (source.candidate?.serviceRevision === service.configurationRevision)
+                await manager.getRepository(ApplicationDeclarationEntity).update({ serviceId: service.id, revision: source.revision },
+                    { candidate: { ...source.candidate, serviceRevision: revision } });
+            await manager.getRepository(ServiceEventEntity).save({
+                source: "mosaic-core", type: "service.admin-render-mode.approved", by: actor,
+                payload: { key, previousEntries: entries.map(entry => entry.key), entries: [] },
+            });
         });
         return this.status(key);
     }

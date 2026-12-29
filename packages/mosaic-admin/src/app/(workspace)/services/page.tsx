@@ -15,6 +15,6 @@ export default async function ServicesPage({ searchParams }: { searchParams: Pro
       return <FederationManager permissions={entry.user.perms} locale={locale}/>;
     return <StatusPanel t={t} kind="forbidden"/>;
   }
-  try{const { app } = await searchParams;const data=await serviceWorkspace((await sessionToken())!, entry.user.perms.some(p=>matches(p,'platform:mf:read')));return <ServicesManager initial={data} key={typeof app === "string" ? app : undefined} selectedKey={typeof app === "string" ? app : undefined} canWrite={entry.user.perms.some(p=>matches(p,'platform:service:write'))} mfPermissions={entry.user.perms} locale={locale}/>;}
+  try{const { app } = await searchParams;const data=await serviceWorkspace((await sessionToken())!, entry.user.perms.some(p=>matches(p,'platform:mf:read')));return <ServicesManager initial={data} key={typeof app === "string" ? app : undefined} selectedKey={typeof app === "string" ? app : undefined} canWrite={entry.user.perms.some(p=>matches(p,'platform:service:write'))} canApproveEsmApp={entry.user.type === 0} mfPermissions={entry.user.perms} locale={locale}/>;}
   catch(e){if(e instanceof CoreError&&e.kind==='unauthenticated')redirect('/login');return <StatusPanel t={t} kind={e instanceof CoreError&&e.kind==='forbidden'?'forbidden':'unavailable'} retry="/services"/>;}
 }

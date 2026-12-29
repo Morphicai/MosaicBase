@@ -290,14 +290,14 @@ function Buyer({ runtime, userId, t, locale, onSignIn }) {
   const [busy, setBusy] = useState(false);
   const [mockDialog, setMockDialog] = useState(null);
   const [intent, setIntent] = useState(() => pendingSubscriptionIntent(runtime.config, userId)?.read() ?? null);
-  const [oneTimeIntent, setOneTimeIntent] = useState(() => pendingPurchase(runtime.config, userId)?.read() ?? null);
-  const [oneTimeTarget, setOneTimeTarget] = useState(null);
-  const [oneTimeFlow, setOneTimeFlow] = useState(null);
-  const [oneTimeLoading, setOneTimeLoading] = useState(false);
-  const [oneTimeError, setOneTimeError] = useState("");
-  const [oneTimeManualMock, setOneTimeManualMock] = useState(null);
-  const [oneTimeOrderNo, setOneTimeOrderNo] = useState(null);
-  const [oneTimeInitAttempt, setOneTimeInitAttempt] = useState(0);
+  const [checkoutIntent, setCheckoutIntent] = useState(() => pendingPurchase(runtime.config, userId)?.read() ?? null);
+  const [checkoutTarget, setCheckoutTarget] = useState(null);
+  const [checkoutFlow, setCheckoutFlow] = useState(null);
+  const [checkoutLoading, setCheckoutLoading] = useState(false);
+  const [checkoutError, setCheckoutError] = useState("");
+  const [checkoutManualMock, setCheckoutManualMock] = useState(null);
+  const [checkoutOrderNo, setCheckoutOrderNo] = useState(null);
+  const [checkoutInitAttempt, setCheckoutInitAttempt] = useState(0);
   const purchase = pendingSubscriptionIntent(runtime.config, userId);
   const checkoutStorage = useMemo(() => pendingPurchase(runtime.config, userId), [runtime.config, userId]);
   const lifetime = useRef(null);
@@ -321,7 +321,7 @@ function Buyer({ runtime, userId, t, locale, onSignIn }) {
     }).catch(() => { if (!controller.signal.aborted) setIssue("unavailable"); });
     const navigate = () => {
       setOrderNo(routeOrder()); select(routeProduct()); setOrder(null); setOrderInDialog(false);
-      setOneTimeTarget(null); setOneTimeFlow(null); setOneTimeManualMock(null); setOneTimeOrderNo(null);
+      setCheckoutTarget(null); setCheckoutFlow(null); setCheckoutManualMock(null); setCheckoutOrderNo(null);
       setCheckoutOpen(false); setIssue("");
     };
     window.addEventListener("popstate", navigate);
@@ -478,24 +478,24 @@ function Buyer({ runtime, userId, t, locale, onSignIn }) {
   const product = productDetail?.productCode === selected ? productDetail : products?.find(item => item.productCode === selected);
   const current = order?.orderNo === orderNo ? order : null;
   const orderPage = orderNo && !orderInDialog;
-  const isOneTimeProduct = Boolean(product && product.purchaseType !== "subscription");
-  const oneTimeDialogOpen = Boolean(oneTimeTarget || (!orderPage && isOneTimeProduct));
-  const purchaseDialog = !checkoutOpen && !orderPage && !oneTimeDialogOpen && Boolean(product || orderInDialog);
+  const selectedProductCode = product?.productCode;
+  const checkoutDialogOpen = Boolean(checkoutTarget || (!orderPage && selectedProductCode));
+  const purchaseDialog = !checkoutOpen && !orderPage && !checkoutDialogOpen && Boolean(product || orderInDialog);
 
   useEffect(() => {
-    const target = oneTimeTarget ?? (!orderPage && isOneTimeProduct ? { kind: "product", productCode: product.productCode } : null);
+    const target = checkoutTarget ?? (!orderPage && selectedProductCode ? { kind: "product", productCode: selectedProductCode } : null);
     if (!target || !sdk || !userId) {
-      setOneTimeFlow(prev => { prev?.dispose(); return null; });
-      setOneTimeLoading(false);
-      setOneTimeError("");
-      setOneTimeManualMock(null);
+      setCheckoutFlow(prev => { prev?.dispose(); return null; });
+      setCheckoutLoading(false);
+      setCheckoutError("");
+      setCheckoutManualMock(null);
       return;
     }
     let active = true;
     let activeFlow = null;
-    setOneTimeLoading(true);
-    setOneTimeError("");
-    setOneTimeManualMock(null);
+    setCheckoutLoading(true);
+    setCheckoutError("");
+    setCheckoutManualMock(null);
 
     (async () => {
       let flow;
@@ -509,14 +509,14 @@ function Buyer({ runtime, userId, t, locale, onSignIn }) {
           if (isTerminalOrReusableExpired(snap)) {
             resumed.dispose();
             checkoutStorage?.clear();
-            setOneTimeIntent(null);
+            setCheckoutIntent(null);
           } else {
             flow = resumed;
           }
         } catch (error) {
           if (error?.code === "not_found" || error?.code === "checkout_expired" || error?.code === "forbidden") {
             checkoutStorage?.clear();
-            setOneTimeIntent(null);
+            setCheckoutIntent(null);
             if (error?.code === "forbidden" && target.requestId) {
               reuseRequestId = target.requestId;
             }
@@ -539,7 +539,7 @@ function Buyer({ runtime, userId, t, locale, onSignIn }) {
           }
           const nextStored = { checkoutId: flow.checkoutId, productCode: target.productCode, requestId };
           checkoutStorage?.save(nextStored);
-          setOneTimeIntent(nextStored);
+          setCheckoutIntent(nextStored);
         }
       } else {
         const stored = checkoutStorage?.read();
@@ -551,14 +551,14 @@ function Buyer({ runtime, userId, t, locale, onSignIn }) {
             if (isTerminalOrReusableExpired(snap)) {
               resumed.dispose();
               checkoutStorage?.clear();
-              setOneTimeIntent(null);
+              setCheckoutIntent(null);
             } else {
               flow = resumed;
             }
           } catch (error) {
             if (error?.code === "not_found" || error?.code === "checkout_expired" || error?.code === "forbidden") {
               checkoutStorage?.clear();
-              setOneTimeIntent(null);
+              setCheckoutIntent(null);
               if (error?.code === "forbidden" && stored.requestId) {
                 reuseRequestId = stored.requestId;
               }
@@ -584,7 +584,7 @@ function Buyer({ runtime, userId, t, locale, onSignIn }) {
           }
           const nextStored = { checkoutId: flow.checkoutId, productCode: target.productCode, requestId };
           checkoutStorage?.save(nextStored);
-          setOneTimeIntent(nextStored);
+          setCheckoutIntent(nextStored);
         }
       }
       if (!active) {
@@ -592,21 +592,21 @@ function Buyer({ runtime, userId, t, locale, onSignIn }) {
         return;
       }
       activeFlow = flow;
-      setOneTimeFlow(flow);
-      setOneTimeLoading(false);
+      setCheckoutFlow(flow);
+      setCheckoutLoading(false);
     })().catch(error => {
       if (!active) return;
-      setOneTimeError(error?.code || "unavailable");
-      setOneTimeLoading(false);
+      setCheckoutError(error?.code || "unavailable");
+      setCheckoutLoading(false);
     });
 
     return () => {
       active = false;
       activeFlow?.dispose();
     };
-  }, [sdk, userId, oneTimeTarget, orderPage, isOneTimeProduct, product?.productCode, oneTimeInitAttempt, checkoutStorage]);
+  }, [sdk, userId, checkoutTarget, orderPage, selectedProductCode, checkoutInitAttempt, checkoutStorage]);
 
-  const oneTimeHost = useMemo(() => {
+  const checkoutHost = useMemo(() => {
     if (!runtime) return undefined;
     const base = createCheckoutBrowserAdapter({
       origin: location.origin,
@@ -616,7 +616,7 @@ function Buyer({ runtime, userId, t, locale, onSignIn }) {
       language: locale,
       handoffMode: "popup",
       returnFocus: () => purchaseTrigger.current,
-      onManualMock: api => setOneTimeManualMock(api),
+      onManualMock: api => setCheckoutManualMock(api),
     });
     return {
       origin: base.origin,
@@ -643,7 +643,7 @@ function Buyer({ runtime, userId, t, locale, onSignIn }) {
     };
   }, [runtime, locale]);
 
-  useEffect(() => () => oneTimeHost?.dispose?.(), [oneTimeHost]);
+  useEffect(() => () => checkoutHost?.dispose?.(), [checkoutHost]);
 
   const openPurchase = (code, trigger) => {
     purchaseTrigger.current = trigger;
@@ -653,13 +653,13 @@ function Buyer({ runtime, userId, t, locale, onSignIn }) {
   };
   const closePurchase = () => {
     if (locked.current) return;
-    oneTimeFlow?.dispose();
-    oneTimeHost?.dispose?.();
-    setOneTimeFlow(null);
-    setOneTimeTarget(null);
-    setOneTimeManualMock(null);
-    setOneTimeOrderNo(null);
-    setOneTimeError("");
+    checkoutFlow?.dispose();
+    checkoutHost?.dispose?.();
+    setCheckoutFlow(null);
+    setCheckoutTarget(null);
+    setCheckoutManualMock(null);
+    setCheckoutOrderNo(null);
+    setCheckoutError("");
     setCheckoutOpen(false);
     const method = orderNo ? "pushState" : "replaceState";
     history[method](null, "", shopPath + query);
@@ -699,12 +699,8 @@ function Buyer({ runtime, userId, t, locale, onSignIn }) {
 
   const orderContent = current ? <OrderCard {...{ current, subscription, sdk, setSubscription, busy, back, ...details }}
     pay={() => {
-      if (current.kind === "one_time") {
-        purchaseTrigger.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
-        setOneTimeTarget({ kind: "order", orderNo: current.orderNo });
-      } else {
-        void run(signal => pay(orderNo, signal, current.payment?.status === "failed" ? current.payment.paymentId : undefined));
-      }
+      purchaseTrigger.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+      setCheckoutTarget({ kind: "order", orderNo: current.orderNo });
     }}
     refresh={() => run(signal => follow(orderNo, signal))} /> :
     !userId ? <Notice action={onSignIn} label={t("Sign in", "登录")}>
@@ -731,9 +727,9 @@ function Buyer({ runtime, userId, t, locale, onSignIn }) {
           {selected && !product && <Notice>{t("This product is not on sale.", "此商品当前不可购买。")}</Notice>}
           {intent && <Notice action={() => run(signal => place(intent, signal))} label={t("Continue purchase", "继续购买")}>
             {t("You have an unfinished purchase.", "你有一笔尚未完成的购买。")}</Notice>}
-          {!intent && oneTimeIntent && <Notice action={() => {
+          {!intent && checkoutIntent && <Notice action={() => {
             purchaseTrigger.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
-            setOneTimeTarget({ kind: "product", ...oneTimeIntent });
+            setCheckoutTarget({ kind: "product", ...checkoutIntent });
           }} label={t("Continue purchase", "继续购买")}>
             {t("You have an unfinished purchase.", "你有一笔尚未完成的购买。")}</Notice>}
           {categories.length > 0 && <ShopSelect label={t("Product category", "商品分类")}
@@ -746,11 +742,11 @@ function Buyer({ runtime, userId, t, locale, onSignIn }) {
               busy={busy}
               buy={publicOnly ? undefined : event => openPurchase(item.productCode, event.currentTarget)} />)}</div>
         </>}
-    {!publicOnly && oneTimeDialogOpen && (
+    {!publicOnly && checkoutDialogOpen && (
       <CheckoutDialog
         open
         externalOverlayOpen={checkoutOpen}
-        title={oneTimeTarget?.kind === "order" ? t("Order payment", "订单支付") : (product?.name || t("Checkout", "确认购买"))}
+        title={checkoutTarget?.kind === "order" ? t("Order payment", "订单支付") : (product?.name || t("Checkout", "确认购买"))}
         description={product ? purchaseLabel(product, t) : t("One-time purchase", "一次性购买")}
         onClose={closePurchase}
         t={t}
@@ -761,51 +757,51 @@ function Buyer({ runtime, userId, t, locale, onSignIn }) {
           </section>
         ) : null}
         panelProps={{
-          flow: userId ? oneTimeFlow : null,
-          host: oneTimeHost,
+          flow: userId ? checkoutFlow : null,
+          host: checkoutHost,
           locale,
-          loading: userId ? oneTimeLoading : false,
-          initError: userId ? oneTimeError : "",
+          loading: userId ? checkoutLoading : false,
+          initError: userId ? checkoutError : "",
           payPreference: "auto",
-          manualMock: oneTimeManualMock,
-          onManualMockClear: () => setOneTimeManualMock(null),
+          manualMock: checkoutManualMock,
+          onManualMockClear: () => setCheckoutManualMock(null),
           onSignIn,
           onAuthLost: () => { void runtime?.auth?.getUser().catch(() => {}); },
-          onRetryInit: () => setOneTimeInitAttempt(count => count + 1),
-          onStartNewPurchase: oneTimeTarget?.kind !== "order" && (oneTimeTarget?.productCode || product?.productCode) ? () => {
-            const targetCode = oneTimeTarget?.productCode || product?.productCode;
+          onRetryInit: () => setCheckoutInitAttempt(count => count + 1),
+          onStartNewPurchase: checkoutTarget?.kind !== "order" && (checkoutTarget?.productCode || product?.productCode) ? () => {
+            const targetCode = checkoutTarget?.productCode || product?.productCode;
             checkoutStorage?.clear();
-            setOneTimeIntent(null);
-            setOneTimeOrderNo(null);
-            setOneTimeTarget({ kind: "product", productCode: targetCode });
-            setOneTimeInitAttempt(count => count + 1);
+            setCheckoutIntent(null);
+            setCheckoutOrderNo(null);
+            setCheckoutTarget({ kind: "product", productCode: targetCode });
+            setCheckoutInitAttempt(count => count + 1);
           } : undefined,
           onOrderCreated: snap => {
             if (snap?.order?.orderNo) {
-              setOneTimeOrderNo(snap.order.orderNo);
+              setCheckoutOrderNo(snap.order.orderNo);
             }
           },
           onSettled: snap => {
             checkoutStorage?.clear();
-            setOneTimeIntent(null);
+            setCheckoutIntent(null);
             if (snap?.order?.orderNo) {
-              setOneTimeOrderNo(snap.order.orderNo);
+              setCheckoutOrderNo(snap.order.orderNo);
             }
             if (snap?.order?.orderNo && sdk && lifetime.current) {
               void follow(snap.order.orderNo, lifetime.current.signal, 1).catch(() => {});
             }
           },
-          footerSlot: (oneTimeOrderNo || oneTimeFlow?.snapshot()?.order?.orderNo) ? (
+          footerSlot: (checkoutOrderNo || checkoutFlow?.snapshot()?.order?.orderNo) ? (
             <Button
               type="button"
               variant="outline"
               className="shop-view-order"
               onClick={() => {
-                const createdOrderNo = oneTimeOrderNo || oneTimeFlow?.snapshot()?.order?.orderNo;
-                oneTimeFlow?.dispose();
-                setOneTimeFlow(null);
-                setOneTimeTarget(null);
-                setOneTimeOrderNo(null);
+                const createdOrderNo = checkoutOrderNo || checkoutFlow?.snapshot()?.order?.orderNo;
+                checkoutFlow?.dispose();
+                setCheckoutFlow(null);
+                setCheckoutTarget(null);
+                setCheckoutOrderNo(null);
                 select(null);
                 setOrderInDialog(false);
                 setOrderNo(createdOrderNo);

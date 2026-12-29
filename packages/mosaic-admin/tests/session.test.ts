@@ -1,6 +1,7 @@
 import test, { before, after, beforeEach } from "node:test";
 import assert from "node:assert/strict";
 import { createServer } from "node:http";
+import { createHash } from "node:crypto";
 import { handleApi } from "../src/lib/server-api";
 import { adminPlaneProxy } from "../src/lib/embed";
 import { readFileSync } from "node:fs";
@@ -58,6 +59,17 @@ before(async()=>{
     if(route==="/api/auth/admin/public-config"&&req.method==="GET")return ok(ssoPublicConfig);
     if(/^\/api\/auth\/realms\/[A-Za-z0-9_-]{1,100}\/begin$/.test(route)&&req.method==="POST"){ssoBeginPath=route;ssoBeginBody=JSON.parse(Buffer.concat(chunks).toString());if(ssoBeginOutcome==="rate"){res.writeHead(429,{"Content-Type":"application/json"});res.end(JSON.stringify({code:200006,data:{protection:{challengeRequired:false,retryAfterSeconds:30}}}));return;}if(ssoBeginOutcome==="form")return ok({mode:"form",authorizationUrl:ssoBeginUrl});if(ssoBeginOutcome==="no-url")return ok({mode:"redirect",authorizationUrl:"javascript:alert(1)"});return ok({mode:"redirect",transactionId:"txn-fixture",expiresAt:"2026-10-22T00:00:00.000Z",authorizationUrl:ssoBeginUrl});}
     if(route==="/api/auth/admin/sso/exchange"&&req.method==="POST"){ssoExchangeTicket=String(JSON.parse(Buffer.concat(chunks).toString()).ticket);if(ssoExchangeOutcome==="expired"){res.writeHead(401,{"Content-Type":"application/json"});res.end(JSON.stringify({statusCode:401}));return;}return ok(ssoExchangeOutcome==="empty"?{}:{accessToken:"Bearer "+token});}
+    if (route.startsWith("/admin/audit-demo/_esmapp/assets/")) {
+      const mode = new URL(req.url!, "http://fixture").searchParams.get("mode");
+      if (mode === "redirect") {
+        res.writeHead(302, { Location: "/admin/audit-demo/assets/app.js" });
+        res.end();
+        return;
+      }
+      res.writeHead(200, { "Content-Type": "text/javascript" });
+      res.end(mode === "changed" ? "export const revision = 2;" : "export const revision = 1;");
+      return;
+    }
     if(route.startsWith("/admin/audit-demo/")){gatewayCookie=String(req.headers.cookie||"");gatewayAuthorization=String(req.headers.authorization||"");res.writeHead(200,{"Content-Type":"application/json","Set-Cookie":"mosaic_admin_session=malicious; Path=/"});res.end(JSON.stringify({ok:true}));return;}
     lastAuthorization=String(req.headers.authorization||"");
     if(lastAuthorization!=="Bearer "+token||state==="expired"||revoked){res.writeHead(401,{"Content-Type":"application/json"});res.end(JSON.stringify({statusCode:401}));return;}
@@ -459,6 +471,23 @@ test("embedded admin proxy confines identity, strips cookies and rejects path tr
  assert.equal((await make("audit-demo",["..","api"])).status,400);
  const asset=await adminPlaneProxy(new Request("http://localhost:8090/admin/audit-demo/assets/app.js"),"audit-demo",["assets","app.js"]);assert.equal(asset.status,200);assert.equal(gatewayAuthorization,"");assert.equal(gatewayCookie,"");
  const sdkAsset=await adminPlaneProxy(new Request("http://localhost:8090/admin/audit-demo/admin-embed.js"),"audit-demo",["admin-embed.js"]);assert.equal(sdkAsset.status,200);assert.equal(gatewayAuthorization,"");
+});
+
+test("ESMApp assets pinned by an approved fragment reject changed bytes and redirects", async () => {
+  const entry = "export const revision = 1;";
+  const digest = createHash("sha256").update(entry).digest("hex");
+  const parts = ["_esmapp", "assets", `entry-${digest}.js`];
+  const endpoint = "http://localhost:8090/admin/audit-demo/" + parts.join("/");
+  const requestAsset = (query = "") => adminPlaneProxy(new Request(endpoint + query), "audit-demo", parts);
+  const published = await requestAsset();
+  assert.equal(published.status, 200);
+  assert.equal(await published.text(), entry);
+  const changed = await requestAsset("?mode=changed");
+  assert.equal(changed.status, 502);
+  assert.equal(changed.headers.get("cache-control"), "no-store");
+  const redirect = await requestAsset("?mode=redirect");
+  assert.equal(redirect.status, 502);
+  assert.equal(redirect.headers.get("location"), null);
 });
 
 test("operator creation uses the canonical account policy and preserves exact passwords", async()=>{

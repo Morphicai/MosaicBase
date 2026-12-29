@@ -97,6 +97,9 @@ importers:
       '@mosaic-base/shell':
         specifier: workspace:*
         version: link:../../packages/shell
+      '@norejs/esmapp':
+        specifier: 0.1.0-beta.12
+        version: 0.1.0-beta.12(next@16.3.8(@opentelemetry/api@1.9.0)(@playwright/test@1.56.1)(@types/node@20.19.27)(react-dom@19.2.3(react@19.2.3))(react@19.2.3)(sass@1.93.2))(react-dom@19.2.3(react@19.2.3))(react@19.2.3)
     devDependencies:
       '@mosaic-base/app-build':
         specifier: workspace:*

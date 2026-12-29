@@ -1,9 +1,11 @@
 import assert from "node:assert/strict";
 import { fork } from "node:child_process";
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { createHash, randomBytes } from "node:crypto";
+import { cpSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
+import { DatabaseSync } from "node:sqlite";
 import { tmpdir } from "node:os";
-import { activate, baseline, declarations, integrate } from "../../../scripts/lib/declaration-acceptance.mjs";
+import { activate, approval, baseline, declarations, integrate } from "../../../scripts/lib/declaration-acceptance.mjs";
 
 export async function runIndependentAppAcceptance({
     page,
@@ -21,13 +23,15 @@ export async function runIndependentAppAcceptance({
     const applicationRoot = process.env.MOSAIC_ACCEPTANCE_APP_PATH
         ? resolve(root, process.env.MOSAIC_ACCEPTANCE_APP_PATH)
         : join(root, "examples/mosaic-notes");
-    const key = process.env.MOSAIC_ACCEPTANCE_APP_KEY || "mosaic-notes";
+    const managed = process.env.MOSAIC_ACCEPTANCE_APP_MANAGED === "true";
+    const key = managed ? "deploy-" + "a".repeat(40) : process.env.MOSAIC_ACCEPTANCE_APP_KEY || "mosaic-notes";
+    const proof = managed ? randomBytes(32).toString("hex") : null;
     const definition = JSON.parse(readFileSync(join(applicationRoot, "dist/mosaic/.well-known/mosaic-manifest"), "utf8"));
     const scope = definition.entries.find(row => row.type === "publicApi").scope;
     const adminScope = definition.entries.find(row => row.type === "admin").scope;
     const envPrefix = "MOSAIC_" + scope.replaceAll("-", "_").toUpperCase();
     const runtimePrefix = process.env.MOSAIC_ACCEPTANCE_APP_PATH ? envPrefix : "MOSAIC_NOTES";
-    assert.match(key, /^(?:audit-[a-z0-9-]{1,38}|mosaic-notes)$/);
+    assert.match(key, /^(?:deploy-[a-f0-9]{40}|audit-[a-z0-9-]{1,38}|mosaic-notes)$/);
     assert.match(scope, /^[a-z][a-z0-9-]{0,43}$/);
     let adminKey;
     const storage = mkdtempSync(join(tmpdir(), "mosaic-owned-app-"));
@@ -35,22 +39,21 @@ export async function runIndependentAppAcceptance({
         action: "service-identity",
         serviceKey: key,
     });
+    const databasePath = join(storage, "application.sqlite");
     let child, port, viewer;
-    async function start() {
-        child = fork(join(applicationRoot, "server.mjs"), [], {
-            cwd: applicationRoot,
+    async function start(directory = applicationRoot, deploymentProof = proof) {
+        child = fork(join(directory, "server.mjs"), [], {
+            cwd: directory,
             env: {
                 PATH: process.env.PATH,
                 NODE_ENV: "production",
+                ...(deploymentProof ? { MOSAIC_DEPLOYMENT_IDENTITY: deploymentProof } : {}),
                 PORT: String(port || 0),
                 [runtimePrefix + "_API_URL"]: `http://127.0.0.1:${apiPort}/api`,
                 [runtimePrefix + "_SERVICE_KEY"]: key,
                 [runtimePrefix + "_SCOPE"]: scope,
                 [runtimePrefix + "_IDENTITY_SECRET"]: secret,
-                [runtimePrefix + "_DATABASE_PATH"]: join(
-                    storage,
-                    "application.sqlite",
-                ),
+                [runtimePrefix + "_DATABASE_PATH"]: databasePath,
             },
             stdio: ["ignore", "ignore", "ignore", "ipc"],
         });
@@ -92,6 +95,15 @@ export async function runIndependentAppAcceptance({
     try {
         await start();
         const baseUrl = `http://127.0.0.1:${port}`;
+        if (managed) {
+            await runManagedWorkspaceAcceptance({ page, browser, origin, baseUrl, key, adminScope, proof, password, mutate,
+                check, chooseLanguage, command, databasePath, applicationRoot, storage, restart: async (directory, newProof) => {
+                    await stop();
+                    await start(directory, newProof);
+                    assert.equal(baseUrl, `http://127.0.0.1:${port}`);
+                } });
+            return;
+        }
         const application = await integrate(mutate, key, baseUrl, ["auth:introspect", "shell-config:read"]);
         adminKey = (await mutate("services")).find(row => row.scope === adminScope && row.entryType === "embed").key;
         const release = await fetch(baseUrl + definition.mfReleases[0]).then(response => response.json());
@@ -111,13 +123,18 @@ export async function runIndependentAppAcceptance({
                         .admin.serviceKey,
                     key,
                 );
+                const workspace = await page.request.get(
+                    origin + "/api/workspaces/" + adminKey + "/api/notes",
+                );
+                assert.equal(workspace.status(), 403,
+                    "Third-party Notes cannot access the first-party workspace proxy");
                 for (let i = 0; i < 2; i++) {
                     const install = await fetch(
                         baseUrl + "/.well-known/mosaic-install",
                         { method: "POST" },
                     );
                     assert.equal(install.status, 200);
-                    assert.equal((await install.json()).schemaVersion, 2);
+                    assert.equal((await install.json()).schemaVersion, process.env.MOSAIC_ACCEPTANCE_APP_PATH ? 2 : 3);
                 }
                 assert.equal((await fetch(baseUrl + "/")).status, 403);
                 assert.equal(
@@ -256,12 +273,8 @@ export async function runIndependentAppAcceptance({
                 await article
                     .getByRole("button", { name: "Delete", exact: true })
                     .click();
-                await article
-                    .getByRole("button", {
-                        name: "Confirm delete",
-                        exact: true,
-                    })
-                    .click();
+                await frame.getByRole("dialog", { name: "Confirm delete", exact: true })
+                    .getByRole("button", { name: "Confirm delete", exact: true }).click();
                 await article.waitFor({ state: "hidden" });
             },
         );
@@ -512,10 +525,10 @@ export async function runIndependentAppAcceptance({
                             { headers: { Origin: origin }, data: {} },
                         )
                     ).status(),
-                    404,
+                    403,
                 );
                 assert.equal(
-                    (await fetch(portalOrigin + "/en-US")).status,
+                    (await fetch(portalOrigin + "/")).status,
                     200,
                 );
             },
@@ -526,4 +539,243 @@ export async function runIndependentAppAcceptance({
         await stop();
         rmSync(storage, { recursive: true, force: true });
     }
+}
+
+function makeAlternateNotesRelease(applicationRoot, storage) {
+    const directory = join(storage, "release-b");
+    cpSync(applicationRoot, directory, { recursive: true, filter: source => !["node_modules", "data"].includes(source.split("/").at(-1)) });
+    symlinkSync(join(applicationRoot, "node_modules"), join(directory, "node_modules"), "dir");
+    const workspace = join(directory, "dist/admin-workspace");
+    const file = join(workspace, "manifest.json");
+    const manifest = JSON.parse(readFileSync(file, "utf8"));
+    const oldEntry = manifest.clientEntry;
+    const code = readFileSync(join(workspace, oldEntry), "utf8").replace(
+        "    const { root, snapshot, location, navigate } = workspace;",
+        '    const { root, snapshot, location, navigate } = workspace;\n    root.dataset.notesRelease = "b";',
+    );
+    assert.match(code, /notesRelease/);
+    const digest = createHash("sha256").update(code).digest("hex");
+    manifest.clientEntry = `assets/notes-${digest}.js`;
+    manifest.appVersion = digest;
+    manifest.assets = manifest.assets.map(asset => asset === oldEntry ? manifest.clientEntry : asset);
+    writeFileSync(join(workspace, manifest.clientEntry), code);
+    writeFileSync(file, JSON.stringify(manifest));
+    return { directory, assetA: oldEntry, assetB: manifest.clientEntry };
+}
+
+async function runManagedWorkspaceAcceptance({ page, browser, origin, baseUrl, key, adminScope, proof,
+    password, mutate, check, chooseLanguage, command, databasePath, applicationRoot, storage, restart }) {
+    const install = await fetch(baseUrl + "/.well-known/mosaic-install", { method: "POST" });
+    assert.equal(install.status, 200);
+    const pending = await command({ action: "notes-managed-release", serviceKey: key, origin: baseUrl, proof });
+    assert.equal(pending.state, "pending");
+    assert.equal(pending.canApproveEsmApp, true);
+    const grants = ["auth:introspect", "shell-config:read"];
+    const endpoint = declarations + "/" + key;
+    const iframe = await mutate(endpoint + "/approve", "POST", approval(pending, grants));
+    const entries = await mutate("services");
+    const adminKey = entries.find(row => row.scope === adminScope).key;
+    const address = origin + "/embed/" + adminKey;
+    const notes = origin + "/api/workspaces/" + adminKey + "/api/notes";
+    await check("verified deployment still uses iframe and denies workspace API until explicitly approved", async () => {
+        assert.deepEqual(iframe.activeEsmAppEntries, []);
+        assert.equal((await page.request.get(notes)).status(), 403);
+        await page.goto(address);
+        await page.frameLocator("iframe").getByRole("heading", { name: "笔记管理", exact: true }).waitFor();
+    });
+
+    await chooseLanguage(page, "en-US");
+    await page.goto(origin + "/services?app=" + key);
+    const change = await mutate(endpoint);
+    assert.equal(change.canApproveEsmApp, true);
+    const result = await mutate(endpoint + "/approve", "POST", { ...approval(change, grants), esmAppEntries: ["admin"], trustEsmAppCode: true });
+    assert.deepEqual(result.activeEsmAppEntries, ["admin"]);
+    let note;
+    await check("Mosaic Notes renders and writes through the registered ESMApp workspace", async () => {
+        await page.goto(address);
+        const editor = page.locator("[data-notes-admin]");
+        await editor.getByRole("heading", { name: "Notes", exact: true }).waitFor();
+        assert.equal(await page.locator("iframe").count(), 0);
+        await editor.getByLabel("Title", { exact: true }).fill("Note in approved workspace");
+        await editor.getByLabel("Body", { exact: true }).fill("Published through the generic request path");
+        await editor.getByLabel("Published", { exact: true }).check();
+        const [save] = await Promise.all([
+            page.waitForResponse(response => response.url() === notes && response.request().method() === "POST"),
+            editor.getByRole("button", { name: "Save note", exact: true }).click(),
+        ]);
+        assert.equal(save.status(), 201);
+        await editor.getByRole("heading", { name: "Note in approved workspace", exact: true }).waitFor();
+        note = (await (await page.request.get(notes)).json()).items[0];
+        assert.equal(note.published, true);
+        assert.equal((await page.request.put(notes + "/" + note.id, {
+            headers: { Origin: "http://127.0.0.1:1" }, data: { title: "Rejected" },
+        })).status(), 403);
+        await editor.getByRole("button", { name: "Edit", exact: true }).click();
+        await page.waitForURL(address + "/?note=" + note.id);
+        await page.goBack();
+        await page.waitForURL(address);
+        await page.goForward();
+        await page.waitForURL(address + "/?note=" + note.id);
+        const refreshed = await page.reload();
+        assert.match(await refreshed.text(), /Note in approved workspace/);
+        await editor.getByRole("status").filter({ hasText: /^Connected$/ }).waitFor();
+        assert.equal(await editor.getByLabel("Title", { exact: true }).inputValue(), note.title);
+    });
+
+    await check("asset load failure keeps the Admin shell usable and reload retries the workspace", async () => {
+        const retryPage = await page.context().newPage();
+        try {
+            const modulePath = `/admin/${adminScope}/_esmapp/assets/`;
+            const isModule = url => url.pathname.startsWith(modulePath) && url.pathname.endsWith(".js");
+            let blocked = 0;
+            await retryPage.route(isModule, route => {
+                blocked++;
+                return route.abort();
+            });
+            await retryPage.goto(address);
+            await retryPage.getByRole("navigation").getByRole("link", { name: "Workspace", exact: true }).waitFor();
+            const retry = retryPage.getByRole("button", { name: "Try again", exact: true });
+            await retry.waitFor();
+            assert(blocked > 0, "The Notes entry module must have been blocked");
+            await retryPage.unroute(isModule);
+            await retry.click();
+            await retryPage.getByRole("status").filter({ hasText: /^Connected$/ }).waitFor();
+            await retryPage.getByRole("heading", { name: note.title, exact: true }).waitFor();
+        } finally {
+            await retryPage.close();
+        }
+    });
+
+    const operator = await command({ action: "prepare" });
+    const database = new DatabaseSync(databasePath, { readOnly: true });
+    try {
+        assert.deepEqual(database.prepare("SELECT noteId, operatorId, action FROM note_admin_events").all().map(row => ({ ...row })),
+            [{ noteId: note.id, operatorId: operator.adminId, action: "create" }]);
+    } finally {
+        database.close();
+    }
+    await check("approved ESMApp and host navigation fit at 360px", async () => {
+        await page.setViewportSize({ width: 360, height: 780 });
+        assert(await page.locator("[data-notes-admin]").evaluate(root => {
+            const box = root.getBoundingClientRect();
+            return box.width >= 320 && box.right <= innerWidth && root.scrollWidth <= root.clientWidth &&
+                document.documentElement.scrollWidth <= innerWidth;
+        }));
+        const remove = page.getByRole("button", { name: "Delete", exact: true });
+        await remove.click();
+        const dialog = page.getByRole("dialog", { name: "Confirm delete", exact: true });
+        assert(await dialog.evaluate(element => {
+            const box = element.getBoundingClientRect();
+            return !!element.closest("[data-esmapp-overlay-instance]") && box.left >= 0 && box.right <= innerWidth;
+        }));
+        await page.keyboard.press("Escape");
+        await dialog.waitFor({ state: "hidden" });
+        assert(await remove.evaluate(element => element === document.activeElement));
+        await page.setViewportSize({ width: 1440, height: 1000 });
+    });
+    await command({ action: "permissions", perms: [key + ":notes:read", key + ":notes:write"] });
+    const viewer = await browser.newContext();
+    try {
+        const member = await viewer.newPage();
+        await member.goto(origin + "/login");
+        await member.locator("[name=account]").fill("mosaic-editor");
+        await member.locator("[name=password]").fill(password);
+        await member.getByRole("button", { name: "登录", exact: true }).click();
+        await member.waitForURL(origin + "/");
+        await member.goto(address);
+        await member.locator("[data-notes-admin]").getByRole("heading", { name: note.title, exact: true }).waitFor();
+        await check("open ESMApp tabs respect write revocation on the next business request", async () => {
+            await command({ action: "permissions", perms: [key + ":notes:read"] });
+            assert.equal((await member.request.put(notes + "/" + note.id, {
+                headers: { Origin: origin }, data: { title: "Rejected", body: "", published: false },
+            })).status(), 403);
+            await command({ action: "permissions", perms: ["platform:content:read"] });
+            assert.equal((await member.request.get(notes)).status(), 403);
+        });
+    } finally {
+        await viewer.close();
+    }
+
+    await check("same-origin Notes releases roll A to B to A while old tabs retain their assets and API", async () => {
+        const { directory, assetA, assetB } = makeAlternateNotesRelease(applicationRoot, storage);
+        const deploy = async (root, switchToIframe = false) => {
+            const releaseProof = randomBytes(32).toString("hex");
+            await restart(root, releaseProof);
+            const candidate = await command({ action: "notes-managed-release", serviceKey: key, origin: baseUrl, proof: releaseProof });
+            assert.equal(candidate.state, "pending");
+            assert.deepEqual(candidate.activeEsmAppEntries, []);
+            assert.equal(candidate.hasEsmAppApproval, true);
+            assert.equal(candidate.canApproveEsmApp, true);
+            assert.equal((await page.request.get(notes)).status(), 403);
+            await page.goto(address);
+            await page.getByRole("heading", { name: "This workspace needs release approval" }).waitFor();
+            assert.equal(await page.locator("iframe").count(), 0);
+            let pendingRelease = candidate;
+            if (switchToIframe) {
+                await page.goto(origin + "/services?app=" + key);
+                const choice = page.getByRole("checkbox", { name: /Trust as first-party code/ });
+                await choice.waitFor();
+                assert.equal(await choice.isChecked(), false);
+                const [response] = await Promise.all([
+                    page.waitForResponse(response => response.url().endsWith(endpoint + "/esmapp/revoke") &&
+                        response.request().method() === "POST"),
+                    page.getByRole("button", { name: "Switch back to iframe", exact: true }).click(),
+                ]);
+                assert.equal(response.status(), 200);
+                pendingRelease = await mutate(endpoint);
+                assert.equal(pendingRelease.state, "pending");
+                assert.equal(pendingRelease.hasEsmAppApproval, false);
+                await page.goto(address + "?note=" + note.id);
+                await page.frameLocator("iframe").getByRole("heading", { name: note.title, exact: true }).waitFor();
+                assert.equal((await page.request.get(notes)).status(), 403);
+            }
+            const safe = await mutate(endpoint + "/approve", "POST", approval(pendingRelease, grants));
+            assert.deepEqual(safe.activeEsmAppEntries, []);
+            const trusted = await mutate(endpoint + "/approve", "POST", { ...approval(safe, grants), esmAppEntries: ["admin"], trustEsmAppCode: true });
+            assert.deepEqual(trusted.activeEsmAppEntries, ["admin"]);
+        };
+        const verifyOldTab = async (tab, assetName) => {
+            const target = `/admin/${adminScope}/_esmapp/assets/${assetName}`;
+            const [asset, records] = await tab.evaluate(async ({ target, notes }) => {
+                const [code, response] = await Promise.all([fetch(target, { cache: "reload" }), fetch(notes, { cache: "no-store" })]);
+                return [await code.text(), (await response.json()).items];
+            }, { target, notes });
+            assert.equal(createHash("sha256").update(asset).digest("hex"), /notes-([0-9a-f]{64})/.exec(assetName)[1]);
+            assert.equal(records[0].id, note.id);
+        };
+        const open = async () => {
+            const tab = await page.context().newPage();
+            await tab.goto(address);
+            await tab.getByRole("status").filter({ hasText: /^Connected$/ }).waitFor();
+            return tab;
+        };
+        const tabA = await open();
+        const tabs = [tabA];
+        try {
+            await deploy(directory, true);
+            const tabB = await open();
+            tabs.push(tabB);
+            assert.equal(await tabB.locator('[data-notes-release="b"]').count(), 1);
+            await verifyOldTab(tabA, assetA);
+            await deploy(applicationRoot);
+            const restored = await open();
+            tabs.push(restored);
+            assert.equal(await restored.locator('[data-notes-release="b"]').count(), 0);
+            await verifyOldTab(tabB, assetB);
+        } finally {
+            await Promise.all(tabs.map(tab => tab.close()));
+        }
+    });
+
+    await check("iframe recovery keeps the record deep link even when deployment proof is unavailable", async () => {
+        await command({ action: "notes-managed-expire-proof", serviceKey: key });
+        assert.equal((await page.request.get(notes)).status(), 403);
+        const before = await mutate(endpoint);
+        const fallback = await mutate(endpoint + "/esmapp/revoke", "POST", baseline(before));
+        assert.deepEqual(fallback.activeEsmAppEntries, []);
+        await page.goto(address + "?note=" + note.id);
+        const frame = page.frameLocator("iframe");
+        await frame.getByRole("heading", { name: note.title, exact: true }).waitFor();
+        assert.equal(await frame.getByLabel("Title", { exact: true }).inputValue(), note.title);
+    });
 }

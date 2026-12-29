@@ -141,12 +141,14 @@ function eventTime(value: string, locale: string) {
 export function ServicesManager({
     initial,
     canWrite,
+    canApproveEsmApp,
     mfPermissions,
     locale,
     selectedKey,
 }: {
     initial: ServiceWorkspace;
     canWrite: boolean;
+    canApproveEsmApp: boolean;
     mfPermissions: string[];
     selectedKey?: string;
     locale: string;
@@ -723,17 +725,25 @@ export function ServicesManager({
                             {!!selected.grants?.length && <p className="break-words text-xs text-muted-foreground">{selected.grants.join(" · ")}</p>}
                         </section>
                         {selectedDeclaration && <ApplicationDeclarationDetails
-                            key={`${selectedDeclaration.serviceId}:${selectedDeclaration.serviceRevision}:${selectedDeclaration.candidate?.integrationFingerprint}`}
+                            key={`${selectedDeclaration.serviceId}:${selectedDeclaration.serviceRevision}:${selectedDeclaration.sourceRevision}:${selectedDeclaration.deploymentAttempt}:${selectedDeclaration.candidate?.integrationFingerprint}`}
                             row={selectedDeclaration} locale={locale} registry={data.mfRegistry} canWrite={canEdit(selected)}
-                            editing={editingDeclaration} busy={busy}
-                            onApply={grants => void run(async () => {
+                            canApproveEsmApp={canApproveEsmApp} editing={editingDeclaration} busy={busy}
+                            onApply={(grants, esmAppEntries) => void run(async () => {
                                 const candidate = selectedDeclaration.candidate;
                                 if (!candidate) return;
                                 await request(`application-declarations/${selected.key}/approve`, "POST", {
                                     expectedServiceId: selectedDeclaration.serviceId, expectedRevision: selectedDeclaration.serviceRevision,
                                     expectedSourceRevision: selectedDeclaration.sourceRevision,
                                     expectedDeploymentAttempt: selectedDeclaration.deploymentAttempt,
-                                    expectedFingerprint: candidate.integrationFingerprint, grants,
+                                    expectedFingerprint: candidate.integrationFingerprint, grants, esmAppEntries,
+                                    ...(esmAppEntries?.length && { trustEsmAppCode: true }),
+                                });
+                                setEditingDeclaration(false);
+                                await refresh();
+                            })}
+                            onRevokeEsmApp={() => void run(async () => {
+                                await request(`application-declarations/${selected.key}/esmapp/revoke`, "POST", {
+                                    expectedServiceId: selectedDeclaration.serviceId, expectedRevision: selectedDeclaration.serviceRevision,
                                 });
                                 setEditingDeclaration(false);
                                 await refresh();

@@ -52,6 +52,21 @@ export class CommerceNotifications implements OnModuleInit, OnModuleDestroy {
             throw new UnauthorizedException("Paddle notification could not be verified");
         }
         const source = { appKey, connectionId, accountId: connection.accountId, providerCode: "paddle", mode: connection.mode };
+        const subscriptionEvent = ["subscription.created", "subscription.updated", "subscription.past_due", "subscription.canceled"].includes(event.event_type ?? "");
+        const renewalEvent = event.data?.origin === "subscription_recurring";
+        if (subscriptionEvent || renewalEvent) {
+            const externalRef = subscriptionEvent ? event.data?.id : event.data?.subscription_id;
+            const transactionId = renewalEvent ? event.data?.id : undefined;
+            const completed = event.event_type === "transaction.completed";
+            const binding = event.data?.custom_data?.mosaic;
+            if (!externalRef || !/^sub_[a-z0-9]{26}$/.test(externalRef) ||
+                binding && (binding.appId !== appKey || binding.connectionId && binding.connectionId !== connectionId)) return;
+            if (renewalEvent && (!transactionId || !/^txn_[a-z0-9]{26}$/.test(transactionId) ||
+                !["transaction.completed", "transaction.payment_failed", "transaction.past_due"].includes(event.event_type ?? ""))) return;
+            await this.record(appKey, connectionId, { eventId: event.event_id, connection: source,
+                kind: "subscription", externalRef, ...(transactionId && { renewal: { transactionId, completed } }) });
+            return;
+        }
         const transactionEvents = ["transaction.created", "transaction.paid", "transaction.completed", "transaction.canceled"];
         if (event.event_type && transactionEvents.includes(event.event_type)) {
             const binding = event.data?.custom_data?.mosaic;
@@ -140,7 +155,7 @@ export class CommerceNotifications implements OnModuleInit, OnModuleDestroy {
             const subscription = await this.db.read(manager => manager.findOne(CommerceSubscription,
                 { appKey, connectionId, externalSubscriptionId: event.externalRef }));
             if (!subscription || !this.subscriptions) throw new NotFoundException("Provider subscription not linked");
-            await this.subscriptions.sync(appKey, subscription.subscriptionId);
+            await this.subscriptions.sync(appKey, subscription.subscriptionId, event.renewal);
             return { orderNo: subscription.initialOrderNo, outcome: "verified" };
         }
     }
@@ -218,6 +233,7 @@ export class CommerceNotifications implements OnModuleInit, OnModuleDestroy {
             }
             if (outcome === "rejected") reason = "ownership_mismatch";
             if (outcome === "unlinked") reason = "record_not_linked";
+            if (outcome === "pending") reason = "subscription_evidence_pending";
         } catch (error) {
             if (error instanceof NotFoundException) {
                 outcome = "unlinked";

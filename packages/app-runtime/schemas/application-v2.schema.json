@@ -59,6 +59,7 @@
               "type": { "const": "admin" },
               "scope": { "$ref": "#/definitions/slug" },
               "embedPath": { "$ref": "#/definitions/path" },
+              "esmApp": { "const": true },
               "permission": { "$ref": "#/definitions/permission" },
               "menuTitle": { "$ref": "#/definitions/label" },
               "menuIcon": { "type": "string", "pattern": "^[A-Za-z][A-Za-z0-9-]{0,49}$(?![\\s\\S])" }

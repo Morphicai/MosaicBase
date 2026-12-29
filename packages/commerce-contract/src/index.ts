@@ -347,6 +347,7 @@ export interface CheckoutChannelOption extends Pick<ChannelOption,
 
 export interface CheckoutQuoteView extends QuoteAmounts {
     quoteId: string;
+    billingInterval?: BillingInterval | null;
     bindingId: string;
     priceOptionId?: string;
     mode: PaymentMode;
@@ -544,7 +545,7 @@ export type ProviderEvent = {
     externalRef: string;
 } & ({ kind: "payment"; paymentId: string } |
     { kind: "refund"; refundId: string } |
-    { kind: "subscription" });
+    { kind: "subscription"; renewal?: { transactionId: string; completed: boolean } });
 
 export interface FulfillmentHandoff {
     orderNo: string;
@@ -661,10 +662,9 @@ export interface ProviderSubscriptionTransaction extends SubscriptionBinding, Mo
 }
 
 export interface SubscriptionPaymentProvider extends PaymentProvider {
-    readonly connectionId: string;
-    getSubscription(binding: SubscriptionBinding): Promise<ProviderSubscription>;
-    listRenewals(binding: SubscriptionBinding): Promise<ProviderSubscriptionTransaction[]>;
-    cancelAtPeriodEnd(binding: SubscriptionBinding): Promise<ProviderSubscription>;
+    getSubscription(binding: SubscriptionBinding, originalPayment?: PaymentRequest): Promise<ProviderSubscription>;
+    listRenewals(binding: SubscriptionBinding, originalPayment?: PaymentRequest): Promise<ProviderSubscriptionTransaction[]>;
+    cancelAtPeriodEnd(binding: SubscriptionBinding, originalPayment?: PaymentRequest): Promise<ProviderSubscription>;
 }
 
 /** Operations returned by the Node MF factory for a connection. */
@@ -684,7 +684,7 @@ export interface BrowserPaymentCapability {
 
 export function supportsSubscriptions(provider: PaymentProvider): provider is SubscriptionPaymentProvider {
     const candidate = provider as Partial<SubscriptionPaymentProvider>;
-    return !!candidate.connectionId && typeof candidate.getSubscription === "function" &&
+    return typeof candidate.getSubscription === "function" &&
         typeof candidate.listRenewals === "function" && typeof candidate.cancelAtPeriodEnd === "function";
 }
 

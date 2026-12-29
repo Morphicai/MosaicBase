@@ -2,7 +2,7 @@ import { BadRequestException, ConflictException, Injectable, NotFoundException, 
 import { ConfigService } from "@nestjs/config";
 import { readFileSync } from "node:fs";
 import { createHmac, timingSafeEqual } from "node:crypto";
-import type { CheckoutAction, ConnectionRef, PaymentProvider, PaymentRequest, PaymentResult, PriceSource, ProviderCatalog, ProviderConnection, ProviderPricePreviewRequest, ProviderQuoteRequest } from "@mosaic-base/commerce-contract";
+import type { CheckoutAction, ConnectionRef, PaymentProvider, PaymentRequest, PaymentResult, PriceSource, ProviderCatalog, ProviderConnection, ProviderPricePreviewRequest, ProviderQuoteRequest, SubscriptionBinding, SubscriptionPaymentProvider } from "@mosaic-base/commerce-contract";
 import { PaddleCatalog, PaddleProviderError } from "@mosaic-base/commerce-provider-paddle/server";
 import { effectiveConnectionOrigins, findApprovedExecutionOrigin } from "./commerce-checkout-claim";
 
@@ -17,7 +17,7 @@ interface PaddleDeploymentConnection {
 }
 
 @Injectable()
-export class PaddlePaymentProvider implements PaymentProvider {
+export class PaddlePaymentProvider implements SubscriptionPaymentProvider {
     readonly mode = "sandbox";
     readonly modes = ["sandbox", "live"] as const;
     readonly priceSources: readonly PriceSource[] = ["provider"];
@@ -129,6 +129,18 @@ export class PaddlePaymentProvider implements PaymentProvider {
         return this.call(() => this.paddle.lookupPayment(request));
     }
 
+    getSubscription(binding: SubscriptionBinding, originalPayment?: PaymentRequest) {
+        return this.call(() => this.paddle.getSubscription(binding, originalPayment));
+    }
+
+    listRenewals(binding: SubscriptionBinding, originalPayment?: PaymentRequest) {
+        return this.call(() => this.paddle.listRenewals(binding, originalPayment));
+    }
+
+    cancelAtPeriodEnd(binding: SubscriptionBinding, originalPayment?: PaymentRequest) {
+        return this.call(() => this.paddle.cancelAtPeriodEnd(binding, originalPayment));
+    }
+
     readNotification(connection: ConnectionRef, body: Buffer, signature: string) {
         const entry = this.accounts.get(this.connectionKey(connection));
         const secret = entry?.webhookSecretEnv && this.readCredential(this.config, entry.webhookSecretEnv);
@@ -142,8 +154,8 @@ export class PaddlePaymentProvider implements PaymentProvider {
         try {
             return JSON.parse(body.toString("utf8")) as {
                 event_id?: string; event_type?: string;
-                data?: { id?: string; transaction_id?: string; action?: string; reason?: string;
-                    custom_data?: { mosaic?: { appId?: string; attemptId?: string } } };
+                data?: { id?: string; transaction_id?: string; subscription_id?: string; origin?: string; action?: string; reason?: string;
+                    custom_data?: { mosaic?: { appId?: string; attemptId?: string; connectionId?: string } } };
             };
         } catch {
             return null;

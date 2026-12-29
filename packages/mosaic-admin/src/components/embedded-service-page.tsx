@@ -1,7 +1,6 @@
 import { notFound, redirect } from "next/navigation";
 import { dictionary } from "@/lib/dictionary";
 import { requireAdmin, sessionToken } from "@/lib/session";
-import { core } from "@/lib/core";
 import {
     filterEmbedEntries,
     findEmbedEntry,
@@ -10,6 +9,10 @@ import {
 import { StatusPanel } from "@/components/status-panel";
 import { defaultOrderWorkspaceApp, orderWorkspaceEnabled } from "@/lib/order-workspace";
 import { EmbedHost } from "@/components/embed-host";
+import { AdminEsmApp } from "@/components/admin-esm-app";
+import { prepareAdminEsmApp } from "@/lib/admin-esm-app";
+import { ESMAppError } from "@norejs/esmapp/server";
+import { core, CoreError } from "@/lib/core";
 export async function EmbeddedPage({
     params,
     searchParams,
@@ -55,6 +58,30 @@ export async function EmbeddedPage({
         const childPath = segments[1] || orderNo ? "/commerce/" + section : "/commerce";
         redirect(childPath + (search.size ? "?" + search : ""));
     }
+    if (application.renderMode === "esmapp") {
+        let workspace: Awaited<ReturnType<typeof prepareAdminEsmApp>>;
+        try {
+            workspace = await prepareAdminEsmApp((await sessionToken())!, serviceKey, locale);
+        } catch (error) {
+            if (error instanceof CoreError && error.failureCode === "APPLICATION_ESMAPP_APPROVAL_REQUIRED")
+                return <StatusPanel t={t} kind="workspaceApprovalRequired" retry="" />;
+            if ((error instanceof ESMAppError && error.code === "denied") ||
+                (error instanceof CoreError && error.kind === "forbidden")) return <StatusPanel t={t} kind="forbidden" />;
+            return <StatusPanel t={t} retry="" />;
+        }
+        const { base, scope, result } = workspace;
+        if (result.kind === "redirect") redirect(`${base}${result.to.pathname}${result.to.search}${result.to.hash}`);
+        if (result.kind !== "plan") notFound();
+        return <AdminEsmApp entryKey={serviceKey} base={base} scope={scope} plan={result.plan} locale={locale}
+            messages={{ unavailable: t.unavailable, retry: t.retry, loading: application.menuTitle }} />;
+    }
+    const childSegments = segments.slice(1);
+    if (!commerce && childSegments.some(part => part === "." || part === ".." || /[\\/]/.test(part))) notFound();
+    const parameters = new URLSearchParams();
+    for (const [key, values] of Object.entries(query)) {
+        for (const value of Array.isArray(values) ? values : values === undefined ? [] : [values]) parameters.append(key, value);
+    }
+    const childAddress = childSegments.map(encodeURIComponent).join("/") + (parameters.size ? "?" + parameters : "");
     const iframeApp = appKey ?? (orderNo ? await defaultOrderWorkspaceApp((await sessionToken())!).catch(() => undefined) : undefined);
     if (orderNo && !iframeApp) return <StatusPanel t={t} kind="forbidden" />;
     return (
@@ -64,6 +91,7 @@ export async function EmbeddedPage({
             title={application.menuTitle}
             locale={locale}
             t={t}
+            childAddress={commerce ? undefined : childAddress}
             commerceSelection={iframeApp ? { app: iframeApp, order: orderNo } : undefined}
         />
         </div>

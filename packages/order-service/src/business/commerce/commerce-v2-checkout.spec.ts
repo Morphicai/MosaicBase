@@ -351,6 +351,34 @@ describe("Unified Checkout v2 API, execution selection, and legacy switch", () =
         }
     });
 
+    it("keeps a monthly first purchase in one checkout when the buyer resumes from the order", async () => {
+        await setup({ COMMERCE_MOCK_CHECKOUT: "manual" });
+        await seedApp();
+        await channels.createConnection(appKey, {
+            connectionId: "mock:demo", providerCode: "mock", mode: "mock", accountLabel: "Mock", salesEnabled: true,
+        });
+        await catalog.create(appKey, { productCode: "monthly", name: "Monthly access", purchaseType: "subscription" });
+        const binding = await channels.saveBinding(appKey, "monthly", {
+            connectionId: "mock:demo", enabled: true, source: "mosaic", amountMinor: 500, currency: "USD", billingInterval: "month",
+        }, "admin");
+        await catalog.update(appKey, "monthly", { status: "active" });
+        const request = mkReq();
+        const created = await v2.create(appKey, request, { kind: "product", productCode: "monthly", requestId: "monthly-first-checkout" });
+        expect(isRestrictedCheckout(created)).toBe(false);
+        const quoted = await v2.quote(appKey, created.checkoutId, request, { expectedRevision: created.revision, bindingId: binding.bindingId });
+        expect(quoted.quote).toMatchObject({ billingInterval: "month", amountMinor: 500 });
+        const confirmed = await v2.confirm(appKey, created.checkoutId, request, { expectedRevision: quoted.revision, quoteId: quoted.quote!.quoteId });
+        const orderNo = confirmed.order!.orderNo;
+        expect(await orders.get(appKey, orderNo, buyer)).toMatchObject({ kind: "subscription_initial", status: "pending" });
+        expect(await v2.create(appKey, request, { kind: "order", orderNo })).toMatchObject({ checkoutId: created.checkoutId, order: { orderNo } });
+
+        const legacyQuote = await channels.createQuote(appKey, "monthly", buyer, { bindingId: binding.bindingId });
+        const legacyOrder = await orders.create(appKey, buyer, { quoteId: legacyQuote.quoteId, requestId: "monthly-direct-order" });
+        const attached = await v2.create(appKey, request, { kind: "product", productCode: "monthly", requestId: "monthly-direct-order" });
+        expect(attached).toMatchObject({ order: { orderNo: legacyOrder.orderNo } });
+        expect(await connection.manager.count(CommerceOrder)).toBe(2);
+    });
+
     it("3.2 supports handoff-only sites without GET read, cold-cache GET with zero supplier calls, and blocks revoked sites", async () => {
         await setup({ COMMERCE_MOCK_CHECKOUT: "manual" });
         await seedApp({ checkoutPath: "/checkout", checkoutReturnPath: "/billing/{orderNo}" });

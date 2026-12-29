@@ -1,7 +1,16 @@
 import { createHash, createHmac, timingSafeEqual } from "node:crypto";
 import type { ConnectionRef, Page, ProviderCatalog, ProviderPrice, ProviderPricePreviewRequest, ProviderProduct, ProviderQuoteRequest,
-    PaymentRequest, PaymentResult, QuoteAmounts, RefundEvidence, RefundRequest } from "@mosaic-base/commerce-contract";
+    PaymentRequest, PaymentResult, ProviderSubscription, ProviderSubscriptionTransaction, QuoteAmounts, RefundEvidence, RefundRequest, SubscriptionBinding } from "@mosaic-base/commerce-contract";
 
+type PaddlePeriod = { starts_at: string; ends_at: string };
+type PaddleSubscription = {
+    id: string; status: string; customer_id: string; currency_code: string; collection_mode: string;
+    updated_at: string; first_billed_at: string | null; next_billed_at: string | null; canceled_at: string | null;
+    current_billing_period: PaddlePeriod | null;
+    billing_cycle: { interval: string; frequency: number };
+    scheduled_change: { action: string; effective_at: string } | null;
+    items: { price: { id: string; product_id: string }; quantity: number; recurring: boolean }[];
+};
 type PaddleTransaction = {
     id: string;
     status: string;
@@ -10,6 +19,9 @@ type PaddleTransaction = {
     collection_mode?: string;
     customer_id?: string;
     address_id?: string;
+    subscription_id?: string | null;
+    billing_period?: PaddlePeriod | null;
+    items?: { quantity: number; price: Pick<PaddlePrice, "id" | "product_id" | "unit_price" | "tax_mode"> }[];
     custom_data?: { mosaic?: { appId?: string; orderId?: string; attemptId?: string; connectionId?: string } };
     details?: { totals?: { grand_total: string; subtotal: string; tax: string; discount: string; credit: string }; line_items?: { id: string; price_id: string; quantity: number; product?: { id: string } }[] };
     payments?: { status: string; amount: string; payment_attempt_id: string; captured_at: string }[];
@@ -38,7 +50,7 @@ type PaddlePreview = {
     };
 };
 type Resource = "products" | "prices";
-type Key = "pro" | "pri" | "txn" | "txnitm" | "adj" | "ctm" | "add";
+type Key = "pro" | "pri" | "txn" | "txnitm" | "adj" | "ctm" | "add" | "sub";
 type ResponseData<T> = { data: T; meta?: { pagination?: { has_more: boolean; next: string | null } } };
 
 export interface PaddleAccount {
@@ -72,17 +84,159 @@ function status(value: PaddleStatus): PaddleStatus {
     return value;
 }
 
+function paddleTimestamp(value: string) {
+    const raw = typeof value === "string" && /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.(\d{1,6}))?Z$/.exec(value);
+    const millis = Date.parse(value);
+    if (!raw || !Number.isFinite(millis)) throw new PaddleProviderError("unavailable", "Paddle returned an invalid timestamp");
+    const precision = (raw[1] ?? "").padEnd(6, "0");
+    const revision = millis * 1000 + Number(precision.slice(3));
+    if (!Number.isSafeInteger(revision) || revision < 1) throw new PaddleProviderError("unavailable", "Paddle timestamp is outside the supported range");
+    return { iso: new Date(millis).toISOString(), revision };
+}
+
 export class PaddleCatalog implements ProviderCatalog {
+    private subscriptionContext(binding: SubscriptionBinding, request?: PaymentRequest) {
+        const quote = request?.quote;
+        if (!request || request.mode !== "sandbox" || request.billingInterval !== "month" || !request.externalRef ||
+            !request.providerCheckoutIdentity || quote?.pricing.source !== "provider" || request.appKey !== binding.appKey ||
+            quote.connection.connectionId !== binding.connectionId || request.mode !== binding.mode ||
+            request.buyer.realmKey !== binding.buyer.realmKey || request.buyer.userId !== binding.buyer.userId) {
+            throw new PaddleProviderError("configuration", "Paddle subscription requires the original monthly purchase");
+        }
+        return { connection: this.paymentConnection(request), price: quote.pricing, request, quote,
+            customer: id(request.providerCheckoutIdentity.customerId, "ctm"), path: `/subscriptions/${id(binding.externalSubscriptionId, "sub")}` };
+    }
+
+    private subscriptionSnapshot(binding: SubscriptionBinding, context: ReturnType<PaddleCatalog["subscriptionContext"]>, data: PaddleSubscription): ProviderSubscription {
+        const item = data.items?.[0];
+        if (data.id !== binding.externalSubscriptionId || data.customer_id !== context.customer ||
+            data.currency_code !== context.request.currency || data.collection_mode !== "automatic" ||
+            data.billing_cycle?.interval !== "month" || data.billing_cycle.frequency !== 1 ||
+            data.items?.length !== 1 || item.quantity !== 1 || !item.recurring ||
+            item.price.id !== context.price.externalPriceId || item.price.product_id !== context.price.externalProductId ||
+            (data.status !== "active" && data.status !== "past_due" && data.status !== "canceled")) {
+            throw new PaddleProviderError("unavailable", "Paddle subscription does not match the original monthly purchase");
+        }
+        const updated = paddleTimestamp(data.updated_at);
+        const cancellation = data.scheduled_change?.action === "cancel" ? data.scheduled_change.effective_at :
+            data.status === "canceled" ? data.canceled_at : null;
+        return { ...binding, revision: updated.revision, status: data.status,
+            nextChargeAt: data.next_billed_at ? paddleTimestamp(data.next_billed_at).iso : null,
+            cancelEffectiveAt: cancellation ? paddleTimestamp(cancellation).iso : null };
+    }
+
+    async getSubscription(binding: SubscriptionBinding, originalPayment?: PaymentRequest): Promise<ProviderSubscription> {
+        const context = this.subscriptionContext(binding, originalPayment);
+        const { data } = await this.read<PaddleSubscription>(context.connection, context.path);
+        return this.subscriptionSnapshot(binding, context, data);
+    }
+
+    async cancelAtPeriodEnd(binding: SubscriptionBinding, originalPayment?: PaymentRequest): Promise<ProviderSubscription> {
+        const context = this.subscriptionContext(binding, originalPayment);
+        const current = await this.getSubscription(binding, originalPayment);
+        if (current.cancelEffectiveAt || current.status === "canceled") return current;
+        const { data } = await this.read<PaddleSubscription>(context.connection, context.path + "/cancel", { effective_from: "next_billing_period" });
+        return this.subscriptionSnapshot(binding, context, data);
+    }
+
+    private subscriptionTransaction(binding: SubscriptionBinding, context: ReturnType<PaddleCatalog["subscriptionContext"]>,
+        data: PaddleTransaction, kind: ProviderSubscriptionTransaction["kind"], period: PaddlePeriod,
+        originalPrice?: NonNullable<PaddleTransaction["items"]>[number]["price"]): ProviderSubscriptionTransaction {
+        const totals = data.details?.totals;
+        const items = data.details?.line_items;
+        const capture = this.capture(data);
+        const amountMinor = money(totals?.grand_total ?? "");
+        const subtotal = money(totals?.subtotal ?? "");
+        let termsMatch = subtotal === context.quote.subtotalMinor && amountMinor === context.request.amountMinor;
+        if (originalPrice) {
+            const renewalPrice = data.items?.[0]?.price;
+            const samePrice = data.items?.length === 1 && data.items[0].quantity === 1 && renewalPrice?.id === originalPrice.id &&
+                renewalPrice.product_id === originalPrice.product_id && renewalPrice.tax_mode === originalPrice.tax_mode &&
+                renewalPrice.unit_price.amount === originalPrice.unit_price.amount && renewalPrice.unit_price.currency_code === originalPrice.unit_price.currency_code;
+            const sameCharge = originalPrice.tax_mode === "internal" ? amountMinor === context.request.amountMinor :
+                originalPrice.tax_mode === "external" ? subtotal === context.quote.subtotalMinor : termsMatch;
+            termsMatch = !!samePrice && sameCharge;
+        }
+        if (data.subscription_id !== binding.externalSubscriptionId || data.customer_id !== context.customer ||
+            data.collection_mode !== "automatic" || data.currency_code !== context.request.currency ||
+            items?.length !== 1 || items[0].quantity !== 1 || items[0].price_id !== context.price.externalPriceId ||
+            items[0].product?.id !== context.price.externalProductId || !totals ||
+            !termsMatch || subtotal + money(totals.tax) !== amountMinor ||
+            money(totals.discount) !== 0 || money(totals.credit) !== 0 || (capture && money(capture.amount) !== amountMinor)) {
+            throw new PaddleProviderError("unavailable", "Paddle subscription transaction differs from the original terms");
+        }
+        const attempts = (data.payments ?? []).map(payment => {
+            const succeeded = payment === capture && data.status === "completed";
+            const failed = ["error", "canceled", "failed", "dropped"].includes(payment.status);
+            return { externalAttemptId: payment.payment_attempt_id, status: succeeded ? "succeeded" as const : failed ? "failed" as const : "pending" as const,
+                paidAt: succeeded ? paddleTimestamp(payment.captured_at).iso : null };
+        });
+        return { ...binding, externalTransactionId: id(data.id, "txn"), kind, productCode: context.request.productCode,
+            startsAt: paddleTimestamp(period.starts_at).iso, endsAt: paddleTimestamp(period.ends_at).iso,
+            currency: data.currency_code, amountMinor, attempts };
+    }
+
+    async listRenewals(binding: SubscriptionBinding, originalPayment?: PaymentRequest): Promise<ProviderSubscriptionTransaction[]> {
+        const context = this.subscriptionContext(binding, originalPayment);
+        const initial = await this.transaction(context.connection, context.request.externalRef!);
+        const originalPrice = initial.items?.[0]?.price;
+        if (this.paymentResult(context.request, initial).status !== "succeeded" || initial.subscription_id !== binding.externalSubscriptionId ||
+            initial.items?.length !== 1 || originalPrice?.id !== context.price.externalPriceId || originalPrice.product_id !== context.price.externalProductId) {
+            throw new PaddleProviderError("unavailable", "Paddle original subscription price could not be verified");
+        }
+        const query = new URLSearchParams({ subscription_id: binding.externalSubscriptionId, origin: "subscription_recurring", per_page: "30" });
+        const pages = new Set<string>();
+        const transactions: ProviderSubscriptionTransaction[] = [];
+        for (;;) {
+            const { data, meta } = await this.read<PaddleTransaction[]>(context.connection, `/transactions?${query}`);
+            for (const transaction of data) {
+                if (transaction.origin !== "subscription_recurring" || !transaction.billing_period || transaction.id === context.request.externalRef) {
+                    throw new PaddleProviderError("unavailable", "Paddle returned an unexpected renewal transaction");
+                }
+                transactions.push(this.subscriptionTransaction(binding, context, transaction, "renewal", transaction.billing_period, originalPrice));
+            }
+            if (!meta?.pagination?.has_more) return transactions;
+            const after = id(new URL(meta.pagination.next ?? "", "https://api.paddle.com").searchParams.get("after") ?? "", "txn");
+            if (pages.has(after)) throw new PaddleProviderError("unavailable", "Invalid Paddle renewal cursor");
+            pages.add(after);
+            query.set("after", after);
+        }
+    }
+
+    private async initialSubscription(result: PaymentResult, data: PaddleTransaction) {
+        if (!data.subscription_id || !result.providerCheckoutIdentity) return undefined;
+        const binding = { connectionId: result.quote!.connection.connectionId, appKey: result.appKey, mode: result.mode,
+            buyer: result.buyer, externalSubscriptionId: data.subscription_id };
+        const context = this.subscriptionContext(binding, result);
+        let remote: PaddleSubscription;
+        try {
+            ({ data: remote } = await this.read<PaddleSubscription>(context.connection, context.path));
+        } catch (error) {
+            if (error instanceof PaddleProviderError && ["missing", "unavailable"].includes(error.kind)) return undefined;
+            throw error;
+        }
+        const subscription = this.subscriptionSnapshot(binding, context, remote);
+        const period = data.billing_period ?? remote.current_billing_period;
+        // First-transaction billing_period can be null. Only the verified first cycle is usable as a fallback.
+        if (!period || !remote.first_billed_at || paddleTimestamp(period.starts_at).revision !== paddleTimestamp(remote.first_billed_at).revision) return undefined;
+        return { subscription, transaction: this.subscriptionTransaction(binding, context, data, "initial", period) };
+    }
+
     async preparePayment(request: PaymentRequest, checkoutUrl: string) {
         const connection = this.paymentConnection(request);
         const { billing, quote } = request;
         const price = quote?.pricing;
-        if (connection.mode !== "sandbox" || request.externalRef || request.billingInterval || !billing || !quote || price?.source !== "provider") {
-            throw new PaddleProviderError("invalid", "Paddle checkout supports one-time sandbox purchases");
+        if (connection.mode !== "sandbox" || request.externalRef || (request.billingInterval && request.billingInterval !== "month") || !billing || !quote || price?.source !== "provider") {
+            throw new PaddleProviderError("invalid", "Paddle checkout supports one-time and fixed monthly sandbox purchases");
         }
         const origin = new URL(checkoutUrl);
         if (origin.protocol !== "https:" || origin.username || origin.password) {
             throw new PaddleProviderError("configuration", "Paddle checkout requires a trusted HTTPS page");
+        }
+        if (request.billingInterval === "month") {
+            const remote = await this.getPrice(connection, price.externalPriceId);
+            if (remote.status !== "active" || remote.externalProductId !== price.externalProductId || remote.billingInterval !== "month" || remote.hasTrial)
+                throw new PaddleProviderError("invalid", "Paddle checkout requires an active monthly price without a trial");
         }
         const current = await this.quote({ connection, price, billing });
         if (current.amountMinor !== request.amountMinor || current.currency !== request.currency ||
@@ -98,7 +252,7 @@ export class PaddleCatalog implements ProviderCatalog {
             throw new PaddleProviderError("unavailable", "Paddle returned a different billing address");
         }
         const addressId = id(savedAddress.id, "add");
-        await this.validateSandboxCheckout(connection);
+        await this.validateSandboxCheckout(connection, request.billingInterval === "month");
         const { data: methods } = await this.read<unknown[]>(connection, `/customers/${customer}/payment-methods`);
         if (!Array.isArray(methods) || methods.length) {
             throw new PaddleProviderError("invalid", "Paddle sandbox checkout requires a buyer without saved payment methods");
@@ -128,11 +282,12 @@ export class PaddleCatalog implements ProviderCatalog {
         return { identity, submit };
     }
 
-    async validateSandboxCheckout(connection: ConnectionRef) {
+    async validateSandboxCheckout(connection: ConnectionRef, monthly = false) {
         if (connection.mode !== "sandbox") throw new PaddleProviderError("configuration", "This checkout only supports Paddle Sandbox");
         const account = this.account(connection);
         const grantedPaddleScopes = new Set(await this.verifyAccount(account));
-        if (["transaction.write", "customer.write", "address.write", "payment_method.read", "adjustment.write"]
+        if (["transaction.write", "customer.write", "address.write", "payment_method.read", "adjustment.write",
+            ...(monthly ? ["transaction.read", "subscription.read", "subscription.write"] : [])]
             .some(scope => !grantedPaddleScopes.has(scope))) {
             throw new PaddleProviderError("configuration", "Paddle sandbox checkout is missing required API permissions");
         }
@@ -146,7 +301,11 @@ export class PaddleCatalog implements ProviderCatalog {
         const connection = this.paymentConnection(request);
         const transaction = request.externalRef ? await this.transaction(connection, request.externalRef) :
             await this.findCreatedTransaction(connection, request);
-        return transaction ? this.paymentResult(request, transaction) : { ...request, status: "pending" };
+        if (!transaction) return { ...request, status: "pending" };
+        const result = this.paymentResult(request, transaction);
+        if (result.status !== "succeeded" || request.billingInterval !== "month") return result;
+        const initialSubscription = await this.initialSubscription(result, transaction);
+        return initialSubscription ? { ...result, initialSubscription } : result;
     }
 
     private paymentConnection(request: PaymentRequest): ConnectionRef {

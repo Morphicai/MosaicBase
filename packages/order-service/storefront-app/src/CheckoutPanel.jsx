@@ -119,6 +119,12 @@ export function CheckoutPanel({
   const autoQuotable = Boolean(channel && channel.available !== false && (channel.price || usesDemoBilling(channel)));
   const quoteMatchesSelection = Boolean(quote && (!channel || optionKey(quote) === selectedKey));
   const activeQuote = quoteMatchesSelection ? quote : null;
+  const cycle = (order ? quote : activeQuote)?.billingInterval;
+  const renewalTerms = {
+    month: t("Renews monthly until canceled.", "每月自动续费，可预约在本期结束时取消。"),
+    quarter: t("Renews every three months until canceled.", "每三个月自动续费，可预约在本期结束时取消。"),
+    year: t("Renews yearly until canceled.", "每年自动续费，可预约在本期结束时取消。"),
+  };
 
   useEffect(() => {
     if (errorCode === "sign_in") {
@@ -337,6 +343,7 @@ export function CheckoutPanel({
             </dl>
           )}
 
+          {cycle && <p className="shop-mode">{renewalTerms[cycle]}</p>}
           {!paid && !order && channel && usesDemoBilling(channel) && (
             <p className="shop-mode">{t("Sandbox quote · United States", "沙箱报价 · 美国")}</p>
           )}

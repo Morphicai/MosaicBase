@@ -117,8 +117,8 @@ function siteAllowsV2(site: SiteRequestContext | undefined, appKey: string, meth
 }
 
 function quoteView(quote: PurchaseQuote): CheckoutQuoteView {
-    const { quoteId, amountMinor, currency, subtotalMinor, taxMinor, expiresAt, bindingId, priceOptionId, mode } = quote;
-    return { quoteId, amountMinor, currency, subtotalMinor, taxMinor, expiresAt, bindingId, priceOptionId, mode };
+    const { quoteId, amountMinor, currency, subtotalMinor, taxMinor, expiresAt, bindingId, priceOptionId, mode, billingInterval } = quote;
+    return { quoteId, amountMinor, currency, subtotalMinor, taxMinor, expiresAt, bindingId, priceOptionId, mode, ...(billingInterval && { billingInterval }) };
 }
 
 function intersectStrings(a?: readonly string[], b?: readonly string[]): string[] | undefined {
@@ -1147,7 +1147,7 @@ export class CommerceV2CheckoutService implements OnModuleInit, OnModuleDestroy 
                 this.assertProductReplayMatches(byOrder, productCode, site);
                 return { session: byOrder, replayed: true };
             }
-            if (existingOrder.kind !== "one_time" || existingOrder.product.productCode !== productCode) {
+            if (existingOrder.kind === "subscription_renewal" || existingOrder.product.productCode !== productCode) {
                 throw new ConflictException("Checkout request already used");
             }
             if (grant.resourceKeys) {
@@ -1185,7 +1185,7 @@ export class CommerceV2CheckoutService implements OnModuleInit, OnModuleDestroy 
             throw new CommerceBuyerError("channel_unavailable", "Application sales are paused");
         }
         const cached = await this.channels.listCheckoutChannelsCached(appKey, productCode, grant.resourceKeys);
-        if (!cached || cached.product.purchaseType !== "one_time" || !cached.channels.length) {
+        if (!cached || !cached.channels.length) {
             throw new NotFoundException("Checkout product unavailable");
         }
         const now = new Date();
@@ -1324,8 +1324,8 @@ export class CommerceV2CheckoutService implements OnModuleInit, OnModuleDestroy 
     ): Promise<{ session: CommerceCheckout; replayed: boolean }> {
         const { appKey } = app;
         const order = await this.orders.get(appKey, orderNo, buyer);
-        if (order.kind !== "one_time") {
-            throw new ConflictException("Only one-time orders use unified checkout");
+        if (order.kind === "subscription_renewal") {
+            throw new ConflictException("Subscription renewals are collected by the provider");
         }
         if (grant.resourceKeys && order.quote?.connection.connectionId &&
             !grant.resourceKeys.includes(order.quote.connection.connectionId)) {

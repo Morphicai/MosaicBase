@@ -16,6 +16,7 @@ import {
     isServiceTrustLevel,
 } from "./service-trust.constants";
 import { builtinCoreServices, isBuiltinCoreServiceKey, toBuiltinCoreServiceRow } from "./builtin-services.config";
+import { applicationDeclarationWithProof, applicationRuntimeEvidence } from "../deploy/orchestration/application-runtime-evidence";
 import { builtinSubapps } from "./builtin-subapps.config";
 import { assertServiceBaseline, changesServiceConfiguration, ServiceConfigurationBaseline } from "./service-configuration";
 import { findDeclarationAtOrigin, rootOrigin, serviceRegistrationTransaction } from "./service-registration";
@@ -30,6 +31,7 @@ export interface ServiceEntry {
     /** 入口形态:none=无入口;embed=iframe 嵌入管理基座;zone=C 端路径分区(Multi-Zones) */
     entryType?: "none" | "embed" | "zone";
     embedUrl?: string;
+    adminEsmApp?: ServiceRegistryEntity["adminEsmApp"];
     menuTitle?: string;
     menuTitleReference?: TextReference | null;
     menuIcon?: string;
@@ -90,6 +92,7 @@ export interface EmbedMenuNode {
     permCodes?: string[];
     /** 纯分组节点没有这个字段 */
     embedUrl?: string;
+    renderMode?: "esmapp";
     children?: EmbedMenuNode[];
 }
 
@@ -154,6 +157,7 @@ function toEntry(row: ServiceRegistryEntity): { key: string; sortOrder: number }
             row.scope && row.entryType === "embed"
                 ? `${gatewayOrigin()}/admin/${row.scope}/`
                 : row.embedUrl ?? undefined,
+        adminEsmApp: row.adminEsmApp ?? undefined,
         menuTitle: row.menuTitle ?? undefined,
         ...(row.menuTitleReference && { menuTitleReference: row.menuTitleReference }),
         menuIcon: row.menuIcon ?? undefined,
@@ -392,6 +396,18 @@ export class ServiceRegistryService implements OnApplicationBootstrap {
         };
     }
 
+    async approvedAdminEsmApp(entry: ServiceRegistryEntity, target: { serviceKey: string; baseUrl: string }) {
+        if (entry.adminEsmApp?.codeTrust !== "first-party" || !entry.enabled || entry.entryType !== "embed" || entry.baseUrl !== target.baseUrl) return null;
+        const service = await this.getRawByKey(target.serviceKey);
+        if (!service || service.id !== entry.declarationOwnerId || service.baseUrl !== entry.baseUrl) return null;
+        const source = await applicationDeclarationWithProof(this.repo.manager, service.id);
+        if (!source || source.deploymentAttempt !== entry.adminEsmApp.deploymentId ||
+            source.activeDeploymentAttempt !== source.deploymentAttempt ||
+            source.activeDeclaration?.appKey !== entry.adminEsmApp.appId) return null;
+        const evidence = await applicationRuntimeEvidence(this.repo.manager, service, source, false, true, true);
+        return evidence.verified ? entry.adminEsmApp : null;
+    }
+
     /**
      * 返回原始实体(区别于 getByKey() 的 toEntry() 转换后形状),供
      * reconciler.reconcileOne() 读取 installStatus/installFingerprint 等
@@ -456,6 +472,7 @@ export class ServiceRegistryService implements OnApplicationBootstrap {
             permCode: e.permCode,
             permCodes: e.permCodes,
             embedUrl: e.embedUrl,
+            ...(e.adminEsmApp && { renderMode: "esmapp" as const }),
         });
 
         // 谁被当作父引用了(且父自身可见)——纯分组节点靠这个被带进结果
@@ -593,6 +610,7 @@ export class ServiceRegistryService implements OnApplicationBootstrap {
     }
 
     async upsertManual(key: string, entry: ServiceEntry, by: string, baseline: ServiceConfigurationBaseline) {
+        if (Object.hasOwn(entry, "adminEsmApp")) throw new BadRequestException("APPLICATION_ESMAPP_APPROVAL_REQUIRED");
         const { result, action } = await serviceRegistrationTransaction(this.repo.manager, async manager => {
             const current = await this.getRawByKey(key, manager);
             assertServiceBaseline(current, baseline);
@@ -732,6 +750,7 @@ export class ServiceRegistryService implements OnApplicationBootstrap {
             enabled: entry.enabled !== false,
             entryType,
             embedUrl,
+            adminEsmApp: entryType === "embed" ? entry.adminEsmApp ?? null : null,
             menuTitle,
             menuTitleReference,
             menuIcon,

@@ -1,4 +1,5 @@
 import { matches } from "@mosaic-base/permission";
+import { createHash } from "node:crypto";
 import { core, CoreError, publicOrigin } from "./core";
 import { dictionary } from "./dictionary";
 import type { ResolvedText, TextReference } from "@mosaic-base/site-contract";
@@ -9,6 +10,7 @@ export type EmbedEntry = {
     menuTitle: string;
     menuTitleReference?: TextReference;
     embedUrl?: string;
+    renderMode?: "esmapp";
     permCode?: string;
     permCodes?: string[];
     children?: EmbedEntry[];
@@ -16,7 +18,7 @@ export type EmbedEntry = {
 export type EmbedSession = {
     token: string;
     expiresIn: number;
-    entry: { key: string; scope: string; trustLevel: string; url: string };
+    entry: { key: string; scope: string; trustLevel: string; url: string; adminEsmAppId?: string };
     user: { id: string; account: string; fullName: string };
     perms: string[];
 };
@@ -113,9 +115,34 @@ export async function embedApi(
         },
     });
 }
-const asset = (parts: string[]) =>
-    ((parts.length === 4 && parts[0] === "_esmapp" && parts[1] === "assets" && parts[2] === "assets") || ["assets", "_next"].includes(parts[0]) || (parts.length === 1 && parts[0] === "admin-embed.js")) &&
-    /\.(js|css|map|svg|png|jpg|webp|woff2?)$/.test(parts.at(-1) || "");
+const asset = (parts: string[]) => {
+    const extension = parts.at(-1) ?? "";
+    if (parts[0] === "_esmapp" && parts[1] === "assets" && parts.length >= 3)
+        return /\.(m?js|css|svg|png|jpe?g|webp|avif|gif|ico|woff2?|ttf|otf|wasm|json)$/.test(extension);
+    return (["assets", "_next"].includes(parts[0]) || (parts.length === 1 && parts[0] === "admin-embed.js")) &&
+        /\.(js|css|map|svg|png|jpg|webp|woff2?)$/.test(extension);
+};
+export function workspaceAssetDigest(filename: string) {
+    return /(?:^|[.-])([a-f0-9]{64})\.[a-z0-9]+$/.exec(filename)?.[1];
+}
+
+async function readVerifiedWorkspaceAsset(body: ReadableStream<Uint8Array>, digest: string) {
+    const reader = body.getReader();
+    const chunks: Uint8Array[] = [];
+    let size = 0;
+    while (true) {
+        const { value, done } = await reader.read();
+        if (done) break;
+        size += value.byteLength;
+        if (size > 20 * 1024 * 1024) {
+            await reader.cancel();
+            return null;
+        }
+        chunks.push(value);
+    }
+    const bytes = Buffer.concat(chunks, size);
+    return createHash("sha256").update(bytes).digest("hex") === digest ? bytes : null;
+}
 const cors = (origin: string | null): Record<string, string> =>
     origin === "null"
         ? {
@@ -125,7 +152,7 @@ const cors = (origin: string | null): Record<string, string> =>
               "Access-Control-Allow-Headers": "Authorization, Content-Type",
               Vary: "Origin",
           }
-        : {};
+        : { Vary: "Origin" };
 export async function adminPlaneProxy(
     request: Request,
     scope: string,
@@ -160,7 +187,8 @@ export async function adminPlaneProxy(
         )
     )
         return failure(405, "method");
-    const publicAsset = request.method === "GET" && asset(parts);
+    const publicAsset = ["GET", "HEAD"].includes(request.method) && asset(parts);
+    const pinnedDigest = publicAsset && parts[0] === "_esmapp" ? workspaceAssetDigest(parts.at(-1)!) : undefined;
     let token = "";
     let firstParty = false;
     if (!publicAsset) {
@@ -235,10 +263,22 @@ export async function adminPlaneProxy(
             body,
             redirect: "manual",
             cache: "no-store",
-            signal: AbortSignal.timeout(30000),
+            signal: AbortSignal.any([request.signal, AbortSignal.timeout(30000)]),
         });
     } catch {
         return failure(503, "unavailable");
+    }
+    let responseBody: BodyInit | null = upstream.body;
+    if (pinnedDigest && upstream.status < 400) {
+        if (upstream.status !== 200 || upstream.headers.has("location")) {
+            await upstream.body?.cancel();
+            return failure(502, "invalidWorkspaceAsset");
+        }
+        if (request.method === "GET") {
+            const verified = upstream.body && await readVerifiedWorkspaceAsset(upstream.body, pinnedDigest).catch(() => null);
+            if (!verified) return failure(502, "invalidWorkspaceAsset");
+            responseBody = verified;
+        }
     }
     const responseHeaders = new Headers(corsHeaders);
     for (const name of [
@@ -264,7 +304,7 @@ export async function adminPlaneProxy(
     responseHeaders.set("X-Content-Type-Options", "nosniff");
     responseHeaders.set("Content-Security-Policy", "sandbox allow-scripts allow-forms allow-downloads" + (firstParty ? " allow-same-origin" : "") + "; frame-ancestors 'self'");
     if (!publicAsset) responseHeaders.set("Cache-Control", "no-store");
-    return new Response(upstream.body, {
+    return new Response(responseBody, {
         status: upstream.status,
         headers: responseHeaders,
     });

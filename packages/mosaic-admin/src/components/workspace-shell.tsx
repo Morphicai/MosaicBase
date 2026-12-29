@@ -211,7 +211,7 @@ export function WorkspaceShell({ applications = [], contentMenus = [], systemIco
       <div role="note" className="border-b border-primary/20 bg-primary/5 px-4 py-1.5 text-center text-xs text-primary">
         {text("admin.ui.previewmodesampleinterfaceanddatachanges")}</div>
     )}
-    <aside className={`fixed inset-y-0 left-0 ${fullWorkspace ? "flex" : "hidden lg:flex"} w-60 flex-col border-r bg-background p-4`}>
+    <aside className={`fixed inset-y-0 left-0 hidden w-60 lg:flex flex-col border-r bg-background p-4`}>
       <Link href={prefix + "/"} className="mb-3 px-2 py-2.5"><Brand subtitle={t.admin} /></Link>
       {isDemo && (
         <Link href={prefix + "/articles/editor"} className="mb-6 flex items-center gap-2.5 rounded-md bg-primary px-3 py-2.5 text-sm font-medium text-primary-foreground shadow-sm transition-colors hover:bg-primary/90">
@@ -224,11 +224,11 @@ export function WorkspaceShell({ applications = [], contentMenus = [], systemIco
         <p className="mt-1 text-xs text-muted-foreground">{user.type === 0 ? t.administrator : t.member}</p>
       </div>
     </aside>
-    <div className={fullWorkspace ? "flex h-svh min-w-0 flex-col pl-60" : "lg:pl-60"}>
+    <div className={fullWorkspace ? "flex h-svh min-w-0 flex-col lg:pl-60" : "lg:pl-60"}>
       <header className="sticky top-0 z-20 flex min-h-16 shrink-0 flex-wrap items-center justify-between gap-3 border-b bg-background px-4 py-3 sm:px-6">
         <div className="flex items-center gap-3">
           <Sheet open={open} onOpenChange={setOpen}>
-            <SheetTrigger asChild><Button variant="outline" size="icon" className={fullWorkspace ? "hidden" : "lg:hidden"} aria-label={t.menu}><Menu className="size-4" /></Button></SheetTrigger>
+            <SheetTrigger asChild><Button variant="outline" size="icon" className="lg:hidden" aria-label={t.menu}><Menu className="size-4" /></Button></SheetTrigger>
             <SheetContent side="left" showCloseButton={false} className="w-72 p-4">
               <SheetHeader className="p-0"><SheetTitle><Brand compact /></SheetTitle><SheetDescription>{t.navigation}</SheetDescription></SheetHeader>
               <SheetClose asChild><Button aria-label={t.close} variant="ghost" size="icon" className="absolute right-3 top-3"><X className="size-4" /></Button></SheetClose>

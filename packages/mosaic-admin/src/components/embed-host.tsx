@@ -10,12 +10,14 @@ export function EmbedHost({
     locale,
     t,
     commerceSelection,
+    childAddress = "",
 }: {
     serviceKey: string;
     title: string;
     locale: string;
     t: Dictionary;
     commerceSelection?: { app: string; order?: string };
+    childAddress?: string;
 }) {
     const frame = useRef<HTMLIFrameElement>(null),
         sessionRef = useRef<EmbedSession | null>(null);
@@ -74,7 +76,7 @@ export function EmbedHost({
             .then(async (value) => {
                 let html = "";
                 if (value.entry.trustLevel !== "first-party") {
-                    const r = await fetch(value.entry.url, {
+                    const r = await fetch(value.entry.url + childAddress, {
                         headers: { Authorization: "Bearer " + value.token },
                         signal: AbortSignal.timeout(15000),
                     });
@@ -107,7 +109,7 @@ export function EmbedHost({
             active = false;
             sessionRef.current = null;
         };
-    }, [serviceKey, nonce]);
+    }, [serviceKey, nonce, childAddress]);
     const opaque = session?.entry.trustLevel !== "first-party";
     useEffect(() => {
         if (!session) return;
@@ -270,7 +272,7 @@ export function EmbedHost({
                     key={nonce}
                     ref={frame}
                     title={title}
-                    src={opaque ? undefined : session.entry.url}
+                    src={opaque ? undefined : session.entry.url + childAddress}
                     srcDoc={opaque ? bootstrap : undefined}
                     sandbox={
                         opaque

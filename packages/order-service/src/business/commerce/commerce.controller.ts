@@ -651,7 +651,9 @@ export class CommerceVerificationController {
     @Get("subscriptions/:subscriptionId")
     async subscription(@Param("appKey") appKey: string, @Param("subscriptionId") subscriptionId: string, @Req() request: CommerceRequest) {
         await this.access.service(appKey, request);
-        return ResultData.ok(await this.subscriptions.get(appKey, subscriptionId));
+        const subscription = await this.subscriptions.get(appKey, subscriptionId);
+        await this.orders.requireBusinessOrder(appKey, subscription.initialOrderNo, request.serviceIdentity!.key);
+        return ResultData.ok(subscription);
     }
 }
 

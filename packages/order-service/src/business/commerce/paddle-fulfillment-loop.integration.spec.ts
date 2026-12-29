@@ -34,6 +34,7 @@ import { CommerceNotifications } from "./commerce-notifications";
 import { CommerceOrderService } from "./commerce-order.service";
 import { CommercePaymentService } from "./commerce-payment.service";
 import { CommerceRefundsService } from "./commerce-refunds.service";
+import { CommerceSubscriptionService } from "./commerce-subscription.service";
 import { CommerceMockProvider } from "./mock-payment.provider";
 import { PaddlePaymentProvider } from "./paddle-payment.provider";
 
@@ -41,6 +42,9 @@ const SELLER_ID = "slr_" + "a".repeat(26);
 const PRODUCT_ID = "pro_" + "b".repeat(26);
 const OTHER_PRODUCT_ID = "pro_" + "z".repeat(26);
 const PRICE_EXCL_ID = "pri_" + "c".repeat(26);
+const PRICE_MONTHLY_ID = "pri_" + "m".repeat(26);
+const PRICE_REPLACEMENT_MONTHLY_ID = "pri_" + "n".repeat(26);
+const SUBSCRIPTION_ID = "sub_" + "s".repeat(26);
 const PRICE_INCL_ID = "pri_" + "d".repeat(26);
 const CUSTOMER_ID = "ctm_" + "e".repeat(26);
 const ADDRESS_ID = "add_" + "f".repeat(26);
@@ -78,6 +82,7 @@ describe("Paddle one-time checkout, signed webhook, fulfillment handoff and refu
     let delivery: CommerceDeliveryService;
     let refunds: CommerceRefundsService;
     let notifications: CommerceNotifications;
+    let subscriptions: CommerceSubscriptionService;
     let access: CommerceAccess;
 
     // Stateful Paddle Sandbox REST stub
@@ -93,6 +98,8 @@ describe("Paddle one-time checkout, signed webhook, fulfillment handoff and refu
     let adjustmentCreateCalls = 0;
     let transactions = new Map<string, any>();
     let adjustments = new Map<string, any>();
+    let remoteSubscription: any = null;
+    let monthlyTaxMode = "external";
     let customers = new Map<string, any>();
     let txnCounter = 0;
     let adjCounter = 0;
@@ -120,7 +127,8 @@ describe("Paddle one-time checkout, signed webhook, fulfillment handoff and refu
                         caller: {
                             auth_type: "api_key",
                             account: { id: SELLER_ID },
-                            permissions: ["transaction.write", "customer.write", "address.write", "payment_method.read", "adjustment.write"],
+                            permissions: ["transaction.write", "customer.write", "address.write", "payment_method.read", "adjustment.write",
+                                "transaction.read", "subscription.read", "subscription.write"],
                         },
                     },
                 });
@@ -175,6 +183,24 @@ describe("Paddle one-time checkout, signed webhook, fulfillment handoff and refu
                     },
                 });
             }
+            if ([PRICE_MONTHLY_ID, PRICE_REPLACEMENT_MONTHLY_ID].some(price => url.pathname === `/prices/${price}`)) {
+                const original = url.pathname.endsWith(PRICE_MONTHLY_ID);
+                return jsonResponse({ data: {
+                    id: original ? PRICE_MONTHLY_ID : PRICE_REPLACEMENT_MONTHLY_ID,
+                    product_id: PRODUCT_ID, name: "USD Monthly", status: "active",
+                    billing_cycle: { interval: "month", frequency: 1 }, trial_period: null, tax_mode: monthlyTaxMode,
+                    unit_price: { amount: original ? "700" : "800", currency_code: "USD" },
+                } });
+            }
+            if (url.pathname === `/subscriptions/${SUBSCRIPTION_ID}` && method === "GET") {
+                return remoteSubscription ? jsonResponse({ data: remoteSubscription }) : new Response(null, { status: 404 });
+            }
+            if (url.pathname === `/subscriptions/${SUBSCRIPTION_ID}/cancel` && method === "POST") {
+                expect(body).toEqual({ effective_from: "next_billing_period" });
+                remoteSubscription = { ...remoteSubscription, updated_at: "2027-04-05T00:00:00.123457Z",
+                    next_billed_at: null, scheduled_change: { action: "cancel", effective_at: remoteSubscription.current_billing_period.ends_at } };
+                return jsonResponse({ data: remoteSubscription });
+            }
             if (url.pathname === "/transactions/preview" && method === "POST") {
                 if (previewFails) return new Response(null, { status: 503 });
                 const priceId = body.items[0].price_id;
@@ -227,6 +253,8 @@ describe("Paddle one-time checkout, signed webhook, fulfillment handoff and refu
                     customer_id: body.customer_id,
                     address_id: body.address_id,
                     custom_data: body.custom_data,
+                    ...(priceId === PRICE_MONTHLY_ID && { items: [{ quantity: 1, price: { id: priceId, product_id: PRODUCT_ID,
+                        tax_mode: monthlyTaxMode, unit_price: { amount: "700", currency_code: "USD" } } }] }),
                     details: {
                         totals,
                         line_items: [{ id: LINE_ITEM_ID, price_id: priceId, quantity: 1, product: { id: PRODUCT_ID } }],
@@ -242,7 +270,8 @@ describe("Paddle one-time checkout, signed webhook, fulfillment handoff and refu
             }
             if (url.pathname === "/transactions" && method === "GET") {
                 return jsonResponse({
-                    data: [...transactions.values()],
+                    data: [...transactions.values()].filter(row => !url.searchParams.has("subscription_id") ||
+                        row.subscription_id === url.searchParams.get("subscription_id") && row.origin === "subscription_recurring"),
                     meta: { pagination: { has_more: false } },
                 });
             }
@@ -295,6 +324,8 @@ describe("Paddle one-time checkout, signed webhook, fulfillment handoff and refu
         adjustmentCreateCalls = 0;
         transactions = new Map();
         adjustments = new Map();
+        remoteSubscription = null;
+        monthlyTaxMode = "external";
         customers = new Map();
         txnCounter = 0;
         adjCounter = 0;
@@ -347,7 +378,8 @@ describe("Paddle one-time checkout, signed webhook, fulfillment handoff and refu
         catalog = new CommerceCatalogService(db, access, channels);
         orders = new CommerceOrderService(db, events, access);
         payments = new CommercePaymentService(db, registry, events, orders, fulfillment, channels);
-        notifications = new CommerceNotifications(db, registry, payments, refunds);
+        subscriptions = new CommerceSubscriptionService(db, registry, events, fulfillment);
+        notifications = new CommerceNotifications(db, registry, payments, refunds, subscriptions, events);
 
         await connection.getRepository(CommerceAppRecord).save({
             appKey: APP_KEY,
@@ -777,6 +809,124 @@ describe("Paddle one-time checkout, signed webhook, fulfillment handoff and refu
         expect(buyerView.receiptEvidence).toBeNull();
         expect(adminView.fulfillment).toBeNull();
         expect((await delivery.fulfillmentPage(APP_KEY, BUSINESS_SERVICE)).items).toEqual([]);
+    });
+
+    it.each(["external", "internal"])("settles fixed monthly %s tax purchases, renewals and period-end cancellation", async taxMode => {
+        monthlyTaxMode = taxMode;
+        const taxIncluded = taxMode === "internal";
+        const initialAmount = taxIncluded ? 700 : 762;
+        const renewalAmount = taxIncluded ? 700 : 770;
+        if (taxIncluded) {
+            previewSubtotal = "643";
+            previewTax = "57";
+            previewTotal = "700";
+        }
+        await catalog.create(APP_KEY, { productCode: "monthly", name: "Monthly access", purchaseType: "subscription",
+            fulfillmentKey: "monthly-v1", fulfillmentServiceKey: BUSINESS_SERVICE });
+        const bind = (externalPriceId: string) => channels.saveBinding(APP_KEY, "monthly", { connectionId: CONN_ID, enabled: true,
+            source: "provider", externalProductId: PRODUCT_ID, externalPriceId }, "admin-1");
+        await expect(bind(PRICE_INCL_ID)).rejects.toThrow();
+        const binding = await bind(PRICE_MONTHLY_ID);
+        await catalog.update(APP_KEY, "monthly", { status: "active" });
+        const quote = await channels.createQuote(APP_KEY, "monthly", BUYER, { bindingId: binding.bindingId, demoBilling: true });
+        expect(quote).toMatchObject({ billingInterval: "month", amountMinor: initialAmount });
+        const created = await orders.create(APP_KEY, BUYER, { quoteId: quote.quoteId, requestId: "order-monthly" });
+        const started = await payments.pay(APP_KEY, created.orderNo, BUYER);
+        const paymentId = started.payment!.paymentId;
+        const txnId = started.payment!.externalRef!;
+        await payments.paddleCheckout(APP_KEY, created.orderNo, paymentId, BUYER);
+
+        const first = { starts_at: "2027-01-31T00:00:00.123456Z", ends_at: "2027-02-28T00:00:00.123456Z" };
+        const second = { starts_at: first.ends_at, ends_at: "2027-03-31T00:00:00.123456Z" };
+        const third = { starts_at: second.ends_at, ends_at: "2027-04-30T00:00:00.123456Z" };
+        const custom = transactions.get(txnId).custom_data;
+        transactions.set(txnId, { ...transactions.get(txnId), status: "completed", subscription_id: SUBSCRIPTION_ID,
+            billing_period: null, payments: [{ status: "captured", amount: String(initialAmount), payment_attempt_id: "pay_month_1",
+                captured_at: new Date(Date.now() + 2000).toISOString() }] });
+        const emit = async (seq: number, type: string, data: object) => {
+            const eventId = nextPaddleId("evt", seq);
+            const body = Buffer.from(JSON.stringify({ event_id: eventId, event_type: type, data }));
+            await notifications.receivePaddle(APP_KEY, CONN_ID, body, signPaddleWebhook(body));
+            await notifications.processBatch();
+            return eventId;
+        };
+        const firstEvent = await emit(21, "transaction.completed", { id: txnId, origin: "api", custom_data: custom });
+        expect(await notifications.diagnostics(APP_KEY, CONN_ID)).toContainEqual(expect.objectContaining({ eventId: firstEvent, outcome: "pending" }));
+        expect((await orders.get(APP_KEY, created.orderNo, BUYER)).status).toBe("pending");
+        remoteSubscription = { id: SUBSCRIPTION_ID, status: "active", customer_id: CUSTOMER_ID, currency_code: "USD", collection_mode: "automatic",
+            updated_at: first.starts_at, first_billed_at: first.starts_at, next_billed_at: first.ends_at, current_billing_period: first,
+            billing_cycle: { interval: "month", frequency: 1 }, scheduled_change: null,
+            items: [{ quantity: 1, recurring: true, price: { id: PRICE_MONTHLY_ID, product_id: PRODUCT_ID } }] };
+        await notifications.retry(APP_KEY, CONN_ID, firstEvent);
+        expect(transactionCreateCalls).toBe(1);
+        const paid = await orders.get(APP_KEY, created.orderNo, BUYER);
+        const subscriptionId = paid.subscriptionId!;
+        expect(paid).toMatchObject({ status: "paid", subscriptionId: expect.any(String), amountMinor: initialAmount });
+        expect(await subscriptions.get(APP_KEY, subscriptionId, BUYER)).toMatchObject({ paidThrough: "2027-02-28T00:00:00.123Z" });
+        await expect(subscriptions.cancel(APP_KEY, subscriptionId, { ...BUYER, userId: "someone-else" })).rejects.toThrow();
+
+        const replacement = await bind(PRICE_REPLACEMENT_MONTHLY_ID);
+        expect(replacement).toMatchObject({ version: binding.version + 1, pricing: { externalPriceId: PRICE_REPLACEMENT_MONTHLY_ID } });
+        const renewalId = nextPaddleId("txn", 2);
+        const failure = { status: "error", amount: String(renewalAmount), payment_attempt_id: "pay_month_failure", captured_at: null };
+        const renewal = { id: renewalId, status: "past_due", subscription_id: SUBSCRIPTION_ID, billing_period: second,
+            origin: "subscription_recurring", customer_id: CUSTOMER_ID, collection_mode: "automatic", currency_code: "USD", custom_data: custom,
+            items: transactions.get(txnId).items,
+            details: { ...transactions.get(txnId).details, totals: { subtotal: taxIncluded ? "630" : "700", tax: "70",
+                grand_total: String(renewalAmount), discount: "0", credit: "0" } },
+            payments: [failure] };
+        transactions.set(renewalId, renewal);
+        remoteSubscription = { ...remoteSubscription, status: "past_due", updated_at: second.starts_at, current_billing_period: second, next_billed_at: second.ends_at };
+        await emit(22, "transaction.payment_failed", { id: renewalId, origin: "subscription_recurring",
+            subscription_id: SUBSCRIPTION_ID, custom_data: custom });
+        const unpaid = await subscriptions.get(APP_KEY, subscriptionId, BUYER);
+        expect(unpaid).toMatchObject({ status: "past_due", paidThrough: "2027-02-28T00:00:00.123Z" });
+        const renewedOrder = unpaid.periods[1].orderNo;
+        const newerId = nextPaddleId("txn", 3);
+        const capture = { status: "captured", amount: String(renewalAmount), payment_attempt_id: "pay_month_2", captured_at: "2027-04-05T00:00:00.123456Z" };
+        transactions.set(newerId, { ...renewal, id: newerId, billing_period: third, status: "completed",
+            payments: [{ ...capture, payment_attempt_id: "pay_month_3", captured_at: third.starts_at }] });
+        remoteSubscription = { ...remoteSubscription, status: "active", updated_at: third.starts_at,
+            current_billing_period: third, next_billed_at: third.ends_at };
+        const newerEvent = { id: newerId, origin: "subscription_recurring", subscription_id: SUBSCRIPTION_ID, custom_data: custom };
+        await emit(23, "transaction.completed", newerEvent);
+        const newer = await subscriptions.get(APP_KEY, subscriptionId, BUYER);
+        expect(newer.paidThrough).toBe("2027-04-30T00:00:00.123Z");
+        expect(newer.periods[1]).toMatchObject({ orderNo: renewedOrder, paidAt: null });
+        transactions.set(renewalId, { ...renewal, status: "completed", payments: [failure, capture] });
+        remoteSubscription = { ...remoteSubscription, updated_at: capture.captured_at };
+        const beforeCancel = remoteSubscription;
+        const renewalEvent = { id: renewalId, origin: "subscription_recurring", subscription_id: SUBSCRIPTION_ID, custom_data: custom };
+        await emit(24, "transaction.completed", renewalEvent);
+        await emit(24, "transaction.completed", renewalEvent);
+        expect(await orders.get(APP_KEY, renewedOrder, BUYER)).toMatchObject({ status: "paid", amountMinor: renewalAmount });
+        const canceled = await subscriptions.cancel(APP_KEY, subscriptionId, BUYER);
+        expect(canceled).toMatchObject({ status: "active", cancelEffectiveAt: "2027-04-30T00:00:00.123Z", paidThrough: newer.paidThrough });
+        remoteSubscription = beforeCancel;
+        await emit(25, "subscription.updated", { id: SUBSCRIPTION_ID, custom_data: custom });
+        const adminView = await subscriptions.getAdmin(APP_KEY, subscriptionId);
+        const verifier = new CommerceVerificationController(access, orders, payments, subscriptions, delivery,
+            catalog, refunds, fulfillment, channels, null as never);
+        const businessRequest = { serviceIdentity: { key: BUSINESS_SERVICE, grants: ["order:verify"] } } as Parameters<typeof verifier.subscription>[2];
+        const businessView = (await verifier.subscription(APP_KEY, subscriptionId, businessRequest)).data;
+        const coverage = { mode: "sandbox", cancelEffectiveAt: canceled.cancelEffectiveAt, paidThrough: newer.paidThrough, periods: canceled.periods };
+        for (const view of [await subscriptions.get(APP_KEY, subscriptionId, BUYER), adminView, businessView]) {
+            expect(view).toMatchObject(coverage);
+        }
+        const handoff = await delivery.fulfillmentPage(APP_KEY, BUSINESS_SERVICE);
+        expect(handoff.items).toHaveLength(3);
+        expect(handoff.items).toEqual(expect.arrayContaining(canceled.periods.map(({ orderNo, periodId }) => ({ orderNo, periodId, mode: "sandbox" }))));
+        expect((await notifications.diagnostics(APP_KEY, CONN_ID)).map(item => item.outcome)).toEqual(Array(5).fill("verified"));
+        const duplicateId = nextPaddleId("txn", 4);
+        transactions.set(duplicateId, { ...transactions.get(renewalId), id: duplicateId });
+        await expect(subscriptions.sync(APP_KEY, subscriptionId)).rejects.toThrow(/existing billing period/);
+        expect((await delivery.fulfillmentPage(APP_KEY, BUSINESS_SERVICE)).items).toEqual(handoff.items);
+        transactions.delete(duplicateId);
+        remoteSubscription = { ...remoteSubscription, status: "canceled", updated_at: third.ends_at, canceled_at: third.ends_at,
+            current_billing_period: null, next_billed_at: null, scheduled_change: null };
+        await emit(26, "subscription.canceled", { id: SUBSCRIPTION_ID, custom_data: custom });
+        expect(await subscriptions.getAdmin(APP_KEY, subscriptionId)).toMatchObject({ ...coverage, status: "canceled", nextChargeAt: null });
+        expect((await notifications.diagnostics(APP_KEY, CONN_ID)).map(item => item.outcome)).toEqual(Array(6).fill("verified"));
     });
 
     it("closes tax-inclusive Paddle USD 7.00 checkout, signed webhook settlement, fulfillment handoff and dashboard-initiated refund sync", async () => {

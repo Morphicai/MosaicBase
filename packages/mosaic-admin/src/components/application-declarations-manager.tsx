@@ -9,9 +9,11 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { declarationError, declarationLabel, type ApplicationDeclaration, type MfRegistry } from "@/lib/service-workspace-contract";
 import { MfCapabilitySummary } from "./mf-capability-summary";
 
-export function ApplicationDeclarationDetails({ row, locale, registry, canWrite, editing, busy, onApply, onPublication }: {
+export function ApplicationDeclarationDetails({ row, locale, registry, canWrite, canApproveEsmApp, editing, busy, onApply, onPublication, onRevokeEsmApp }: {
     row: ApplicationDeclaration; locale: string; registry: MfRegistry | null; canWrite: boolean; editing: boolean; busy: boolean;
-    onApply: (grants: string[]) => void; onPublication: () => void;
+    canApproveEsmApp: boolean;
+    onApply: (grants: string[], esmAppEntries?: string[]) => void; onPublication: () => void;
+    onRevokeEsmApp: () => void;
 }) {
     const zh = locale === "zh-CN";
     const t = (zh ? zhMessages : enMessages).applicationDeclarationUi;
@@ -22,6 +24,9 @@ export function ApplicationDeclarationDetails({ row, locale, registry, canWrite,
     const initialGrants = row.activeGrants.filter(code => requested.some(request => request.code === code));
     const [choices, setChoices] = useState<string[] | null>(null);
     const grants = choices ?? initialGrants;
+    const esmAppOptions = candidate?.declaration.entries.filter(entry => entry.type === "admin" && entry.esmApp) ?? [];
+    const [esmAppChoices, setEsmAppChoices] = useState<string[]>();
+    const esmApps = esmAppChoices ?? row.activeEsmAppEntries ?? [];
     const canApply = canWrite && !!candidate && (row.state === "pending" || (row.state === "active" && editing));
     const published = registry?.producers.filter(producer => producer.owner === String(row.serviceId)) ?? [];
     const previews = candidate?.mfPreview?.packages.filter(pkg => !published.some(producer => producer.key === pkg.producer
@@ -37,7 +42,9 @@ export function ApplicationDeclarationDetails({ row, locale, registry, canWrite,
             {row.checkedAt && <p className="text-xs text-muted-foreground">{t.lastDiscovery} · {new Date(row.checkedAt).toLocaleString(locale)}</p>}
             {row.error && <p role="status" className="text-sm break-words text-destructive">{declarationError(row.error, zh)}</p>}
             {row.state === "pending" && candidate && <>
-                {row.activeFingerprint && <p className="text-sm text-muted-foreground">{t.pendingHint}</p>}
+                {row.activeFingerprint && <p className="text-sm text-muted-foreground">
+                    {row.hasEsmAppApproval && !row.activeEsmAppEntries?.length ? t.pendingEsmAppHint : t.pendingHint}
+                </p>}
                 <p className="text-sm font-medium">{t.proposedEntrances}</p>
                 {candidate.declaration.entries.length === 0 && <p className="text-sm text-muted-foreground">{t.noEntrances}</p>}
                 <ul className="space-y-1 text-sm">
@@ -57,11 +64,24 @@ export function ApplicationDeclarationDetails({ row, locale, registry, canWrite,
                     <span className="break-words"><code>{code}</code> · {reason}</span>
                 </label>)}
             </fieldset>}
+            {canApply && canApproveEsmApp && esmAppOptions.length > 0 && <fieldset className="space-y-2">
+                <legend className="mb-2 text-sm font-medium">{t.renderMode}</legend>
+                {esmAppOptions.map(({ id, embedPath }) => <label key={id} className="flex items-start gap-2 text-sm">
+                    <Checkbox checked={esmApps.includes(id)} disabled={busy || (!row.canApproveEsmApp && !esmApps.includes(id))}
+                        onCheckedChange={checked => setEsmAppChoices(checked === true
+                            ? [...esmApps, id] : esmApps.filter(value => value !== id))} />
+                    <span>{t.allowEsmApp} <code>{embedPath}</code></span>
+                </label>)}
+                {!row.canApproveEsmApp && <p className="text-sm text-muted-foreground">{t.verifyEsmAppDeployment}</p>}
+            </fieldset>}
             <div className="flex flex-wrap items-center gap-2">
-                {canApply && <Button size="sm" disabled={busy || (row.state === "active" && choices == null)} onClick={() => onApply(grants)}>
-                    {row.state === "active" ? t.saveGrants : row.activeFingerprint
+                {canApply && <Button size="sm" disabled={busy || (row.state === "active" && choices == null && esmAppChoices == null)}
+                    onClick={() => onApply(grants, esmAppChoices)}>
+                    {row.state === "active" ? (esmAppChoices ? t.applyChanges : t.saveGrants) : row.activeFingerprint
                         ? t.applyChanges : t.approve}
                 </Button>}
+                {canWrite && canApproveEsmApp && (row.hasEsmAppApproval || !!row.activeEsmAppEntries?.length) && <Button size="sm" variant="outline"
+                    disabled={busy} onClick={onRevokeEsmApp}>{t.switchToIframe}</Button>}
                 {canWrite && row.activeFingerprint && row.state !== "stopped" && <Button size="sm" variant="outline" disabled={busy} onClick={onPublication}>
                     {row.publicEnabled ? (t.unpublishDescription) : (t.publishDescription)}
                 </Button>}

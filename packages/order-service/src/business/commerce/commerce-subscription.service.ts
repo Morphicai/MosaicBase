@@ -1,4 +1,4 @@
-import { ConflictException, Injectable, NotFoundException } from "@nestjs/common";
+import { ConflictException, Injectable, NotFoundException, ServiceUnavailableException } from "@nestjs/common";
 import { createHash, randomUUID } from "node:crypto";
 import { supportsSubscriptions } from "@mosaic-base/commerce-contract";
 import type { Buyer, BuyerSubscriptionSummary, ProviderSubscription, ProviderSubscriptionTransaction, SubscriptionView } from "@mosaic-base/commerce-contract";
@@ -7,9 +7,10 @@ import { OrderEventService } from "../order/services/order-event.service";
 import { PaymentProviderRegistry } from "../order/services/payment-provider-registry.service";
 import { CommerceDatabase, isUniqueViolation } from "./commerce.database";
 import { requireConnection } from "./commerce-channels.service";
-import { CommerceBillingPeriod, CommerceEvent, CommerceOrder, CommercePayment, CommerceSubscription } from "./commerce.entity";
+import { CommerceBillingPeriod, CommerceEvent, CommerceOrder, CommercePayment, CommerceQuote, CommerceSubscription } from "./commerce.entity";
 import { CommerceFulfillmentService } from "./commerce-fulfillment.service";
 import { requireOrder } from "./commerce-order.service";
+import { paymentRequest } from "./commerce-payment.service";
 import { buyerCommerceExtensions } from "./commerce-extensions";
 import { settlePayment, SUCCESSFUL_PAYMENT_SLOT } from "./commerce-settlement";
 import { subscriptionBinding, subscriptionState, verifyTransaction } from "./commerce-subscription-evidence";
@@ -62,14 +63,14 @@ export class CommerceSubscriptionService {
         });
     }
 
-    async sync(appKey: string, subscriptionId: string): Promise<SubscriptionView> {
+    async sync(appKey: string, subscriptionId: string, expectedRenewal?: { transactionId: string; completed: boolean }): Promise<SubscriptionView> {
         const subscription = await this.db.read(manager => this.requireSubscription(manager, appKey, subscriptionId));
-        const provider = await this.provider(subscription);
+        const { provider, originalPayment } = await this.provider(subscription);
         const binding = subscriptionBinding(subscription);
         try {
-            const snapshot = await provider.getSubscription(binding);
+            const snapshot = await provider.getSubscription(binding, originalPayment);
             subscriptionState(binding, snapshot);
-            const transactions = await provider.listRenewals(binding);
+            const transactions = await provider.listRenewals(binding, originalPayment);
             for (const transaction of transactions) {
                 const { orderNo, paid } = await this.db.transaction(async manager => {
                     const current = await this.requireSubscription(manager, appKey, subscriptionId, undefined, true);
@@ -79,6 +80,10 @@ export class CommerceSubscriptionService {
                 if (paid) await this.fulfillment.deliver(appKey, orderNo);
             }
             await this.mergeSnapshot(subscription, snapshot);
+            if (expectedRenewal && !transactions.some(transaction => transaction.externalTransactionId === expectedRenewal.transactionId &&
+                transaction.attempts.some(attempt => attempt.status === "succeeded" || !expectedRenewal.completed && attempt.status === "failed"))) {
+                throw new ServiceUnavailableException("Renewal payment attempt is not available for verification");
+            }
         } catch (error) {
             const conflict = isUniqueViolation(error) ? new ConflictException("Provider transaction binding already exists") : error;
             if (conflict instanceof ConflictException) {
@@ -93,14 +98,14 @@ export class CommerceSubscriptionService {
     async cancel(appKey: string, subscriptionId: string, buyer?: Buyer): Promise<SubscriptionView> {
         const subscription = await this.db.read(manager => this.requireSubscription(manager, appKey, subscriptionId, buyer));
         if (subscription.cancelEffectiveAt || subscription.status === "canceled") return this.get(appKey, subscriptionId, buyer);
-        const provider = await this.provider(subscription);
+        const { provider, originalPayment } = await this.provider(subscription);
         const binding = subscriptionBinding(subscription);
         let snapshot: ProviderSubscription;
         try {
-            snapshot = await provider.cancelAtPeriodEnd(binding);
+            snapshot = await provider.cancelAtPeriodEnd(binding, originalPayment);
         } catch (error) {
             // The provider might have accepted the original request before the response was lost.
-            snapshot = await provider.getSubscription(binding);
+            snapshot = await provider.getSubscription(binding, originalPayment);
             if (!snapshot.cancelEffectiveAt && snapshot.status !== "canceled") throw error;
         }
         if (!snapshot.cancelEffectiveAt && snapshot.status !== "canceled") {
@@ -139,7 +144,17 @@ export class CommerceSubscriptionService {
         if (!supportsSubscriptions(provider) || connection.mode !== subscription.mode || connection.providerCode !== subscription.providerCode) {
             throw new ConflictException("Subscription provider connection unavailable");
         }
-        return provider;
+        const originalPayment = subscription.providerCode === "paddle" ? await this.db.snapshot(async manager => {
+            const order = await requireOrder(manager, subscription.appKey, subscription.initialOrderNo, subscriptionBinding(subscription).buyer);
+            const quote = order.quoteId && await manager.findOne(CommerceQuote, { appKey: order.appKey, quoteId: order.quoteId });
+            const payment = await manager.findOne(CommercePayment, { appKey: order.appKey, orderNo: order.orderNo, status: "succeeded" });
+            if (!quote || !payment || quote.snapshot.connection.accountId !== connection.accountId ||
+                payment.providerCode !== connection.providerCode || payment.mode !== connection.mode) {
+                throw new ConflictException("Original subscription payment is unavailable");
+            }
+            return paymentRequest(order, payment, quote);
+        }) : undefined;
+        return { provider, originalPayment };
     }
 
     private async requireSubscription(manager: EntityManager, appKey: string, subscriptionId: string, buyer?: Buyer, lock = false) {
@@ -172,6 +187,7 @@ export class CommerceSubscriptionService {
             }
             order = await requireOrder(manager, appKey, period.orderNo, { realmKey, userId });
             if (order.kind !== "subscription_renewal") throw new ConflictException("Provider transaction belongs to the first order");
+            if (order.product.amountMinor !== transaction.amountMinor) throw new ConflictException("Renewal transaction amount changed");
         } else {
             const overlaps = await manager.createQueryBuilder(CommerceBillingPeriod, "period")
                 .where("period.subscriptionId = :subscriptionId", { subscriptionId })
@@ -181,7 +197,8 @@ export class CommerceSubscriptionService {
                 throw new ConflictException("Provider transaction conflicts with an existing billing period");
             }
             const requestId = "renewal:" + createHash("sha256").update(JSON.stringify([connectionId, externalTransactionId])).digest("hex");
-            order = { orderNo: randomUUID(), requestId, appKey, realmKey, userId, product, providerCode, connectionId, mode,
+            order = { orderNo: randomUUID(), requestId, appKey, realmKey, userId,
+                product: { ...product, amountMinor: transaction.amountMinor }, providerCode, connectionId, mode,
                 quoteId: null,
                 kind: "subscription_renewal", status: "pending", createdAt: new Date().toISOString(), paidAt: null };
             period = { periodId: randomUUID(), orderNo: order.orderNo, subscriptionId, connectionId, externalTransactionId,
@@ -214,7 +231,7 @@ export class CommerceSubscriptionService {
             const slot = status === "succeeded" ? SUCCESSFUL_PAYMENT_SLOT : null;
             const payment: CommercePayment = { paymentId, orderNo, appKey, source: paymentId, attempt: existing?.attempt ?? ++sequence,
                 externalRef: externalTransactionId, externalAttemptId, status, slot, providerCode, mode,
-                amountMinor: product.amountMinor, currency: product.currency };
+                amountMinor: order.product.amountMinor, currency: order.product.currency };
             if (existing) await manager.update(CommercePayment, paymentId, { status, slot });
             else await manager.insert(CommercePayment, payment);
             if (status === "succeeded" && paidAt) {

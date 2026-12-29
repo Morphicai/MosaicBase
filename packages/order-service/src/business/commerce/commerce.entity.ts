@@ -237,7 +237,7 @@ export class CommerceSubscription {
     @Column("varchar", { length: 8 }) mode: PaymentMode;
     @Column("varchar", { name: "connection_id", length: 80 }) connectionId: string;
     @Column("varchar", { name: "external_subscription_id", length: 192 }) externalSubscriptionId: string;
-    @Column("int") revision: number;
+    @Column("bigint", { transformer: { to: (value: number) => value, from: (value: string | number) => Number(value) } }) revision: number;
     @Column("varchar", { length: 12 }) status: ProviderSubscription["status"];
     @Column("varchar", { name: "next_charge_at", length: 24, nullable: true }) nextChargeAt: string | null;
     @Column("varchar", { name: "cancel_effective_at", length: 24, nullable: true }) cancelEffectiveAt: string | null;

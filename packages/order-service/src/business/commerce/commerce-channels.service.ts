@@ -52,7 +52,7 @@ const demoAddress = { countryCode: "US", postalCode: "10001" } as const;
 function supportsDemoBilling(product: Pick<ProductTerms, "purchaseType">, connection: CommerceProviderConnection,
     billingInterval: ProductTerms["billingInterval"]) {
     return !connection.capability && connection.providerCode === "paddle" && connection.mode === "sandbox" &&
-        product.purchaseType === "one_time" && !billingInterval;
+        (product.purchaseType === "one_time" && !billingInterval || product.purchaseType === "subscription" && billingInterval === "month");
 }
 
 function isExternalRedirectConnection(
@@ -667,7 +667,7 @@ export class CommerceChannelsService {
             }
             const binding = await manager.findOne(CommerceChannelBinding, { appKey, productCode: product.productCode,
                 bindingId: input.bindingId, enabled: true });
-            if (product.status !== "active" || !binding || (checkoutSessionId && product.purchaseType !== "one_time")) {
+            if (product.status !== "active" || !binding) {
                 throw new CommerceBuyerError("channel_unavailable", "Channel is not available for this product", HttpStatus.NOT_FOUND);
             }
             if (connectionGrant && !connectionGrant.includes(binding.connectionId)) throw new ConflictException("Connection outside site grant");

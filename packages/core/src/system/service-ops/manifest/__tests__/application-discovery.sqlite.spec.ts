@@ -167,7 +167,10 @@ describe("application declaration discovery over HTTP", () => {
 
     it("locks approval to the matching release and the latest fresh proof, preserving the approved route", async () => {
         const key = "managed-notes";
-        const service = await registry.upsert(key, { name: "Managed Notes", baseUrl: origin }, "admin", { expectedRevision: 0 });
+        const admin = { id: "workspace", type: "admin", scope: "notes-admin", embedPath: "/manage",
+            permission: "note:read", esmApp: true };
+        manifest = { ...declaration, entries: [...declaration.entries, admin], permissions: { note: ["read"] } };
+        const service = await registry.upsert(key, { name: "Managed Notes", baseUrl: origin, trustLevel: "third-party" }, "admin", { expectedRevision: 0 });
         const apps = db.getRepository(DeployableAppEntity);
         const app = await apps.save({ name: "managed-notes", codeSourceId: "1", repoRef: "fixture", manifestJson: "{}", manifestDigest: "a".repeat(64) });
         const targets = db.getRepository(DeployTargetEntity);
@@ -188,13 +191,39 @@ describe("application declaration discovery over HTTP", () => {
         await db.transaction(manager => read.configure(manager, service.id, origin, { deploymentAttempt: releaseId, runtimeProof: digest }));
         proof = identity;
         await read.observe(service.id);
-        const approve = (status: Awaited<ReturnType<ApplicationDiscoveryService["status"]>>) => read.approve(key, {
+        const approve = (status: Awaited<ReturnType<ApplicationDiscoveryService["status"]>>, esmAppEntries?: string[],
+            approveEsmApp = true, trustEsmAppCode: true | null = true) => read.approve(key, {
             expectedRevision: status.serviceRevision, expectedServiceId: service.id, expectedSourceRevision: status.sourceRevision,
-            expectedDeploymentAttempt: releaseId, expectedFingerprint: status.candidate!.integrationFingerprint, grants: [],
-        }, "admin");
+            expectedDeploymentAttempt: releaseId, expectedFingerprint: status.candidate!.integrationFingerprint, grants: [], esmAppEntries,
+            ...(trustEsmAppCode && { trustEsmAppCode }),
+        }, "admin", { approveEsmApp });
         const pending = await read.status(key);
-        expect(pending.state).toBe("pending");
-        await expect(approve(pending)).resolves.toMatchObject({ state: "active" });
+        expect(pending).toMatchObject({ state: "pending", canApproveEsmApp: true });
+        await expect(approve(pending, ["workspace"], false)).rejects.toThrow("APPLICATION_ESMAPP_APPROVAL_REQUIRED");
+        await expect(approve(pending, ["workspace"], true, null)).rejects.toThrow("APPLICATION_ESMAPP_CODE_TRUST_REQUIRED");
+        await expect(approve(pending, ["unknown"])).rejects.toThrow("APPLICATION_ESMAPP_ENTRIES_INVALID");
+        const iframe = await approve(pending);
+        expect(iframe).toMatchObject({ state: "active", activeEsmAppEntries: [] });
+        expect((await registry.listEmbedEntries()).map(row => row.renderMode)).toEqual([undefined]);
+        const esmApp = await approve(iframe, ["workspace"]);
+        expect(esmApp.activeEsmAppEntries).toEqual(["workspace"]);
+        expect(await registry.getRawByKey(key)).toMatchObject({ trustLevel: "third-party", grants: [] });
+        expect(await registry.listEmbedEntries()).toMatchObject([{ scope: "notes-admin", renderMode: "esmapp" }]);
+        const rollout = await deployments.save({ appId: app.appId, targetId: target.targetId, envName: "prod",
+            attemptPhase: "queued", runtimeInvalidatedAt: new Date(Date.now() - 1000) });
+        await read.observe(service.id);
+        const duringRollout = await read.status(key);
+        expect(duringRollout.canApproveEsmApp).toBe(false);
+        const [menu] = await registry.listEmbedEntries();
+        const entry = await registry.getRawByKey(menu.key);
+        await expect(registry.approvedAdminEsmApp(entry!, { serviceKey: key, baseUrl: origin })).resolves.toBeNull();
+        await expect(approve(duringRollout, ["workspace"])).rejects.toThrow("APPLICATION_ESMAPP_DEPLOYMENT_UNVERIFIED");
+        await deployments.update(rollout.deploymentId, { attemptPhase: "cancelled" });
+        const fallback = await approve(await read.status(key), []);
+        expect(fallback.activeEsmAppEntries).toEqual([]);
+        const events = await db.getRepository(ServiceEventEntity).find({ where: { type: "service.admin-render-mode.approved" } });
+        expect(events).toHaveLength(2);
+        expect(events.map(event => [event.by, event.payload.entries.length])).toEqual([["admin", 1], ["admin", 0]]);
 
         manifest = { ...declaration, entries: [{ id: "notes", type: "page", pathPattern: "/new-notes/*" }] };
         const sources = db.getRepository(ApplicationDeclarationEntity);
@@ -239,6 +268,23 @@ describe("application declaration discovery over HTTP", () => {
         const fresh = await observe();
         await expect(approve(fresh)).resolves.toMatchObject({ state: "active" });
         expect(await registry.matchZonePage("/new-notes/1")).toMatchObject({ basePath: "/new-notes" });
+    });
+
+    it("keeps URL-discovered applications in iframe even if the manifest advertises ESMApp", async () => {
+        manifest = { ...declaration, permissions: { note: ["read"] }, entries: [
+            { id: "workspace", type: "admin", embedPath: "/manage", permission: "note:read", esmApp: true },
+        ] };
+        const pending = await read.register(origin, "admin");
+        const approval = {
+            expectedRevision: pending.serviceRevision, expectedServiceId: pending.serviceId,
+            expectedSourceRevision: pending.sourceRevision, expectedDeploymentAttempt: null,
+            expectedFingerprint: pending.candidate!.integrationFingerprint, grants: [],
+        };
+        expect(pending.canApproveEsmApp).toBe(false);
+        await expect(read.approve("notes", { ...approval, esmAppEntries: ["workspace"], trustEsmAppCode: true }, "admin", { approveEsmApp: true }))
+            .rejects.toThrow("APPLICATION_ESMAPP_DEPLOYMENT_UNVERIFIED");
+        await expect(read.approve("notes", approval, "admin")).resolves.toMatchObject({ activeEsmAppEntries: [] });
+        expect(await registry.listEmbedEntries()).toMatchObject([{ scope: "notes", trustLevel: "third-party" }]);
     });
 
     it("applies only approved routes and grants, without forwarding absent planes", async () => {

@@ -1,7 +1,7 @@
 export type ApplicationEntry =
   | { id: string; type: "page"; pathPattern: string; basePath?: string }
   | { id: string; type: "publicApi" | "internalApi"; scope: string; basePath: string }
-  | { id: string; type: "admin"; scope?: string; embedPath: string; permission: string; menuTitle?: string; menuIcon?: string };
+  | { id: string; type: "admin"; scope?: string; embedPath: string; esmApp?: true; permission: string; menuTitle?: string; menuIcon?: string };
 
 export interface ApplicationDeclaration {
   manifestVersion: 2;

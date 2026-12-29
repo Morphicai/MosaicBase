@@ -26,6 +26,7 @@ import {
     CommerceProduct,
     CommerceProviderConnection,
     CommerceQuote,
+    CommerceSubscription,
     commerceEntities,
 } from "./commerce.entity";
 import { CommerceFulfillmentService } from "./commerce-fulfillment.service";
@@ -39,7 +40,7 @@ import {
     orderRequestDigest,
 } from "./commerce-checkout-claim";
 
-const migrationsThrough18 = commerceMigrations.filter(item => item !== CommerceUnifiedCheckout1797382800019);
+const migrationsThrough18 = commerceMigrations.slice(0, commerceMigrations.indexOf(CommerceUnifiedCheckout1797382800019));
 
 async function seedMig18Fixture(connection: Connection) {
     const now = "2026-12-27T12:00:00.000Z";
@@ -95,7 +96,14 @@ async function seedMig18Fixture(connection: Connection) {
             JSON.stringify({ kind: "order", publicOrigin: "https://cms.example.com", applicationKey: "client-app", checkoutPath: "/checkout", shopPath: "/shop" }),
             quoteId, orderNo, expiresAt],
     );
-    return { orderNo, quoteId, paymentId, sessionId, buyer, requestHash };
+    const subscriptionId = randomUUID();
+    await connection.createQueryBuilder().insert().into("op_biz_subscription").values({
+        subscription_id: subscriptionId, app_key: "demo", realm_key: buyer.realmKey, user_id: buyer.userId,
+        initial_order_no: randomUUID(), product: JSON.stringify({ ...productSnapshot, purchaseType: "subscription", billingInterval: "month" }),
+        provider_code: "mock", connection_id: "mock:demo", external_subscription_id: "mock-subscription",
+        mode: "mock", status: "active", revision: 2,
+    }).execute();
+    return { orderNo, quoteId, paymentId, sessionId, subscriptionId, buyer, requestHash };
 }
 
 async function verifyMig19Upgrade(baseOptions: () => ConnectionOptions) {
@@ -121,6 +129,11 @@ async function verifyMig19Upgrade(baseOptions: () => ConnectionOptions) {
     try {
         // Idempotent repeated deployment run must be a no-op.
         expect(await conn19.runMigrations()).toEqual([]);
+        const subscription = () => conn19.manager.findOneOrFail(CommerceSubscription, seeded.subscriptionId);
+        expect(await subscription()).toMatchObject({ mode: "mock", revision: 2 });
+        const providerRevision = 1806883200123456;
+        await conn19.manager.update(CommerceSubscription, seeded.subscriptionId, { revision: providerRevision });
+        expect(await subscription()).toMatchObject({ revision: providerRevision });
 
         const app = await conn19.manager.findOneOrFail(CommerceAppRecord, { appKey: "demo" });
         expect(app.legacyOneTimeEnabled).toBe(true);

@@ -29,10 +29,16 @@ process.env.SERVICE_TOKEN_SECRET = crypto.randomBytes(32).toString("hex");
 // Scoped v1 manifest reads use the authenticated internal Gateway path.
 process.env.MOSAIC_INTERNAL_CALL_SECRET = crypto.randomBytes(32).toString("hex");
 const siteMenuAcceptance = process.env.MOSAIC_ACCEPTANCE_PHASE === "menu";
-if (siteMenuAcceptance) {
+const independentAppAcceptance = process.env.MOSAIC_ACCEPTANCE_PHASE === "app";
+const usesRegistryArtifacts = siteMenuAcceptance || independentAppAcceptance;
+if (usesRegistryArtifacts) {
     process.env.MOSAIC_MF_WORKSPACE_ROOT = path.resolve(__dirname, "../../..");
     process.env.MOSAIC_MF_STORE = path.join(mediaRoot, "mf-artifacts");
     delete process.env.MOSAIC_MF_OFFICIAL_ROOT;
+}
+if (independentAppAcceptance) {
+    process.env.MOSAIC_MF_EXTENSIONS = "true";
+    process.env.MOSAIC_MF_NODE_EXTENSIONS = "true";
 }
 process.env.BACKUP_ENCRYPTION_SECRET = crypto.randomBytes(32).toString("hex");
 process.env.LOG_DIR = path.join(retainedDirectory || os.tmpdir(), "mosaic-admin-browser-log-" + process.pid);
@@ -78,7 +84,7 @@ async function start(port = 0) {
     const { GatewayService } = requireCore("system/gateway/gateway.service");
     const { SiteLoginService } = requireCore("system/site-login/site-login.service");
     mountGateway(app.getHttpAdapter().getInstance(), module.get(GatewayService), undefined, module.get(SiteLoginService));
-    if (siteMenuAcceptance) {
+    if (usesRegistryArtifacts) {
         const { mountRegistryAssets } = requireCore("system/federation/registry-assets");
         const { CapabilityRegistry } = requireCore("system/federation/capability-registry.service");
         const { CapabilityArtifacts } = requireCore("system/federation/capability-artifacts");
@@ -97,7 +103,7 @@ async function start(port = 0) {
     await app.listen(port, "127.0.0.1");
     process.env.GATEWAY_PUBLIC_ORIGIN = "http://127.0.0.1:" + app.getHttpServer().address().port;
     process.env.AUTH_PUBLIC_ORIGIN = process.env.GATEWAY_PUBLIC_ORIGIN;
-    if (siteMenuAcceptance) process.env.MOSAIC_API_URL = process.env.GATEWAY_PUBLIC_ORIGIN + "/api";
+    if (usesRegistryArtifacts) process.env.MOSAIC_API_URL = process.env.GATEWAY_PUBLIC_ORIGIN + "/api";
 }
 (async () => {
     await start();
@@ -221,6 +227,56 @@ async function start(port = 0) {
                         return result.state === "succeeded" ? { ...result, sourceRevision: message.sourceRevision } : result;
                     };
                 }
+            } else if (message.action === "notes-managed-release") {
+                const url = new URL(message.origin);
+                if (!independentAppAcceptance || url.protocol !== "http:" || url.hostname !== "127.0.0.1" || !url.port ||
+                    !/^deploy-[a-f0-9]{40}$/.test(message.serviceKey) || !/^[a-f0-9]{64}$/.test(message.proof))
+                    throw Error("Managed Notes requires the isolated application fixture");
+                const { ApplicationDiscoveryService, digestDeploymentIdentity } = requireCore("system/service-ops/manifest/application-discovery.service");
+                const { ServiceRegistryService } = requireCore("system/service-ops/service-registry.service");
+                const { DeployableAppEntity } = requireCore("system/deploy/entities/deployable-app.entity");
+                const { DeployTargetEntity } = requireCore("system/deploy/entities/deploy-target.entity");
+                const { DeploymentEntity } = requireCore("system/deploy/entities/deployment.entity");
+                const { DeployIntegrationEntity } = requireCore("system/deploy/entities/deploy-integration.entity");
+                const registry = app.get(ServiceRegistryService), discovery = app.get(ApplicationDiscoveryService);
+                const service = await registry.getRawByKey(message.serviceKey) ?? await registry.upsert(message.serviceKey,
+                    { name: "Managed Mosaic Notes fixture", baseUrl: url.origin, entryType: "none", trustLevel: "third-party", grants: [] },
+                    admin.account, { expectedRevision: 0 });
+                const id = service.id;
+                const digest = digestDeploymentIdentity(message.proof);
+                const revision = digest.slice(0, 40);
+                await connection.transaction(async manager => {
+                    const integrations = manager.getRepository(DeployIntegrationEntity);
+                    const existing = await integrations.findOne({ directoryServiceId: id });
+                    const managed = existing ?? await manager.getRepository(DeployableAppEntity).save({
+                        name: "Notes browser fixture", codeSourceId: "1", repoRef: "fixture", manifestJson: "{}", manifestDigest: digest,
+                    });
+                    const targets = manager.getRepository(DeployTargetEntity);
+                    const target = await targets.findOne({ name: "Managed Notes fixture target" }) ?? await targets.save({
+                        name: "Managed Notes fixture target", baseUrl: "http://127.0.0.1:1", driverKey: "fake",
+                        credentialRef: "fixture", state: "active", lastProbeOk: true,
+                    });
+                    const release = await manager.getRepository(DeploymentEntity).save({
+                        appId: managed.appId, targetId: target.targetId, envName: "dev", attemptPhase: "healthy",
+                        expectedCommitSha: revision, sourceRevision: revision, runtimeIdentityDigest: digest,
+                        runtimeInvalidatedAt: new Date(Date.now() - 1000),
+                    });
+                    if (existing) await integrations.update({ directoryServiceId: id }, { deployedAttemptId: release.deploymentId });
+                    else await integrations.save({ appId: managed.appId, envName: "dev", directoryServiceId: id,
+                        deployedAttemptId: release.deploymentId });
+                    await discovery.configure(manager, id, url.origin, {
+                        deploymentAttempt: String(release.deploymentId), runtimeProof: digest,
+                    });
+                });
+                await discovery.observe(id);
+                data = await discovery.status(message.serviceKey);
+            } else if (message.action === "notes-managed-expire-proof") {
+                if (!independentAppAcceptance || !/^deploy-[a-f0-9]{40}$/.test(message.serviceKey))
+                    throw Error("Managed Notes requires the isolated application fixture");
+                const { ServiceRegistryService } = requireCore("system/service-ops/service-registry.service");
+                const { ApplicationDeclarationEntity } = requireCore("system/service-ops/manifest/application-declaration.entity");
+                const service = await app.get(ServiceRegistryService).getRawByKey(message.serviceKey);
+                await connection.getRepository(ApplicationDeclarationEntity).update({ serviceId: service.id }, { runtimeVerifiedAt: new Date(1) });
             } else if (message.action === "deploy-fixture-service-token") {
                 const { ServiceTokenService } = requireCore("system/auth/service-token.service");
                 data = { token: app.get(ServiceTokenService).issue("deploy-release-demo-prod") };

@@ -24,7 +24,7 @@ import { findApprovedExecutionOrigin, paymentExecutionOrigin } from "./commerce-
 const FIRST_ATTEMPT = "initial";
 const PENDING_SLOT = 1;
 
-function paymentRequest(order: CommerceOrder, payment: CommercePayment, accepted?: CommerceQuote): PaymentRequest {
+export function paymentRequest(order: CommerceOrder, payment: CommercePayment, accepted?: CommerceQuote): PaymentRequest {
     const { appKey, paymentId, orderNo, amountMinor, currency, providerCode, mode, attempt } = payment;
     return { appKey, paymentId, orderNo, amountMinor, currency, providerCode, mode, attempt,
         productCode: order.product.productCode, buyer: { realmKey: order.realmKey, userId: order.userId },
@@ -274,7 +274,7 @@ export class CommercePaymentService {
         return this.orderAfterPayment(appKey, orderNo, buyer);
     }
 
-    async reconcile(appKey: string, orderNo: string, scope?: { connectionId: string; paymentId: string; externalRef?: string }): Promise<"verified" | "unlinked" | "rejected"> {
+    async reconcile(appKey: string, orderNo: string, scope?: { connectionId: string; paymentId: string; externalRef?: string }): Promise<"verified" | "unlinked" | "rejected" | "pending"> {
         const attempt = await this.db.snapshot(async manager => {
             const order = await requireOrder(manager, appKey, orderNo);
             if (order.kind === "subscription_renewal") return "rejected" as const;
@@ -298,7 +298,8 @@ export class CommercePaymentService {
         const result = await provider.query(candidate ? { ...attempt, externalRef: candidate } : attempt);
         if (scope?.externalRef && scope.externalRef !== result.externalRef) throw new ServiceUnavailableException("Event transaction is not yet verified");
         await this.confirm(attempt.paymentId, result);
-        await this.orderAfterPayment(appKey, orderNo, attempt.buyer);
+        const order = await this.orderAfterPayment(appKey, orderNo, attempt.buyer);
+        if (attempt.billingInterval && order.status !== "paid" && result.evidence?.state === "captured") return "pending";
         return "verified";
     }
 

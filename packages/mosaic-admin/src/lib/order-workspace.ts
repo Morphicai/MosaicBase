@@ -1,7 +1,5 @@
 import "server-only";
-import { headers } from "next/headers";
-import { createRegistry } from "@norejs/esmapp/server";
-import { prepareNextESMApp } from "@norejs/esmapp/next";
+import { prepareWorkspaceFragment } from "./admin-esm-app";
 import { core, publicOrigin } from "./core";
 import { adminPlaneProxy, type EmbedSession } from "./embed";
 
@@ -21,21 +19,9 @@ export async function orderWorkspaceSession(token: string) {
 }
 
 export async function prepareOrderWorkspace(token: string, locale: string) {
-    const origin = publicOrigin();
     const session = await orderWorkspaceSession(token);
-    return prepareNextESMApp({
-        origin,
-        app: createRegistry().register({
-            appId: "order-service",
-            base: orderWorkspacePath,
-            appBase: new URL("/admin/commerce/", origin).href,
-            authorize: () => true,
-            headers: () => ({ authorization: `Bearer ${session.token}`, "accept-language": locale }),
-            transport: upstream => adminPlaneProxy(upstream, "commerce", ["_esmapp", "fragment"]),
-        }),
-        instanceId: "commerce-orders",
-        headers,
-    });
+    return prepareWorkspaceFragment({ session, appId: "order-service", base: orderWorkspacePath,
+        instanceId: "commerce-orders", locale });
 }
 
 export async function defaultOrderWorkspaceApp(token: string): Promise<string | undefined> {

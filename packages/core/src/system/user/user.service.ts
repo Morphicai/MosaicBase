@@ -796,7 +796,7 @@ export class UserService {
     }
 
     /** Short user delegation; never expose the platform's primary session to child code. */
-    async mintEmbedToken(parent: AdminTokenPayload, embed: { ownerKey: string; serviceKey: string; scope: string }): Promise<{ token: string; expiresIn: number }> {
+    async mintEmbedToken(parent: AdminTokenPayload, embed: NonNullable<AdminTokenPayload["mosaicEmbed"]>): Promise<{ token: string; expiresIn: number }> {
         if (parent.mosaicEmbed || parent.purpose !== "normal" || !await this.isCurrentCredential(parent)) throw new UnauthorizedException();
         const record = await this.sessions.read(parent);
         if (!record) throw new UnauthorizedException();

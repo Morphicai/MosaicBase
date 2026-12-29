@@ -17,7 +17,7 @@ export function applicationDeclarationWithProof(manager: EntityManager, serviceI
 
 /** Read the same release evidence for Portal readback and the Admin approval transaction. */
 export async function applicationRuntimeEvidence(manager: EntityManager, service: ServiceRegistryEntity,
-    source: ApplicationDeclarationEntity, lock = false, requireRuntimeProof = false) {
+    source: ApplicationDeclarationEntity, lock = false, requireRuntimeProof = false, requireSettledRelease = false) {
     const baseline = { requiresVerification: false, verified: false, checkedAt: null as Date | null,
         deploymentId: null as string | null, targetId: null as string | null, sourceRevision: null as string | null };
     if (source.deploymentAttempt == null) return baseline;
@@ -46,6 +46,12 @@ export async function applicationRuntimeEvidence(manager: EntityManager, service
     const target = await manager.getRepository(DeployTargetEntity).findOne({ where: { targetId: release.targetId }, ...rowLock });
     if (target?.state !== "active" || !target.lastProbeOk) return evidence;
     if (release.privateOriginUrl && source.origin !== release.privateOriginUrl) return evidence;
+
+    // A stable origin can switch releases before the supplier reports its rollout complete.
+    if (requireSettledRelease && await attempts.createQueryBuilder("newer")
+        .where("newer.appId = :appId AND newer.envName = :envName AND newer.deploymentId > :deploymentId", release)
+        .andWhere("newer.attemptPhase NOT IN (:...settled)", { settled: ["failed", "cancelled"] })
+        .select("newer.deploymentId").limit(1).getOne()) return evidence;
 
     const invalidation = attempts.createQueryBuilder("attempt")
         .where("attempt.appId = :appId AND attempt.envName = :envName AND attempt.targetId = :targetId", {

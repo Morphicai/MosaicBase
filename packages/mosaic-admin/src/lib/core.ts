@@ -51,7 +51,14 @@ export async function core<T>(path: string, token?: string, method = "GET", body
       throw error;
     }
   }
-  if (response.status === 403 || value.code === 403 || value.statusCode === 403) throw new CoreError("forbidden", 403);
+  if (response.status === 403 || value.code === 403 || value.statusCode === 403) {
+    const error = new CoreError("forbidden", 403);
+    if (/^auth\/embed\/[a-z][a-z0-9-]{0,49}\/session$/.test(path) &&
+      [value.code, value.msg, value.message].includes("APPLICATION_ESMAPP_APPROVAL_REQUIRED")) {
+      error.failureCode = "APPLICATION_ESMAPP_APPROVAL_REQUIRED";
+    }
+    throw error;
+  }
   if (!response.ok || value.code !== 200) {
     // 200006 限流在 begin/discover 路径也携带 protection(含 retryAfterSeconds),通用解析。
     const protection = parseLoginProtection(value.data);

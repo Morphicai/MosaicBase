@@ -7,6 +7,8 @@ inferred from old completion percentages in earlier documents.
 
 ## In-flight changes
 
+[Next-round requirements and acceptance](docs/public-build/COMMERCE_AND_MULTI_DOMAIN_REQUIREMENTS.md#下一轮交付与验收) covers Admin ESMApp, the Phase 2 shared Dev exercise, and Paddle fixed-monthly billing.
+
 To resume deployment control plane work, start at its [task list](openspec/changes/deployment-control-plane/tasks.md).
 For the public release, see the [main requirements status table](docs/PUBLIC_BUILD_REQUIREMENTS.md#9-整体任务进度)
 and [release checklist](docs/public-build/EXECUTION_PLAN.md#7-恢复开发入口). Deployment of a demo
@@ -14,7 +16,7 @@ app on a developer host does not satisfy the public demo or release candidate cr
 
 | Change | Genuinely remaining scope |
 | --- | --- |
-| [Portal navigation and site identity](openspec/changes/archive/2026-12-27-implement-portal-site-navigation/tasks.md) | Shared Dev verified the shared Header, preferred Blog and Shop links, cross-site sign-in and a Paddle Sandbox purchase on the Shop subdomain. Existing main-site paths remain available. A partial refund was submitted and was pending approval when follow-up was deferred. |
+| [Portal domain mapping Phase 2 shared Dev acceptance](openspec/changes/archive/2026-12-29-extend-portal-domain-mappings/tasks.md) | Deployed. Migration, current public routes, cross-domain navigation and anonymous boundaries passed. In a temporary HTTPS mapping, publish and withdraw a test application to verify exact mounts, mapped-only visibility, shared asset overrides, explicit public API methods and approved OAuth consent delegation end to end. |
 | [Application lifecycle usage acceptance](openspec/changes/archive/2026-12-09-add-application-lifecycle-mcp/ROADMAP.md) | The 14-tool MCP code is complete and archived (21/21). Build the same candidate, then verify Morphix dev, a non-homepage promotional page through MCP + GitHub Provider, lifecycle controls and public blog usage. Full Public Build remains deferred |
 | [Deployment control plane](openspec/changes/deployment-control-plane/tasks.md) | Native GitLab onboarding, private-network fallback guidance and minimum sidecar host sizing remain. GitHub Provider 8.1 is complete: a real organization private repository, read-only Deploy Key, Coolify deployment, matching SHA and healthy service were verified, and the test application/project were deleted and read back as absent. See the [GitHub acceptance](openspec/changes/deployment-control-plane/verification.md#2026-12-09-github-私有仓真实部署). Push auto-deploy and Dokploy are phase two |
 | [Register deployment app from repository](openspec/changes/register-deployment-app-from-repository/tasks.md) | **9/10.** GitLab.com registration API passed; live Gitea + GitLab.com repository registration and Coolify deployment acceptance (4.1) remain blocked on external Gitea/Coolify credentials |
@@ -26,9 +28,8 @@ app on a developer host does not satisfy the public demo or release candidate cr
 | [Account identifier ownership follow-up](openspec/changes/archive/2026-11-02-auth-account-identifier-ownership/tasks.md) | Real multi-provider Google subject/proof comparison (3.3) once tenant credentials are ready |
 | [Native identity methods](openspec/changes/auth-local-identity-providers/tasks.md) | Native SMS provider, phone OTP/rebind/recovery and delivery acceptance; Supabase OTP shipped separately; the WeChat driver is implemented and its spec moved into the main specifications with the identity refactor (3.3) |
 | [Auth Core standalone deployment](openspec/changes/auth-service-extraction/tasks.md) | Not implemented; scheduling yields to the identity refactor proposal. Core currently lives in mosaic-core and the Better Auth microservice is the provider |
-| [Unified Checkout API follow-up](openspec/changes/archive/2026-12-29-unify-commerce-checkout-api/tasks.md) | **Archived (21/21).** Core v2 contract, migrations, Core grants, execution selection, headless `CheckoutFlow`, browser adapter, default Shop dialog/standalone page, pure-SDK example, isolated acceptance (5.1–5.2), and shared Dev Paddle Sandbox same-page + restricted-origin hosted handoff verification (5.3) are closed and synced to main specs. Remaining follow-up: extract optional `CheckoutPanel`/`CheckoutDialog` from `order-service/storefront-app` into standalone `@mosaic-base/commerce-ui` package (aligned with `@mosaic-base/auth-ui`). |
-| [Commerce Paddle fixed-monthly subscriptions](openspec/changes/add-commerce-paddle-subscriptions/tasks.md) | **0/4.** One-time Paddle Sandbox checkout, signed webhooks, `order:verify` fulfillment handover, and Admin/dashboard refunds closed and archived in [2026-12-29-add-commerce-paddle-checkout](openspec/changes/archive/2026-12-29-add-commerce-paddle-checkout/tasks.md). Remaining: Paddle fixed-monthly initial subscription binding, renewal webhook/sync wiring, fixture regressions, and Sandbox first-purchase/cancellation acceptance (`1.1–2.2`). |
-| [Admin ESMApp mounting](openspec/changes/add-admin-subapp-mount/tasks.md) | Complete catalog-based registration and mode approval. Verify a second independent app, release rollback, versioned assets and retirement of the dedicated proxy. Commerce's default ESMApp entrance passed isolated acceptance |
+| [Commerce Paddle fixed-monthly subscriptions](openspec/changes/add-commerce-paddle-subscriptions/tasks.md) | **3/4.** Initial purchase, renewal, recovery, and period-end cancellation passed local provider-response fixtures. Shared Dev still needs a Sandbox monthly Price, subscription permissions and notifications, first purchase, and cancellation readback (`2.2`). |
+| [Admin ESMApp mounting](openspec/changes/add-admin-subapp-mount/tasks.md) | **12/13.** Mosaic Notes passed production-mode browser checks, including approved same-origin execution, a 360px workspace, retry, revocation, release rollback, and iframe recovery. Commerce passed the isolated Admin/Gateway regression through the common proxy. Shared Dev candidate acceptance remains (`2.3`). |
 | [Platform closed loop](openspec/changes/platform-closed-loop/tasks.md) | Remaining real AI/translation acceptance follows its own list; no stale completion numbers are reused |
 | [Micro-frontend](openspec/changes/micro-frontend/tasks.md) | Evaluate the Admin menu, route ownership and module mount lifecycle after Commerce Admin acceptance. [Follow-up scope](docs/public-build/COMMERCE_ADMIN_ROADMAP.md#后续微前端分析) |
 | [Message center](openspec/changes/add-message-center/tasks.md) | **16/18.** Local fixtures/tests and provider-specific records do not complete the full flows. Remaining: full bilingual invitation→activation flow (2.6) and the controlled Supabase `sms.phone` login flow (3.3). **Decision 2026-12-03: further SMS-supplier work is deferred** — Twilio is integration-verified only within its trial restrictions; Aliyun is the production SMS channel. Resend/Aliyun drivers still validate credentials by format only (no live `check()`), tracked as follow-up. No local stage result is external acceptance of 2.6/3.3 |
@@ -38,7 +39,7 @@ app on a developer host does not satisfy the public demo or release candidate cr
 - **验收待做（代码已完成，缺真实环境/凭据）**：Application lifecycle MCP 使用验收（代码 21/21 已归档，待构建后在 dev/宣传页/博客统一使用）；Platform closed loop（缺 AI key）、Cloud object storage（缺云账号）、Register-deployment-app（缺 Gitea/GitLab+Coolify）。
 - **短信供应商后置（2026-12-03 决策）**：Twilio 接入已验证（Trial 仅能发预定义模板给 Verified 号，不做业务通道）；国内短信以阿里云为准；Message center 2.6/3.3 等真实验收按需推进。
 - **代码未完成（真开发缺口，需排期开发）**：Deployment control plane（GitHub Provider 8.1 已完成真实验收和清理；GitLab 未写）、Micro-frontend（module loader/sharedPeers 未写）、Identity refactor（`@mosaic-base/auth` 包抽取 3.1/3.2）、Auth Core standalone（未开工）、Invitation-claim-email-proof（未开工）。
-- **deferred / coming-soon（业务未上线，待业务决策）**：partner/marketing businesses（见下方 deferred 节）。Paddle recurring billing follows the one-time Sandbox milestone.
+- **deferred / coming-soon（业务未上线，待业务决策）**：partner/marketing businesses（见下方 deferred 节）。Paddle fixed-monthly Sandbox acceptance is tracked above.
 
 ## Official site handoff
 
@@ -52,6 +53,7 @@ before explicitly transferring any existing registrations. See the
 
 ## Explicitly deferred items and their conditions
 
+- **Independent Commerce UI package** — revisit only when another internal application needs to import the default checkout UI across build boundaries. The official Shop and hosted checkout already share `CheckoutPanel` / `CheckoutDialog` in `order-service/storefront-app`. [Checkout implementation record](openspec/changes/archive/2026-12-29-unify-commerce-checkout-api/tasks.md).
 - **Independent Mosaic official site delivery** — resume after the Morphix-facing platform is stable.
   The standalone candidate passed the 28-route bilingual smoke suite, browser search, language
   switching and mobile checks. Resume with a preview deployment and rollback verification.

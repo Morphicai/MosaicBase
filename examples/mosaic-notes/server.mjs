@@ -9,13 +9,14 @@ import { InputError, openNotesStore } from "./store.mjs";
 import { renderAdmin, renderPublic, renderPersonal, browserPolicy } from "./views.mjs";
 import { createNotesHost } from "./runtime.mjs";
 import { readAsset } from "./assets.mjs";
+import { openAdminWorkspace } from "./admin-workspace.mjs";
 
 process.umask(0o077);
 const serviceKey = process.env.MOSAIC_NOTES_SERVICE_KEY || "mosaic-notes";
 const scope = process.env.MOSAIC_NOTES_SCOPE || "notes";
-if (![serviceKey, scope].every((value) => /^[a-z][a-z0-9-]{0,43}$/.test(value)))
+if (!/^[a-z][a-z0-9-]{0,49}$/.test(serviceKey) || !/^[a-z][a-z0-9-]{0,43}$/.test(scope))
     throw new Error(
-        "Application key and scope must be lowercase slugs up to 44 characters.",
+        "Service key and public scope must be lowercase slugs of at most 50 and 44 characters, respectively.",
     );
 const secret = process.env.MOSAIC_NOTES_IDENTITY_SECRET || (process.env.MOSAIC_NOTES_IDENTITY_SECRET_FILE ? readFileSync(process.env.MOSAIC_NOTES_IDENTITY_SECRET_FILE, 'utf8').trim() : undefined);
 if (!secret)
@@ -33,9 +34,28 @@ const sdk = new MosaicServerSdk({
 });
 const realmKey = process.env.MOSAIC_NOTES_AUTH_REALM || "default-client";
 const host = createNotesHost({ sdk, appId: serviceKey, apiBaseUrl, realmKey });
-const store = openNotesStore(
-    resolve(process.env.MOSAIC_NOTES_DATABASE_PATH || "./data/notes.sqlite"),
-);
+const databasePath = resolve(process.env.MOSAIC_NOTES_DATABASE_PATH || "./data/notes.sqlite");
+const store = openNotesStore(databasePath);
+
+const hasPermission = (identity, action) =>
+    identity.perms?.some(code => matches(code, `${serviceKey}:notes:${action}`)) === true;
+async function adminIdentity(authorization = "") {
+    const identity = await sdk.introspect(authorization.replace(/^Bearer\s+/i, ""), "admin");
+    return identity.active && identity.embed ? identity : null;
+}
+const workspace = await openAdminWorkspace({
+    databasePath,
+    readNotes: () => store.list(),
+    async authorize(request) {
+        const identity = await adminIdentity(request.headers.get("authorization") ?? "");
+        if (!identity) return null;
+        if (!hasPermission(identity, "read")) return new Response(null, { status: 403 });
+        const locale = request.headers.get("accept-language")?.startsWith("zh") ? "zh-CN" : "en-US";
+        return { subjectId: String(identity.user.id), claims: {
+            locale, account: identity.user.account, canWrite: hasPermission(identity, "write"),
+        } };
+    },
+});
 const embedScript = readFileSync(
     createRequire(import.meta.url).resolve("@mosaic-base/admin-embed"),
 );
@@ -194,6 +214,11 @@ const server = createServer(async (req, res) => {
             return json(res, 200, { items: store.list(true) });
         if (!managing || context.plane !== "admin")
             return json(res, 404, { error: "Not found." });
+        if (local.startsWith("/_esmapp/") && ["GET", "HEAD"].includes(req.method)) {
+            const result = await workspace.fetch(req.url, req.headers, req.method);
+            res.writeHead(result.status, Object.fromEntries(result.headers));
+            return res.end(Buffer.from(await result.arrayBuffer()));
+        }
         if (req.method === "GET" && local === "/admin-embed.js") {
             res.writeHead(200, { "Content-Type": "application/javascript" });
             return res.end(embedScript);
@@ -203,24 +228,18 @@ const server = createServer(async (req, res) => {
                 "Content-Type": "text/html; charset=utf-8",
                 "Cache-Control": "no-store",
             });
-            return res.end(renderAdmin());
+            const selected = url.searchParams.get("note");
+            return res.end(renderAdmin(workspace.clientEntry, /^[1-9]\d*$/.test(selected ?? "") ? selected : null));
         }
         const route = /^\/api\/notes(?:\/([1-9]\d*))?$/.exec(local);
         if (!route || !["GET", "POST", "PUT", "DELETE"].includes(req.method))
             return json(res, 404, { error: "Not found." });
-        const token = String(req.headers.authorization || "").replace(
-            /^Bearer\s+/i,
-            "",
-        );
-        const identity = await sdk.introspect(token, "admin");
-        if (!identity.active || !identity.embed)
+        const identity = await adminIdentity(req.headers.authorization);
+        if (!identity)
             return json(res, 401, {
                 error: "A delegated application identity is required.",
             });
-        const permission = `${serviceKey}:notes:${
-            req.method === "GET" ? "read" : "write"
-        }`;
-        if (!identity.perms?.some((code) => matches(code, permission)))
+        if (!hasPermission(identity, req.method === "GET" ? "read" : "write"))
             return json(res, 403, { error: "Permission denied." });
         const id = route[1];
         if (req.method === "GET")
@@ -231,15 +250,13 @@ const server = createServer(async (req, res) => {
                     ? { item: store.get(id) }
                     : {
                           items: store.list(),
-                          canWrite: identity.perms.some((code) =>
-                              matches(code, `${serviceKey}:notes:write`),
-                          ),
+                          canWrite: hasPermission(identity, "write"),
                       },
             );
         if (req.method === "POST" && !id)
-            return json(res, 201, { item: store.create(await readJson(req)) });
+            return json(res, 201, { item: store.create(await readJson(req), identity.user.id) });
         if (req.method === "PUT" && id) {
-            const item = store.update(id, await readJson(req));
+            const item = store.update(id, await readJson(req), identity.user.id);
             return json(
                 res,
                 item ? 200 : 404,
@@ -247,7 +264,7 @@ const server = createServer(async (req, res) => {
             );
         }
         if (req.method === "DELETE" && id)
-            return json(res, store.remove(id) ? 200 : 404, { deleted: true });
+            return json(res, store.remove(id, identity.user.id) ? 200 : 404, { deleted: true });
         return json(res, 405, { error: "Method unavailable." });
     } catch (error) {
         return json(res, error instanceof InputError ? error.status : 503, {

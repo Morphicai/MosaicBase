@@ -25,7 +25,7 @@ test('private installation rejects browser and Gateway requests while direct pri
     for(const headers of [{Origin:'https://browser.example'},{'X-Mosaic-Gateway-Context':'gateway-fixture'},{'X-Mosaic-Gateway-Signature':'signature-fixture'}])
       assert.equal((await fetch(endpoint,{method:'POST',headers})).status,403,'Installation is private infrastructure, not a public Gateway operation');
     for(let attempt=0;attempt<2;attempt++){
-      const response=await fetch(endpoint,{method:'POST'});assert.equal(response.status,200);assert.equal((await response.json()).schemaVersion,2);
+      const response=await fetch(endpoint,{method:'POST'});assert.equal(response.status,200);assert.equal((await response.json()).schemaVersion,3);
     }
   }finally{
     if(child.exitCode===null)await new Promise(yes=>{

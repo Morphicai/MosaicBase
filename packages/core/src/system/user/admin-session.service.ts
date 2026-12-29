@@ -25,7 +25,7 @@ export interface AdminTokenPayload {
     sid?: string;
     parentSid?: string;
     exp?: number;
-    mosaicEmbed?: { ownerKey: string; serviceKey: string; scope: string };
+    mosaicEmbed?: { ownerKey: string; serviceKey: string; scope: string; esmAppRevision?: number };
 }
 
 /** 选择验签时必须匹配的 audience；decode 结果只用于选择约束，不能代替验签。 */

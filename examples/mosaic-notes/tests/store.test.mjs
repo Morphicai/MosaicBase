@@ -30,7 +30,7 @@ test("owned SQLite retains data and publication across close/reopen and repeated
         store = openNotesStore(path);
         store.migrate();
         store.migrate();
-        assert.equal(store.version(), 2);
+        assert.equal(store.version(), 3);
         assert.equal(store.get(draft.id).published, false);
         assert.equal(store.get(publicNote.id).body, "Published body");
         store.update(draft.id, {
@@ -55,7 +55,7 @@ test("version1 publication data survives the independent personal-table migratio
         db.exec("CREATE TABLE notes (id INTEGER PRIMARY KEY AUTOINCREMENT, title TEXT NOT NULL, body TEXT NOT NULL, published INTEGER NOT NULL DEFAULT 0, createdAt TEXT NOT NULL, updatedAt TEXT NOT NULL); PRAGMA user_version=1;");
         db.prepare("INSERT INTO notes(title,body,published,createdAt,updatedAt) VALUES(?,?,?,?,?)").run("Published before migration", "Existing body", 1, "2026-10-16", "2026-10-16");
         db.close(); store = openNotesStore(path); store.migrate();
-        assert.equal(store.version(), 2);
+        assert.equal(store.version(), 3);
         assert.equal(store.list(true)[0].body, "Existing body");
         assert.equal(store.forUser({ realmKey: "client", userId: "a" }).list().length, 0);
         store.forUser({ realmKey: "client", userId: "a" }).create({ title: "New private data", body: "" });

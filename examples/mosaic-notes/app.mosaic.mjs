@@ -8,7 +8,7 @@ export default defineApp({
   entries: [
     { id: 'page', type: 'page', pathPattern: '/notes/*', basePath: '/' },
     { id: 'public-api', type: 'publicApi', scope: 'notes', basePath: '/public' },
-    { id: 'admin', type: 'admin', scope: 'notes-admin', embedPath: '/manage', permission: 'notes:read' },
+    { id: 'admin', type: 'admin', scope: 'notes-admin', embedPath: '/manage', esmApp: true, permission: 'notes:read' },
   ],
   permissions: { notes: ['read', 'write'] },
   requests: [
