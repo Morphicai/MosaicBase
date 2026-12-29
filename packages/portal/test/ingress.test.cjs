@@ -362,6 +362,50 @@ test('Mapped-domain ingress preserves public cache headers with Vary: Host only 
   }
 });
 
+test('Trusted proxy WebSocket upgrades normalize X-Forwarded-Proto wss/ws while HTTP requests still reject them', async () => {
+  const seen = [];
+  const upstream = createServer((_req, res) => res.writeHead(200).end('ok'));
+  upstream.on('upgrade', (req, socket) => {
+    seen.push({
+      origin: req.headers['x-mosaic-portal-origin'],
+      forwardedProto: req.headers['x-forwarded-proto'],
+      url: req.url,
+    });
+    socket.end('HTTP/1.1 403 Forbidden\r\nConnection: close\r\n\r\n');
+  });
+  const base = await listen(upstream);
+  const portal = createPortal({
+    apiBaseUrl: base + '/api',
+    publicUrl: 'https://main.mosaic.test',
+    multiDomain: true,
+    trustProxy: true,
+    routingSecret: 'ws-proto-secret',
+    render: (_req, res) => res.end('site'),
+  });
+  const origin = await listen(portal);
+  try {
+    const httpInvalid = await raw(origin + '/', { headers: { Host: 'shop.mosaic.test', 'X-Forwarded-Proto': 'wss' } });
+    assert.equal(httpInvalid.status, 400);
+
+    const wsRes = await raw(origin + '/socket', {
+      headers: {
+        Host: 'shop.mosaic.test',
+        'X-Forwarded-Proto': 'wss',
+        Connection: 'Upgrade',
+        Upgrade: 'websocket',
+        'Sec-WebSocket-Key': 'dGhlIHNhbXBsZSBub25jZQ==',
+        'Sec-WebSocket-Version': '13',
+        Origin: 'https://shop.mosaic.test',
+      },
+    });
+    assert.equal(wsRes.status, 403);
+    assert.deepEqual(seen, [{ origin: 'https://shop.mosaic.test', forwardedProto: 'https', url: '/socket' }]);
+  } finally {
+    await close(portal);
+    await close(upstream);
+  }
+});
+
 test('Upgrade tunnel strips the external Origin (Next dev HMR rejects non-localhost origins)', async () => {
   const held = [];
   let seenOrigin = 'unset', seenForwardedHost;

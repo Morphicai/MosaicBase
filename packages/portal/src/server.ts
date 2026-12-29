@@ -229,10 +229,11 @@ export function createPortal(options: PortalOptions) {
   const api = new URL(options.apiBaseUrl), fetcher = options.fetch || fetch;
   const localAlias = localNavigationAlias(options.publicUrl);
   const primaryOrigin = normalizePortalOrigin(options.publicUrl);
-  function publicRouting(req: IncomingMessage) {
+  function publicRouting(req: IncomingMessage, upgrade = false) {
     if (!options.multiDomain) return { kind: 'legacy' } as const;
     if (!primaryOrigin || !options.routingSecret) return { kind: 'unready' } as const;
-    const protocol = options.trustProxy ? req.headers['x-forwarded-proto'] ?? 'http' : 'http';
+    const rawProtocol = options.trustProxy ? req.headers['x-forwarded-proto'] ?? 'http' : 'http';
+    const protocol = upgrade && rawProtocol === 'wss' ? 'https' : upgrade && rawProtocol === 'ws' ? 'http' : rawProtocol;
     const host = req.headers.host;
     if (!host || (protocol !== 'http' && protocol !== 'https')) return { kind: 'invalid' } as const;
     const origin = normalizePortalOrigin(`${protocol}://${host}`);
@@ -322,7 +323,7 @@ export function createPortal(options: PortalOptions) {
     (socket as any).setTimeout?.(0);
     void (async () => {
       try {
-        const routing = publicRouting(req);
+        const routing = publicRouting(req, true);
         if (routing.kind === 'mapped') {
           const path = (req.url ?? '/').split('?', 1)[0];
           if (matchShellReservedRoute(path)) { socket.end('HTTP/1.1 404 Not Found\r\nConnection: close\r\n\r\n'); return; }
