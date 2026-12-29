@@ -4,6 +4,7 @@ import { isPrivateApplicationDiscoveryPath, matchShellReservedRoute } from "@mos
 import { PortalDomainService } from "../service-ops/portal-domain.service";
 import { ServiceRegistryService } from "../service-ops/service-registry.service";
 import { ServiceTokenService, deriveServiceSecret } from "../auth/service-token.service";
+import { isGatewayScope } from "./gateway-scope";
 
 export type GatewayPlane = "page" | "publicApi" | "admin" | "internal";
 
@@ -26,6 +27,7 @@ export interface GatewayRouteMatch {
     allowLocaleCookie?: boolean;
     allowUpgrade?: boolean;
     publicCache?: boolean;
+    protocolDelegation?: boolean;
 }
 
 export interface GatewayRouteUnavailable {
@@ -109,7 +111,7 @@ export class GatewayService {
             // 页面入口不能拦截 /login、/_next 等平台页面；但一个已经在目录中登记的
             // scope 一旦停用/目标不可达，必须 fail-closed，不能悄悄落到管理 UI。
             // 三类带前缀的入口则天然是 Gateway 候选，未知 scope 也直接 404。
-            const known = await this.registry.hasGatewayScope(parsed.scope);
+            const known = await this.registry.hasGatewayScope(parsed.scope, parsed.plane);
             if (known || parsed.plane !== "page") {
                 return {
                     kind: "unavailable",
@@ -201,13 +203,32 @@ export class GatewayService {
         }
         if (choice.kind === "publicApi") {
             const route = await this.resolve(url, requestId, traceparent);
-            if (!route || "kind" in route || route.plane !== "publicApi")
+            if (!route || "kind" in route || route.plane !== "publicApi" || (choice.scope && route.scope !== choice.scope))
                 return { kind: "error" as const, status: 404 };
             route.portal = { origin, prefix: "", originalPrefix: "" };
             route.anonymous = true;
             route.allowLocaleCookie = false;
             route.allowUpgrade = false;
             route.publicCache = false;
+            return { kind: "proxy" as const, route, anonymous: true };
+        }
+        if (choice.kind === "protocolDelegation") {
+            const route = this.pageRoute(choice.route, choice.search, requestId, traceparent);
+            const prefix = choice.prefix;
+            route.externalPrefix = prefix === "/" ? "" : prefix;
+            route.portal = { origin, prefix, originalPrefix: choice.originalPrefix, zoneKey: choice.delegation.zoneKey };
+            route.anonymous = true;
+            route.allowLocaleCookie = choice.capabilities.includes("locale");
+            route.allowUpgrade = false;
+            route.publicCache = false;
+            route.protocolDelegation = true;
+            route.mappedPage = {
+                zoneRoot: choice.route.mountRoot,
+                resolvePath: (nextUrl, followMethod) => {
+                    const next = choice.follow(nextUrl, followMethod);
+                    return next && joinPath(next.route.basePath, next.route.rest, next.route.entryType) + next.search;
+                },
+            };
             return { kind: "proxy" as const, route, anonymous: true };
         }
         if (choice.kind === "core") {
@@ -315,18 +336,7 @@ function makeTraceparent(): string {
     return `00-${traceId}-${spanId}-01`;
 }
 
-function isScope(scope: string): boolean {
-    return /^[a-z][a-z0-9-]{0,49}$/.test(scope) && !new Set([
-        "api", "admin", "internal", "auth", "site-oidc", "system", "health", "metrics-lite", "docs", "public",
-        "login", "register", "captcha", "update", "m",
-        "dictionary", "i18n", "user-data", "client-user", "category", "form", "document", "site",
-        "article", "article-version", "environment", "perm", "role", "user", "service",
-        "backups", "hooks", "proxy", "files", "ai", "operation-log", "setup",
-        "oss",
-        // 平台自己的内容模型管理面(统一内容管理),不是子应用 scope。
-        "manage", "messaging",
-    ]).has(scope);
-}
+const isScope = isGatewayScope;
 
 function joinPath(basePath: string, localPath: string, entryType?: "none" | "embed" | "zone"): string {
     const base = basePath.replace(/\/+$/, "");

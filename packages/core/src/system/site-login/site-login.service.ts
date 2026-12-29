@@ -9,7 +9,7 @@ import { AuthStateStoreService } from "../client-auth/auth-state-store.service";
 import { ClientSessionService } from "../client-auth/client-session.service";
 import { PortalDomainService } from "../service-ops/portal-domain.service";
 import { portalRequestPath } from "../service-ops/portal-domain-routing";
-import { SiteIdentityRegistration, allowedSiteApi } from "../service-ops/portal-site-identity";
+import { SiteIdentityRegistration, allowedSiteApi, matchesSiteApiRoute } from "../service-ops/portal-site-identity";
 import type { GatewayRouteMatch, GatewayService } from "../gateway/gateway.service";
 import { SiteIssuer, ISSUER_PATH } from "./site-issuer";
 
@@ -314,7 +314,10 @@ export class SiteLoginService {
         const api = info?.registration.api;
         if (!api || parsed.scope !== api.scope) return;
         const protectedOperation = allowedSiteApi(api, req.method, req.path);
-        if (!protectedOperation && !((req.method === "GET" || req.method === "HEAD") && info.publicReads.includes(req.path))) return;
+        if (!protectedOperation) {
+            if (matchesSiteApiRoute(api, req.method, req.path)) return reject(res);
+            if (!((req.method === "GET" || req.method === "HEAD") && info.publicReads.includes(req.path))) return;
+        }
         const mount = info.mounts.find(m => m.zoneKey === api.zoneKey && m.path === api.prefix);
         if (!mount) return reject(res);
         if (!protectedOperation) {

@@ -70,6 +70,7 @@ export function toBuiltinCoreServiceRow(cfg: BuiltinCoreServiceConfig): ServiceR
         menuIcon: null,
         permCode: null,
         pathPattern: null,
+        portalVisibility: "primary",
         apiPathPrefixes: null,
         trustLevel: "first-party",
         grants: cfg.grants ?? DEFAULT_GRANTS_BY_TRUST_LEVEL["first-party"],

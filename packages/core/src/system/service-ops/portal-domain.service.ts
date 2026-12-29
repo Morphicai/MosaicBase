@@ -5,9 +5,11 @@ import { EntityManager, IsNull, Repository } from "typeorm";
 import { findBestRouteMatch, rebasePortalPath, matchRoutePattern, matchShellReservedRoute, normalizePortalOrigin, parseRoutePattern, portalPathSuffix, routePatternsOverlap } from "@mosaic-base/common";
 import { PortalDomainRequest, PortalDomainRevision } from "./portal-domain.entity";
 import {
-    configuredPortalOrigin, isPortalIndexable, portalAlias, portalAliasFor, portalArray, portalCapabilities, portalInput,
-    portalMapping, portalMountFor, portalOriginalPath, portalPlatformRoute, portalPrefixPattern,
-    portalRequestPath, portalStaticPath, PortalCapability, PortalDomainConfiguration, PortalMappingInput, PortalMount, PortalRequestPath,
+    configuredPortalOrigin, isPortalIndexable, parsePortalPublicApiPath, portalAlias, portalAliasFor, portalArray,
+    portalCapabilities, portalInput, portalMapping, portalMountFor, portalOriginalPath, portalPlatformRoute,
+    portalPrefixPattern, portalProtocolDelegationInput, portalPublicApiRule, portalRequestPath, portalStaticPath,
+    PortalCapability, PortalDomainConfiguration, PortalMappingInput, PortalMount, PortalProtocolDelegation,
+    PortalProtocolDelegationInput, PortalRequestPath,
 } from "./portal-domain-routing";
 import { inspectSiteIdentity, siteApi } from "./portal-site-identity";
 import { serviceRegistrationTransaction } from "./service-registration";
@@ -211,6 +213,37 @@ export class PortalDomainService {
             kind: "site" as const, capabilities: config.capabilities, hasIdentity: Boolean(config.identity),
         };
         if (choice.kind === "core") return { ...choice, capabilities: config.capabilities };
+        if (choice.kind === "protocolDelegation") {
+            const { delegation } = choice;
+            const zone = await this.registry.portalZone(delegation.zoneKey);
+            if (!zone || zone.contract !== delegation.contract) return { kind: "error" as const, status: 503 };
+            const route = this.registry.resolvePortalZone(zone, delegation.targetPath, false);
+            if (!route) return { kind: "error" as const, status: 404 };
+            const hostMounts = [config.defaultApp, ...config.mounts].filter((item): item is PortalMount =>
+                Boolean(item && item.kind === "page" && item.enabled !== false && !item.exact &&
+                    item.zoneKey === delegation.zoneKey && item.contract === delegation.contract));
+            const hostMount = hostMounts[0] ?? null;
+            const follow = (url: string, followMethod: string) => {
+                const candidate = portalRequestPath(url);
+                if (!candidate || candidate.reserved) return null;
+                const next = this.selectRoute(config, candidate, followMethod);
+                if (next.kind !== "mount" || next.mount.kind !== "page" ||
+                    next.mount.zoneKey !== delegation.zoneKey || next.mount.contract !== delegation.contract) return null;
+                const targetRoute = this.zoneRoute(next.mount, zone, candidate.path);
+                return targetRoute && { route: targetRoute, search: candidate.search };
+            };
+            return {
+                kind: "protocolDelegation" as const,
+                route,
+                zone,
+                delegation,
+                prefix: hostMount?.path ?? delegation.path,
+                originalPrefix: hostMount ? (hostMount.targetPrefix ?? route.mountRoot) : delegation.targetPath,
+                search: request.search,
+                follow,
+                capabilities: config.capabilities,
+            };
+        }
         if (choice.kind !== "mount") return choice;
         const { mount } = choice;
         const result = await this.destination(mount, request.path);
@@ -240,8 +273,8 @@ export class PortalDomainService {
         const alias = portalAliasFor(config, request, method);
         if (alias) return { kind: "alias" as const, alias };
         const explicit = portalMountFor(config.mounts, request.path);
-        if (!explicit && (method === "GET" || method === "HEAD") && config.capabilities.includes("site") &&
-            sharedSiteAssets.has(request.path)) return { kind: "site" as const };
+        if (!explicit && config.sharedSiteAssets !== false && (method === "GET" || method === "HEAD") &&
+            config.capabilities.includes("site") && sharedSiteAssets.has(request.path)) return { kind: "site" as const };
         const mount = explicit ?? config.defaultApp;
         return mount ? { kind: "mount" as const, mount } : { kind: "site" as const };
     }
@@ -331,7 +364,7 @@ export class PortalDomainService {
         const revision = await this.current(origin);
         if (!revision?.configuration.enabled || revision.configuration.origin !== origin) return [];
         const entries = [revision.configuration.defaultApp, ...revision.configuration.mounts]
-            .filter((mount): mount is PortalMount => Boolean(mount && mount.kind === "page" && mount.enabled !== false));
+            .filter((mount): mount is PortalMount => Boolean(mount && mount.kind === "page" && mount.enabled !== false && !mount.exact));
         const { zones } = await this.registry.portalDirectory();
         const result = entries.map(mount => {
             const zone = zones.get(mount.zoneKey);
@@ -385,15 +418,20 @@ export class PortalDomainService {
             const mapping = portalMapping(value);
             const existing = previous?.mounts.find(item => item.path === mapping.path && item.zoneKey === mapping.zoneKey &&
                 item.kind === mapping.kind && item.targetPrefix === mapping.targetPrefix &&
-                item.preservePath === mapping.preservePath && item.companion === mapping.companion);
+                item.preservePath === mapping.preservePath && item.companion === mapping.companion &&
+                Boolean(item.exact) === Boolean(mapping.exact));
             if (mapping.enabled === false && existing) return { ...existing, enabled: false, preferred: false };
             const mount = await this.mount(mapping, manager);
             if (historical && portalInput(value).contract !== mount.contract) throw new ConflictException("PORTAL_ZONE_CONTRACT_CHANGED");
             return mount;
         };
         const enabled = input.enabled !== false;
+        if (input.sharedSiteAssets !== undefined && typeof input.sharedSiteAssets !== "boolean") {
+            throw new BadRequestException("PORTAL_CONFIGURATION_INVALID");
+        }
+        const sharedSiteAssetsSetting = input.sharedSiteAssets === false ? false : undefined;
         const defaultApp = input.defaultApp === null ? null : await compile(input.defaultApp);
-        if (defaultApp && (defaultApp.path !== "/" || defaultApp.kind !== "page" || defaultApp.enabled === false))
+        if (defaultApp && (defaultApp.path !== "/" || defaultApp.kind !== "page" || defaultApp.enabled === false || defaultApp.exact))
             throw new BadRequestException("PORTAL_DEFAULT_INVALID");
         if (defaultApp) {
             const zone = await this.registry.portalZone(defaultApp.zoneKey, manager);
@@ -417,7 +455,45 @@ export class PortalDomainService {
                 throw new BadRequestException("PORTAL_PUBLIC_READ_INVALID");
             return value;
         });
-        const configuration = { origin, enabled, capabilities, defaultApp, mounts, aliases, protectedPaths, publicReads };
+        const publicApis = portalArray(input.publicApis).map(portalPublicApiRule);
+        const publicApiKeys = new Set<string>();
+        for (const rule of publicApis) {
+            const parsed = parsePortalPublicApiPath(rule.path)!;
+            const key = `${rule.scope}:${parsed.shape}`;
+            if (publicApiKeys.has(key)) throw new ConflictException("PORTAL_PUBLIC_API_CONFLICT: " + rule.scope + rule.path);
+            publicApiKeys.add(key);
+            if (enabled) {
+                const target = await this.registry.resolveGatewayTarget(rule.scope, "publicApi", manager);
+                if (!target) throw new BadRequestException("PORTAL_PUBLIC_API_UNAVAILABLE: " + rule.scope);
+            }
+        }
+        const protocolDelegationInputs = portalArray(input.protocolDelegations);
+        const protocolDelegations: PortalProtocolDelegation[] = [];
+        const delegationKeys = new Set<string>();
+        for (const rawDelegation of protocolDelegationInputs) {
+            const delegationInput = portalProtocolDelegationInput(rawDelegation);
+            const key = `${delegationInput.method}:${delegationInput.path}`;
+            if (delegationKeys.has(key)) throw new ConflictException("PORTAL_PROTOCOL_DELEGATION_CONFLICT: " + delegationInput.path);
+            delegationKeys.add(key);
+            const compiled = await this.compileProtocolDelegation(delegationInput, manager);
+            if (historical && portalInput(rawDelegation).contract !== compiled.contract) {
+                throw new ConflictException("PORTAL_ZONE_CONTRACT_CHANGED");
+            }
+            protocolDelegations.push(compiled);
+        }
+        const configuration: PortalDomainConfiguration = {
+            origin,
+            enabled,
+            capabilities,
+            ...(sharedSiteAssetsSetting === false && { sharedSiteAssets: false }),
+            defaultApp,
+            mounts,
+            aliases,
+            protectedPaths,
+            publicReads,
+            ...(publicApis.length > 0 && { publicApis }),
+            ...(protocolDelegations.length > 0 && { protocolDelegations }),
+        };
         const aliasKeys = new Set<string>();
         for (const alias of aliases) {
             const key = JSON.stringify([alias.path, alias.exact]);
@@ -439,6 +515,7 @@ export class PortalDomainService {
                 : portalPathSuffix(alias.destination, rule.path) !== null) ||
                 (targetMount && (!original || !destinationZone || destinationZone.contract !== targetMount.contract ||
                     targetMount.kind !== "page" || !matchRoutePattern(destinationZone.pattern, original) ||
+                    !alias.exact && targetMount.exact ||
                     !alias.exact && !matchRoutePattern(destinationZone.pattern, original.replace(/\/$/, "") + "/path")))) {
                 throw new BadRequestException("PORTAL_ALIAS_TARGET_INVALID");
             }
@@ -456,7 +533,7 @@ export class PortalDomainService {
             const zone = zones.get(mount.zoneKey);
             const root = zone && this.registry.resolvePortalZone(zone, portalOriginalPath(mount, mount.path) ?? "");
             const choice = this.selectRoute(config, { path: mount.path, search: "", reserved: null }, "GET");
-            if (mount.kind !== "page" || mount.enabled === false || !root?.mountRoot ||
+            if (mount.kind !== "page" || mount.enabled === false || mount.exact || !root?.mountRoot ||
                 root.mountRoot !== portalOriginalPath(mount, mount.path) || findBestRouteMatch(root.mountRoot, entries)?.key !== mount.zoneKey ||
                 choice.kind !== "mount" || choice.mount !== mount ||
                 !isPortalIndexable(root.mountRoot) || !isPortalIndexable(mount.path))
@@ -484,7 +561,9 @@ export class PortalDomainService {
         const staticSegments = firstDynamicSegment === -1 ? pattern.segments : pattern.segments.slice(0, firstDynamicSegment);
         const staticPrefix = "/" + staticSegments.map(segment => segment.value).join("/");
         const targetPrefix = mapping.targetPrefix ?? staticPrefix;
-        if (mapping.preservePath && mapping.path !== staticPrefix || !mapping.preservePath && !matchRoutePattern(pattern, targetPrefix) &&
+        if (mapping.exact) {
+            if (!matchRoutePattern(pattern, targetPrefix)) throw new BadRequestException("PORTAL_ZONE_PATH_INVALID");
+        } else if (mapping.preservePath && mapping.path !== staticPrefix || !mapping.preservePath && !matchRoutePattern(pattern, targetPrefix) &&
             !routePatternsOverlap(pattern.raw, portalPrefixPattern(targetPrefix)))
             throw new BadRequestException("PORTAL_ZONE_PATH_INVALID");
         if (mapping.path === "/" && mapping.kind === "asset" && !mapping.preservePath)
@@ -493,7 +572,37 @@ export class PortalDomainService {
         return {
             ...fields,
             ...(!mapping.preservePath ? { targetPrefix } : {}),
-            pattern: mapping.preservePath ? pattern.raw : portalPrefixPattern(mapping.path),
+            pattern: mapping.exact ? mapping.path : mapping.preservePath ? pattern.raw : portalPrefixPattern(mapping.path),
+            contract: entry.contract,
+        };
+    }
+
+    private async compileProtocolDelegation(
+        input: PortalProtocolDelegationInput,
+        manager: EntityManager,
+    ): Promise<PortalProtocolDelegation> {
+        const entry = await this.registry.portalZone(input.zoneKey, manager);
+        if (!entry) throw new BadRequestException("PORTAL_ZONE_UNAVAILABLE: " + input.zoneKey);
+        const firstDynamicSegment = entry.pattern.segments.findIndex(segment => segment.kind !== "static");
+        const staticSegments = firstDynamicSegment === -1 ? entry.pattern.segments : entry.pattern.segments.slice(0, firstDynamicSegment);
+        const staticPrefix = "/" + staticSegments.map(segment => segment.value).join("/");
+        const defaultTargetPath = staticPrefix === "/" ? input.path : staticPrefix + input.path;
+        const targetPath = input.targetPath ?? defaultTargetPath;
+        if (targetPath !== defaultTargetPath) {
+            try {
+                portalStaticPath(targetPath);
+            } catch {
+                throw new BadRequestException("PORTAL_PROTOCOL_DELEGATION_INVALID");
+            }
+        }
+        if (!matchRoutePattern(entry.pattern, targetPath)) {
+            throw new BadRequestException("PORTAL_PROTOCOL_DELEGATION_INVALID");
+        }
+        return {
+            method: input.method,
+            path: input.path,
+            zoneKey: input.zoneKey,
+            targetPath,
             contract: entry.contract,
         };
     }

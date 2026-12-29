@@ -1,10 +1,9 @@
-import { Body, Controller, ForbiddenException, Header, HttpCode, Post, Req, UseGuards } from "@nestjs/common";
+import { Body, Controller, ForbiddenException, Header, HttpCode, Logger, Post, Req, UseGuards } from "@nestjs/common";
 import { ConfigService } from "@nestjs/config";
 import { Request } from "express";
 import { ServiceAuth } from "../../shared/decorators/auth-mode.decorator";
 import { RequireGrant } from "../../shared/decorators/require-grant.decorator";
 import { ServiceGrantGuard } from "../../shared/guards/service-grant.guard";
-import { Logger } from "../../shared/libs/log4js/log4j.util";
 import { ResultData } from "../../shared/utils/result";
 import { ClientSessionService } from "./client-session.service";
 
@@ -67,6 +66,7 @@ export function parseOidcActorBindings(raw: string | undefined, allowLocalHttp =
 @Controller("auth")
 @UseGuards(ServiceGrantGuard)
 export class OidcActorController {
+    private readonly logger = new Logger(OidcActorController.name);
     constructor(private readonly config: ConfigService, private readonly sessions: ClientSessionService) {}
 
     @Post("internal-oidc-actor")
@@ -95,7 +95,7 @@ export class OidcActorController {
         const rawBindings = this.config.get<string>("MOSAIC_OIDC_ACTOR_BINDINGS");
         const parsedBindings = parseOidcActorBindings(rawBindings, allowLocalHttp);
         if (rawBindings && rawBindings.trim() && parsedBindings.length === 0) {
-            Logger.warn("MOSAIC_OIDC_ACTOR_BINDINGS is invalid or empty; rejecting request fail-closed", "OidcActorController");
+            this.logger.warn("MOSAIC_OIDC_ACTOR_BINDINGS is invalid or empty; rejecting request fail-closed");
         }
         const allowed = parsedBindings.filter(item => item.serviceKey === serviceKey);
         if (!allowed.length) throw new ForbiddenException("OIDC_ACTOR_UNAVAILABLE");

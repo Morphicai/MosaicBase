@@ -22,12 +22,28 @@ test("语法:静态/参数/通配/根可解析,非法形态拒绝", () => {
     assert.equal(parseRoutePattern("/products/:id")?.shape, "/products/:p1");
     assert.equal(parse("/blog/*").segments[1].kind, "wildcard");
     assert.equal(parse("/").segments.length, 0);
+    assert.equal(parseRoutePattern("/_next/static/*")?.shape, "/_next/static/*");
+    assert.equal(parseRoutePattern("/robots.txt")?.shape, "/robots.txt");
+    assert.equal(parseRoutePattern("/favicon.ico")?.shape, "/favicon.ico");
+    assert.equal(parseRoutePattern("/apple-touch-icon.png")?.shape, "/apple-touch-icon.png");
+    assert.equal(parseRoutePattern("/sitemap_index.xml")?.shape, "/sitemap_index.xml");
+    assert.equal(parse("/_next/static/*").assetCompanion, null);
+    assert.equal(parse("/_next/*").assetCompanion, null);
+    assert.equal(parse("/robots.txt/*").assetCompanion, null);
     assert.equal(parseRoutePattern("/blog/*/x"), null); // 通配非结尾
     assert.equal(parseRoutePattern("/Blog"), null); // 大写
     assert.equal(parseRoutePattern("blog"), null); // 无前导斜杠
     assert.equal(parseRoutePattern("/blog/"), null); // 尾斜杠不收
     assert.equal(parseRoutePattern("/a//b"), null); // 空段
     assert.equal(parseRoutePattern(`/${"x".repeat(201)}`), null); // 超长
+    assert.equal(parseRoutePattern("/."), null); // 禁止前导点
+    assert.equal(parseRoutePattern("/.."), null); // 禁止遍历
+    assert.equal(parseRoutePattern("/.well-known/apps"), null); // 禁止隐藏/协议段
+    assert.equal(parseRoutePattern("/.env"), null);
+    assert.equal(parseRoutePattern("/file."), null); // 禁止尾点
+    assert.equal(parseRoutePattern("/foo..bar"), null); // 禁止双点
+    assert.equal(parseRoutePattern("/_"), null); // 纯下划线无字母数字
+    assert.equal(parseRoutePattern("/__"), null);
 });
 
 test("形状归一:参数名不参与唯一性", () => {

@@ -142,14 +142,14 @@ export function deploymentHistoryHref(app?: string, env?: string, target?: strin
 }
 export const applicationServiceHref = (key: string) => "/services?" + new URLSearchParams({ app: key });
 
-export function approvedPortalPageLinks(origin: string | undefined, services: Pick<ServiceEntry, "enabled" | "entryType" | "declarationOwnerId" | "pathPattern">[]) {
+export function approvedPortalPageLinks(origin: string | undefined, services: Pick<ServiceEntry, "enabled" | "entryType" | "declarationOwnerId" | "pathPattern" | "portalVisibility">[]) {
   const links: Record<number, string[]> = {};
   if (!origin) return links;
   let base: URL;
   try { base = new URL(origin); } catch { return links; }
   if (!["http:", "https:"].includes(base.protocol) || base.username || base.password || base.pathname !== "/" || base.search || base.hash) return links;
-  for (const { enabled, entryType, declarationOwnerId, pathPattern } of services) {
-    if (enabled !== true || entryType !== "zone" || declarationOwnerId == null || !pathPattern) continue;
+  for (const { enabled, entryType, declarationOwnerId, pathPattern, portalVisibility } of services) {
+    if (enabled !== true || entryType !== "zone" || portalVisibility === "mapped-only" || declarationOwnerId == null || !pathPattern) continue;
     const path = pathPattern.endsWith("/*") ? pathPattern.slice(0, -2) || "/" : pathPattern;
     if (path !== "/" && !/^\/[a-z0-9._~-]+(?:\/[a-z0-9._~-]+)*\/?$/i.test(path)) continue;
     if (path.split("/").some(segment => segment === "." || segment === "..")) continue;

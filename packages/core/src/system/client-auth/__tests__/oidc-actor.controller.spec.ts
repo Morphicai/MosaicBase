@@ -6,8 +6,6 @@ import { REQUIRED_GRANT_KEY } from "../../../shared/decorators/require-grant.dec
 import { defaultGrantsFor, GRANT_CODES } from "../../service-ops/service-trust.constants";
 import { OidcActorController, parseOidcActorBindings } from "../oidc-actor.controller";
 
-jest.mock("../../../shared/libs/log4js/log4j.util", () => ({ Logger: { log: jest.fn(), warn: jest.fn(), error: jest.fn() } }));
-
 describe("OidcActorController", () => {
     function setup(env: Record<string, string | undefined> = {}) {
         const sessions = {

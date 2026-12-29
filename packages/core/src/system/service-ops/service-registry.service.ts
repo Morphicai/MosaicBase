@@ -43,6 +43,8 @@ export interface ServiceEntry {
     toolsPath?: string;
     /** zone 专用:该 zone 负责的页面命名空间 pattern(静态段/:param/结尾 *,全域唯一),主 zone 据此分发 */
     pathPattern?: string;
+    /** zone 专用主域可见性: primary=参与主域分发与导航; mapped-only=仅允许通过已批准映射域挂载 */
+    portalVisibility?: "primary" | "mapped-only";
     /** Plane → target service/basePath；未配某个 Plane 时默认使用当前 service。 */
     gatewayTargets?: Record<string, { serviceKey: string; basePath?: string }>;
     /** 只读治理信息；写入时由平台递增，不接受请求体覆盖。 */
@@ -159,6 +161,9 @@ function toEntry(row: ServiceRegistryEntity): { key: string; sortOrder: number }
         permCode: row.permCode ?? undefined,
         permCodes: Array.isArray(row.permCodes) ? row.permCodes : row.permCode ? [row.permCode] : undefined,
         pathPattern: row.pathPattern ?? undefined,
+        ...(row.entryType === "zone"
+            ? { portalVisibility: row.portalVisibility === "mapped-only" ? "mapped-only" as const : "primary" as const }
+            : {}),
         gatewayTargets: row.gatewayTargets ?? undefined,
         gatewayConfigVersion: row.gatewayConfigVersion ?? 1,
         gatewayConfigRevision: row.gatewayConfigRevision ?? undefined,
@@ -335,8 +340,18 @@ export class ServiceRegistryService implements OnApplicationBootstrap {
     }
 
     /** 只返回 scope 是否存在。Gateway 用它区分「平台页面未命中」和「已登记 scope 被停用」。 */
-    async hasGatewayScope(scope: string): Promise<boolean> {
-        return Boolean(await this.repo.findOne({ where: { scope } }));
+    async hasGatewayScope(scope: string, plane?: "page" | "publicApi" | "admin" | "internal"): Promise<boolean> {
+        const owner = await this.repo.findOne({ where: { scope } });
+        if (!owner) return false;
+        if (plane === "page") {
+            if (owner.entryType === "zone" && owner.portalVisibility === "mapped-only") return false;
+            const targetKey = owner.gatewayTargets?.page?.serviceKey;
+            if (targetKey && targetKey !== owner.key) {
+                const target = await this.repo.findOne({ where: { key: targetKey } });
+                if (target?.entryType === "zone" && target.portalVisibility === "mapped-only") return false;
+            }
+        }
+        return true;
     }
 
     /** Gateway 使用的 scope 解析。返回 null 表示不是 Gateway 路由或没有可用 target。 */
@@ -361,6 +376,12 @@ export class ServiceRegistryService implements OnApplicationBootstrap {
             ? await repository.findOne({ where: { key: configured.serviceKey } })
             : owner;
         if (!target || target.enabled === false) return null;
+        if (plane === "page" && (
+            (owner.entryType === "zone" && owner.portalVisibility === "mapped-only") ||
+            (target.entryType === "zone" && target.portalVisibility === "mapped-only")
+        )) {
+            return null;
+        }
         return {
             scope,
             plane,
@@ -489,7 +510,7 @@ export class ServiceRegistryService implements OnApplicationBootstrap {
 
     private zoneRoutes(rows: ServiceRegistryEntity[]) {
         return rows
-            .filter((row) => row.enabled !== false && row.entryType === "zone" && row.pathPattern)
+            .filter((row) => row.enabled !== false && row.entryType === "zone" && row.pathPattern && row.portalVisibility !== "mapped-only")
             .map((row) => ({
                 key: row.key,
                 pathPattern: row.pathPattern!,
@@ -500,7 +521,7 @@ export class ServiceRegistryService implements OnApplicationBootstrap {
     }
 
     async matchZonePage(pathname: string) {
-        const rows = (await this.rows()).filter(row => row.entryType === "zone" && row.pathPattern);
+        const rows = (await this.rows()).filter(row => row.entryType === "zone" && row.pathPattern && row.portalVisibility !== "mapped-only");
         const entries = rows.map(row => ({ key: row.key, pathPattern: row.pathPattern!, enabled: row.enabled }));
         const active = entries.filter(entry => entry.enabled);
         const match = findBestRouteMatch(pathname, active);
@@ -629,6 +650,10 @@ export class ServiceRegistryService implements OnApplicationBootstrap {
         // 而不是这里明确的业务错误信息。
         const resolvedEntryType = entry.entryType !== undefined ? entry.entryType : existing?.entryType ?? "none";
         const resolvedPathPattern = entry.pathPattern !== undefined ? entry.pathPattern : existing?.pathPattern ?? null;
+        const resolvedPortalVisibility: "primary" | "mapped-only" =
+            resolvedEntryType === "zone"
+                ? entry.portalVisibility ?? existing?.portalVisibility ?? "primary"
+                : "primary";
         // pattern 全域唯一:两个 zone 抢同一命名空间,路由只会命中一个,另一个静默失效。
         // 应用层先查是为了报出占用者;DB 唯一索引兜底并发窗口。同形状(参数仅按位置计)
         // 也是同一请求集合,同样拒绝——/a/:x 与 /a/:y 不能各挂一个 target。
@@ -714,6 +739,7 @@ export class ServiceRegistryService implements OnApplicationBootstrap {
             permCodes,
             // 非 zone 条目 pattern 强制置空,否则残留值会一直占着唯一索引
             pathPattern: entryType === "zone" ? resolvedPathPattern! : null,
+            portalVisibility: resolvedPortalVisibility,
             gatewayTargets,
             gatewayConfigVersion,
             gatewayConfigRevision,
@@ -875,6 +901,9 @@ export class ServiceRegistryService implements OnApplicationBootstrap {
         }
         if (entry.entryType && !["none", "embed", "zone"].includes(entry.entryType)) {
             throw new BadRequestException("entryType 仅支持 none/embed/zone");
+        }
+        if (entry.portalVisibility !== undefined && !["primary", "mapped-only"].includes(entry.portalVisibility)) {
+            throw new BadRequestException("portalVisibility 仅支持 primary/mapped-only");
         }
         if (entry.entryType === "embed") {
             // 有 scope 的 embed 地址由平台统一生成 /admin/{scope}/，不接受

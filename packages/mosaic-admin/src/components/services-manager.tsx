@@ -88,6 +88,7 @@ const editable = (s: ServiceEntry) =>
             "entryType",
             "embedUrl",
             "pathPattern",
+            "portalVisibility",
             "parentKey",
             "menuTitle",
             "menuTitleReference",
@@ -1088,6 +1089,33 @@ export function ServicesManager({
                             {draft.data.entryType === "zone" && (
                                 <div className="space-y-2">
                                     {textField("pathPattern", t.pagePrefix)}
+                                    <div className="space-y-1">
+                                        <Label>{t.portalVisibility}</Label>
+                                        <Select
+                                            disabled={busy}
+                                            value={draft.data.portalVisibility ?? "primary"}
+                                            onValueChange={(value) =>
+                                                setDraft({
+                                                    ...draft,
+                                                    data: {
+                                                        ...draft.data,
+                                                        portalVisibility: value === "mapped-only" ? "mapped-only" : "primary",
+                                                    },
+                                                })
+                                            }
+                                        >
+                                            <SelectTrigger>
+                                                <SelectValue />
+                                            </SelectTrigger>
+                                            <SelectContent>
+                                                <SelectItem value="primary">{t.portalVisibilityPrimary}</SelectItem>
+                                                <SelectItem value="mapped-only">{t.portalVisibilityMappedOnly}</SelectItem>
+                                            </SelectContent>
+                                        </Select>
+                                        <p className="text-xs text-muted-foreground">
+                                            {t.portalVisibilityHint}
+                                        </p>
+                                    </div>
                                     <p className="text-xs text-muted-foreground">
                                         {t.patternHint}
                                     </p>
@@ -1103,17 +1131,18 @@ export function ServicesManager({
                                                 pattern,
                                             );
                                         const shadowed =
-                                            data.entries.filter(
+                                            (draft.data.portalVisibility === "mapped-only" ? [] : data.entries.filter(
                                                 (row) =>
                                                     row.key !==
                                                         draft.data
                                                             .key &&
                                                     row.pathPattern &&
+                                                    row.portalVisibility !== "mapped-only" &&
                                                     routePatternsOverlap(
                                                         pattern,
                                                         row.pathPattern,
                                                     ),
-                                            );
+                                            ));
                                         return (
                                             <>
                                                 {invalid && (
@@ -1181,7 +1210,8 @@ export function ServicesManager({
                                                                             row.key !==
                                                                             draft
                                                                                 .data
-                                                                                .key,
+                                                                                .key &&
+                                                                            row.portalVisibility !== "mapped-only",
                                                                     )
                                                                     .map(
                                                                         (
@@ -1194,7 +1224,7 @@ export function ServicesManager({
                                                                                     "",
                                                                             }),
                                                                     ),
-                                                                {
+                                                                ...(draft.data.portalVisibility === "mapped-only" ? [] : [{
                                                                     key:
                                                                         draft
                                                                             .data
@@ -1205,7 +1235,7 @@ export function ServicesManager({
                                                                             .data
                                                                             .pathPattern ??
                                                                         "",
-                                                                },
+                                                                }]),
                                                             ].filter(
                                                                 (
                                                                     row,

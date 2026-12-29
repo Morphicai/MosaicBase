@@ -10,6 +10,7 @@ import { rmSync } from "fs";
 import { TEST_ADMIN_ACCOUNT, TEST_ADMIN_PASSWORD } from "../../shared/testing/credentials";
 import { SiteService } from "./site.service";
 import { ServiceRegistryEntity } from "../service-ops/service-registry.entity";
+import { matchesSiteApiRoute } from "../service-ops/portal-site-identity";
 import { PortalDomainService } from "../service-ops/portal-domain.service";
 import { ServiceTokenService } from "../auth/service-token.service";
 
@@ -119,6 +120,105 @@ describe("public site settings HTTP boundary", () => {
         await registry.update({ key }, { enabled: false, configurationRevision: 4 });
         expect(await domains.siteIdentity(origin)).toBeNull();
         await register(9, identity).expect(400);
+    });
+
+    it("binds publicApis, protocolDelegations, and sharedSiteAssets into site identity trust boundary", async () => {
+        const domains = app.get(PortalDomainService);
+        const registry = app.get(Connection).getRepository(ServiceRegistryEntity);
+        const origin = "https://bound-extended.portal.test";
+        const pageKey = "bound-ext-page";
+        const apiKey = "bound-ext-api";
+        const thirdPartyApiKey = "bound-ext-third-party-api";
+        await registry.insert([
+            {
+                key: pageKey, name: "Bound Ext Page", entryType: "zone", pathPattern: "/bound-ext/*",
+                portalVisibility: "mapped-only", baseUrl: "http://bound-ext-page:8900", enabled: true, trustLevel: "first-party",
+                gatewayTargets: { page: { serviceKey: pageKey, basePath: "" } },
+            },
+            {
+                key: apiKey, name: "Bound Ext API", entryType: "none", scope: "boundext",
+                baseUrl: "http://bound-ext-api:8901", enabled: true, trustLevel: "first-party",
+                grants: ["auth:introspect"],
+                gatewayTargets: { publicApi: { serviceKey: apiKey, basePath: "" } },
+            },
+            {
+                key: thirdPartyApiKey, name: "Third Party API", entryType: "none", scope: "thirdpartyext",
+                baseUrl: "http://third-party-api:8902", enabled: true, trustLevel: "third-party",
+                gatewayTargets: { publicApi: { serviceKey: thirdPartyApiKey, basePath: "" } },
+            },
+        ]);
+        const page = { kind: "page" as const, path: "/", zoneKey: pageKey, targetPrefix: "/bound-ext" };
+        const identity = { applicationKey: "client-app", realmKey: "default-client" };
+        const registration = "/api/system/portal-domains/identity";
+        const register = (expectedVersion: number, selection: unknown) => http().post(registration)
+            .set("Authorization", authorization).send({ expectedVersion, origin, identity: selection });
+
+        // Base publish + identity registration
+        await domains.publish({ expectedVersion: 0, configuration: { origin, defaultApp: page } }, "publisher");
+        await register(1, identity).expect(201);
+        expect(await domains.siteIdentity(origin)).toMatchObject(identity);
+
+        // Adding publicApis invalidates existing identity until explicitly re-approved
+        await domains.publish({
+            expectedVersion: 2,
+            configuration: {
+                origin,
+                defaultApp: page,
+                publicApis: [{ scope: "boundext", path: "/items/:id", methods: ["GET"] }],
+            },
+        }, "publisher");
+        expect(await domains.siteIdentity(origin)).toBeNull();
+        await register(3, identity).expect(201);
+        expect(await domains.siteIdentity(origin)).toMatchObject(identity);
+
+        // Adding protocolDelegations or toggling sharedSiteAssets invalidates existing identity until re-approved
+        await domains.publish({
+            expectedVersion: 4,
+            configuration: {
+                origin,
+                defaultApp: page,
+                sharedSiteAssets: false,
+                publicApis: [{ scope: "boundext", path: "/items/:id", methods: ["GET"] }],
+                protocolDelegations: [{ method: "GET", path: "/oauth/consent", zoneKey: pageKey }],
+            },
+        }, "publisher");
+        expect(await domains.siteIdentity(origin)).toBeNull();
+        await register(5, identity).expect(201);
+        expect(await domains.siteIdentity(origin)).toMatchObject(identity);
+
+        // Third-party publicApi cannot be bound into first-party site identity
+        await domains.publish({
+            expectedVersion: 6,
+            configuration: {
+                origin,
+                defaultApp: page,
+                publicApis: [{ scope: "thirdpartyext", path: "/public", methods: ["GET"] }],
+            },
+        }, "publisher");
+        expect(await domains.siteIdentity(origin)).toBeNull();
+        await register(7, identity).expect(400);
+
+        // Exact single-file page mount does not break identity.api sole-mount inference
+        await domains.publish({
+            expectedVersion: 7,
+            configuration: {
+                origin,
+                defaultApp: page,
+                mounts: [{ kind: "page", path: "/robots.txt", zoneKey: pageKey, targetPrefix: "/bound-ext/robots.txt", exact: true }],
+                publicApis: [{ scope: "boundext", path: "/v1/*", methods: ["GET", "HEAD", "POST"] }],
+            },
+        }, "publisher");
+        await register(8, {
+            ...identity,
+            api: { zoneKey: pageKey, appKey: "demo", scope: "boundext", allow: ["POST /v1/orders", "GET /v1/orders/:id"] },
+        }).expect(201);
+        const registered = await domains.siteIdentity(origin);
+        expect(registered?.api?.prefix).toBe("/");
+        // Protected operation variants (trailing slash, dot param, HEAD on GET) are claimed by site-api matcher
+        expect(matchesSiteApiRoute(registered!.api!, "POST", "/api/boundext/v1/orders/")).toBe(true);
+        expect(matchesSiteApiRoute(registered!.api!, "GET", "/api/boundext/v1/orders/ord.1")).toBe(true);
+        expect(matchesSiteApiRoute(registered!.api!, "HEAD", "/api/boundext/v1/orders/ord1")).toBe(true);
+        expect(matchesSiteApiRoute(registered!.api!, "GET", "/api/boundext/v1/catalog/sku-1")).toBe(false);
     });
 
     it("requires the owning service to request a mapping and an administrator to publish it", async () => {

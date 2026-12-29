@@ -25,7 +25,8 @@ export class PublicApplicationController {
             const entries: { type: "page" | "publicApi"; path: string }[] = [];
             const rows = await services.find({ where: { declarationOwnerId: app.id, enabled: true }, order: { key: "ASC" } });
             for (const row of rows) {
-                if (row.pathPattern && row.entryType === "zone" && row.gatewayTargets?.page?.serviceKey === app.key)
+                if (row.pathPattern && row.entryType === "zone" && row.portalVisibility !== "mapped-only" &&
+                    row.gatewayTargets?.page?.serviceKey === app.key)
                     entries.push({ type: "page", path: row.pathPattern });
                 if (row.scope && row.gatewayTargets?.publicApi?.serviceKey === app.key)
                     entries.push({ type: "publicApi", path: `/api/${row.scope}/` });

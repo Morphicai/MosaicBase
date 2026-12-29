@@ -4,9 +4,38 @@ import {
     compareRouteSpecificity, joinPortalPath, matchRoutePattern, matchShellReservedRoute,
     normalizePortalOrigin, parseRoutePattern, portalPathSuffix, rebasePortalPath,
 } from "@mosaic-base/common";
+import { isGatewayScope } from "../gateway/gateway-scope";
 
 export const portalCapabilities = ["assets", "site", "locale", "discovery", "cache", "upgrade"] as const;
 export type PortalCapability = typeof portalCapabilities[number];
+
+export const portalPublicApiMethods = ["GET", "HEAD", "POST", "PUT", "PATCH", "DELETE"] as const;
+export type PortalPublicApiMethod = typeof portalPublicApiMethods[number];
+
+export type PortalPublicApiRule = {
+    scope: string;
+    path: string;
+    methods: PortalPublicApiMethod[];
+};
+
+export const portalDelegatableProtocols = [
+    { method: "GET", path: "/oauth/consent" },
+] as const;
+export type PortalProtocolDelegationMethod = typeof portalDelegatableProtocols[number]["method"];
+export type PortalProtocolDelegationPath = typeof portalDelegatableProtocols[number]["path"];
+export type PortalProtocolDelegationInput = {
+    method: PortalProtocolDelegationMethod;
+    path: PortalProtocolDelegationPath;
+    zoneKey: string;
+    targetPath?: string;
+};
+export type PortalProtocolDelegation = {
+    method: PortalProtocolDelegationMethod;
+    path: PortalProtocolDelegationPath;
+    zoneKey: string;
+    targetPath: string;
+    contract: string;
+};
 
 export type PortalMappingInput = {
     kind: "page" | "asset";
@@ -15,6 +44,7 @@ export type PortalMappingInput = {
     targetPrefix?: string;
     preservePath?: boolean;
     companion?: boolean;
+    exact?: boolean;
     preferred?: boolean;
     enabled?: boolean;
 };
@@ -32,12 +62,15 @@ export type PortalDomainConfiguration = {
     origin: string;
     enabled: boolean;
     capabilities: PortalCapability[];
+    sharedSiteAssets?: boolean;
     defaultApp: PortalMount | null;
     identity?: SiteIdentityRegistration;
     mounts: PortalMount[];
     aliases: PortalAlias[];
     protectedPaths: string[];
     publicReads: string[];
+    publicApis?: PortalPublicApiRule[];
+    protocolDelegations?: PortalProtocolDelegation[];
 };
 
 export type PortalRequestPath = { path: string; search: string; reserved: string | null };
@@ -95,6 +128,12 @@ export function portalMapping(value: unknown): PortalMappingInput {
     if (item.preservePath === true && item.targetPrefix !== undefined || item.companion === true && item.kind !== "asset") {
         throw new BadRequestException("PORTAL_ZONE_PATH_INVALID");
     }
+    if (item.exact !== undefined && typeof item.exact !== "boolean") {
+        throw new BadRequestException("PORTAL_ZONE_PATH_INVALID");
+    }
+    if (item.exact === true && (item.preservePath === true || item.companion === true)) {
+        throw new BadRequestException("PORTAL_ZONE_PATH_INVALID");
+    }
     return {
         kind: item.kind,
         path: portalStaticPath(item.path),
@@ -102,9 +141,134 @@ export function portalMapping(value: unknown): PortalMappingInput {
         targetPrefix: item.targetPrefix === undefined ? undefined : portalStaticPath(item.targetPrefix),
         preservePath: item.preservePath === true,
         companion: item.companion === true,
+        ...(item.exact === true && { exact: true }),
         ...(item.preferred === true && { preferred: true }),
         enabled: item.enabled !== false,
     };
+}
+
+type ParsedPublicApiSegment = { kind: "static"; value: string } | { kind: "param"; value: string } | { kind: "wildcard" };
+
+function isPublicApiStaticSegment(part: string): boolean {
+    if (part.length === 0 || part.length > 64) return false;
+    if (part.startsWith(".") || part.endsWith(".") || part.includes("..")) return false;
+    if (!/^[A-Za-z0-9_][A-Za-z0-9._-]*$/.test(part)) return false;
+    return /[A-Za-z0-9]/.test(part);
+}
+
+export function parsePortalPublicApiPath(raw: unknown): { raw: string; segments: ParsedPublicApiSegment[]; shape: string } | null {
+    if (typeof raw !== "string" || raw.length === 0 || raw.length > 200 || !raw.startsWith("/")) return null;
+    if (raw.includes("//") || /[\\\x00-\x20\x7f?#%]/.test(raw)) return null;
+    if (raw === "/") return { raw, segments: [], shape: "/" };
+    if (raw.endsWith("/")) return null;
+    const parts = raw.slice(1).split("/");
+    const segments: ParsedPublicApiSegment[] = [];
+    for (let i = 0; i < parts.length; i += 1) {
+        const part = parts[i];
+        if (part === "*") {
+            if (i !== parts.length - 1) return null;
+            segments.push({ kind: "wildcard" });
+        } else if (/^:[a-z][a-zA-Z0-9_]{0,31}$/.test(part)) {
+            segments.push({ kind: "param", value: part.slice(1) });
+        } else if (isPublicApiStaticSegment(part)) {
+            segments.push({ kind: "static", value: part });
+        } else {
+            return null;
+        }
+    }
+    let params = 0;
+    const shape = "/" + segments
+        .map(segment => segment.kind === "static" ? segment.value : segment.kind === "param" ? `:p${(params += 1)}` : "*")
+        .join("/");
+    return { raw, segments, shape };
+}
+
+export function portalPublicApiRule(value: unknown): PortalPublicApiRule {
+    const item = portalInput(value);
+    if (Object.keys(item).some(key => key !== "scope" && key !== "path" && key !== "methods")) {
+        throw new BadRequestException("PORTAL_PUBLIC_API_INVALID");
+    }
+    if (typeof item.scope !== "string" || !isGatewayScope(item.scope)) {
+        throw new BadRequestException("PORTAL_PUBLIC_API_INVALID");
+    }
+    const parsedPath = parsePortalPublicApiPath(item.path);
+    if (!parsedPath) throw new BadRequestException("PORTAL_PUBLIC_API_INVALID");
+    if (!Array.isArray(item.methods) || !item.methods.length || item.methods.length > portalPublicApiMethods.length) {
+        throw new BadRequestException("PORTAL_PUBLIC_API_INVALID");
+    }
+    const normalizedMethods: PortalPublicApiMethod[] = [];
+    for (const method of item.methods) {
+        if (typeof method !== "string") throw new BadRequestException("PORTAL_PUBLIC_API_INVALID");
+        const upper = method.toUpperCase() as PortalPublicApiMethod;
+        if (!portalPublicApiMethods.includes(upper)) throw new BadRequestException("PORTAL_PUBLIC_API_INVALID");
+        if (!normalizedMethods.includes(upper)) normalizedMethods.push(upper);
+    }
+    normalizedMethods.sort((a, b) => portalPublicApiMethods.indexOf(a) - portalPublicApiMethods.indexOf(b));
+    return { scope: item.scope, path: parsedPath.raw, methods: normalizedMethods };
+}
+
+export function matchPortalPublicApiRule(rule: PortalPublicApiRule, path: string, method: string): boolean {
+    if (!rule.methods.includes(method as PortalPublicApiMethod)) return false;
+    const parsed = parsePortalPublicApiPath(rule.path);
+    if (!parsed) return false;
+    if (!path.startsWith("/api/")) return false;
+    const trailingSlash = path.endsWith("/");
+    const parts = (trailingSlash ? path.slice(1, -1) : path.slice(1)).split("/");
+    if (parts[0] !== "api" || parts[1] !== rule.scope) return false;
+    const local = parts.slice(2);
+    if (trailingSlash && local.length > 0) return false;
+    for (let i = 0; i < parsed.segments.length; i += 1) {
+        const segment = parsed.segments[i];
+        if (segment.kind === "wildcard") return true;
+        if (i >= local.length) return false;
+        const candidate = local[i];
+        if (segment.kind === "static") {
+            if (candidate !== segment.value) return false;
+        } else {
+            if (!candidate || candidate.length > 128) return false;
+            let decoded: string;
+            try { decoded = decodeURIComponent(candidate); } catch { return false; }
+            if (!decoded || decoded === "." || decoded === ".." || /[\\/\x00-\x20\x7f]/.test(decoded)) return false;
+        }
+    }
+    return local.length === parsed.segments.length;
+}
+
+export function portalPublicApiFor(rules: readonly PortalPublicApiRule[], path: string, method: string): PortalPublicApiRule | null {
+    return rules.find(rule => matchPortalPublicApiRule(rule, path, method)) ?? null;
+}
+
+export function portalProtocolDelegationInput(value: unknown): PortalProtocolDelegationInput {
+    const item = portalInput(value);
+    if (Object.keys(item).some(key => key !== "method" && key !== "path" && key !== "zoneKey" && key !== "targetPath" && key !== "contract")) {
+        throw new BadRequestException("PORTAL_PROTOCOL_DELEGATION_INVALID");
+    }
+    if (typeof item.method !== "string" || typeof item.path !== "string" ||
+        typeof item.zoneKey !== "string" || !/^[a-z][a-z\d-]{0,49}$/.test(item.zoneKey)) {
+        throw new BadRequestException("PORTAL_PROTOCOL_DELEGATION_INVALID");
+    }
+    const method = item.method.toUpperCase();
+    const allowed = portalDelegatableProtocols.find(entry => entry.method === method && entry.path === item.path);
+    if (!allowed) throw new BadRequestException("PORTAL_PROTOCOL_DELEGATION_INVALID");
+    if (item.targetPath !== undefined && (typeof item.targetPath !== "string" || !item.targetPath.startsWith("/"))) {
+        throw new BadRequestException("PORTAL_PROTOCOL_DELEGATION_INVALID");
+    }
+    return {
+        method: allowed.method,
+        path: allowed.path,
+        zoneKey: item.zoneKey,
+        ...(typeof item.targetPath === "string" && { targetPath: item.targetPath }),
+    };
+}
+
+export function portalProtocolDelegationFor(
+    delegations: readonly PortalProtocolDelegation[],
+    path: string,
+    method: string,
+): PortalProtocolDelegation | null {
+    return delegations.find(rule =>
+        rule.path === path && (rule.method === method || (rule.method === "GET" && method === "HEAD")),
+    ) ?? null;
 }
 
 export function portalAlias(value: unknown): PortalAlias {
@@ -135,7 +299,9 @@ export function isPortalIndexable(path: string) {
 export function portalMountFor(mounts: PortalMount[], path: string): PortalMount | null {
     const candidates = mounts.flatMap(mount => {
         const pattern = parseRoutePattern(mount.pattern);
-        return pattern && matchRoutePattern(pattern, path) ? [{ mount, pattern }] : [];
+        if (!pattern) return [];
+        const matched = mount.exact ? path === mount.path : matchRoutePattern(pattern, path);
+        return matched ? [{ mount, pattern }] : [];
     });
     candidates.sort((a, b) => compareRouteSpecificity(b.pattern, a.pattern));
     return candidates[0]?.mount ?? null;
@@ -175,7 +341,15 @@ export function portalPlatformRoute(config: PortalDomainConfiguration, request: 
         return { kind: "core" as const, path: path + search };
     }
     if (readable && config.publicReads.includes(path)) {
-        return { kind: "publicApi" as const };
+        return { kind: "publicApi" as const, scope: path.split("/")[2] };
+    }
+    const publicApi = portalPublicApiFor(config.publicApis ?? [], path, method);
+    if (publicApi) {
+        return { kind: "publicApi" as const, scope: publicApi.scope };
+    }
+    const delegation = portalProtocolDelegationFor(config.protocolDelegations ?? [], path, method);
+    if (delegation) {
+        return { kind: "protocolDelegation" as const, delegation };
     }
     return null;
 }

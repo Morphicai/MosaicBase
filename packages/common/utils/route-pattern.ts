@@ -27,9 +27,16 @@ export interface ParsedRoutePattern {
     assetCompanion: string | null;
 }
 
-const STATIC_SEGMENT_RE = /^[a-z][a-z0-9-]{0,49}$/;
+const STATIC_NAMESPACE_SLUG_RE = /^[a-z][a-z0-9-]{0,49}$/;
 const PARAM_SEGMENT_RE = /^:[a-z][a-z0-9]{0,19}$/;
 export const ROUTE_PATTERN_MAX_LENGTH = 200;
+
+function isStaticSegment(part: string): boolean {
+    if (part.length === 0 || part.length > 64) return false;
+    if (part.startsWith(".") || part.endsWith(".") || part.includes("..")) return false;
+    if (!/^[a-z0-9_][a-z0-9._-]*$/.test(part)) return false;
+    return /[a-z0-9]/.test(part);
+}
 
 export function parseRoutePattern(raw: string): ParsedRoutePattern | null {
     if (typeof raw !== "string" || raw.length === 0 || raw.length > ROUTE_PATTERN_MAX_LENGTH) return null;
@@ -44,7 +51,7 @@ export function parseRoutePattern(raw: string): ParsedRoutePattern | null {
             segments.push({ kind: "wildcard" });
         } else if (PARAM_SEGMENT_RE.test(part)) {
             segments.push({ kind: "param", value: part.slice(1) });
-        } else if (STATIC_SEGMENT_RE.test(part)) {
+        } else if (isStaticSegment(part)) {
             segments.push({ kind: "static", value: part });
         } else {
             return null;
@@ -62,6 +69,7 @@ function assetCompanionOf(segments: RouteSegment[]): string | null {
     if (!segments.length || segments[segments.length - 1].kind !== "wildcard") return null;
     const root = segments.slice(0, -1);
     if (!root.length || root[root.length - 1].kind !== "static") return null;
+    if (root.some((segment) => segment.kind === "static" && !STATIC_NAMESPACE_SLUG_RE.test(segment.value!))) return null;
     const head = root.slice(0, -1).map((segment) => (segment.kind === "static" ? segment.value : `:${segment.value ?? "p"}`));
     const last = root[root.length - 1].value as string;
     return `/${[...head, `${last}-static`].join("/")}/*`;

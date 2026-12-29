@@ -570,7 +570,7 @@ export function mountGateway(expressApp: Express, gatewayService: GatewayService
                     return next();
                 }
                 if (!mapped.route.publicCache) res.setHeader("Cache-Control", "private, no-store");
-                await sites?.page(req, res, mapped.route, portalOrigin, gatewayService);
+                if (!mapped.route.protocolDelegation) await sites?.page(req, res, mapped.route, portalOrigin, gatewayService);
                 if (mapped.anonymous) anonymousPortalRequest(req, mapped.route.allowLocaleCookie !== false);
                 (req as any).__mosaicGatewayRoute = mapped.route;
                 return gatewayProxy(req, res, next);

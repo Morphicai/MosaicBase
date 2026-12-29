@@ -22,7 +22,7 @@ describe("Portal domain dispatch through real HTTP and persisted policy", () => 
     const deep = "http://deep.other.test";
     const routingSecret = "portal-routing-test-only";
     const env = { ...process.env };
-    let db: Connection, domains: PortalDomainService, portal: string, core: string;
+    let db: Connection, registry: ServiceRegistryService, domains: PortalDomainService, portal: string, core: string;
 
     async function listen<T extends Server>(server: T) {
         servers.push(server);
@@ -30,10 +30,10 @@ describe("Portal domain dispatch through real HTTP and persisted policy", () => 
         return "http://127.0.0.1:" + (server.address() as AddressInfo).port;
     }
 
-    function zone(key: string, pathPattern: string, baseUrl: string, basePath = "") {
+    function zone(key: string, pathPattern: string, baseUrl: string, basePath = "", portalVisibility: "primary" | "mapped-only" = "primary") {
         const repo = db.getRepository(ServiceRegistryEntity);
         return repo.save(repo.create({
-            key, name: key, pathPattern, baseUrl, enabled: true, entryType: "zone",
+            key, name: key, pathPattern, portalVisibility, baseUrl, enabled: true, entryType: "zone",
             gatewayTargets: { page: { serviceKey: key, basePath } },
         }));
     }
@@ -129,7 +129,7 @@ describe("Portal domain dispatch through real HTTP and persisted policy", () => 
             name: randomUUID(), type: "better-sqlite3", database: ":memory:", synchronize: true,
             entities: [PortalDomainRevision, PortalDomainRequest, ServiceRegistryEntity],
         });
-        const registry = new ServiceRegistryService(db.getRepository(ServiceRegistryEntity), {} as any);
+        registry = new ServiceRegistryService(db.getRepository(ServiceRegistryEntity), {} as any);
         domains = new PortalDomainService(db.getRepository(PortalDomainRevision), registry);
         const blogUrl = await listen(upstream("blog"));
         const shopUrl = await listen(upstream("shop"));
@@ -146,6 +146,7 @@ describe("Portal domain dispatch through real HTTP and persisted policy", () => 
         mountGateway(app, new GatewayService(registry, undefined, domains), server);
         app.get("/api/public/locale", (request, response) => response.json({ verifiedOrigin: request.get("x-mosaic-portal-origin") }));
         app.get("/api/i18n/portal", (_request, response) => response.json({ namespace: "portal" }));
+        app.get("/oauth/consent", (_request, response) => response.json({ handler: "core-oauth-consent" }));
         app.get("/api/proxy/file/:key", (request, response) => {
             if (request.params.key === "array-public.png") {
                 response.writeHead(200, [
@@ -637,5 +638,423 @@ describe("Portal domain dispatch through real HTTP and persisted policy", () => 
         await expect(domains.preview({
             origin: "http://detail.mosaic.test", defaultApp: mount("page", "/", "detail-only"),
         })).rejects.toThrow("PORTAL_DEFAULT_ROOT_UNAVAILABLE");
+    });
+
+    it("supports dot/underscore static segments, exact mounts, sharedSiteAssets override, and mapped-only zone visibility (2.1)", async () => {
+        const standaloneUrl = await listen(upstream("standalone"));
+        await zone("standalone", "/standalone/*", standaloneUrl, "", "mapped-only");
+        await db.getRepository(ServiceRegistryEntity).update({ key: "standalone" }, { menuTitle: "Standalone App", scope: "standalone" });
+
+        // mapped-only zone is invisible on primary domain dispatch, navigation, links, and primary aliases
+        expect((await registry.listZoneRoutes()).some(entry => entry.key === "standalone")).toBe(false);
+        expect((await domains.navigationEntries()).some(entry => entry.key === "standalone")).toBe(false);
+        expect(await domains.links([{ href: "/standalone" }, { href: "/standalone/hello" }])).toEqual([null, null]);
+        const primaryHit = JSON.parse((await through(main, "/standalone/hello").expect(200)).text);
+        expect(primaryHit.name).not.toBe("standalone");
+        // Direct Core Gateway primary request (HTTP & WebSocket) must not leak via scope-based page fallback
+        const directCoreHit = JSON.parse((await require("supertest")(core).get("/standalone/hello").expect(200)).text);
+        expect(directCoreHit.name).toBe("shop");
+        const primaryWsTarget = await new Promise<string>((resolve, reject) => {
+            const req = httpRequest(core + "/standalone/ws", {
+                headers: { Connection: "Upgrade", Upgrade: "websocket" },
+            });
+            req.on("response", res => { res.resume(); resolve(`status:${res.statusCode ?? 0}`); });
+            req.on("upgrade", (res, socket) => { socket.destroy(); resolve(String(res.headers["x-fixture-target"] ?? "")); });
+            req.on("error", reject);
+            req.end();
+        });
+        expect(primaryWsTarget).toBe("shop");
+        await expect(domains.preview({
+            origin: "http://mapped-alias.mosaic.test",
+            defaultApp: null,
+            aliases: [{ path: "/go", exact: true, origin: main, destination: "/standalone", query: [], permanent: false }],
+        })).rejects.toThrow("PORTAL_ALIAS_TARGET_INVALID");
+        await expect(domains.publish({
+            expectedVersion: 0,
+            configuration: {
+                origin: "http://mapped-pref.mosaic.test",
+                defaultApp: { kind: "page", path: "/", zoneKey: "standalone", targetPrefix: "/standalone", preferred: true },
+            },
+        }, "admin")).rejects.toThrow("PORTAL_PREFERRED_MOUNT_INVALID");
+
+        // Reject invalid dot/underscore paths and invalid exact combinations
+        await expect(domains.preview({
+            origin: "http://bad-paths.mosaic.test",
+            defaultApp: null,
+            mounts: [{ kind: "asset", path: "/.env", zoneKey: "standalone" }],
+        })).rejects.toThrow("PORTAL_PATH_INVALID");
+        await expect(domains.preview({
+            origin: "http://bad-paths.mosaic.test",
+            defaultApp: null,
+            mounts: [{ kind: "asset", path: "/_mosaic", zoneKey: "standalone" }],
+        })).rejects.toThrow("PORTAL_PATH_INVALID");
+        await expect(domains.preview({
+            origin: "http://bad-paths.mosaic.test",
+            defaultApp: { kind: "page", path: "/", zoneKey: "standalone", targetPrefix: "/standalone", exact: true },
+        })).rejects.toThrow("PORTAL_DEFAULT_INVALID");
+
+        // Per-path override of sharedSiteAssets + exact mount + /_next/static prefix mount
+        const assetOverrideOrigin = "http://assets-override.mosaic.test";
+        await domains.publish({
+            expectedVersion: 0,
+            configuration: {
+                origin: assetOverrideOrigin,
+                capabilities: ["site", "cache"],
+                defaultApp: { kind: "page", path: "/", zoneKey: "standalone", targetPrefix: "/standalone" },
+                mounts: [
+                    { kind: "asset", path: "/_next/static", zoneKey: "standalone", targetPrefix: "/standalone/_next/static" },
+                    { kind: "asset", path: "/favicon.ico", zoneKey: "standalone", targetPrefix: "/standalone/favicon.ico", exact: true },
+                    { kind: "page", path: "/robots.txt", zoneKey: "standalone", targetPrefix: "/standalone/robots.txt", exact: true },
+                ],
+            },
+        }, "admin");
+
+        expect(JSON.parse((await through(assetOverrideOrigin, "/hello").expect(200)).text)).toMatchObject({
+            name: "standalone", path: "/hello",
+        });
+        expect(JSON.parse((await through(assetOverrideOrigin, "/_next/static/chunks/app.js").expect(200)).text)).toMatchObject({
+            name: "standalone", path: "/_next/static/chunks/app.js",
+        });
+        expect(JSON.parse((await through(assetOverrideOrigin, "/favicon.ico").expect(200)).text)).toMatchObject({
+            name: "standalone", path: "/favicon.ico",
+        });
+        // Non-overridden sharedSiteAssets path still goes to default-site when sharedSiteAssets is not false
+        expect(JSON.parse((await through(assetOverrideOrigin, "/logo.svg").expect(200)).text)).toMatchObject({
+            name: "default", path: "/logo.svg",
+        });
+        // Exact mount does not capture sub-paths (falls through to defaultApp instead of asset mount)
+        const subFavicon = await through(assetOverrideOrigin, "/favicon.ico/extra").set("Cookie", "mosaic_locale=zh-CN").expect(200);
+        expect(JSON.parse(subFavicon.text)).toMatchObject({ name: "standalone", path: "/favicon.ico/extra" });
+        expect(JSON.parse((await through(assetOverrideOrigin, "/robots.txt").expect(200)).text)).toMatchObject({
+            name: "standalone", path: "/robots.txt",
+        });
+        // Trailing slash does not match exact mount /robots.txt (falls through to defaultApp)
+        expect(JSON.parse((await through(assetOverrideOrigin, "/robots.txt/").expect(200)).text)).toMatchObject({
+            name: "standalone", path: "/robots.txt/", mount: "/",
+        });
+        // Mapped-only zone appears in its mapped domain's own publicEntries, while exact mount /robots.txt is excluded
+        expect(await domains.publicEntries(assetOverrideOrigin)).toEqual([
+            expect.objectContaining({ key: "standalone", publicHref: "/" }),
+        ]);
+        expect(await domains.links([{ href: "/standalone/hello", zoneKey: "standalone" }], {
+            origin: assetOverrideOrigin, prefix: "/", original: "/standalone",
+        })).toEqual([assetOverrideOrigin + "/hello"]);
+
+        // Domain-level sharedSiteAssets: false routes all 6 brand assets to defaultApp even with "site" capability enabled
+        const ownBrandOrigin = "http://own-brand.mosaic.test";
+        await domains.publish({
+            expectedVersion: 0,
+            configuration: {
+                origin: ownBrandOrigin,
+                capabilities: ["site"],
+                sharedSiteAssets: false,
+                defaultApp: { kind: "page", path: "/", zoneKey: "standalone", targetPrefix: "/standalone" },
+            },
+        }, "admin");
+        expect(JSON.parse((await through(ownBrandOrigin, "/favicon.ico").expect(200)).text)).toMatchObject({
+            name: "standalone", path: "/favicon.ico",
+        });
+        expect(JSON.parse((await through(ownBrandOrigin, "/logo.svg").expect(200)).text)).toMatchObject({
+            name: "standalone", path: "/logo.svg",
+        });
+        expect(JSON.parse((await through(ownBrandOrigin, "/manifest.webmanifest").expect(200)).text)).toMatchObject({
+            name: "standalone", path: "/manifest.webmanifest",
+        });
+    });
+
+    it("supports controlled mapped-domain publicApis with fail-closed validation and credential isolation (2.2)", async () => {
+        const apiServer = createServer((request, response) => {
+            const audience = String(request.headers["x-mosaic-audience"] ?? "");
+            const context = verifyGatewayContext({
+                context: String(request.headers["x-mosaic-gateway-context"] ?? ""),
+                signature: String(request.headers["x-mosaic-gateway-signature"] ?? ""),
+            }, deriveServiceSecret(process.env.GATEWAY_CONTEXT_SECRET!, audience), { audience, plane: "publicApi" });
+            if (!context) { response.writeHead(403).end(); return; }
+            response.setHeader("Cache-Control", "public, max-age=600");
+            response.setHeader("CDN-Cache-Control", "public, max-age=3600");
+            response.setHeader("Set-Cookie", "upstream_api=leak; Path=/");
+            response.end(JSON.stringify({
+                method: request.method,
+                path: request.url,
+                origin: request.headers["x-mosaic-portal-origin"],
+                authorization: request.headers.authorization ?? null,
+                cookie: request.headers.cookie ?? null,
+                acceptLanguage: request.headers["accept-language"] ?? null,
+                forged: request.headers["x-mosaic-user"] ?? null,
+            }));
+        });
+        const apiUrl = await listen(apiServer);
+        await db.getRepository(ServiceRegistryEntity).save(db.getRepository(ServiceRegistryEntity).create({
+            key: "catalog-api",
+            name: "Catalog API",
+            scope: "catalog",
+            baseUrl: apiUrl,
+            enabled: true,
+            entryType: "none",
+            gatewayTargets: { publicApi: { serviceKey: "catalog-api", basePath: "/v1" } },
+        }));
+
+        const apiOrigin = "http://catalog-site.mosaic.test";
+        // Validation rejections: reserved scopes, unknown fields, duplicate shapes, unavailable scope
+        await expect(domains.preview({
+            origin: apiOrigin,
+            defaultApp: null,
+            publicApis: [{ scope: "auth", path: "/session", methods: ["GET"] }],
+        })).rejects.toThrow("PORTAL_PUBLIC_API_INVALID");
+        await expect(domains.preview({
+            origin: apiOrigin,
+            defaultApp: null,
+            publicApis: [{ scope: "manage", path: "/content/*", methods: ["GET"] }],
+        })).rejects.toThrow("PORTAL_PUBLIC_API_INVALID");
+        await expect(domains.preview({
+            origin: apiOrigin,
+            defaultApp: null,
+            publicApis: [{ scope: "catalog", path: "/items/:id", methods: ["GET"], extra: true }],
+        })).rejects.toThrow("PORTAL_PUBLIC_API_INVALID");
+        await expect(domains.preview({
+            origin: apiOrigin,
+            defaultApp: null,
+            publicApis: [
+                { scope: "catalog", path: "/items/:id", methods: ["GET"] },
+                { scope: "catalog", path: "/items/:slug", methods: ["POST"] },
+            ],
+        })).rejects.toThrow("PORTAL_PUBLIC_API_CONFLICT");
+        await expect(domains.preview({
+            origin: apiOrigin,
+            defaultApp: null,
+            publicApis: [{ scope: "nonexistent", path: "/items", methods: ["GET"] }],
+        })).rejects.toThrow("PORTAL_PUBLIC_API_UNAVAILABLE");
+
+        await domains.publish({
+            expectedVersion: 0,
+            configuration: {
+                origin: apiOrigin,
+                capabilities: ["cache", "locale", "upgrade"],
+                defaultApp: null,
+                publicApis: [
+                    { scope: "catalog", path: "/items/:itemId", methods: ["GET", "HEAD"] },
+                    { scope: "catalog", path: "/docs/*", methods: ["GET"] },
+                    { scope: "catalog", path: "/leads/submit", methods: ["POST"] },
+                ],
+            },
+        }, "admin");
+
+        const itemRes = await require("supertest")(portal)
+            .get("/api/catalog/items/sku-42?currency=USD")
+            .set("Host", new URL(apiOrigin).host)
+            .set("Authorization", "Bearer user-secret")
+            .set("Cookie", "mosaic_locale=zh-CN; clientAccessToken=secret")
+            .set("Accept-Language", "zh-CN")
+            .set("X-Mosaic-User", "forged")
+            .expect(200);
+        expect(itemRes.headers["cache-control"]).toBe("private, no-store");
+        expect(itemRes.headers["cdn-cache-control"]).toBeUndefined();
+        expect(itemRes.headers["set-cookie"]).toBeUndefined();
+        expect(JSON.parse(itemRes.text)).toEqual({
+            method: "GET",
+            path: "/v1/items/sku-42?currency=USD",
+            origin: apiOrigin,
+            authorization: null,
+            cookie: null,
+            acceptLanguage: null,
+            forged: null,
+        });
+
+        const wildcardRes = await through(apiOrigin, "/api/catalog/docs/v2/guide").expect(200);
+        expect(JSON.parse(wildcardRes.text)).toMatchObject({ method: "GET", path: "/v1/docs/v2/guide" });
+
+        const postRes = await require("supertest")(portal)
+            .post("/api/catalog/leads/submit")
+            .set("Host", new URL(apiOrigin).host)
+            .set("Authorization", "Bearer secret")
+            .set("Cookie", "session=secret")
+            .expect(200);
+        expect(postRes.headers["set-cookie"]).toBeUndefined();
+        expect(JSON.parse(postRes.text)).toMatchObject({
+            method: "POST",
+            path: "/v1/leads/submit",
+            authorization: null,
+            cookie: null,
+        });
+
+        // Disallowed method, unmatched path, trailing slash on exact rule, and unrelated mapped host all 404
+        await require("supertest")(portal).delete("/api/catalog/items/sku-42").set("Host", new URL(apiOrigin).host).expect(404);
+        await through(apiOrigin, "/api/catalog/secret").expect(404);
+        await through(apiOrigin, "/api/catalog/items/sku-42/").expect(404);
+        await through(apiOrigin, "/api/catalog/docs/v2/").expect(404);
+        await through(shop, "/api/catalog/items/sku-42").expect(404);
+
+        // WebSocket upgrade on publicApi is rejected
+        const wsStatus = await new Promise<number>((resolve, reject) => {
+            const req = httpRequest(portal + "/api/catalog/docs/stream", {
+                headers: {
+                    Host: new URL(apiOrigin).host,
+                    Origin: apiOrigin,
+                    Connection: "Upgrade",
+                    Upgrade: "websocket",
+                },
+            });
+            req.on("response", res => { res.resume(); resolve(res.statusCode ?? 0); });
+            req.on("upgrade", (_res, socket) => { socket.destroy(); resolve(101); });
+            req.on("error", reject);
+            req.end();
+        });
+        expect([403, 404]).toContain(wsStatus);
+    });
+
+    it("delegates only explicitly approved GET /oauth/consent without weakening reserved routes (2.3)", async () => {
+        const consentServer = createServer((request, response) => {
+            const audience = String(request.headers["x-mosaic-audience"] ?? "");
+            const context = verifyGatewayContext({
+                context: String(request.headers["x-mosaic-gateway-context"] ?? ""),
+                signature: String(request.headers["x-mosaic-gateway-signature"] ?? ""),
+            }, deriveServiceSecret(process.env.GATEWAY_CONTEXT_SECRET!, audience), { audience, plane: "page" });
+            if (!context) { response.writeHead(403).end(); return; }
+            response.setHeader("Cache-Control", "public, max-age=600");
+            response.setHeader("CDN-Cache-Control", "public, max-age=3600");
+            response.setHeader("Set-Cookie", "consent_leak=1; Path=/");
+            if (request.url === "/oauth/consent?redirect=external") {
+                response.writeHead(302, { Location: "https://idp.other.test/callback?ok=1" }).end();
+                return;
+            }
+            if (request.url === "/oauth/consent?redirect=local") {
+                response.writeHead(302, { Location: "/login?next=consent" }).end();
+                return;
+            }
+            if (request.url === "/oauth/consent?redirect=reserved") {
+                response.writeHead(302, { Location: "/oauth/authorize?client_id=evil" }).end();
+                return;
+            }
+            response.end(JSON.stringify({
+                handler: "delegated-consent",
+                method: request.method,
+                path: request.url,
+                origin: request.headers["x-mosaic-portal-origin"],
+                authorization: request.headers.authorization ?? null,
+                cookie: request.headers.cookie ?? null,
+            }));
+        });
+        const consentUrl = await listen(consentServer);
+        await zone("consent-app", "/consent-app/*", consentUrl, "", "mapped-only");
+
+        const delegatedOrigin = "http://oauth-delegated.mosaic.test";
+        // Reject non-allowlisted reserved paths, POST method, reserved custom targetPath, and duplicates
+        await expect(domains.preview({
+            origin: delegatedOrigin,
+            defaultApp: null,
+            protocolDelegations: [{ method: "GET", path: "/oauth/authorize", zoneKey: "consent-app" }],
+        })).rejects.toThrow("PORTAL_PROTOCOL_DELEGATION_INVALID");
+        await expect(domains.preview({
+            origin: delegatedOrigin,
+            defaultApp: null,
+            protocolDelegations: [{ method: "POST", path: "/oauth/consent", zoneKey: "consent-app" }],
+        })).rejects.toThrow("PORTAL_PROTOCOL_DELEGATION_INVALID");
+        await expect(domains.preview({
+            origin: delegatedOrigin,
+            defaultApp: null,
+            protocolDelegations: [{ method: "GET", path: "/oauth/consent", zoneKey: "consent-app", targetPath: "/oauth/authorize" }],
+        })).rejects.toThrow("PORTAL_PROTOCOL_DELEGATION_INVALID");
+        await expect(domains.preview({
+            origin: delegatedOrigin,
+            defaultApp: null,
+            protocolDelegations: [
+                { method: "GET", path: "/oauth/consent", zoneKey: "consent-app" },
+                { method: "GET", path: "/oauth/consent", zoneKey: "blog" },
+            ],
+        })).rejects.toThrow("PORTAL_PROTOCOL_DELEGATION_CONFLICT");
+
+        await domains.publish({
+            expectedVersion: 0,
+            configuration: {
+                origin: delegatedOrigin,
+                capabilities: ["cache", "locale", "upgrade"],
+                defaultApp: { kind: "page", path: "/", zoneKey: "consent-app", targetPrefix: "/consent-app" },
+                protocolDelegations: [{ method: "GET", path: "/oauth/consent", zoneKey: "consent-app" }],
+            },
+        }, "admin");
+
+        // Primary domain /oauth/consent still reaches Core OAuth handler
+        expect(JSON.parse((await through(main, "/oauth/consent").expect(200)).text)).toEqual({ handler: "core-oauth-consent" });
+        // Unapproved mapped host still gets 404
+        await through(shop, "/oauth/consent?challenge=1").expect(404);
+
+        // Approved mapped host routes GET & HEAD /oauth/consent anonymously and uncached
+        const consentRes = await require("supertest")(portal)
+            .get("/oauth/consent?consent_challenge=abc")
+            .set("Host", new URL(delegatedOrigin).host)
+            .set("Authorization", "Bearer leak")
+            .set("Cookie", "clientAccessToken=secret; mosaic_locale=en-US")
+            .expect(200);
+        expect(consentRes.headers["cache-control"]).toBe("private, no-store");
+        expect(consentRes.headers["cdn-cache-control"]).toBeUndefined();
+        expect(consentRes.headers["set-cookie"]).toBeUndefined();
+        expect(JSON.parse(consentRes.text)).toEqual({
+            handler: "delegated-consent",
+            method: "GET",
+            path: "/oauth/consent?consent_challenge=abc",
+            origin: delegatedOrigin,
+            authorization: null,
+            cookie: "mosaic_locale=en-US",
+        });
+        await require("supertest")(portal)
+            .head("/oauth/consent?consent_challenge=abc")
+            .set("Host", new URL(delegatedOrigin).host)
+            .expect(200);
+
+        // Safe redirects work; redirect to reserved route fails closed with 502
+        await through(delegatedOrigin, "/oauth/consent?redirect=external")
+            .expect(302)
+            .expect("location", "https://idp.other.test/callback?ok=1");
+        await through(delegatedOrigin, "/oauth/consent?redirect=local")
+            .expect(302)
+            .expect("location", "/login?next=consent");
+        await through(delegatedOrigin, "/oauth/consent?redirect=reserved").expect(502);
+
+        // POST /oauth/consent, sub-paths, and other /oauth/* routes remain blocked
+        await require("supertest")(portal).post("/oauth/consent").set("Host", new URL(delegatedOrigin).host).expect(404);
+        await through(delegatedOrigin, "/oauth/consent/extra").expect(404);
+        await through(delegatedOrigin, "/oauth/authorize").expect(404);
+        await through(delegatedOrigin, "/oauth/interaction/123").expect(404);
+
+        // WebSocket upgrade on /oauth/consent is rejected
+        const wsStatus = await new Promise<number>((resolve, reject) => {
+            const req = httpRequest(portal + "/oauth/consent", {
+                headers: {
+                    Host: new URL(delegatedOrigin).host,
+                    Origin: delegatedOrigin,
+                    Connection: "Upgrade",
+                    Upgrade: "websocket",
+                },
+            });
+            req.on("response", res => { res.resume(); resolve(res.statusCode ?? 0); });
+            req.on("upgrade", (_res, socket) => { socket.destroy(); resolve(101); });
+            req.on("error", reject);
+            req.end();
+        });
+        expect([403, 404]).toContain(wsStatus);
+
+        // Disabling delegated zone fails closed with 503
+        await db.getRepository(ServiceRegistryEntity).update({ key: "consent-app" }, { enabled: false });
+        await through(delegatedOrigin, "/oauth/consent?consent_challenge=abc").expect(503);
+        await db.getRepository(ServiceRegistryEntity).update({ key: "consent-app" }, { enabled: true });
+        await through(delegatedOrigin, "/oauth/consent?consent_challenge=abc").expect(200);
+
+        // Protocol delegation prefers a non-exact mount over an exact mount for redirect rebasing
+        const nonExactOrigin = "http://oauth-nonexact.mosaic.test";
+        await domains.publish({
+            expectedVersion: 0,
+            configuration: {
+                origin: nonExactOrigin,
+                defaultApp: null,
+                mounts: [
+                    { kind: "page", path: "/robots.txt", zoneKey: "consent-app", targetPrefix: "/consent-app/robots.txt", exact: true },
+                    { kind: "page", path: "/app", zoneKey: "consent-app", targetPrefix: "/consent-app" },
+                ],
+                protocolDelegations: [{ method: "GET", path: "/oauth/consent", zoneKey: "consent-app" }],
+            },
+        }, "admin");
+        await through(nonExactOrigin, "/oauth/consent?redirect=local")
+            .expect(302)
+            .expect("location", "/app/login?next=consent");
     });
 });

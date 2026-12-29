@@ -10,7 +10,7 @@ import { WorkspacePageHeading } from "@/components/workspace-presentation";
 
 type Mount = {
     kind: "page" | "asset"; path: string; zoneKey: string;
-    targetPrefix?: string; preferred?: boolean; enabled?: boolean; preservePath?: boolean; companion?: boolean;
+    targetPrefix?: string; preferred?: boolean; enabled?: boolean; preservePath?: boolean; companion?: boolean; exact?: boolean;
 };
 type Identity = { applicationKey: string; realmKey: string; api?: {
     zoneKey: string; appKey: string; scope: string; resourceKey?: string; resourceKeys?: string[]; allow: string[];
@@ -22,15 +22,36 @@ type Configuration = {
     defaultApp: Mount | null;
     mounts: Mount[];
     capabilities: string[];
+    sharedSiteAssets?: boolean;
     aliases?: unknown[];
     protectedPaths?: string[];
     publicReads?: string[];
+    publicApis?: unknown[];
+    protocolDelegations?: unknown[];
 };
 type Revision = { configuration: Configuration; version: number; actor: string; action: string; recordedAt: string };
 type Pending = { id: string; origin: string; requester: string; mapping: Mount; baseVersion: number };
 type Directory = { domains: Revision[]; pending: Pending[] };
-type Zone = { key: string; name: string; entryType?: string; enabled?: boolean; pathPattern?: string };
+type Zone = { key: string; name: string; entryType?: string; enabled?: boolean; pathPattern?: string; portalVisibility?: "primary" | "mapped-only" };
 const empty = { origin: "", enabled: true, defaultApp: null, mounts: [], capabilities: ["assets", "site", "locale"] };
+const ADVANCED_RULE_KEYS = new Set(["aliases", "protectedPaths", "publicReads", "publicApis", "protocolDelegations"]);
+
+function canonicalize(value: unknown): unknown {
+    if (Array.isArray(value)) return value.map(canonicalize);
+    if (value && typeof value === "object") {
+        return Object.fromEntries(
+            Object.entries(value as Record<string, unknown>)
+                .filter(([, entry]) => entry !== undefined)
+                .sort(([left], [right]) => left.localeCompare(right))
+                .map(([key, entry]) => [key, canonicalize(entry)]),
+        );
+    }
+    return value;
+}
+
+function sameConfiguration(left: unknown, right: unknown): boolean {
+    return JSON.stringify(canonicalize(left)) === JSON.stringify(canonicalize(right));
+}
 
 async function request<T>(route = "", body?: unknown): Promise<T> {
     const response = await fetch("/api/portal-domains" + route, {
@@ -133,7 +154,13 @@ export function PortalDomainsManager({ canWrite, zh, canRegisterIdentity }: {
     useEffect(() => { setPreview(null); }, [draft, options]);
 
     function settingsFor(config: Configuration) {
-        return JSON.stringify({ aliases: config.aliases ?? [], protectedPaths: config.protectedPaths ?? [], publicReads: config.publicReads ?? [] }, null, 2);
+        return JSON.stringify({
+            aliases: config.aliases ?? [],
+            protectedPaths: config.protectedPaths ?? [],
+            publicReads: config.publicReads ?? [],
+            publicApis: config.publicApis ?? [],
+            protocolDelegations: config.protocolDelegations ?? [],
+        }, null, 2);
     }
 
     async function select(revision: Revision) {
@@ -145,8 +172,26 @@ export function PortalDomainsManager({ canWrite, zh, canRegisterIdentity }: {
     }
 
     function configuration() {
-        const settings = JSON.parse(options);
-        return { ...draft, aliases: settings.aliases, protectedPaths: settings.protectedPaths, publicReads: settings.publicReads };
+        const parsed: unknown = JSON.parse(options);
+        if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+            throw new Error(t("Advanced rules must be a JSON object", "高级规则必须是 JSON 对象"));
+        }
+        const settings = parsed as Record<string, unknown>;
+        const unknownKeys = Object.keys(settings).filter(key => !ADVANCED_RULE_KEYS.has(key));
+        if (unknownKeys.length) {
+            throw new Error(t(
+                `Unknown advanced rule key(s): ${unknownKeys.join(", ")}`,
+                `未知的高级规则字段：${unknownKeys.join(", ")}`,
+            ));
+        }
+        return {
+            ...draft,
+            aliases: settings.aliases,
+            protectedPaths: settings.protectedPaths,
+            publicReads: settings.publicReads,
+            publicApis: settings.publicApis,
+            protocolDelegations: settings.protocolDelegations,
+        };
     }
 
     async function publish(route: string, body: unknown) {
@@ -156,16 +201,23 @@ export function PortalDomainsManager({ canWrite, zh, canRegisterIdentity }: {
     }
 
     function preference(mount: Mount, update: (next: Mount) => void) {
-        if (mount.kind !== "page" || !mount.zoneKey) return null;
+        if (mount.kind !== "page" || !mount.zoneKey || mount.exact) return null;
         return <Label className="flex items-center gap-2">
             <input type="checkbox" disabled={busy || mount.enabled === false} checked={Boolean(mount.preferred)}
-                onChange={event => update({ ...mount, preferred: event.target.checked })} />
+                onChange={event => {
+                    const next = { ...mount };
+                    if (event.target.checked) next.preferred = true;
+                    else delete next.preferred;
+                    update(next);
+                }} />
             {t("Preferred link", "全站首选入口")}
         </Label>;
     }
 
     function zoneOptions() {
-        return zones.map(zone => <option key={zone.key} value={zone.key}>{zone.name} · {zone.pathPattern}</option>);
+        return zones.map(zone => <option key={zone.key} value={zone.key}>
+            {zone.name} · {zone.pathPattern}{zone.portalVisibility === "mapped-only" ? " · mapped-only" : ""}
+        </option>);
     }
 
     return <div className="space-y-6">
@@ -221,9 +273,26 @@ export function PortalDomainsManager({ canWrite, zh, canRegisterIdentity }: {
                             value={mount.targetPrefix ?? ""} disabled={mount.preservePath}
                             onChange={event => update({ ...mount, targetPrefix: event.target.value || undefined })} />
                         <Label className="flex gap-2"><input type="checkbox" checked={Boolean(mount.preservePath)}
-                            onChange={event => update({ ...mount, preservePath: event.target.checked, targetPrefix: undefined })} />{t("Keep original path", "沿用原路径")}</Label>
+                            onChange={event => {
+                                const next = { ...mount, preservePath: event.target.checked };
+                                delete next.exact;
+                                delete next.targetPrefix;
+                                update(next);
+                            }} />{t("Keep original path", "沿用原路径")}</Label>
+                        <Label className="flex gap-2"><input type="checkbox" checked={Boolean(mount.exact)}
+                            onChange={event => {
+                                const next = { ...mount, preservePath: false, companion: false };
+                                if (event.target.checked) next.exact = true;
+                                else delete next.exact;
+                                delete next.preferred;
+                                update(next);
+                            }} />{t("Exact path", "精确路径")}</Label>
                         {mount.kind === "asset" && <Label className="flex gap-2"><input type="checkbox" checked={Boolean(mount.companion)}
-                            onChange={event => update({ ...mount, companion: event.target.checked })} />{t("Companion assets", "页面伴生资源")}</Label>}
+                            onChange={event => {
+                                const next = { ...mount, companion: event.target.checked };
+                                delete next.exact;
+                                update(next);
+                            }} />{t("Companion assets", "页面伴生资源")}</Label>}
                         <Label className="flex gap-2"><input type="checkbox" checked={mount.enabled !== false}
                             onChange={event => update({ ...mount, enabled: event.target.checked, preferred: false })} />{t("Enabled", "启用")}</Label>
                         {preference(mount, update)}
@@ -246,9 +315,16 @@ export function PortalDomainsManager({ canWrite, zh, canRegisterIdentity }: {
                         ...draft, capabilities: event.target.checked ? [...draft.capabilities, key] : draft.capabilities.filter(item => item !== key),
                     })} />{t(english, chinese)}</Label>)
                 }
+                <Label className="flex gap-2"><input type="checkbox" checked={draft.sharedSiteAssets !== false}
+                    onChange={event => {
+                        const next = { ...draft };
+                        if (event.target.checked) delete next.sharedSiteAssets;
+                        else next.sharedSiteAssets = false;
+                        setDraft(next);
+                    }} />{t("Share default brand assets", "复用默认站点品牌图标")}</Label>
             </fieldset>
             <details className="space-y-2">
-                <summary>{t("Aliases, protected paths and public reads", "跳转别名、回跳保护与公开读取")}</summary>
+                <summary>{t("Aliases, protected paths, public APIs and protocol delegations", "跳转别名、回跳保护、公开接口与协议委托")}</summary>
                 <Textarea aria-label={t("Advanced rules", "高级规则")} className="font-mono" value={options} onChange={event => setOptions(event.target.value)} rows={6} />
             </details>
             <div className="flex flex-wrap gap-2">
@@ -266,7 +342,7 @@ export function PortalDomainsManager({ canWrite, zh, canRegisterIdentity }: {
         </section>}
         {canWrite && canRegisterIdentity && history[0]?.version === version && history[0].configuration.origin === draft.origin &&
             history[0].configuration.enabled && draft.origin.startsWith("https://") &&
-            JSON.stringify(history[0].configuration) === JSON.stringify(draft) && settingsFor(draft) === options &&
+            sameConfiguration(history[0].configuration, draft) && settingsFor(draft) === options &&
             <IdentityRegistration key={draft.origin + version} published={history[0]} zh={zh} busy={busy}
                 onRegister={identity => void run(() => publish("/identity", { origin: draft.origin, expectedVersion: version, identity }))} />}
         {history.length > 0 && <section className="space-y-2">

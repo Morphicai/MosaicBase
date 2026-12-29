@@ -18,6 +18,7 @@ export type ServiceEntry = {
     entryType?: "none" | "embed" | "zone";
     embedUrl?: string;
     pathPattern?: string;
+    portalVisibility?: "primary" | "mapped-only";
     parentKey?: string;
     menuTitle?: string;
     menuTitleReference?: MetadataReference | MetadataTextValue | null;

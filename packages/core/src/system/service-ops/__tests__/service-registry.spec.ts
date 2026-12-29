@@ -229,12 +229,97 @@ describe("ServiceRegistryService zone 校验", () => {
                 pathPattern: "/blog/*",
                 enabled: false,
             },
+            {
+                key: "z3",
+                sortOrder: 2,
+                name: "Z3",
+                baseUrl: "http://z3",
+                entryType: "zone",
+                pathPattern: "/standalone/*",
+                portalVisibility: "mapped-only",
+            },
             { key: "e1", sortOrder: 2, name: "E1", baseUrl: "http://e1", entryType: "embed", embedUrl: "http://e1" },
         ];
         const out = await svc(mkRepo(mixed)).listZoneRoutes();
         expect(out).toEqual([{ key: "z1", pathPattern: "/activity/*", menuTitle: null, sortOrder: 0 }]);
     });
 
+    it("excludes mapped-only zones from primary matchZonePage while keeping portalZone and portalDirectory().zones resolvable", async () => {
+        const repo = mkRepo([
+            {
+                key: "primary-app",
+                id: 1,
+                sortOrder: 0,
+                name: "Primary App",
+                baseUrl: "http://primary:3000",
+                enabled: true,
+                entryType: "zone",
+                pathPattern: "/blog/*",
+                portalVisibility: "primary",
+            },
+            {
+                key: "subdomain-app",
+                id: 2,
+                sortOrder: 1,
+                name: "Subdomain App",
+                scope: "subapp",
+                baseUrl: "http://sub:3000",
+                enabled: true,
+                entryType: "zone",
+                pathPattern: "/subapp/*",
+                portalVisibility: "mapped-only",
+                gatewayTargets: {
+                    page: { serviceKey: "subdomain-app", basePath: "" },
+                    publicApi: { serviceKey: "subdomain-app", basePath: "/api" },
+                },
+            },
+        ]);
+        const service = svc(repo);
+        expect(await service.matchZonePage("/blog/post")).toMatchObject({ key: "primary-app" });
+        expect(await service.matchZonePage("/subapp/hello")).toBeNull();
+        expect(await service.resolveGatewayTarget("subapp", "page")).toBeNull();
+        expect(await service.hasGatewayScope("subapp", "page")).toBe(false);
+        expect(await service.resolveGatewayTarget("subapp", "publicApi")).toMatchObject({
+            serviceKey: "subdomain-app",
+            basePath: "/api",
+        });
+        expect(await service.hasGatewayScope("subapp", "publicApi")).toBe(true);
+        expect(await service.portalZone("subdomain-app")).toMatchObject({
+            row: expect.objectContaining({ key: "subdomain-app", portalVisibility: "mapped-only" }),
+        });
+        const directory = await service.portalDirectory();
+        expect(directory.entries.map((entry) => entry.key)).toEqual(["primary-app"]);
+        expect(directory.zones.has("subdomain-app")).toBe(true);
+    });
+
+    it("validates portalVisibility and resets it to primary when switching away from zone", async () => {
+        const repo = mkRepo([]);
+        const service = svc(repo);
+        await expect(
+            service.upsert(
+                "bad-vis",
+                { name: "Bad", baseUrl: "http://bad:3000", entryType: "zone", pathPattern: "/bad/*", portalVisibility: "hidden" as any },
+                "u",
+                { expectedRevision: 0 },
+            ),
+        ).rejects.toThrow(/portalVisibility/);
+
+        const created = await service.upsert(
+            "sub-only",
+            { name: "Sub Only", baseUrl: "http://sub:3000", entryType: "zone", pathPattern: "/sub-only/*", portalVisibility: "mapped-only" },
+            "u",
+            { expectedRevision: 0 },
+        );
+        expect(await service.getByKey("sub-only")).toMatchObject({ portalVisibility: "mapped-only" });
+
+        await service.upsert(
+            "sub-only",
+            { name: "Sub Only", baseUrl: "http://sub:3000", entryType: "none" },
+            "u",
+            { expectedServiceId: created.id, expectedRevision: created.configurationRevision },
+        );
+        expect((await service.getRawByKey("sub-only"))?.portalVisibility).toBe("primary");
+    });
     it("keeps a managed entry's menu override separate from its registered route", async () => {
         const repo = mkRepo([{ key: "z1", id: 1, configurationRevision: 1, name: "Z1", baseUrl: "http://z1",
             enabled: true, entryType: "zone", pathPattern: "/activity/*", menuTitle: "Declared", declarationOwnerId: 2 }]);

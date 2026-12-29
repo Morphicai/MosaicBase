@@ -78,6 +78,10 @@ export class ServiceRegistryEntity {
     @Column({ name: "path_pattern", length: 200, nullable: true })
     pathPattern: string | null;
 
+    /** zone 的主域可见性: primary=参与主域分发与导航; mapped-only=仅允许由已批准映射域挂载 */
+    @Column({ name: "portal_visibility", type: "varchar", length: 16, default: "primary" })
+    portalVisibility: "primary" | "mapped-only";
+
     /**
      * 已废弃的迁移列。历史数据保留以便回滚审计，但运行时不再读取或写入；
      * Gateway 的唯一路由事实源是 scope + gateway_targets。

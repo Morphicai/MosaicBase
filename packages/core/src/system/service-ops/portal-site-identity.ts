@@ -94,6 +94,20 @@ export function allowedSiteApi(api: SiteApi, method: string, path: string) {
     });
 }
 
+/** Matches trailing-slash, HEAD-on-GET, or non-strict param variants of an approved site API operation so they never fall through to anonymous publicApis. */
+export function matchesSiteApiRoute(api: SiteApi, method: string, path: string) {
+    const normalized = path.length > 1 && path.endsWith("/") ? path.slice(0, -1) : path;
+    const segments = normalized.split("/");
+    if (segments[1] !== "api" || segments[2] !== api.scope) return false;
+    const parts = segments.slice(3);
+    const effectiveMethod = method === "HEAD" ? "GET" : method;
+    return api.allow.some(item => {
+        const [verb, pattern] = item.split(" ");
+        const expected = pattern.slice(1).split("/");
+        return effectiveMethod === verb && parts.length === expected.length && expected.every((part, index) =>
+            part === ":appKey" ? parts[index] === api.appKey : part.startsWith(":") ? Boolean(parts[index]) : part === parts[index]);
+    });
+}
 export interface SiteIdentityRegistration {
     api?: SiteApi;
     applicationKey: string;
@@ -138,7 +152,7 @@ export async function inspectSiteIdentity(
         // A new script source on the same origin changes the browser trust boundary.
         // A preferred flag or a public prefix change alone does not.
         sources.push(JSON.stringify([mount.kind, mount.zoneKey, zone.contract, source, target,
-            mount.targetPrefix ?? mount.path, !!mount.companion]));
+            mount.targetPrefix ?? mount.path, !!mount.companion, ...(mount.exact ? [true] : [])]));
     }
     const records = manager.getRepository(ServiceRegistryEntity);
     let boundApi: SiteApi | undefined;
@@ -151,10 +165,26 @@ export async function inspectSiteIdentity(
         if (!source || !target) return null;
         sources.push(JSON.stringify(["publicApi", path, source, target, route.basePath]));
     }
+    for (const rule of config.publicApis ?? []) {
+        const route = await registry.resolveGatewayTarget(rule.scope, "publicApi", manager);
+        if (!route) return null;
+        const source = trusted(await records.findOne({ where: { scope: rule.scope } }));
+        const target = trusted(await registry.getRawByKey(route.serviceKey, manager));
+        if (!source || !target) return null;
+        sources.push(JSON.stringify(["publicApiRule", rule.scope, rule.path, rule.methods, source, target, route.basePath]));
+    }
+    for (const delegation of config.protocolDelegations ?? []) {
+        const zone = zones.get(delegation.zoneKey);
+        if (!zone || zone.contract !== delegation.contract) return null;
+        const source = trusted(zone.row), target = trusted(zone.target);
+        if (!source || !target) return null;
+        sources.push(JSON.stringify(["protocolDelegation", delegation.method, delegation.path, delegation.zoneKey,
+            delegation.targetPath, zone.contract, source, target]));
+    }
     if (identity.api) {
         const api = siteApi(identity.api);
         if (!api) return null;
-        const entries = mounts.filter(m => m.kind === "page" && m.zoneKey === api.zoneKey && (!api.prefix || m.path === api.prefix));
+        const entries = mounts.filter(m => m.kind === "page" && !m.exact && m.zoneKey === api.zoneKey && (!api.prefix || m.path === api.prefix));
         if (entries.length !== 1) return null;
         // Normalize field order before hashing, including when the sole mount was inferred.
         boundApi = siteApi({ ...api, prefix: entries[0].path })!;
@@ -166,10 +196,17 @@ export async function inspectSiteIdentity(
         if (!owner || !source || !service.grants?.includes("auth:introspect")) return null;
         sources.push(JSON.stringify([boundApi, owner, source, target.basePath]));
     }
+    const extraBinding: unknown[] = [];
+    if (config.sharedSiteAssets === false) extraBinding.push(["sharedSiteAssets", false]);
+    if (config.publicApis?.length) extraBinding.push(["publicApis", [...config.publicApis].sort((a, b) =>
+        a.scope.localeCompare(b.scope) || a.path.localeCompare(b.path))]);
+    if (config.protocolDelegations?.length) extraBinding.push(["protocolDelegations", [...config.protocolDelegations].sort((a, b) =>
+        a.path.localeCompare(b.path) || a.method.localeCompare(b.method))]);
     const binding = createHash("sha256").update(JSON.stringify([
         config.origin, application.applicationId, realm.realmId, domain.identityDomainId,
         application.updatedAt, realm.updatedAt, domain.updatedAt, process.env.MOSAIC_SITE_URL ?? "",
         applicationKey, realmKey, sources.sort(), [...config.capabilities].sort(), [...config.publicReads].sort(),
+        ...extraBinding,
     ])).digest("hex");
     return { applicationKey, realmKey, ...(boundApi && { api: boundApi }), binding, redirectUri: config.origin + "/auth/site/callback" };
 }

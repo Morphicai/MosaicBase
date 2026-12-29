@@ -2,7 +2,7 @@
 
 ## Context
 
-`PortalDomainMappings` (`op_sys_portal_domain_revision`) is the canonical multi-domain control plane on `main`. Legacy branches introduced competing multi-domain abstractions (`portal_site_key` and `MOSAIC_MCP_ZONE_UPSTREAMS`) to cover anonymous public caching, controlled OIDC identity handoff, and subdomain-only apps. Converging on `PortalDomainMappings` eliminates dual routing truth while closing the concrete security gaps before Phase-2 production cutover.
+`PortalDomainMappings` (`op_sys_portal_domain_revision`) is the canonical multi-domain control plane on `main`. Converging anonymous public caching, controlled OIDC identity handoff, subdomain-only apps, controlled mapped-domain `publicApis`, and narrow protocol delegations onto `PortalDomainMappings` eliminates competing host-scope layers and keeps a single auditable routing source of truth.
 
 ## Decisions
 
@@ -41,11 +41,24 @@
   6. Upstream `Cache-Control` passes a quote-aware RFC 9111 parser containing a valueless `public` directive and no `private` or `no-store` directive.
 - When all conditions hold, both Core Gateway (including `mapped.kind === "core"` via `writeHead`) and `@mosaic-base/portal` preserve public cache headers and ensure `Vary` contains `Host` (plus `Accept-Language` whenever locale negotiation is enabled on that route, preserving `*` if present). Otherwise, Core and Portal force `Cache-Control: private, no-store` and strip `CDN-Cache-Control`, `Surrogate-Control`, `Fastly-Cache-Control`, and `*-CDN-Cache-Control` headers.
 
-### 5. Phase-2 Roadmap (Deferred until Cutover)
-- **2.1 Static path & visibility extensions**: Allow safe `.` / `_` static path segments, explicit `sharedSiteAssets` override rules, and mapped-only zone registration visibility.
-- **2.2 Controlled mapped `publicApi` rules**: Evaluate declarative method/path rules for mapped domains without relaxing `publicReads` or `siteIdentity` isolation.
-- **2.3 Reserved protocol delegation**: Allow approved mapped domains to delegate selected reserved protocol paths (e.g. `GET /oauth/consent`) without weakening shell-reserved route guards.
-- **2.4 Environment cutover**: Migrate Dev/production multi-domain routing off temporary hot-patches (`MOSAIC_MCP_ZONE_UPSTREAMS` / custom core container) onto converged `PortalDomainMappings` revisions.
+### 5. Static Path Segments, `sharedSiteAssets` Override, and `mapped-only` Visibility
+- **Static segments**: `parseRoutePattern` accepts lowercase static segments containing `.` / `_` (max 64 chars, at least one `[a-z0-9]`, forbidding leading `.`, trailing `.`, and `..`) while `assetCompanionOf` only synthesizes `-static` companions for plain namespace slugs (`/^[a-z][a-z0-9-]{0,49}$/`). Shell-reserved prefixes (`/_mosaic`, `/socket.io`, `/.well-known/*`) remain blocked by `matchShellReservedRoute`.
+- **Exact mounts & `sharedSiteAssets`**: `PortalMount` adds optional `exact?: boolean` (exact path `pattern` without `/*`, disallowed on `defaultApp`, `preferred`, `preservePath`, `companion`, and prefix alias targets). `PortalDomainConfiguration` adds optional `sharedSiteAssets?: boolean` (default `true`): explicit mounts always take precedence over `sharedSiteAssets`, and setting `sharedSiteAssets: false` disables default-site brand asset hijacking for the host while keeping `"site"` APIs usable.
+- **`mapped-only` zones**: `ServiceRegistryEntity` adds `portal_visibility` (`"primary" | "mapped-only"`, default `"primary"`, 3-dialect migration `ServiceRegistryPortalVisibility1798800000000`). `zoneRoutes()` and `matchZonePage()` exclude `"mapped-only"` zones so they never enter `/api/public/zone-routes`, primary Gateway dispatch, primary navigation, primary aliases, or `preferred` mounts, while `portalZone()` and `portalDirectory().zones` continue resolving them for explicitly approved mapped-domain mounts.
+
+### 6. Controlled Mapped-Domain `publicApis`
+- `PortalDomainConfiguration` supports optional `publicApis: [{ scope, path, methods }]` validated fail-closed:
+  - `scope` must pass single-source `isGatewayScope` (blocking all platform/reserved scopes) and resolve to an enabled `publicApi` gateway target when the domain is enabled.
+  - `path` uses a strict API pattern parser supporting static segments, `:param`, and trailing `*`, rejecting duplicates by `(scope, shape)` and rejecting unknown object properties.
+  - `methods` must be a non-empty subset of `GET`, `HEAD`, `POST`, `PUT`, `PATCH`, `DELETE`.
+- Runtime dispatch keeps `SiteLoginService.authorizeApi` first so `publicApis` can never bypass protected `identity.api` operations. Matched `publicApis` routes cross-check `route.scope === choice.scope` in `GatewayService.resolvePortal` and remain strictly anonymous (`anonymous: true`, `allowLocaleCookie: false`, `allowUpgrade: false`, `publicCache: false`, stripping credentials/cookies/upstream `Set-Cookie`, forcing `Cache-Control: private, no-store`).
+- `inspectSiteIdentity` verifies every `publicApis` rule resolves to a first-party enabled owner & target and binds them into `identity.binding`.
+
+### 7. Narrow Reserved Protocol Delegation
+- `PortalDomainConfiguration` supports optional `protocolDelegations`, restricted to a hardcoded platform allowlist (`[{ method: "GET", path: "/oauth/consent" }]`; `"GET"` also accepts `"HEAD"`), contract-bound (`contract = zone.contract`) to an enabled page zone.
+- `targetPath` defaults to `<zoneStaticPrefix>/oauth/consent` (or `/oauth/consent` for `/*` zones) and optional overrides must be non-reserved static paths matching `zone.pattern`.
+- Delegated responses bypass `sites.page` renewals, remain anonymous and uncached (`Cache-Control: private, no-store`, `allowUpgrade: false`), strip upstream `Set-Cookie`, and restrict same-origin `Location` redirects to live page mounts of the same `(zoneKey, contract)` on the mapped host (external `https://` redirects pass; reserved/cross-zone redirects return `502`).
+- Primary-domain `/oauth/*` handling and all non-allowlisted reserved paths remain untouched and fail closed (`404` on mapped hosts). `inspectSiteIdentity` verifies first-party trust and binds `protocolDelegations` into `identity.binding`.
 
 ## Risks / Trade-offs
 
