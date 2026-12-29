@@ -33,6 +33,14 @@ approve the requested `auth:introspect` and `shell-config:read` grants.
 Approve `mosaic-notes:notes:read` and `mosaic-notes:notes:write` separately for
 the operators who use the embedded admin page.
 
+To activate the ESMApp workspace, register Notes through a deployment target
+that verifies the running release. In **Services**, a super administrator
+can approve its admin entry for same-origin execution for that release.
+Approve each new deployment separately. The standard approved entry supports
+iframe, including explicit recovery during release review. Notes stores
+content-addressed assets alongside its database so older open tabs can read
+the files referenced by their release during an update or rollback.
+
 The public entry is `/notes`, with `/api/notes/notes` for published data.
 The private UI and API use `/notes/mine` and `/api/notes/mine`. Open the
 approved administration entry from the Admin navigation. Portal caches route

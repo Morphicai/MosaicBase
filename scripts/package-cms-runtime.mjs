@@ -67,6 +67,7 @@ export function packageRuntime(root, appDirectory, destination, { externals } = 
                 "public",
                 "next.config.ts",
                 "server.mjs", "store.mjs", "views.mjs", "runtime.mjs", "assets.mjs",
+                "admin-workspace.mjs", "admin-editor.mjs",
             ])
                 if (existsSync(join(packagePath, item)) && !(pkg.name === '@mosaic-base/portal' && ['.next', 'public', 'next.config.ts'].includes(item)))
                     cpSync(join(packagePath, item), join(output, item), {
