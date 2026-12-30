@@ -70,7 +70,7 @@ export class ServiceRegistryEntity {
     @Column({ name: "menu_icon", length: 50, nullable: true })
     menuIcon: string | null;
 
-    @Column({ name: "perm_code", length: 50, nullable: true })
+    @Column({ name: "perm_code", length: 255, nullable: true })
     permCode: string | null;
 
     /** 顶层应用入口可由多个内部模块权限任一命中；permCode 保留兼容单入口服务。 */

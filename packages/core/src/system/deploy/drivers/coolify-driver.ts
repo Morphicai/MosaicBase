@@ -236,6 +236,7 @@ export class CoolifyApiDriver implements DeploySupplierDriver {
         }
         const res = await this.call(target, "PATCH", `/api/v1/applications/${encodeURIComponent(handle.supplierAppId)}`, {
             domains: domains.join(","),
+            ...this.healthCheckFields(input),
         });
         this.assertOk(res, "UPDATE_CONFIG_FAILED");
 
@@ -309,10 +310,7 @@ export class CoolifyApiDriver implements DeploySupplierDriver {
             autogenerate_domain: false,
             instant_deploy: false,
         };
-        if (input.healthCheckPath) {
-            base.health_check_enabled = true;
-            base.health_check_path = input.healthCheckPath;
-        }
+        Object.assign(base, this.healthCheckFields(input));
 
         const source = input.source;
         let path: string;
@@ -345,6 +343,16 @@ export class CoolifyApiDriver implements DeploySupplierDriver {
         }
         this.assertOk(res, "CREATE_APP_FAILED");
         throw new Error("CREATE_APP_FAILED");
+    }
+
+    private healthCheckFields(input: DeployInput): Record<string, unknown> {
+        if (!input.healthCheckPath) return {};
+        return {
+            health_check_enabled: true,
+            health_check_path: input.healthCheckPath,
+            health_check_host: "127.0.0.1",
+            ...(input.port !== undefined ? { health_check_port: String(input.port) } : {}),
+        };
     }
 
     private async registerDeployKey(target: SupplierTargetConfig, source: Extract<DeploySourceType, { type: "git-deploykey" }>, input: DeployInput): Promise<string> {

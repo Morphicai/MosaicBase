@@ -336,4 +336,43 @@ describe("CoolifyApiDriver", () => {
         };
         await expect(new CoolifyApiDriver(empty).deploy(TARGET, handle, input)).rejects.toThrow("DEPLOY_REF_MISSING");
     });
+
+    it("healthcheck: 声明 healthCheckPath 时在创建与更新中固定 IPv4 回环 host 与端口", async () => {
+        const requests: SupplierHttpRequest[] = [];
+        const inner = fakeCoolifyApi();
+        const driver = new CoolifyApiDriver(async (baseUrl, req) => {
+            requests.push(req);
+            return inner(baseUrl, req);
+        });
+        const withHealth: DeployInput = {
+            ...brokenInput(),
+            appName: "alpine-health-app",
+            port: 8186,
+            healthCheckPath: "/health",
+        };
+        const handle = await driver.ensureApp(TARGET, withHealth);
+        await driver.updateConfig(TARGET, handle, withHealth);
+        const createWithHealth = requests.find((req) => req.method === "POST" && req.path === "/api/v1/applications/public");
+        const patchWithHealth = requests.find((req) => req.method === "PATCH" && req.path === `/api/v1/applications/${handle.supplierAppId}`);
+        const expected = {
+            health_check_enabled: true,
+            health_check_path: "/health",
+            health_check_host: "127.0.0.1",
+            health_check_port: "8186",
+        };
+        expect(createWithHealth?.body).toMatchObject(expected);
+        expect(patchWithHealth?.body).toMatchObject(expected);
+
+        requests.length = 0;
+        const withoutHealth = brokenInput();
+        const handleWithout = await driver.ensureApp(TARGET, withoutHealth);
+        await driver.updateConfig(TARGET, handleWithout, withoutHealth);
+        const createWithout = requests.find((req) => req.method === "POST" && req.path === "/api/v1/applications/public");
+        const patchWithout = requests.find((req) => req.method === "PATCH" && req.path === `/api/v1/applications/${handleWithout.supplierAppId}`);
+        for (const payload of [createWithout?.body as Record<string, unknown>, patchWithout?.body as Record<string, unknown>]) {
+            expect(payload).not.toHaveProperty("health_check_enabled");
+            expect(payload).not.toHaveProperty("health_check_host");
+            expect(payload).not.toHaveProperty("health_check_port");
+        }
+    });
 });
