@@ -18,8 +18,8 @@
 
 - [x] 3.1 升级导航契约 major，保留本阶段 MF 名。统一 MosaicLink、普通 JS 和 SSR，验证真实 href、右键新开和 Node 不跳转。
 - [x] 3.2 在 Admin 与 MCP 统一保存稳定入口及后缀，演练旧菜单转换。验证未绑定字面链接、失效项保留、非法复制、修订冲突和空菜单。
-- [ ] 3.3 迁移共享 Header、Footer、默认站、Blog、Shop、Notes 及示例调用。验证 Logo、应用内根、独立域与嵌套挂载，普通 HTML 和回调不被改写。
-- [ ] 3.4 验证新旧文档并存和导航独立回滚。在共享 Dev 记录首选入口、跨域登录及购物深链结果，按实际切换更新导航指南。
+- [x] 3.3 迁移共享 Header、Footer、默认站、Blog、Shop、Notes 及示例调用。验证 Logo、应用内根、独立域与嵌套挂载，普通 HTML 和回调不被改写。
+- [x] 3.4 验证新旧文档并存和导航独立回滚。在共享 Dev 记录首选入口、跨域登录及购物深链结果，按实际切换更新导航指南。
 
 ## 4. 单独迁移官方 MF
 
@@ -40,3 +40,11 @@
 - 本地已验证页面审批和隐藏路径、API-only 声明、主域与映射域挂载、具名深链归属、菜单修订和 Commerce 开通恢复。
 - 浏览器隔离环境已验证 Shop、Checkout 随文档固定 Browser 投影。切换 Shell 导航契约后，旧文档仍可读取订单链接。回滚后，新文档固定的投影仍可用。投影缺失时由用户刷新，恢复期间创建订单、确认和支付调用均为零。
 - 共享 Dev 发布前导出菜单内容及 revision，记录当前 Shell 发行和 Commerce 静态资源。实际验收包含 Header 和 Footer 的主站链接、首选多域、登录恢复和订单深链。独立回滚时保持过渡版 Core。若需要切换 Order 镜像，先确认旧文档引用的 hashed assets 仍可访问。
+
+### 2026-12-30 共享 Dev 导航发布
+
+- `f0e8974f` 的 Core、Portal、Admin、Default Site、Blog 和 Order 服务已更新并通过健康检查。发布前在部署宿主保存并校验平台库、Commerce 库和菜单备份，当时菜单为 revision 3。首次失败由 macOS 打包引入的 `._*` 文件触发 MF 制品校验，已回滚。清理制品后先在无网络容器验证官方 MF 导入，再重新发布成功。
+- 新 Shop 文档固定使用 registry revision 11 的导航 major 2。发布前挂起的旧 Shop 页面在新镜像上仍能加载原静态文件，通过无参数投影使用 major 1，订单链接可用。
+- 浏览器验证了主站菜单直达 Shop 首选子域、真实链接新开标签、Shop 的 Header 与 Footer 返回主站、Shop `/orders` 和 Blog 文章深链。匿名 Shop 发起登录时携带 `/orders` 并进入主站认证。沿用已通过的真实买家登录回跳验收，本轮未重复支付、退款或填入账号。 [跨域登录既有验收](../archive/2026-12-27-implement-portal-site-navigation/tasks.md#shop-子站首次支付)
+- 共享 Dev 继续使用原来的菜单 revision 3 和既有 Page Zone 绑定。具名入口写入、主域与子域归属和失效保护采用本地数据库集成证据。官方 Blog、Commerce 的 V2 入口迁移按 Phase 5 追踪。
+- 已在保持 Core 版本的条件下单独回滚 Shell。主站和 Shop 均回到 revision 12 / major 1，主站、Blog 和 Shop 订单页可访问。随后恢复为 revision 13 / major 2。SSR 重启期间短暂返回 502，探活恢复后再继续验证。

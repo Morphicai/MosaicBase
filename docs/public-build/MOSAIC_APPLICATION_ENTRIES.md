@@ -1,6 +1,6 @@
 # Mosaic 应用入口与导航
 
-本文描述应用入口和导航 major 2 的契约。共享 Dev 切换验收完成前，根据部署选中的 major 使用对应的 SDK 写法。导航升级期间能力名为 `platform.navigation`。官方 MF 改名单独发布。 [SDK 导航接口](../SDK.md#unified-page-navigation) · [MF 注册表](../MF_REGISTRY.md)
+本文描述应用入口和导航 major 2 的契约。共享 Dev 已启用导航 major 2。开发者按目标环境选中的 major 使用对应的 SDK 写法。导航升级期间能力名为 `platform.navigation`。官方 MF 改名单独发布。 [SDK 导航接口](../SDK.md#unified-page-navigation) · [MF 注册表](../MF_REGISTRY.md)
 
 应用只表达要去的页面。管理员决定入口在哪里公开，基座负责把目标解析为真实地址。一个服务可以提供多个页面入口，每个页面入口保留稳定的逻辑路径。只提供 API 的应用无需申请页面。
 
