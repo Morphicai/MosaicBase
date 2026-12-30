@@ -85,3 +85,10 @@
 - 已发布的无身份域随目录事务更新挂载。独立域下验证列表、文章深链、canonical、显式资源和隐藏路径公网拒绝。主站 `/blog` 被另一应用占用后，主站继续返回该应用，官方 Blog 仍在独立域提供内容，冲突时拒绝恢复旧公开路径。释放冲突后重新批准主站路径成功。
 - 隔离 HTTPS 浏览器中，已登记域从主站认证返回原文章、查询和锚点，会话与账号菜单正常。未登记域可阅读和切换语言，页头没有登录入口。已有身份的域拒绝目录改绑并保留原页面与会话，管理员可按 Blog 指南重新审批身份。
 - 验收命令为 `MOSAIC_ADMIN_ARTIFACT=.next MOSAIC_EDGE_CHANNEL=1 node scripts/content-blog-acceptance.mjs` 和 `MOSAIC_SITE_LOGIN_BLOG=true node scripts/site-login-acceptance.mjs`。结果取自隔离环境。
+
+### Phase 5.1 Blog V2 共享 Dev 复验
+
+- `29a01b83` 已推送并用于构建共享 Dev 的 Core、Portal、默认站与 Blog。更新前校验了平台库备份和 Blog 目录、域配置及菜单快照。候选沿用上一版静态资源与 MF 制品。
+- Core 通过 V2 声明完成就地审批。服务、页面和资源仍为 ID 6、8、7。主站保留 `/blog`，子域仍为首选，域配置 revision 由 12 升至 13。既有挂载、别名和菜单 revision 4 通过回读。MF 保持 `mosaic` revision 16，导航使用 major 2。
+- Edge 实测主站菜单直达 Blog 子域、列表进入已发布文章、同页切换中文。HTTP 复验主站文章、子域文章、旧 `/blog/:id` 地址跳转、canonical、旧哈希资源及 sitemap。管理后台健康与 Shop、收银台测试来源域订单页探活通过。共享 Blog 域未登记站点身份，HTTPS 登录回跳采用上一轮隔离环境证据。
+- 暖机探活通过后，运维脚本的 PostgreSQL 元数据初始化曾触发回退。第二次回退时旧 Core、Portal 镜像标签已不可用，两者继续运行健康的候选版本。后续先校验快照，再继续更新。继承镜像的旧应用声明 schema 已补齐，并通过离线解析实际 V2 声明后才做审批。
