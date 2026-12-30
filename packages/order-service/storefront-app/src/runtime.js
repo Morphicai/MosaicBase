@@ -52,7 +52,7 @@ export async function readStorefrontChrome(locale) {
   ]);
   const links = items => (items || []).filter(item => safeLink(item.href));
   const nav = links(Array.isArray(navigation) ? navigation : navigation?.items);
-  const homeHref = safeLink(navigation?.homeHref) ? navigation.homeHref : "/";
+  const homeHref = safeLink(navigation?.homeHref) ? navigation.homeHref : null;
   return { site, menu: menu && links(menu), nav, homeHref, copy: resolvePublicSiteCopy(locale, dictionary) };
 }
 

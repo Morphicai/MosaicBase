@@ -181,6 +181,7 @@ export function createNavigationV2(read: ReadLinks, mount?: MosaicPageMount, ass
   };
 }
 
+/** Resolve addresses through Core in a host without a navigation MF. Browser jumps use the MF SDK. */
 export function createPublicNavigationV2(apiBase = '/api', mount?: MosaicPageMount) {
   return createNavigationV2(readPublicLinks(apiBase), mount);
 }

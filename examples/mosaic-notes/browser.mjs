@@ -2,7 +2,7 @@ import { createModuleLoader, startShell } from "@mosaic-base/shell/bootstrap";
 import { createPublicNavigationV2 } from "@mosaic-base/shell/navigation";
 
 const config = JSON.parse(document.getElementById("notes-bootstrap").textContent);
-const { scope, locale, realmKey, bootstrap, detailId, navigation = { mine: `/${scope}/mine` } } = config;
+const { scope, locale, realmKey, bootstrap, detailId, siteLogin = false, navigation = {} } = config;
 const noteHref = href => href ? href + "?locale=" + locale : null;
 const mineHref = noteHref(navigation.mine);
 const pageNavigation = createPublicNavigationV2("/api", navigation.mount);
@@ -20,6 +20,8 @@ preferences(); window.addEventListener("storage", preferences);
 function controls() { for (const el of [...$("editor").elements, ...$("records").querySelectorAll("button")]) el.disabled = busy || !notes; }
 function failure(message) { $("error").hidden = false; $("error").textContent = message; }
 function pending() {
+    const signIn = $("site-signin");
+    if (signIn) { signIn.hidden = true; signIn.disabled = false; signIn.onclick = null; }
     generation++; notes = null; auth = null;
     $("private").hidden = true; $("records").replaceChildren(); controls(); $("status").textContent = text.pending;
 }
@@ -49,8 +51,7 @@ async function load(sdk, active) {
     const rows = detailId ? [await sdk.get(detailId)] : await sdk.list();
     if (!active()) return;
     const paths = rows.map(row => "/mine/" + encodeURIComponent(row.id));
-    const hrefs = navigation.mount ? await pageNavigation.hrefs(paths).catch(() => paths.map(() => null)) :
-        paths.map(path => `/${scope}${path}`);
+    const hrefs = await pageNavigation.hrefs(paths).catch(() => paths.map(() => null));
     if (!active()) return;
     render(rows, hrefs);
     if (editing === detailId && detailId && rows[0]) { $("title").value = rows[0].title; $("body").value = rows[0].body; }
@@ -78,7 +79,7 @@ async function connect() {
     await host?.dispose(); host = undefined; currentShell = undefined; pending(); $("retry").hidden = true;
     try {
         const module = await loader.load(bootstrap.modules[bootstrap.bindings["auth.client"]]);
-        host = module.createAuthShellHost({ realmKey,
+        host = module.createAuthShellHost({ realmKey, restoreSiteSession: siteLogin,
             start: subject => startShell({ bootstrap, loader, host: {
                 apiBaseUrl: new URL("/api", location.origin).href, subject,
                 ...(bootstrap.bindings["platform.storage"] ? { storageArea: localStorage } : {}),
@@ -89,7 +90,30 @@ async function connect() {
             onError: () => { pending(); failure(text.unavailable); $("retry").hidden = false; },
             onReady: (shell, client) => {
                 const state = client.getState();
-                if (state.status !== "authenticated") { pending(); $("editor").reset(); location.replace(`/auth?redirect=${encodeURIComponent(location.pathname + location.search)}`); return; }
+                if (state.status !== "authenticated") {
+                    pending(); $("editor").reset();
+                    if (siteLogin) {
+                        const signIn = $("site-signin");
+                        $("status").textContent = zh ? "登录后查看你的私有笔记。" : "Sign in to view your private notes.";
+                        signIn.hidden = false;
+                        signIn.onclick = async () => {
+                            const revision = generation;
+                            signIn.disabled = true;
+                            try {
+                                const address = await pageNavigation.href(detailId ? "/mine/" + detailId : "/mine");
+                                if (revision !== generation) return;
+                                const destination = address && new URL(address, location.origin);
+                                if (!destination || destination.origin !== location.origin) throw new Error("Notes entry unavailable");
+                                client.signInAtSite(destination.pathname + "?" + new URLSearchParams({ lang: locale }));
+                            } catch {
+                                if (revision === generation) { signIn.disabled = false; failure(text.unavailable); }
+                            }
+                        };
+                    } else {
+                        location.replace(`/auth?redirect=${encodeURIComponent(location.pathname + location.search)}`);
+                    }
+                    return;
+                }
                 if (shell === currentShell && notes) return;
                 if (shell !== currentShell) reset();
                 currentShell = shell; auth = client; const revision = ++generation;

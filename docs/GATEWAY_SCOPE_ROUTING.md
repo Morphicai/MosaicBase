@@ -1,10 +1,10 @@
 # Gateway scope routing
 
-A how-to for developers integrating a service with the Gateway. The architectural overview and the authoritative definitions of the routing model live in [ARCHITECTURE](../ARCHITECTURE.md) (Gateway routing contract, authentication and permission boundaries, service-to-service calls). Both documents describe the same scope/plane/target model; if they ever disagree, ARCHITECTURE wins.
+This guide covers Gateway integration for service developers. [ARCHITECTURE](../ARCHITECTURE.md#3-gateway-routing-contract) describes the routing contract, authentication boundaries and service-to-service calls.
 
 ## The one-line version
 
-A sub-application only writes its own controller routes. The platform assigns the application a `scope`, and the Gateway composes the paths users actually see:
+A sub-application writes its local routes. The Gateway uses an approved `scope` to route API requests.
 
 ```text
 local /list in the sub-application
@@ -14,13 +14,13 @@ local /list in the sub-application
        = /internal/order/list   (service-to-service API)
 ```
 
-Nothing registers `/list`, `/create` or any other individual business route in the admin console.
+For public pages, approve a Page Zone with a `pathPattern` such as `/marketing/*`. A domain can publish it at a different path or its own root. For example, `/marketing/invite` on the primary site and `/invite` on a mapped domain can both reach the same upstream page. The [entry guide](public-build/MOSAIC_APPLICATION_ENTRIES.md) shows how to approve a stable name and generate links to it.
 
 ## The four entries
 
 | Entry | Path | Who can call it | What the sub-application declares |
 | --- | --- | --- | --- |
-| Public Page | `/{scope}/*` | Public visitors and signed-in users | Page controller or Zone application |
+| Public Page | Approved primary path pattern or published domain mount. Legacy scope-only pages use `/{scope}/*`. | Public visitors and signed-in users | Page controller or Zone application |
 | Public API | `/api/{scope}/*` | Anonymous external callers or customer users | `@AllowAnonymous("external")` / `@ClientUserAuth()` |
 | Admin | `/admin/{scope}/*` | Admin users | `@Perm` / `@PermResource` |
 | Internal | `/internal/{scope}/*` | Business services and platform probes | `@ServiceAuth()` plus `@RequireGrant`, or an internal anonymous basic endpoint |
@@ -77,19 +77,15 @@ export class RewardController {
 
 ### 2. Expose an application manifest
 
-Serve `GET /.well-known/mosaic-manifest` at a fixed path. The manifest describes only the application name, version, health check, admin entries and permission catalog. It does not list full business routes, and it cannot report its own `scope`, target, trustLevel or grants. The platform pulls it and records version, fingerprint, failure status and history.
+Serve `GET /.well-known/mosaic-manifest` at the fixed discovery path. A V2 declaration describes proposed page, asset and API entries. The administrator approves their integration and permissions. The platform records the declaration version, fingerprint, failure status and history. See the [V2 declaration examples](../examples/application-declarations/README.md).
 
-### 3. Register scope and target on the platform
+### 3. Approve page entries and scope-based targets
 
-An administrator fills in the service governance form:
+In service governance, the administrator confirms the application's key and internal URL, approves entries and permissions, and sets trust level and grants. A V2 Page Zone can have a path pattern and approved name without an API scope. Its upstream target and `basePath` come from the approved entry. Use the domain mapping editor to configure additional public mounts.
 
-- service `key` and internal `baseUrl`;
-- the platform-assigned unique `scope`;
-- the target and optional `basePath` for each of `page` / `publicApi` / `admin` / `internal`;
-- enabled state, entry menu and entry permissions;
-- service trust level and minimal grants.
+For scope-based services, the administrator assigns the unique scope and the target with its optional `basePath` for each exposed plane.
 
-`gatewayTargets` are stored by the platform as versioned configuration. Every change increments the version and keeps the previous one; rollback goes through the protected Gateway rollback operation — never by editing JSON by hand.
+The platform versions `gatewayTargets` and keeps the previous configuration. Use the protected Gateway rollback operation to restore it. Published domain mappings have their own version and rollback.
 
 ## Authentication and security
 

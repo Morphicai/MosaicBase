@@ -3,16 +3,18 @@
 import { useRef, useState } from "react";
 import { ArrowDown, ArrowUp, Plus, Trash2 } from "lucide-react";
 import { parseSiteMenuItems, SITE_MENU_LIMIT, SITE_MENU_LINK_LIMIT, type SiteMenuItem } from "@mosaic-base/site-contract";
+import { rebasePortalPath } from "@mosaic-base/common/dist/utils/portal-origin";
+import { parseRoutePattern, routeStaticRoot } from "@mosaic-base/common/dist/utils/route-pattern";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { PublicTextInput } from "@/components/content-reference-field";
 
 type Row = SiteMenuItem & { id: number };
+export type SiteMenuPageEntry = { key: string; id: number; pathPattern: string; name?: string };
 
-export function SiteMenuEditor({ initial, revision, canWrite, locale, languages, entries, namedEntries = [] }: {
-    entries: { key: string; pathPattern: string }[];
-    namedEntries?: { key: string; id: number; name: string }[];
+export function SiteMenuEditor({ initial, revision, canWrite, locale, languages, pageEntries = [] }: {
+    pageEntries?: SiteMenuPageEntry[];
     initial: SiteMenuItem[];
     revision: number;
     canWrite: boolean;
@@ -96,33 +98,34 @@ export function SiteMenuEditor({ initial, revision, canWrite, locale, languages,
                     <div className="min-w-0 space-y-2">
                         <Label htmlFor={linkId}>{zh ? "链接" : "Link"}</Label>
                         <select aria-label={zh ? "链接目标" : "Link target"} className="w-full rounded-md border bg-background p-2 text-sm"
-                            value={row.entry ? "entry:" + row.entry.id : row.zoneKey ?? ""} disabled={disabled}
+                            value={row.entry ? "entry:" + row.entry.id : row.zoneKey ? "legacy" : ""} disabled={disabled}
                             onChange={event => {
                                 const target = event.currentTarget.value;
-                                if (target.startsWith("entry:")) {
-                                    const page = namedEntries.find(entry => String(entry.id) === target.slice(6));
-                                    if (page) patch(row.id, { zoneKey: undefined, entry: { zoneKey: page.key, id: page.id }, href: "/" });
+                                if (!target) {
+                                    patch(row.id, { zoneKey: undefined, entry: undefined, href: row.entry ? "" : row.href });
                                     return;
                                 }
-                                const zoneKey = target || undefined;
-                                const root = entries.find(entry => entry.key === zoneKey)?.pathPattern.replace(/\/\*$/, "");
-                                patch(row.id, { zoneKey, entry: undefined, href: root || (row.entry ? "" : row.href) });
+                                const page = pageEntries.find(entry => "entry:" + entry.id === target);
+                                if (!page) return;
+                                const pattern = row.zoneKey === page.key ? parseRoutePattern(page.pathPattern) : null;
+                                const suffix = pattern ? rebasePortalPath(row.href, routeStaticRoot(pattern), "/") : null;
+                                patch(row.id, { zoneKey: undefined, entry: { zoneKey: page.key, id: page.id }, href: suffix ?? "/" });
                             }}>
                             <option value="">{zh ? "原样打开" : "Literal URL"}</option>
-                            {row.zoneKey && (!entries.some(entry => entry.key === row.zoneKey) ||
-                                namedEntries.some(entry => entry.key === row.zoneKey)) &&
-                                <option value={row.zoneKey}>{row.zoneKey} · {zh ? "原有绑定" : "Existing binding"}</option>}
-                            {row.entry && !namedEntries.some(item => item.id === row.entry?.id) &&
-                                <option disabled value={"entry:" + row.entry.id}>{row.entry.zoneKey} · {zh ? "已停用" : "Unavailable"}</option>}
-                            {namedEntries.map(entry => <option key={entry.id} value={"entry:" + entry.id}>mosaic://{entry.name}</option>)}
-                            {entries.filter(entry => entry.pathPattern !== "/*" && !namedEntries.some(item => item.key === entry.key)).map(entry =>
-                                <option key={entry.key} value={entry.key}>{zh ? "全站入口" : "Preferred entry"} · {entry.pathPattern}</option>)}
+                            {row.zoneKey && <option disabled value="legacy">{row.zoneKey} · {zh ? "待核对" : "Review required"}</option>}
+                            {row.entry && !pageEntries.some(item => item.id === row.entry?.id) &&
+                                <option disabled value={"entry:" + row.entry.id}>{row.entry.zoneKey} · {zh ? "不可用" : "Unavailable"}</option>}
+                            {pageEntries.map(entry => <option key={entry.id} value={"entry:" + entry.id}>
+                                {entry.name ? "mosaic://" + entry.name : entry.key + " · " + entry.pathPattern}
+                            </option>)}
                         </select>
                         {row.entry && <p className="text-xs text-muted-foreground">
                             {zh ? "填写从应用根开始的路径，例如 /orders。" : "Enter an application-relative path, such as /orders."}
                         </p>}
-                        {row.zoneKey && <p className="text-xs text-muted-foreground">{zh ?
-                            "填写应用的逻辑路径。发布后按首选入口生成链接，仅映射域应用不会开放主站路径。" : "Enter the logical path. Preferred links do not expose mapped-only pages on the primary site."}</p>}
+                        {row.zoneKey && <p className="text-xs text-muted-foreground">
+                            {zh ? "旧绑定缺少入口 ID，暂不公开。核对原应用后重新选择入口并确认路径。" :
+                                "This binding has no entry ID and is hidden. Verify the original app, reselect its entry and check the path."}
+                        </p>}
                         <Input id={linkId} value={row.href} maxLength={SITE_MENU_LINK_LIMIT} placeholder="/marketing"
                             disabled={disabled} onChange={event => patch(row.id, { href: event.currentTarget.value })} />
                     </div>

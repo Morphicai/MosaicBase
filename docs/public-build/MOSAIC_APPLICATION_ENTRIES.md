@@ -6,7 +6,7 @@
 
 ## 开发者怎样写链接
 
-假设同一家店同时挂在 `store.example.com/mall` 和 `shop.example.com/`，后者是首选。访客正在前者的 `/mall/products/42`。
+以下示例使用已审批的入口名 `shop` 和 `blog`，实际接入时以目标环境的审批记录为准。假设同一家店同时挂在 `store.example.com/mall` 和 `shop.example.com/`，后者是首选。访客正在前者的 `/mall/products/42`。
 
 | 意图 | major 1 | major 2 | 解析结果示例 |
 | --- | --- | --- | --- |
@@ -55,20 +55,27 @@ await nav.go("/orders") // 仅浏览器执行跳转
 }
 ```
 
-在服务管理批准页面时，确认入口名、逻辑路径和主站可见性。MCP 的 `service_approve_application` 与 `deploy_approve_application` 接受同一份 `pageEntries`，例如 `{ "id": "store", "name": "shop", "portalVisibility": "mapped-only", "pathMode": "internal" }`。配置域名时，页面挂载可以指定 `entryName: "shop"`，发布版本记录对应的实际入口。资源挂载按批准的资源条目选择 `kind: "asset"` 与 `zoneKey`。不同应用可以在不同域名各自使用 `/_next/*`。
+在服务管理批准页面时，确认入口名、逻辑路径和主站可见性。MCP 的 `service_approve_application` 与 `deploy_approve_application` 都接受 `pageEntries` 数组，例如 `[{ "id": "store", "name": "shop", "portalVisibility": "mapped-only", "pathMode": "internal" }]`。配置域名时，页面挂载可以指定 `entryName: "shop"`，发布版本记录对应的实际入口。资源挂载按批准的资源条目选择 `kind: "asset"` 与 `zoneKey`。不同应用可以在不同域名各自使用 `/_next/*`。
 
 ## 管理员怎样发布入口
 
 1. 核对安装实例与页面声明。批准一个稳定入口名，将它绑定到实际 Page Zone。相同服务的两个店铺可以分别叫 `shop` 和 `enterprise-shop`。一个应用内部的 entryId 不足以唯一定位安装实例。
 2. 配置主域可见性、公开挂载和首选位置。需要关闭主域直访时选 `mapped-only`。需要全站链接时为该入口批准唯一完整的首选挂载。首选配置不强制重定向旧地址。
-3. 在共享菜单选择入口和应用内路径。编辑器可接受协议串，保存稳定绑定与后缀，发布时生成真实链接。共享 Header、Footer 和 Logo 明确引用目标。停用后保留名字并隐藏公开链接。管理员仍可保留原失效绑定并修改其他项，禁止同名新实例静默接管旧菜单。
+3. 在共享菜单选择获批页面和应用内路径。具名页面也可用 `mosaic://shop/orders` 添加。保存时记录安装实例的页面 ID、`zoneKey` 和应用内路径，公开读取时解析真实链接。应用停用后，菜单保留绑定，访客暂时看不到该链接。
 4. 预览首页、订单深链及静态资源的最终归属。独立审批站点身份和 API 范围。可访问页面不代表可以登录、核单或购买。
+
+### 迁移旧菜单
+
+1. 发布前导出 `builtin.site.navigation/_singleton` 的完整内容与 revision。核对每项原本对应的服务、页面 ID、逻辑路径、域名挂载和实际深链，保留回滚副本。
+2. 升级后，只有 `zoneKey` 的旧条目留在编辑器中待核对，从公开菜单隐藏。当前目录中出现同一 key 时，仍需确认原安装实例。明确归属后，在编辑器重新选择实际页面和应用内路径。通过 MCP 可提交已审批的 `mosaic://shop/orders`，也可提交 `entry: { zoneKey, id }` 加应用内 `href: "/orders"`。后者也适用于未命名的获批页面。无法确认时，保留原项待核对或移除。
+3. 读取最新 revision，按原顺序写回完整菜单，原样保留其余项目及翻译引用。发布后从主域和映射域核对首页、深链及失效项。普通字面链接维持原浏览器行为，逐项确认后再改为绑定。
+4. 单独回滚导航 MF 时继续使用当前 Core。若回滚到稳定绑定上线前的 Core，在维护窗口配套恢复兼容菜单。先比较当前 revision 与迁移后记录的 revision，处理期间的编辑，再按部署的数据恢复流程恢复菜单记录。 [注册表回滚步骤](../MF_REGISTRY.md#navigation-major-2)
 
 ### 同一个店铺的四种路径
 
 | 层次 | 示例 | 用途 |
 | --- | --- | --- |
-| 导航目标 | `mosaic://shop/orders` | 业务表达意图，入口名绑定到现有 zoneKey |
+| 导航目标 | `mosaic://shop/orders` | 业务表达意图，入口名由目录解析到获批页面 |
 | 逻辑路径 | `/shop/orders` 或迁移后的 `/_apps/commerce/demo-shop/orders` | 基座在现有页面目录内判断归属 |
 | 公开地址 | `https://shop.example.com/orders` | 浏览器访问的完整 URL |
 | 上游地址 | `order-service /storefront/orders` | 去掉挂载前缀后拼接服务声明的 basePath |
@@ -97,7 +104,7 @@ sequenceDiagram
     end
 ```
 
-复用 Page Zone、site-links 和域名版本。缺少可信上下文禁止猜测当前挂载。当前入口被覆盖时停止导航。显式指定的普通入口仅可回退到仍归该入口的主域地址。仅映射入口不可回退。入口在生成链接与实际访问之间可能变化，请求时仍校验实时路由和权限。
+复用 Page Zone、site-links 和域名版本。缺少可信上下文、当前入口被覆盖或映射的目标前缀发生变化时，当前应用链接解析为不可用。显式指定的普通入口仅可回退到仍归该入口的主域地址。仅映射入口不可回退。入口在生成链接与实际访问之间可能变化，请求时仍校验实时路由和权限。
 
 - 保留 `/api/{scope}`、`/admin/{scope}`、`/internal/{scope}` 与现有协议、发现、资源和回调。统一注册、试配与实际分发规则。主域渲染器资源和映射域显式资源按各自 Host 校验。
 - `/_mosaic` 继续由平台专用。新增 `/_apps/{appKey}/{entryKey}` 供平台按需生成隐藏逻辑路径，entryKey 区分安装实例。对官方与第三方实行相同的分配规则。禁止直接占用和公网直访。下划线本身没有权限含义。

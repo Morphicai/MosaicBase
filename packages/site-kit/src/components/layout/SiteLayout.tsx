@@ -34,7 +34,7 @@ export default function SiteLayout({
   children: React.ReactNode;
   /** 页头页脚用的站点配置；读不到时为 null，两者各自降级。 */
   site: ResolvedSiteConfig | null;
-  homeHref?: string;
+  homeHref?: string | null;
   /** 注册数据驱动的全局导航(服务端取好传入,随业务启停联动)。 */
   nav?: readonly NavItem[];
   menu?: readonly SiteMenuLink[] | null;

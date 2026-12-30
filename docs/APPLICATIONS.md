@@ -65,11 +65,11 @@ with the local `mosaic-services-check-<service>:local` images (or the image over
 
 ## Public site navigation
 
-For the deployed behavior, see [current link resolution](SDK.md#unified-page-navigation). The [application entry plan](public-build/MOSAIC_APPLICATION_ENTRIES.md) (Chinese) covers the proposed `mosaic://` syntax, stable entry bindings and migration of existing menu items. Keep literal links unchanged until they have been reviewed.
+Open **Sites → Navigation menu** to edit the shared header and link order. Select an approved page and enter a path within that application, such as `/orders`. For a page with the approved name `shop`, `mosaic://shop/orders` also creates a stable binding. The public link follows the entry when its preferred mount moves. A bare path such as `/marketing` with no binding stays relative to the current domain. External links use HTTPS.
 
-Open **Sites → Navigation menu** to edit the shared header links and their order. The first draft includes existing public links such as Blog. To add an approved application, enter its public path, for example `/marketing`. External links use HTTPS. Removing a menu item leaves the approved route accessible.
+Older items with only `zoneKey` need an explicit binding to the verified installation. Confirm the intended page against the pre-upgrade inventory, reselect it, and review its deep link. Items pending confirmation remain editable and hidden from the public menu. See the [menu migration steps](public-build/MOSAIC_APPLICATION_ENTRIES.md#迁移旧菜单) (Chinese) and the [navigation SDK](SDK.md#unified-page-navigation).
 
-Mosaic MCP editors can read `builtin.site.navigation` with `cms_get_record` using record key `_singleton`, then save the full ordered list with `cms_update_record` and `input: { expectedRevision, items }`. Authorize site read and write access to use those operations.
+With authorized site read and write access, use `cms_get_record` for `builtin.site.navigation`, record key `_singleton`. Preserve the full objects for unchanged items, then submit the complete ordered list with `cms_update_record` and `input: { expectedRevision, items }`.
 
 Use `SiteSDK.getMenu(language)` to read the published list and pass it as `menu` to the shared `SiteLayout`. A `null` value uses the application's existing navigation. An empty list hides the header links.
 

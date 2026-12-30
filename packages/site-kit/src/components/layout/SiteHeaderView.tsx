@@ -25,7 +25,7 @@ export const SiteSignIn = forwardRef<HTMLButtonElement, ComponentProps<typeof Bu
 
 export function SiteHeaderView({ site, homeHref = "/", nav, language, copy, pathname, Link, languageControl, actions,
   user, profileHref, onSignOut, signIn, accountTriggerRef }: {
-  homeHref?: string;
+  homeHref?: string | null;
   site: ResolvedSiteConfig | null;
   nav: readonly NavItem[];
   language: string;
@@ -57,15 +57,19 @@ export function SiteHeaderView({ site, homeHref = "/", nav, language, copy, path
     }
   }
 
+  const brandContent = <>
+    {site?.logoUrl
+      ? /* eslint-disable-next-line @next/next/no-img-element -- Configured site logo has no fixed host. */
+        <img src={site.logoUrl} alt="" width={28} height={28} className="size-7 shrink-0 object-contain" />
+      : <span className="flex shrink-0"><Logo size={28} /></span>}
+    <span lang={site?.language} dir="auto" className="truncate text-base font-semibold tracking-tight">{brand}</span>
+  </>;
+
   return <header className="site-header">
     <div className="site-container site-header-inner">
-      <Link href={homeHref} className="site-brand" data-site-brand>
-        {site?.logoUrl
-          ? /* eslint-disable-next-line @next/next/no-img-element -- Configured site logo has no fixed host. */
-            <img src={site.logoUrl} alt="" width={28} height={28} className="size-7 shrink-0 object-contain" />
-          : <span className="flex shrink-0"><Logo size={28} /></span>}
-        <span lang={site?.language} dir="auto" className="truncate text-base font-semibold tracking-tight">{brand}</span>
-      </Link>
+      {homeHref
+        ? <Link href={homeHref} className="site-brand" data-site-brand>{brandContent}</Link>
+        : <span className="site-brand">{brandContent}</span>}
       <SiteNavigation nav={nav} pathname={pathname} copy={copy} Link={Link} />
       <div className="site-header-actions">
         {actions}

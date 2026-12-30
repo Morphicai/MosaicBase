@@ -1,6 +1,6 @@
 import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException } from "@nestjs/common";
 import { InjectRepository } from "@nestjs/typeorm";
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { EntityManager, IsNull, Repository } from "typeorm";
 import { INTERNAL_APP_ROOT, isInternalAppPath, isPublicLinkQuery, findBestRouteMatch, matchPrimaryRendererAsset, rebasePortalPath, matchRoutePattern, normalizePortalOrigin, parseRoutePattern, portalPathSuffix, routePatternsOverlap, routeStaticRoot } from "@mosaic-base/common";
 import type { MosaicPageMount, MosaicPageTarget } from "@mosaic-base/common";
@@ -15,6 +15,13 @@ import {
 import { inspectSiteIdentity, siteApi } from "./portal-site-identity";
 import { serviceRegistrationTransaction } from "./service-registration";
 import { ServiceRegistryService } from "./service-registry.service";
+
+/** Identifies the routing of one published page mount, including subpath rebasing. */
+export function pageMountContract(mount: PortalMount): string {
+    return createHash("sha256").update(JSON.stringify([
+        mount.contract, mount.path, mount.pattern, mount.targetPrefix ?? null, mount.preservePath === true,
+    ])).digest("hex");
+}
 
 const sharedSiteAssets = new Set(["/logo.svg", "/favicon.ico", "/favicon.svg", "/favicon.png",
     "/apple-touch-icon.png", "/manifest.webmanifest"]);
@@ -308,7 +315,10 @@ export class PortalDomainService {
                 const namedKey = namedEntries.get(entryName);
                 if (!namedKey || zoneKey !== undefined && zoneKey !== namedKey) return null;
                 zoneKey = namedKey;
-                const zone = zones.get(zoneKey);
+            }
+            const bound = entryName !== undefined || entryId !== undefined;
+            if (bound) {
+                const zone = zoneKey ? zones.get(zoneKey) : undefined;
                 if (!zone || entryId !== undefined && entryId !== zone.row.id) return null;
                 const logical = rebasePortalPath(href, "/", routeStaticRoot(zone.pattern));
                 if (!logical) return null;
@@ -318,9 +328,8 @@ export class PortalDomainService {
             if (href === "/" && !current && !zoneKey) return primaryHref("/");
             const [reference, fragment, extra] = href.split("#");
             const request = portalRequestPath(reference);
-            const named = entryName !== undefined;
-            if (!request || request.reserved && !(named && request.reserved === INTERNAL_APP_ROOT) ||
-                !isPortalIndexable(request.path, named) || extra !== undefined ||
+            if (!request || request.reserved && !(bound && request.reserved === INTERNAL_APP_ROOT) ||
+                !isPortalIndexable(request.path, bound) || extra !== undefined ||
                 fragment !== undefined && !/^[a-z][a-z0-9_-]{0,99}$/i.test(fragment)) return null;
             // Do not forward arbitrary parameters or credentials between sites.
             if (!isPublicLinkQuery(request.search)) return null;
@@ -343,7 +352,7 @@ export class PortalDomainService {
                 if (matches.length !== 1) return null;
                 selected = { config: local, mount: matches[0] };
                 key = selected.mount.zoneKey;
-            } else if (named && zoneKey) {
+            } else if (bound && zoneKey) {
                 key = zoneKey;
                 selected = preferred.get(key);
             } else {
@@ -406,10 +415,10 @@ export class PortalDomainService {
             const choice = this.selectRoute(mapped, request, "GET");
             if (context.kind === "site") return choice.kind === "site" ? context.origin + href : null;
             if (choice.kind !== "mount" || choice.mount.kind !== "page" || choice.mount.enabled === false ||
-                choice.mount.zoneKey !== context.zoneKey || choice.mount.contract !== context.contract ||
-                choice.mount.path !== context.prefix) return null;
+                choice.mount.zoneKey !== context.zoneKey || choice.mount.path !== context.prefix ||
+                pageMountContract(choice.mount) !== context.contract) return null;
             const zone = directory.zones.get(context.zoneKey);
-            return zone?.contract === context.contract && this.zoneRoute(choice.mount, zone, request.path) ? context.origin + href : null;
+            return zone?.contract === choice.mount.contract && this.zoneRoute(choice.mount, zone, request.path) ? context.origin + href : null;
         }
         if (context.kind === "site") {
             return !findBestRouteMatch(request.path, directory.entries) &&

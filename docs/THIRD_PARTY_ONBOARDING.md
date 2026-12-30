@@ -45,7 +45,7 @@ Before marking a service `enabled`, confirm every item:
 - [ ] The admin page handshakes through `@mosaic-base/admin-embed`, validating `baseOrigin` and the parent window source. Second/third-party uses an opaque sandbox; API calls carry the service's limited identity explicitly and never rely on cookies or the parent page's DOM
 - [ ] The service exposes `GET /.well-known/mosaic-manifest`, declaring its pages, routes and permission resources. The platform pulls it after registration — the vendor never calls a platform registration API
 - [ ] The manifest declares permissions only in its own namespace and does not list full business routes. Platform-ruled fields (`trustLevel`, `grants`, `key`, `baseUrl`) never take effect from a service's own claim
-- [ ] Every browser page/API goes through `/{scope}/*`, `/api/{scope}/*` and `/admin/{scope}/*` — no direct port access
+- [ ] Browser pages use approved Page Zones or an approved legacy scope route. Public and admin APIs use their registered Gateway entries. Business ports stay private.
 - [ ] The deployment location is settled: image delivery, **platform-side deployment** (recommended), or another arrangement confirmed in writing
 - [ ] Integration uses the redacted dataset
 - [ ] A closed-loop verification script has been delivered (model: `packages/partner-service/scripts/verify-closed-loop.mjs`)

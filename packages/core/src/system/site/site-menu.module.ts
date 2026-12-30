@@ -3,7 +3,7 @@ import { InjectRepository, TypeOrmModule } from "@nestjs/typeorm";
 import { Repository } from "typeorm";
 import { isDeepStrictEqual } from "node:util";
 import { parseSiteMenuHref, parseSiteMenuItems, type SiteMenuLink, type SiteMenuItem } from "@mosaic-base/site-contract";
-import { isInternalAppPath, isMosaicPagePath, parseMosaicPageTarget, rebasePortalPath, routeStaticRoot } from "@mosaic-base/common";
+import { isInternalAppPath, isMosaicPagePath, parseMosaicPageTarget } from "@mosaic-base/common";
 import { PermResource } from "../../shared/decorators/perm.decorator";
 import { AllowAnonymous } from "../../shared/decorators/allow-anonymous.decorator";
 import { ResultData } from "../../shared/utils/result";
@@ -36,69 +36,65 @@ export class SiteMenuService {
         const directory = await this.services.portalDirectory();
         const entries = [...directory.entries];
         // Binding is explicit. Never populate the default menu from the logical directory.
-        const mapped = directory.logicalEntries.filter(entry =>
-            directory.zones.get(entry.key)?.row.portalVisibility === "mapped-only");
+        const mapped = directory.logicalEntries.flatMap(entry => {
+            const row = directory.zones.get(entry.key)?.row;
+            return row?.portalVisibility === "mapped-only" && !row.portalAsset ? [{ entry, row }] : [];
+        });
         if (mapped.length && this.domains) {
-            const targets = await this.domains.links(mapped.map(entry => ({
-                zoneKey: entry.key, href: entry.pathPattern.replace(/\/\*$/, ""),
+            const targets = await this.domains.links(mapped.map(({ row }) => ({
+                zoneKey: row.key, entryId: row.id, href: "/",
             })), undefined, directory);
-            entries.push(...mapped.filter((_, index) => {
-                try { return Boolean(parseSiteMenuHref(targets[index])); }
-                catch { return false; }
+            entries.push(...mapped.flatMap(({ entry }, index) => {
+                try { return parseSiteMenuHref(targets[index]) ? [entry] : []; }
+                catch { return []; }
             }));
         }
-        const namedEntries = [...directory.zones.values()].flatMap(zone => zone?.row.pageEntryName ?
-            [{ name: zone.row.pageEntryName, id: zone.row.id, key: zone.row.key }] : []);
-        return { ...menu, entries, namedEntries, primaryOrigin: this.domains?.primaryOrigin() };
+        const visibleKeys = new Set(entries.map(({ key }) => key));
+        const pageEntries = directory.logicalEntries.flatMap(({ key, pathPattern }) => {
+            const row = directory.zones.get(key)?.row;
+            return row && !row.portalAsset && (row.pageEntryName || (visibleKeys.has(key) && pathPattern !== "/*")) ?
+                [{ key, pathPattern, id: row.id, name: row.pageEntryName ?? undefined }] : [];
+        });
+        return { ...menu, entries, pageEntries, primaryOrigin: this.domains?.primaryOrigin() };
     }
 
-    private async targets(items: SiteMenuItem[], migrate = false) {
-        const bound = items.some(item => item.zoneKey || item.entry || item.href.startsWith("mosaic://"));
+    private async targets(items: SiteMenuItem[]) {
+        const bound = items.some(item => item.entry || item.href.startsWith("mosaic://"));
         const literalHref = (href: string) => isInternalAppPath(href.split(/[?#]/, 1)[0]) ? null : href;
-        if (!bound) return items.map(item => ({ item, href: literalHref(item.href) }));
-        const directory = await this.services.portalDirectory();
+        const directory = bound ? await this.services.portalDirectory() : undefined;
         type Link = Parameters<PortalDomainService["links"]>[0][number];
         const requests: Link[] = [];
         const add = (request: Link) => requests.push(request) - 1;
         const prepared = items.map(item => {
             const { href } = item;
             if (item.entry) {
-                const zone = directory.zones.get(item.entry.zoneKey);
-                if (!zone?.row.pageEntryName || zone.row.id !== item.entry.id || !isMosaicPagePath(href)) return { item };
-                return { item, target: add({ href, zoneKey: zone.row.key, entryName: zone.row.pageEntryName, entryId: zone.row.id }) };
+                const zone = directory?.zones.get(item.entry.zoneKey);
+                if (!zone || zone.row.id !== item.entry.id || !isMosaicPagePath(href)) return { item };
+                return { item, target: add({ href, zoneKey: zone.row.key, entryId: zone.row.id }) };
             }
-            if (item.zoneKey) {
-                const target = add({ href, zoneKey: item.zoneKey });
-                const zone = migrate && directory.zones.get(item.zoneKey);
-                const relative = zone && zone.row.pageEntryName && rebasePortalPath(href, routeStaticRoot(zone.pattern), "/");
-                if (!isMosaicPagePath(relative)) return { item, target };
-                const { zoneKey, ...content } = item;
-                const next = { ...content, href: relative, entry: { zoneKey, id: zone.row.id } };
-                return { item, target, next, equivalent: add({ href: relative, zoneKey,
-                    entryName: zone.row.pageEntryName, entryId: zone.row.id }) };
-            }
+            // The old key alone cannot prove that this is still the same installation.
+            if (item.zoneKey) return { item };
             if (href.startsWith("mosaic://")) {
                 const destination = parseMosaicPageTarget(href);
                 if (destination?.kind === "home") return { item: { ...item, href: "mosaic://" }, target: add({ href: "/" }) };
                 if (destination?.kind !== "entry") return { item };
-                const key = directory.namedEntries.get(destination.name);
-                const zone = key && directory.zones.get(key);
+                const key = directory?.namedEntries.get(destination.name);
+                const zone = key && directory?.zones.get(key);
                 if (!zone) return { item };
-                const next = { ...item, href: destination.path, entry: { zoneKey: key, id: zone.row.id } };
-                return { item: next, target: add({ href: destination.path, zoneKey: key, entryName: destination.name, entryId: zone.row.id }) };
+                const next = { ...item, href: destination.path, entry: { zoneKey: zone.row.key, id: zone.row.id } };
+                return { item: next, target: add({ href: destination.path, zoneKey: zone.row.key, entryId: zone.row.id }) };
             }
             return { item, literal: literalHref(href) };
         });
         const resolved = requests.length && this.domains ? await this.domains.links(requests, undefined, directory) : [];
         const primary = this.domains?.primaryOrigin();
-        return prepared.map(({ item, literal, target, next, equivalent }) => {
+        return prepared.map(({ item, literal, target }) => {
             if (literal !== undefined) return { item, href: literal };
             const address = target === undefined ? null : resolved[target];
             if (!address) return { item, href: null };
-            const output = next && address === resolved[equivalent] ? next : item;
-            try { return { item: output, href: parseSiteMenuHref(address) }; }
+            try { return { item, href: parseSiteMenuHref(address) }; }
             catch {
-                return { item: output, href: primary?.startsWith("http://") && address.startsWith(primary + "/")
+                return { item, href: primary?.startsWith("http://") && address.startsWith(primary + "/")
                     ? address.slice(primary.length) : null };
             }
         });
@@ -136,7 +132,7 @@ export class SiteMenuService {
 
         const current = await this.menus.findOne(MAIN_MENU);
         if ((current?.revision ?? 0) !== revision) throw new ConflictException("SITE_MENU_CHANGED");
-        const targets = await this.targets(items, true);
+        const targets = await this.targets(items);
         const retained = [...(current?.items ?? [])];
         const active = new Set<string>();
         for (const { item, href } of targets) {

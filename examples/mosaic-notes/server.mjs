@@ -6,7 +6,7 @@ import { MosaicServerSdk, verifyGatewayContext } from "@mosaic-base/server-sdk";
 import { createPublicNavigationV2, MOSAIC_PAGE_MOUNT_HEADER, parseMosaicPageMount } from "@mosaic-base/shell/navigation";
 import { matches } from "@mosaic-base/permission";
 import { createDiscoveryHandler } from "@mosaic-base/app-runtime/server";
-import { InputError, openNotesStore } from "./store.mjs";
+import { InputError, openNotesStore, parseId } from "./store.mjs";
 import { renderAdmin, renderPublic, renderPersonal, browserPolicy } from "./views.mjs";
 import { createNotesHost } from "./runtime.mjs";
 import { readAsset } from "./assets.mjs";
@@ -37,14 +37,17 @@ const realmKey = process.env.MOSAIC_NOTES_AUTH_REALM || "default-client";
 const host = createNotesHost({ sdk, appId: serviceKey, apiBaseUrl, realmKey });
 const requestMount = req => parseMosaicPageMount(req.headers[MOSAIC_PAGE_MOUNT_HEADER]);
 const publicPagePrefix = mount => mount?.kind === "mount" ? mount.prefix.replace(/\/$/, "") : `/${scope}`;
-async function pageNavigation(mount) {
+const isMappedRequest = req => Boolean(req.headers["x-mosaic-portal-origin"]);
+const readPageLanguage = url =>
+    (url.searchParams.get("locale") ?? url.searchParams.get("lang")) === "zh-CN" ? "zh-CN" : "en-US";
+const approvedSite = context => context.site?.realmKey === realmKey ? context.site : null;
+
+async function pageNavigation(mount, showPersonal) {
     const navigation = createPublicNavigationV2(apiBaseUrl, mount);
-    const fallback = mount ? [null, null, null] : ["/", `/${scope}`, `/${scope}/mine`];
-    const [home, root, mine, docs] = await navigation.hrefs(["mosaic://", "/", "/mine", "mosaic://docs/"])
-        .then(links => links.map((link, index) => link ?? fallback[index]))
-        .catch(() => fallback);
-    const docsHref = docs ?? (home && (home === "/" ? "/docs" : new URL("/docs", home).href));
-    return { home, root, mine, docs: docsHref, mount };
+    const targets = ["mosaic://", "/", "mosaic://docs/"];
+    if (showPersonal) targets.push("/mine");
+    const [home, root, docs, mine] = await navigation.hrefs(targets).catch(() => []);
+    return { home, root, mine, docs, mount };
 }
 const databasePath = resolve(process.env.MOSAIC_NOTES_DATABASE_PATH || "./data/notes.sqlite");
 const store = openNotesStore(databasePath);
@@ -151,7 +154,10 @@ const server = createServer(async (req, res) => {
                 const protocol = req.headers["x-forwarded-proto"] || "http";
                 if (!origin || origin !== `${protocol}://${publicHost}`) return json(res, 403, { error: "Same-origin writes required." });
             }
-            const user = await host.user(String(req.headers.cookie || ""));
+            const site = approvedSite(context);
+            const user = site
+                ? await sdk.getSiteSession(site, req.method, req.url)
+                : isMappedRequest(req) || context.site ? null : await host.user(String(req.headers.cookie || ""));
             if (!user) return json(res, 401, { error: "Sign in required." });
             if (url.searchParams.size) throw new InputError("Query parameters are not supported.");
             const owned = store.forUser({ realmKey, userId: user.userId }), id = personalApi[1];
@@ -168,23 +174,36 @@ const server = createServer(async (req, res) => {
         }
         const personalPage = /^\/mine(?:\/([1-9]\d*))?\/?$/.exec(path);
         if (!managing && personalPage && context.plane === "page" && req.method === "GET") {
-            const locale = url.searchParams.get("locale") === "zh-CN" ? "zh-CN" : "en-US";
+            const mapped = isMappedRequest(req);
+            const site = approvedSite(context);
+            if (mapped && !site) return json(res, 404, { error: "Private notes are unavailable on this site." });
+            const locale = readPageLanguage(url);
             const mount = requestMount(req);
+            if (mapped && mount?.kind !== "mount") return json(res, 503, { error: "Notes mount unavailable." });
             const prefix = publicPagePrefix(mount);
-            const { shell, browser } = await host.open(String(req.headers.cookie || ""));
+            const { shell, browser } = await host.open(mapped ? "" : String(req.headers.cookie || ""));
             try {
-                const result = await (await shell.getSdk("auth.client")).getUser();
-                if (result.error) throw new Error("Identity unavailable");
-                if (!result.data.user) {
-                    res.writeHead(303, { Location: `/auth?redirect=${encodeURIComponent(prefix + path + url.search)}`, "Cache-Control": "private, no-store" });
-                    return res.end();
+                const detailId = personalPage[1] ? parseId(personalPage[1]) : null;
+                let rows = [];
+                // The mapped session belongs to the browser. The shell renders without private data,
+                // then the browser loads it through the approved API and a verified site receipt.
+                if (!mapped) {
+                    const result = await (await shell.getSdk("auth.client")).getUser();
+                    if (result.error) throw new Error("Identity unavailable");
+                    if (!result.data.user) {
+                        res.writeHead(303, { Location: `/auth?redirect=${encodeURIComponent(prefix + path + url.search)}`, "Cache-Control": "private, no-store" });
+                        return res.end();
+                    }
+                    const owned = store.forUser({ realmKey, userId: result.data.user.userId });
+                    const item = detailId === null ? null : owned.get(detailId);
+                    if (detailId !== null && !item) return json(res, 404, { error: "Note not found." });
+                    rows = item ? [item] : owned.list();
                 }
-                const owned = store.forUser({ realmKey, userId: result.data.user.userId });
-                const item = personalPage[1] ? owned.get(personalPage[1]) : null;
-                if (personalPage[1] && !item) return json(res, 404, { error: "Note not found." });
-                const navigation = await pageNavigation(mount);
-                res.writeHead(200, { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "private, no-store", "Content-Security-Policy": browserPolicy() });
-                return res.end(renderPersonal({ locale, scope, realmKey, bootstrap: browser, navigation, pagePrefix: prefix, rows: item ? [item] : owned.list(), detailId: item?.id || null }));
+                const navigation = await pageNavigation(mount, true);
+                res.writeHead(200, { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "private, no-store",
+                    "Content-Security-Policy": browserPolicy(mapped ? navigation.home : undefined) });
+                return res.end(renderPersonal({ locale, scope, realmKey, bootstrap: browser, navigation,
+                    pagePrefix: prefix, rows, detailId, siteLogin: mapped }));
             } finally { await shell.dispose(); }
         }
         if (
@@ -193,8 +212,7 @@ const server = createServer(async (req, res) => {
             context.plane === "page" &&
             req.method === "GET"
         ) {
-            const locale =
-                url.searchParams.get("locale") === "zh-CN" ? "zh-CN" : "en-US";
+            const locale = readPageLanguage(url);
             let site, text, shell;
             try {
                 ({ shell } = await host.open());
@@ -204,7 +222,7 @@ const server = createServer(async (req, res) => {
                 ]);
             } catch { /* Public application content remains readable with an explicit settings error. */ }
             finally { await shell?.dispose(); }
-            const navigation = await pageNavigation(requestMount(req));
+            const navigation = await pageNavigation(requestMount(req), !isMappedRequest(req) || Boolean(approvedSite(context)));
             res.writeHead(200, {
                 "Content-Type": "text/html; charset=utf-8",
                 "Cache-Control": "no-store",

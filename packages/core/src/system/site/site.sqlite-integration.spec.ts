@@ -246,12 +246,16 @@ describe("public site settings HTTP boundary", () => {
         expect(approved.body.data).toMatchObject({ host: "content.portal.test", version: 1, action: "approve", actor: TEST_ADMIN_ACCOUNT });
         await http().post(endpoints + "/requests/" + id + "/approve").set("Authorization", authorization).send({}).expect(409);
         const menu = "/api/site/menu";
-        const selected = { label: "Document", href: "/domain-test/42", zoneKey: zone };
+        const selected = { label: "Document", href: "/42",
+            entry: { zoneKey: zone, id: (await registry.findOneOrFail({ key: zone })).id } };
         const literal = { label: "Original", href: "/domain-test" };
         const external = { label: "External", href: "https://external.test/help" };
         const current = (await http().get(menu).set("Authorization", authorization).expect(200)).body.data;
+        expect(current.pageEntries).toEqual(expect.arrayContaining([
+            { key: zone, pathPattern: "/domain-test/*", id: selected.entry.id },
+        ]));
         await http().put(menu).set("Authorization", authorization)
-            .send({ expectedRevision: current.revision, items: [{ ...selected, zoneKey: "wrong-zone" }] }).expect(400);
+            .send({ expectedRevision: current.revision, items: [{ ...selected, entry: { ...selected.entry, zoneKey: "wrong-zone" } }] }).expect(400);
         await http().put(menu).set("Authorization", authorization)
             .send({ expectedRevision: current.revision, items: [selected, literal, external] }).expect(200);
         const published = await http().post(endpoints + "/publish").set("Authorization", authorization)
@@ -259,7 +263,7 @@ describe("public site settings HTTP boundary", () => {
                 { kind: "page", path: "/read", zoneKey: zone, preferred: true },
             ] } }).expect(201);
         expect(published.body.data.configuration.mounts[0].preferred).toBe(true);
-        const paths = JSON.stringify(["/", selected.href, "/domain-test/unknown?token=test"]);
+        const paths = JSON.stringify(["/", "/domain-test/42", "/domain-test/unknown?token=test"]);
         const links = await http().get("/api/public/site-links").query({ paths }).expect(200);
         expect(links.body.data).toEqual(["https://portal.test/", domain + "/read/42", null]);
         const publicMenu = async () => (await http().get("/api/public/site/menu").expect(200)).body.data.items;

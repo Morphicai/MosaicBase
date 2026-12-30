@@ -81,8 +81,8 @@ export function bindRegistryPair(pair: RegistryPair, appId: string) {
 }
 
 /** Fetch the current Browser projection for serialization with a new document. */
-export async function readBrowserRegistry(apiBaseUrl: string): Promise<RegistrySnapshot> {
-  const response = await fetch(apiBaseUrl.replace(/\/$/, '') + '/public/mf/registry?format=2', {
+export async function readBrowserRegistry(apiBaseUrl: string, request: typeof fetch = fetch): Promise<RegistrySnapshot> {
+  const response = await request(apiBaseUrl.replace(/\/$/, '') + '/public/mf/registry?format=2', {
     credentials: 'omit', cache: 'no-store', redirect: 'error', signal: AbortSignal.timeout(5000),
   });
   if (!response.ok) throw new Error(`Bootstrap HTTP ${response.status}`);
@@ -92,7 +92,20 @@ export async function readBrowserRegistry(apiBaseUrl: string): Promise<RegistryS
   return envelope.data;
 }
 
-export async function readPublicBootstrap(appId: string, request: typeof fetch = fetch): Promise<Bootstrap> {
+export interface BrowserBootstrapOptions {
+  /** Request the selected capability versions, including navigation. */
+  format: 2;
+  apiBaseUrl?: string;
+  fetch?: typeof fetch;
+}
+
+/** Read once per browser-only document. Rendered documents should supply their pinned projection. */
+export async function readPublicBootstrap(appId: string, request: typeof fetch | BrowserBootstrapOptions = fetch): Promise<Bootstrap> {
+  if (typeof request !== 'function') {
+    if (request.format !== 2) throw new Error('Unsupported browser projection format');
+    return bindRegistry(await readBrowserRegistry(request.apiBaseUrl ?? '/api', request.fetch), appId, 'browser');
+  }
+  // Old documents depend on the unversioned navigation contract.
   const response = await request('/api/public/mf/registry', { credentials: 'omit', cache: 'no-store' });
   if (!response.ok) throw new Error(`Bootstrap HTTP ${response.status}`);
   const envelope = await response.json();

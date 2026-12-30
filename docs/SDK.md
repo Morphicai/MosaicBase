@@ -148,20 +148,48 @@ Shared capabilities are selected together with their producer's package and all 
 
 ### Unified page navigation
 
-The navigation major, service entry approval and public domain mapping are separate settings. Major 1 treats bare paths as global logical paths and uses `{ local: true }` for the current mount. In a deployment that has selected navigation major 2, use the following contract. The MF capability remains `platform.navigation` until the separate official registry migration.
+Navigation major 2 is published under `platform.navigation`. The Shell startup contract remains major 1. Existing major 1 SDK consumers interpret bare paths as global logical paths and pass `{ local: true }` for the current mount.
 
 1. In **Service management**, approve a stable name for the page entry. Use **Mapped domains only** when the application should be available exclusively on its published domains.
 2. In **Domain mappings**, mount the complete entry at a domain root or a prefix such as `https://store.example.com/mall`. Choose **Preferred link** on one enabled mount. Enable `site` for browser navigation requests and `assets` for the Shell projection.
-3. In **Site navigation**, enter a target such as `mosaic://shop/orders`. The editor stores the approved entry binding and the application-relative suffix. Literal links keep their normal browser behavior.
+3. In **Site navigation**, select the approved page and enter the path within it. A named entry also accepts an address such as `mosaic://shop/orders` if `shop` is an approved name in this installation. The editor stores the page binding and the application-relative suffix. Literal links keep their normal browser behavior.
+
+#### Browser MF host
+
+For a browser-only document, fetch the selected projection once with `readPublicBootstrap(appId, { format: 2 })`. A server-rendered document uses the Browser projection its server pinned. See [registry bootstrap choices](MF_REGISTRY.md#consume-a-capability).
+
+Pass the Gateway page mount from the document host when starting Shell. A request without a mount can still resolve named targets and the primary home. Current-app paths require the mount.
 
 ```ts
-const navigation = await shell.getSdk('platform.navigation')
-const [home, preferred, here] = await navigation.hrefs(['mosaic://', 'mosaic://shop/orders', '/orders'])
-// In a browser event handler
-await navigation.go('/orders')
+import { createModuleLoader, startShell } from '@mosaic-base/shell/bootstrap'
+import type { Bootstrap } from '@mosaic-base/shell'
+import type { MosaicPageMount } from '@mosaic-base/common'
+
+export async function startBrowserNavigation(bootstrap: Bootstrap, mount?: MosaicPageMount) {
+  const id = 'platform.navigation'
+  const capability = bootstrap.modules[bootstrap.bindings[id]]
+  if (!capability?.enabled || capability.contractMajor !== 2) {
+    throw new Error('This page requires navigation major 2')
+  }
+  const shell = await startShell({
+    bootstrap,
+    loader: createModuleLoader({ target: 'browser' }),
+    host: { apiBaseUrl: '/api', capabilityOptions: { [id]: { version: 2, mount } } },
+  })
+  try {
+    return { shell, navigation: await shell.getSdk(id) }
+  } catch (error) {
+    await shell.dispose()
+    throw error
+  }
+}
 ```
 
-At `https://store.example.com/mall/products/42`, `/orders` resolves to `https://store.example.com/mall/orders`. The named target follows the preferred mount. `mosaic://` returns to the primary site, as does `mosaic:///`. Links fail closed when the page is missing or another application owns the destination. Transport errors reject, uncaught by the SDK. Browser `go` returns whether it navigated and Node returns `false`. The public path accepts validated `page`, `lang` and simple fragments.
+Keep the Shell with the document and dispose it at host teardown. `navigation.hrefs(['mosaic://', 'mosaic://shop/orders', '/orders'])` resolves a batch. In a browser event handler, `navigation.go('/orders')` returns whether it navigated. Node returns `false` from `go()`.
+
+At `https://store.example.com/mall/products/42`, `/orders` resolves to `https://store.example.com/mall/orders`. A named target follows the preferred mount. Both `mosaic://` and `mosaic:///` resolve to the primary site. A missing or shadowed target, or a current mount whose target has changed, yields `null`. A transport or response validation error rejects the request. The public path accepts validated `page`, `lang` and simple fragments.
+
+#### Site Kit and independent link resolution
 
 ```tsx
 <MosaicLink to="mosaic://">Home</MosaicLink>
@@ -169,7 +197,19 @@ At `https://store.example.com/mall/products/42`, `/orders` resolves to `https://
 <MosaicLink to="/orders">This shop's orders</MosaicLink>
 ```
 
-Next.js Server Components import `MosaicLink` from `@mosaic-base/site-kit/server`. Client components under `SiteRuntime` import it from `@mosaic-base/site-kit/ui`. Other hosts can use `createPublicNavigationV2` from `@mosaic-base/shell/navigation`. The host passes the Gateway's page context once per request or document. For Shell major 2, use `host.capabilityOptions['platform.navigation'] = { version: 2, mount }` and check the module's major in the document's pinned projection. Keep login callbacks, payment returns and native links on their own contracts.
+Next.js Server Components import `MosaicLink` from `@mosaic-base/site-kit/server`. Client components under `SiteRuntime` import it from `@mosaic-base/site-kit/ui`. Pass the trusted Gateway page mount as `navigationMount` to `SiteRuntime`. Both components keep the same target syntax during navigation rollback on a platform that still serves the V2 public resolver.
+
+An independent host can build real anchor addresses without a Shell runtime.
+
+```ts
+import { createPublicNavigationV2, parseMosaicPageMount } from '@mosaic-base/shell/navigation'
+
+const mount = parseMosaicPageMount(request.headers.get('x-mosaic-page-mount'))
+const resolver = createPublicNavigationV2(coreApiBaseUrl, mount)
+const href = await resolver.href('/orders')
+```
+
+Use the mount header on requests received through the trusted Gateway. `coreApiBaseUrl` is the absolute API base for server-side callers. A standalone resolver provides `href` and `hrefs`. Its `go()` returns `false`. Keep login callbacks, payment returns and native links on their own contracts.
 
 See the [entry and navigation design](public-build/MOSAIC_APPLICATION_ENTRIES.md) for worked examples and the [registry operator guide](MF_REGISTRY.md#official-releases) for activation and rollback.
 

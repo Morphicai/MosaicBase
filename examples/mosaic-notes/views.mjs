@@ -16,15 +16,19 @@ const head = (locale, title) =>
     `<!doctype html><html lang="${locale}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${escape(
         title,
     )}</title><style>${style}</style></head>`;
-export function browserPolicy() {
-    return "default-src 'self'; script-src 'self'; style-src 'unsafe-inline'; connect-src 'self'; base-uri 'none'; frame-ancestors 'self'";
+export function browserPolicy(homeHref) {
+    // Restore only through the exact HTTPS identity center supplied by the base.
+    const center = typeof homeHref === "string" && /^https:\/\/[^/?#]+\/$/.test(homeHref)
+        ? new URL(homeHref).origin : null;
+    return `default-src 'self'; script-src 'self'; style-src 'unsafe-inline'; connect-src 'self'${center ? " " + center : ""}; base-uri 'none'; frame-ancestors 'self'`;
 }
 const link = (href, label) => href ? `<a href="${escape(href)}">${escape(label)}</a>` : "";
 const localizedHref = (href, locale) => href ? href + "?locale=" + locale : null;
 export function renderPublic({ locale, navigation, rows, site, labels }) {
     const zh = locale === "zh-CN";
     const title = labels.heading || (zh ? "应用笔记" : "Application notes");
-    return `${head(locale, title)}<body><main><nav>${link(navigation.home, site?.name || "Mosaic Base")}
+    const brand = site?.name || "Mosaic Base";
+    return `${head(locale, title)}<body><main><nav>${link(navigation.home, brand) || `<span>${escape(brand)}</span>`}
     ${link(localizedHref(navigation.root, "en-US"), "English")}${link(localizedHref(navigation.root, "zh-CN"), "中文")}
     ${link(navigation.docs, zh ? "文档" : "Documentation")}${link(localizedHref(navigation.mine, locale), zh ? "我的笔记" : "My notes")}</nav><h1>${escape(title)}</h1>${
         !site
@@ -51,9 +55,9 @@ export function renderPublic({ locale, navigation, rows, site, labels }) {
             : `<p>${zh ? "尚无已发布笔记。" : "No published notes yet."}</p>`
     }</main></body></html>`;
 }
-export function renderPersonal({ locale, scope, realmKey, bootstrap, navigation, pagePrefix, rows, detailId }) {
+export function renderPersonal({ locale, scope, realmKey, bootstrap, navigation, pagePrefix, rows, detailId, siteLogin }) {
     const zh = locale === "zh-CN";
-    const state = JSON.stringify({ locale, scope, realmKey, bootstrap, detailId, navigation }).replace(/</g, "\\u003c");
+    const state = JSON.stringify({ locale, scope, realmKey, bootstrap, detailId, navigation, siteLogin }).replace(/</g, "\\u003c");
     return `${head(locale, zh ? "我的笔记" : "My notes")}<body><main>
 <nav>${link(navigation.home, zh ? "返回主站" : "Back to site")}
 ${link(localizedHref(navigation.root, locale), zh ? "公开笔记" : "Published notes")}
@@ -61,7 +65,8 @@ ${link(localizedHref(navigation.mine, locale), zh ? "我的笔记" : "My notes")
 <a href="?locale=${zh ? "en-US" : "zh-CN"}">${zh ? "English" : "中文"}</a></nav>
 <h1>${zh ? "我的笔记" : "My notes"}</h1><p class="muted">${zh ? "私有笔记仅对你可见，由独立应用保存。" : "Private notes belong to you and are stored by this application."}</p>
 <p id="status" role="status">${zh ? "正在验证会话…" : "Verifying session…"}</p><p id="error" role="alert" hidden></p><button id="retry" hidden>${zh ? "重新连接" : "Reconnect"}</button>
-<section id="private"><form id="editor"><label for="title">${zh ? "标题" : "Title"}</label><input id="title" maxlength="160" required><label for="body">${zh ? "正文" : "Body"}</label><textarea id="body" maxlength="50000"></textarea><div class="actions"><button id="save" type="submit" disabled>${zh ? "保存笔记" : "Save note"}</button><button id="new" type="button" disabled>${zh ? "新建笔记" : "New note"}</button><button id="reload" type="button" disabled>${zh ? "重新读取" : "Reload"}</button><button id="signout" type="button" disabled>${zh ? "退出登录" : "Sign out"}</button></div></form>
+<button id="site-signin" type="button" hidden>${zh ? "登录" : "Sign in"}</button>
+<section id="private"${siteLogin ? " hidden" : ""}><form id="editor"><label for="title">${zh ? "标题" : "Title"}</label><input id="title" maxlength="160" required><label for="body">${zh ? "正文" : "Body"}</label><textarea id="body" maxlength="50000"></textarea><div class="actions"><button id="save" type="submit" disabled>${zh ? "保存笔记" : "Save note"}</button><button id="new" type="button" disabled>${zh ? "新建笔记" : "New note"}</button><button id="reload" type="button" disabled>${zh ? "重新读取" : "Reload"}</button><button id="signout" type="button" disabled>${zh ? "退出登录" : "Sign out"}</button></div></form>
 <div id="records">${rows.map(row => `<article data-note-id="${row.id}"><h2>${escape(row.title)}</h2><p>${escape(row.body)}</p></article>`).join("")}</div></section>
 <script id="notes-bootstrap" type="application/json">${state}</script><script defer src="${escape(pagePrefix)}/assets/notes.js"></script></main></body></html>`;
 }

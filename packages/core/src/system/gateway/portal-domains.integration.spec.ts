@@ -5,7 +5,7 @@ import { deriveServiceSecret, verifyGatewayContext } from "@mosaic-base/server-s
 import { Connection, createConnection } from "typeorm";
 import { createPortal } from "../../../../portal/src/server";
 import { PortalDomainRequest, PortalDomainRevision } from "../service-ops/portal-domain.entity";
-import { PortalDomainService } from "../service-ops/portal-domain.service";
+import { pageMountContract, PortalDomainService } from "../service-ops/portal-domain.service";
 import { SiteMenuEntity } from "../site/site-menu.entity";
 import { SiteMenuService } from "../site/site-menu.module";
 import { PublicZoneRoutesController } from "../service-ops/public-zone-routes.controller";
@@ -293,13 +293,22 @@ describe("Portal domain dispatch through real HTTP and persisted policy", () => 
         await domains.publish({ expectedVersion: 0, configuration: { origin: secondOrigin,
             defaultApp: { ...mount("page", "/", second.key), preferred: true } } }, "admin");
 
+        const menu = new SiteMenuService(db.getRepository(SiteMenuEntity), registry,
+            { resolve: async labels => labels.map(() => null) } as any, domains);
+        const editor = await menu.editor();
+        expect(editor.pageEntries).toEqual(expect.arrayContaining([
+            { key: first.key, id: first.id, pathPattern: hiddenRoot + "/*", name: "named-shop" },
+        ]));
+        expect(editor.pageEntries.some(entry => entry.key === asset.key)).toBe(false);
         const a = { kind: "entry", name: "named-shop", path: "/orders?page=2#details" } as const;
         const b = { kind: "entry", name: "named-shop-b", path: "/orders" } as const;
         const local = { kind: "current", path: "/orders" } as const;
-        const aMount = { kind: "mount", origin, prefix: "/", zoneKey: first.key,
-            contract: (await registry.portalZone(first.key))!.contract } as const;
-        const bMount = { kind: "mount", origin: secondOrigin, prefix: "/", zoneKey: second.key,
-            contract: (await registry.portalZone(second.key))!.contract } as const;
+        const rendered = await through(origin, "/orders").set("X-Mosaic-Page-Mount", '{"kind":"site","origin":"http://foreign.test"}').expect(200);
+        const aHtml = JSON.parse(rendered.text);
+        const aMount = aHtml.pageMount;
+        const bMount = JSON.parse((await through(secondOrigin, "/orders").expect(200)).text).pageMount;
+        expect(aHtml).toMatchObject({ name: "named-shop", path: "/storefront/orders",
+            pageMount: { kind: "mount", origin, prefix: "/", zoneKey: first.key } });
         await expect(Promise.all([
             domains.pageLinks([a, local, a, b, { kind: "current", path: "/shadowed" }, { kind: "home" }], aMount),
             domains.pageLinks([local, b], bMount),
@@ -307,8 +316,6 @@ describe("Portal domain dispatch through real HTTP and persisted policy", () => 
             [origin + "/orders?page=2#details", origin + "/orders", origin + "/orders?page=2#details", secondOrigin + "/orders", null, main + "/"],
             [secondOrigin + "/orders", secondOrigin + "/orders"],
         ]);
-        const rendered = await through(origin, "/orders").set("X-Mosaic-Page-Mount", '{"kind":"site","origin":"http://foreign.test"}').expect(200);
-        expect(JSON.parse(rendered.text)).toMatchObject({ name: "named-shop", path: "/storefront/orders", pageMount: aMount });
         expect(JSON.parse((await through(origin, "/assets/client.js").expect(200)).text)).toMatchObject({
             path: "/assets/client.js",
         });
@@ -340,6 +347,26 @@ describe("Portal domain dispatch through real HTTP and persisted policy", () => 
         await domains.disable({ origin: secondOrigin, expectedVersion: 1 }, "admin");
     });
 
+    it("rejects a retained page context after the published mount changes its target prefix", async () => {
+        const origin = "http://collections.mosaic.test";
+        const config = (targetPrefix: string) => ({
+            origin, defaultApp: null, mounts: [{ ...mount("page", "/read", "blog"), targetPrefix }],
+        });
+        const local = [{ kind: "current", path: "/42" }] as const;
+        const view = async () => JSON.parse((await through(origin, "/read/42").expect(200)).text);
+        await domains.publish({ expectedVersion: 0, configuration: config("/blog/series") }, "admin");
+        const old = await view();
+        expect(old.path).toBe("/blog/series/42");
+        expect(await domains.pageLinks(local, old.pageMount)).toEqual([origin + "/read/42"]);
+
+        await domains.publish({ expectedVersion: 1, configuration: config("/blog/archive") }, "admin");
+        const current = await view();
+        expect(current.path).toBe("/blog/archive/42");
+        expect(await domains.pageLinks(local, old.pageMount)).toEqual([null]);
+        expect(await domains.pageLinks(local, current.pageMount)).toEqual([origin + "/read/42"]);
+        await domains.disable({ origin, expectedVersion: 2 }, "admin");
+    });
+
     it("stores verified menu bindings, preserves literal links and keeps unavailable bindings editable", async () => {
         const repo = db.getRepository(ServiceRegistryEntity);
         const saved = await zone("menu-target", "/menu-target/*", (await registry.getByKey("docs"))!.baseUrl, "/docs");
@@ -349,30 +376,32 @@ describe("Portal domain dispatch through real HTTP and persisted policy", () => 
         const legacy = { label: "Legacy", href: "/menu-target/legacy", zoneKey: saved.key };
         const literal = { label: "Literal", href: "/menu-target/literal" };
         const protocol = { label: "Orders", href: "mosaic://menu-target/orders" };
-        const configured = await menu.update({ expectedRevision: 0, items: [legacy, literal, protocol] });
-        expect(configured.items).toEqual([
-            { label: "Legacy", href: "/legacy", entry: { zoneKey: saved.key, id: saved.id } },
-            literal, { label: "Orders", href: "/orders", entry: { zoneKey: saved.key, id: saved.id } },
-        ]);
-        expect(await menu.getPublic()).toEqual([
-            { label: "Legacy", href: "/menu-target/legacy" }, literal, { label: "Orders", href: "/menu-target/orders" },
-        ]);
+        const menuRows = db.getRepository(SiteMenuEntity);
+        await expect(menu.update({ expectedRevision: 0, items: [legacy] })).rejects.toThrow("INVALID_SITE_MENU_TARGET");
+        await menuRows.insert({ id: 1, revision: 1, items: [legacy, literal] });
+        expect(await menu.getPublic()).toEqual([literal]);
+
+        const withNamed = await menu.update({ expectedRevision: 1, items: [legacy, literal, protocol] });
+        const bound = { label: "Orders", href: "/orders", entry: { zoneKey: saved.key, id: saved.id } };
+        expect(withNamed.items).toEqual([legacy, literal, bound]);
+        expect(await menu.getPublic()).toEqual([literal, { label: "Orders", href: "/menu-target/orders" }]);
 
         await repo.update(saved.id, { enabled: false });
         expect(await menu.getPublic()).toEqual([literal]);
-        const kept = configured.items[0];
-        await expect(menu.update({ expectedRevision: 1, items: [kept, { ...kept, label: "Copied" }] }))
+        await expect(menu.update({ expectedRevision: 2, items: [bound, { ...bound, label: "Copied" }] }))
             .rejects.toThrow("INVALID_SITE_MENU");
-        await expect(menu.update({ expectedRevision: 1, items: [{ ...kept, href: "/another" }] }))
+        await expect(menu.update({ expectedRevision: 2, items: [{ ...bound, href: "/another" }] }))
             .rejects.toThrow("INVALID_SITE_MENU_TARGET");
-        const updated = await menu.update({ expectedRevision: 1, items: [kept, { ...literal, label: "Still literal" }] });
-        expect(updated.revision).toBe(2);
 
         await repo.delete(saved.id);
         const replacement = await zone(saved.key, "/menu-target/*", saved.baseUrl, "/docs");
         await repo.update(replacement.id, { pageEntryName: "menu-target" });
-        expect(await menu.getPublic()).toEqual([{ ...literal, label: "Still literal" }]);
-        await menu.update({ expectedRevision: 2, items: [] });
+        const changedLiteral = { ...literal, label: "Still literal" };
+        expect(await menu.getPublic()).toEqual([literal]);
+        const updated = await menu.update({ expectedRevision: 2, items: [legacy, bound, changedLiteral] });
+        expect(updated.items).toEqual([legacy, bound, changedLiteral]);
+        expect(await menu.getPublic()).toEqual([changedLiteral]);
+        await menu.update({ expectedRevision: 3, items: [] });
         expect(await menu.getPublic()).toEqual([]);
         await repo.delete(replacement.id);
     });
@@ -491,7 +520,7 @@ describe("Portal domain dispatch through real HTTP and persisted policy", () => 
         const response = await through(blog, "/42").set("X-Forwarded-Host", "shop.other.test")
             .set("X-Mosaic-Portal-Origin", shop).set("Cookie", "clientAccessToken=old; mosaic_locale=zh-CN").expect(200);
         expect(JSON.parse(response.text)).toEqual({ name: "blog", path: "/blog/42", origin: blog, mount: "/", cookie: "mosaic_locale=zh-CN",
-            pageMount: { kind: "mount", origin: blog, prefix: "/", zoneKey: "blog", contract: (await registry.portalZone("blog"))!.contract } });
+            pageMount: { kind: "mount", origin: blog, prefix: "/", zoneKey: "blog", contract: pageMountContract((await domains.history(blog))[0].configuration.defaultApp!) } });
         await require("supertest")(core).get("/42").set("X-Mosaic-Portal-Origin", blog).expect(403);
         await through(blog, "/api/public/locale").expect(200, { verifiedOrigin: blog });
         await through(shop, "/api/public/locale").expect(404);

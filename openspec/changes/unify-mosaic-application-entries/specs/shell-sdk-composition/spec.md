@@ -22,6 +22,11 @@ Shell SHALL 在 Browser 与 Node 通过 `mosaic.navigation` 暴露异步 href、
 - **THEN** / 指向当前店面根，/orders 指向 /mall/orders，mosaic://shop/orders 指向首选店铺的 /orders，mosaic:// 与 mosaic:/// 等价回部署主站首页
 - **AND** 当前挂载被覆盖或上下文缺失时，当前应用链接不可用且不能自动改走首选或主站
 
+#### Scenario: 映射调整后继续操作旧页面
+
+- **WHEN** 公开挂载地址与 Page Zone 不变，管理员把该挂载的目标子路径从旧前缀改为新前缀
+- **THEN** 旧文档的当前挂载目标解析为不可用。新文档按新的前缀解析，主站首页和具名入口继续按现行目录解析
+
 #### Scenario: 第三方与服务端使用
 
 - **WHEN** 不同宿主在并发 SSR 请求或不同浏览器文档中解析重复目标和未知入口

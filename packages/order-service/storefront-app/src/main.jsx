@@ -151,7 +151,7 @@ function StorefrontLayout({ children, runtime, t, locale, session, chrome, copy,
   return <div className="shop-shell">
     <a className="site-skip-link" href="#shop-main"><SiteText copy={copy} label="nav.skipMain" /></a>
     {chrome ? <SiteHeaderView homeHref={chrome.homeHref} site={chrome.site} nav={nav} language={locale} pathname={location.pathname} copy={copy} Link={ShopLink}
-      user={session?.user} profileHref={runtime?.config.realmKey === "default-client" ? new URL("/profile", new URL(chrome.homeHref, location.href)).href : undefined}
+      user={session?.user} profileHref={chrome.homeHref && runtime?.config.realmKey === "default-client" ? new URL("/profile", new URL(chrome.homeHref, location.href)).href : undefined}
       onSignOut={runtime?.auth ? async () => !(await runtime.auth.signOut()).error : undefined}
       signIn={runtime?.auth && <SiteSignIn copy={copy} onClick={onSignIn} />}
       languageControl={<>

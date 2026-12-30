@@ -10,7 +10,20 @@ Register HTTP services, page routes and management entries in the [service direc
 
 ## Consume a capability
 
-Use `readPublicBootstrap(appId)` in a Browser-only app. A Node app with its own service identity and the `shell-config:read` grant reads a matching pair and passes **only** the Browser result to its page:
+Choose the Browser projection when the document starts, then keep that projection for its lifetime.
+
+| Host | Bootstrap |
+| --- | --- |
+| New browser-only document | Call `readPublicBootstrap(appId, { format: 2 })` at startup and reuse its result. |
+| Server-rendered document with Browser MF only | Call `readBrowserRegistry(apiBaseUrl)` on the server. Serialize the Browser snapshot with the document and call `bindRegistry(snapshot, appId, "browser")` in the client. |
+| Server-rendered document with Node and Browser MF | Use `bindRegistryPair` with the server SDK and serialize only the Browser bootstrap. |
+| Existing navigation major 1 client | `readPublicBootstrap(appId)` preserves the legacy navigation contract. |
+
+Projection format 2 exposes the selected capability versions. Check
+`platform.navigation.contractMajor` in the projection before using the
+[major 2 navigation SDK](SDK.md#unified-page-navigation). The Shell startup contract is still major 1.
+
+A Node app reads the matching pair using its service identity with the `shell-config:read` grant.
 
 ```ts
 import { bindRegistryPair, startShell } from '@mosaic-base/shell/bootstrap';
@@ -86,9 +99,9 @@ Place the official build output under `shell/{browser,node}`, `auth/{browser,nod
 
 Build the candidate with `MOSAIC_NAVIGATION_CONTRACT_MAJOR=2`. Core imports the Browser and Node contract markers together. On an existing installation, use `list`, `import` and `select platform.shell <version> <expected-revision>` to activate the verified candidate. Restart the SSR consumers so their new documents carry the selected revision.
 
-Shop and Checkout embed the Browser projection when the server renders the document. Older hosts that still read `/api/public/mf/registry` receive the legacy navigation contract. Document-rendering hosts use `/api/public/mf/registry?format=2` to read the selected contract. A failed document bootstrap offers a manual refresh before opening a buyer session.
+Shop and Checkout embed the Browser projection when the server renders the document. The unversioned `/api/public/mf/registry` preserves the legacy navigation contract. The `format=2` projection exposes the selected contract, including major 1 after a rollback. A failed Shop or Checkout bootstrap prompts the user to refresh before opening a buyer session.
 
-Record the previous Shell release, registry revision, and current `builtin.site.navigation/_singleton` revision and contents before the cutover. For an independent navigation rollback, select the previous Shell and restart the SSR consumers with transitional Core still running. Before rolling back to a Core image that predates stable menu entries, restore the compatible menu backup using the current revision to detect intervening edits. Retain the previous hashed storefront assets through the rollout window so a document can still load entry JavaScript after an image replacement.
+Record the previous Shell release, registry revision, and current `builtin.site.navigation/_singleton` revision and contents before the cutover. For an independent navigation rollback, select the previous Shell and restart the SSR consumers with transitional Core still running. If rolling back to Core before stable menu entries, recover the compatible menu data and Core together in a maintenance window. Compare the live menu revision with the recorded migration revision and reconcile later edits before restoring. Use the deployment's datastore recovery procedure for the menu record. The current menu editor cannot reintroduce a legacy key-only binding. Retain the previous hashed storefront assets through the rollout window so a document can still load entry JavaScript after an image replacement.
 
 ## Discover and enable a business extension
 

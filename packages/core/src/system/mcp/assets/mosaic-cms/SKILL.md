@@ -2,7 +2,7 @@
 name: mosaic-cms
 description: 通过 MCP 管理 Mosaic Base 自定义模型、内置博客和站点配置。开始 CMS 工作、获取 Agent 指导、发现内置分类、发布文章或修改站点配置时使用。需要先完成 OAuth 授权。
 metadata:
-  revision: "3"
+  revision: "4"
 ---
 
 # Mosaic CMS 管理
@@ -119,8 +119,10 @@ Singleton 固定记录键为 `_singleton`，不提供显隐或归档。
 ## 站点导航菜单
 
 1. 用 `cms_get_record` 读取 `builtin.site.navigation` 的 `_singleton`，取得 `revision` 和有序 `native.items`。首次保存前用 `native.defaults` 核对既有入口，例如 Blog。
-2. 用 `cms_update_record` 提交 `input.expectedRevision` 和完整的 `input.items`。各项填写 `href` 和 `label`，保留已有项的 `labelReference`。站内路径和 HTTPS 链接均可使用，空列表会清空页头菜单。
-3. 回读记录和访客页面。更新菜单后，页面继续按原 Portal 路由审批提供访问。
+2. 用 `cms_update_record` 提交 `input.expectedRevision` 和完整的 `input.items`。原样保留未编辑项的完整对象，包括 `entry`、旧 `zoneKey` 或 `labelReference`。空列表会清空页头菜单。
+3. 用获批名称添加应用链接，例如 `{ "label": "订单", "href": "mosaic://shop/orders" }`。保存后的 `href` 为应用内路径 `/orders`，`entry` 记录实际页面的 `zoneKey` 和安装 ID。未命名的获批页面可以使用 `{ "label": "订单", "href": "/orders", "entry": { "zoneKey": "demo-shop", "id": 42 } }` 这种形式。ID 和 key 以已核对的页面记录为准。
+4. 只有 `zoneKey` 的旧条目待核对，访客暂时看不到。先用迁移备份核对原页面归属，再显式重新绑定。无绑定的 `/orders` 是当前域的字面链接。可以用 `mosaic://` 指向主站首页，外链使用 HTTPS。
+5. 回读记录和访客页面，核对菜单深链。更新菜单后，页面继续按原 Portal 路由审批提供访问。
 
 ## 分页
 
@@ -141,6 +143,7 @@ Singleton 固定记录键为 `_singleton`，不提供显隐或归档。
 | `CONTENT_REVISION_CONFLICT` | 读取最新文章/记录 revision 后重新提交 |
 | `SITE_REVISION_CONFLICT` | 重新读取站点完整配置和 revisions 后重新提交 |
 | `SITE_MENU_CHANGED` | 读取最新菜单与 revision，合并编辑后重新提交 |
+| `INVALID_SITE_MENU_TARGET` | 核对页面 ID、域名和深链。待核对的历史条目可原样保留或移除 |
 | `MCP_TOOL_NOT_FOUND` | 工具不存在；检查实时 tools/list |
 | `MCP_RESOURCE_NOT_FOUND` | Skill URI 不正确；通过 resources/list 重新发现 |
 | `MCP_INTERNAL_ERROR` | 按 requestId 排查依赖；先查询真实状态，不盲目重试 |

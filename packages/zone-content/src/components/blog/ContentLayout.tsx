@@ -56,6 +56,6 @@ export function useContentView(initial: ContentView) {
     view: context?.update ? context.update.view : initial,
     copy: context?.chrome.copy ?? initial.copy,
     nav: context?.chrome.nav ?? [],
-    homeHref: context?.chrome.homeHref ?? "/",
+    homeHref: context?.chrome.homeHref ?? null,
   };
 }

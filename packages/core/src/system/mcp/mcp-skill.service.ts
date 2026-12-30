@@ -55,7 +55,8 @@ export class McpSkillService {
                 ...(siteWrite ? [
                     "保留完整 config，通过 cms_update_record 修改展示文案和 SEO",
                     "语言变化先 cms_execute_record_action(preview-language-impact)，再携带 confirmation 更新",
-                    "用 cms_update_record 保存完整有序菜单，input 携带 expectedRevision 和 items，并保留要继续展示的链接和翻译引用",
+                    "用 cms_update_record 保存完整有序菜单，input 携带 expectedRevision 和 items，未编辑项原样保留 entry、旧 zoneKey 和 labelReference",
+                    "新应用链接使用已审批的 mosaic://入口名/路径 或经核对的 entry 绑定。旧 zoneKey 条目需核对原页面归属后显式重新绑定",
                 ] : ["当前只有站点读取权限；修改需要 platform:site:write Consent"]),
             ],
         });

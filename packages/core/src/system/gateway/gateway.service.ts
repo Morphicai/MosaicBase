@@ -1,7 +1,7 @@
 import { Injectable } from "@nestjs/common";
 import { createHmac, randomUUID } from "node:crypto";
 import { isInternalAppPath, isPrivateApplicationDiscoveryPath, matchShellReservedRoute, type MosaicPageMount } from "@mosaic-base/common";
-import { PortalDomainService } from "../service-ops/portal-domain.service";
+import { pageMountContract, PortalDomainService } from "../service-ops/portal-domain.service";
 import { ServiceRegistryService } from "../service-ops/service-registry.service";
 import { ServiceTokenService, deriveServiceSecret } from "../auth/service-token.service";
 import { isGatewayScope } from "./gateway-scope";
@@ -189,7 +189,7 @@ export class GatewayService {
                 (!choice.hasIdentity || choice.mount.kind === "asset");
             if (choice.mount.kind === "page") {
                 route.pageMount = { kind: "mount", origin, prefix: choice.mount.path,
-                    zoneKey: choice.mount.zoneKey, contract: choice.mount.contract };
+                    zoneKey: choice.mount.zoneKey, contract: pageMountContract(choice.mount) };
                 route.mappedPage = {
                     zoneRoot: choice.route.mountRoot,
                     resolvePath: (url, method) => {

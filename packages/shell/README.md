@@ -19,7 +19,8 @@ Prerequisites and data boundaries for the acceptance run are in the [minimal hos
 | Entry | Purpose |
 | --- | --- |
 | `@mosaic-base/shell` / `contracts` | Transport, factory, configuration, host and the extensible `SdkRegistry` types; no domain implementations |
-| `@mosaic-base/shell/bootstrap` | The official browser MF adapter, `startShell` and `readPublicBootstrap`, consuming Core's public registry projection |
+| `@mosaic-base/shell/bootstrap` | The official browser MF adapter, `startShell`, `readPublicBootstrap` and `readBrowserRegistry` |
+| `@mosaic-base/shell/navigation` | Independent public link resolution using the Gateway page mount |
 | `@mosaic-base/shell/node` | The native Node loading adapter; a producer's Webpack plugin does not register itself in a host without Webpack |
 | `@mosaic-base/shell/react` | `ShellProvider` preloading and `useSdk`; React is provided by the host |
 | MF `./runtime` | The official `platform.shell` capability; a host starts it with `startShell` |
@@ -52,7 +53,9 @@ The React provider only handles preloading, errors and retries — it does not o
 
 ## Registry and lifecycle
 
-`readPublicBootstrap(appId)` reads `/api/public/mf/registry` and adds the host's application ID locally. On Node, use Server SDK's `getRegistrySnapshot()` with a service identity holding `shell-config:read`, then `bindRegistryPair(snapshot, appId)`. The Node process pins that pair; pass only its Browser result to the page. The same document uses it for hydration, locale and late Auth. Legacy browser documents use that endpoint. New server-rendered Shop and Checkout documents use `readBrowserRegistry(apiBaseUrl)` and embed its result in the HTML for delayed browser startup.
+Use `readPublicBootstrap(appId, { format: 2 })` once at browser-only document startup for the selected capability versions. The original `readPublicBootstrap(appId)` preserves navigation major 1. Read the [navigation SDK guide](../../docs/SDK.md#unified-page-navigation) for mount context and contract selection.
+
+For server-rendered pages with Browser MF only, read and embed the Browser snapshot with `readBrowserRegistry(apiBaseUrl)`, then bind it in the client with `bindRegistry`. A host using Node MF reads the matching pair with Server SDK's `getRegistrySnapshot()` and the `shell-config:read` service grant. Use `bindRegistryPair(snapshot, appId)` and pass only its Browser bootstrap to the page. That document uses the same revision for hydration, locale and delayed Auth startup.
 
 The registry groups activation and rollback by producer package. Existing Node processes stay on their pinned revision; restarting the process picks up the active release. See [the registry guide](../../docs/MF_REGISTRY.md) for publishing, approved private Node transports, and protected built-ins.
 

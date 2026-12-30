@@ -146,20 +146,18 @@ Core members: `mosaic-core` (platform controllers + Gateway), the service catalo
 mapping, users/roles/permissions, authentication introspection, logging/errors, storage and the
 generic SDK.
 
-Responsibilities: keep the service catalog as the source of truth; resolve
-`plane + scope + localPath`; recognize the four plane entry points and the five identity claims
-(§4); issue/verify identity; inject Gateway context; emit requestId/traceparent, access logs,
-security audit records and Gateway errors.
+L1 keeps the service catalog as the source of truth. It resolves pages from the public host and
+path, and API requests from the plane and scope. It recognizes the five identity claims (§4),
+issues and verifies identity, injects Gateway context, and emits requestId/traceparent, access
+logs, security audit records and Gateway errors.
 
-L1 never imports order/marketing/partner entities and never duplicates CASL or business data-scope
-logic inside the Gateway. L1 knows "which scope points at which service", but not whether `/list`
-is a valid business route.
+L1 routes requests to business services. Each business service owns its controllers, authorization
+rules and data access.
 
 ### L2 — business domain services
 
-Members: the Notes reference with its own data/private CRUD and MF, plus first-, second- and
-third-party applications registered under the integration contract. order/marketing/partner remain
-deferred.
+L2 includes the Notes reference, Commerce's order service and other applications registered
+under the integration contract. Each application owns its data and business capabilities.
 
 Responsibilities: declare local routes with Nest controllers; declare console permissions with
 `@Perm`/`@PermResource`; declare C-site user authentication with `@ClientUserAuth`; declare
@@ -171,31 +169,39 @@ other services' ports and never calls `/auth/introspect` raw.
 
 ## 3. Gateway routing contract
 
-The platform assigns each business domain a globally unique `scope`. Sub-applications write only
-their own local controller paths; the Gateway does not require the platform to register those paths.
+Sub-applications own their local routes. The platform approves page entries, API scopes and
+upstream targets in the service catalog.
 
 | External entry | Target resolution | Example | Path the target service receives |
 |---|---|---|---|
-| Public Page | `page + scope` | `/marketing/invite` | `/invite` or `basePath + /invite` |
+| Public Page | Approved page pattern and published host mapping | `/marketing/invite` on the primary site or `https://campaign.example.com/invite` with a root mount | `basePath + /invite` |
 | Public API | `publicApi + scope` | `/api/order/list` | `/list` |
 | Admin | `admin + scope` | `/admin/order/products` | `/admin/products` |
 | Internal | `internal + scope` | `/internal/order/health` | `/health` |
 
-One scope can point pages and APIs at different targets (for example `marketing-zone` versus
-`marketing-service`); each `plane + scope` maps to at most one target. An unknown localPath goes to
-the target service, which answers 404 — it never falls back to another service.
+Page Zones use `pathPattern` on the primary site and can have separate public mounts on mapped
+domains. A stable page entry name lets navigation resolve a target to its current public address.
+A V2 page entry can omit `scope`. The signed page context uses the configured scope, a valid
+single-segment logical root, or the fallback value `zone`. Legacy pages without a Zone can still
+use the approved `/{scope}/*` entry.
 
-Service catalog fields relevant to the Gateway:
+Each API plane and scope resolves to at most one target. The target service answers for its own
+local routes, including 404 for unknown routes.
 
-- `scope` — platform-assigned, unique business domain; empty means "not connected to the Gateway".
-- `gateway_targets` — `page/publicApi/admin/internal -> {serviceKey, basePath}`.
+Service catalog fields relevant to the Gateway
+
+- `pathPattern`, page entry name and visibility describe a Page Zone. Published domain mappings define its additional public mounts.
+- `scope` identifies scope-based targets. It is independent of a Page Zone's public path.
+- `gateway_targets` maps `page/publicApi/admin/internal` to `{serviceKey, basePath}`.
 - `gateway_config_version` — incremented on every scope/target change.
 - `gateway_config_revision` — fingerprint of the current configuration.
 - `gateway_config_previous` — the most recent platform configuration; rollback must call the
   protected rollback API.
 
 The legacy `api_path_prefixes` column survives only as a migration artifact and is never read at
-runtime; the code's controllers are the source of truth for business routes.
+runtime. The applications' controllers define their business routes. See the
+[application entries guide](docs/public-build/MOSAIC_APPLICATION_ENTRIES.md) for declaration,
+approval and navigation examples.
 
 ## 4. Authentication and authorization boundaries
 

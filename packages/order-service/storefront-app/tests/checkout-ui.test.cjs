@@ -948,6 +948,14 @@ test("Shell resolves only approved Shop links on a mapped path and keeps busines
             batch.paths.includes("/_shop/orders")));
         assert.ok(seen.every(batch => batch.paths.every(path => !path.includes("?"))));
         assert.equal(await page.locator('a[href*="/subscriptions"]').count(), 0);
+
+        await page.unroute("**/api/public/site-navigation?*");
+        await page.route("**/api/public/site-navigation?*", route => route.fulfill({ status: 503 }));
+        await page.reload();
+        const brand = page.locator("header .site-brand");
+        await brand.waitFor();
+        assert.equal(await brand.getAttribute("href"), null);
+        assert.equal(await page.locator('footer a[href="/"]').count(), 0);
     } finally {
         await browser.close();
         harness.close();

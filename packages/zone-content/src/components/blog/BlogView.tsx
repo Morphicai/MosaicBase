@@ -22,7 +22,7 @@ export function BlogView({ initial, keyword, fixedLanguage }: { initial: Content
   const pageHref = (number: number) => listHref + '?' + new URLSearchParams({ ...(keyword ? { q: keyword } : {}), page: String(number) });
   return <div className={`site-container publication-shell${data.kind === 'detail' ? ' publication-detail-shell' : ''}`}>
     {(data.kind === 'detail' || listHref !== base) && <nav className="publication-crumbs" aria-label={copy['nav.breadcrumb']}>
-      <AppLink href={homeHref}><SiteText copy={copy} label="content.home" /></AppLink><span aria-hidden="true">/</span>
+      {homeHref && <><AppLink href={homeHref}><SiteText copy={copy} label="content.home" /></AppLink><span aria-hidden="true">/</span></>}
       <AppLink href={base}>{view.sectionLabel}</AppLink>
     </nav>}
     {data.kind === 'detail' ? <>

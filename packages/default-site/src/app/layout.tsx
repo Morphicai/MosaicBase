@@ -46,7 +46,7 @@ export default async function RootLayout({
     host?.node.bindings['auth.client'] && (requiresSession || requiresConfig) ? getSiteAuth(requiresConfig) : null,
     bootstrap ? fetchZoneNav(uiText(language), copy, language, mount?.origin).catch(() => []) : [],
     bootstrap ? fetchSiteMenu(language).catch(() => null) : null,
-    bootstrap ? fetchSiteHome(mount?.origin).catch(() => "/") : "/",
+    bootstrap ? fetchSiteHome(mount?.origin).catch(() => mount ? null : "/") : (mount ? null : "/"),
   ]);
   const session = authResult?.session, publicConfig = authResult?.publicConfig;
   const initialState: AuthState = !session

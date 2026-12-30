@@ -12,7 +12,7 @@ export interface SiteMenuLink {
 }
 
 export interface SiteMenuItem {
-    /** Explicitly bind this logical path to a registered page. Omit for literal links. */
+    /** Legacy binding awaiting review. New page bindings include the entry ID. */
     zoneKey?: string;
     /** Stable reference to a particular installation's approved page. href is relative to its root. */
     entry?: { zoneKey: string; id: number };

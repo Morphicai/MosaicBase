@@ -2,6 +2,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import type { ReactNode } from 'react';
 import { createBrowserLocaleHost, createModuleLoader, startShell } from '@mosaic-base/shell/bootstrap';
+import { createPublicNavigationV2 } from '@mosaic-base/shell/navigation';
 import type { MosaicPageMount } from '@mosaic-base/common/dist/utils/mosaic-link';
 import { NavigationProvider } from '../components/MosaicLink';
 import type { NavigationContext, Bootstrap, LocaleSnapshot, Shell, Subject } from '@mosaic-base/shell';
@@ -42,7 +43,8 @@ export function SiteRuntime({ navigation, navigationMount, bootstrap, realmKey, 
   const language = (languageFromUrl ? pageLanguage(pathname, query) : undefined) || (hasLocale && (initialLocale || !defaultLanguage) ? locale : defaultLanguage);
   const text = uiText(language);
   // RSC refresh can deserialize an identical mapping as a new object. Keep the current Auth/Shell until the mapping changes.
-  const navigationMajor = bootstrap.modules[bootstrap.bindings['platform.navigation']]?.contractMajor;
+  const navigationDefinition = bootstrap.modules[bootstrap.bindings['platform.navigation']];
+  const navigationMajor = navigationDefinition?.contractMajor ?? 1;
   const navMapping = JSON.stringify(navigationMajor === 2 ? { version: 2, mount: navigationMount } : navigation);
   const mapping = useMemo(() => JSON.stringify(bootstrap), [bootstrap]);
   const [authEnabled, enable] = useState(restoreSiteSession || initialState.status === 'authenticated' || pathname.startsWith('/auth') || pathname === '/profile');
@@ -139,6 +141,12 @@ export function SiteRuntime({ navigation, navigationMount, bootstrap, realmKey, 
     return () => { active = false; ready.reject(new Error('Application scope retired')); if (host) void host.dispose(); else void current?.dispose(); };
   }, [mapping, navMapping, realmKey, authEnabled, attempt, localeHost, restoreSiteSession]);
   const loadNavigation = useCallback(() => getSdk('platform.navigation'), [getSdk, epoch, navMapping]);
+  const loadMosaicNavigation = useMemo(() => {
+    if (!navigationDefinition?.enabled || navigationMajor !== 1) return loadNavigation;
+    // A registry rollback keeps the V2 Core endpoint available for modern links.
+    const resolver = createPublicNavigationV2('/api', navigationMount);
+    return async () => resolver;
+  }, [loadNavigation, navigationDefinition?.enabled, navigationMajor, navigationMount]);
   return <Context.Provider value={{ getSdk, enableAuth: () => enable(true), restoreSiteSession, epoch, locale, language }}>
     <AuthProvider client={auth} realmKey={realmKey} initialState={initialState} initialConfig={initialConfig} locale={language} preserveInitialState={initialVerification} verifyOnAttach={false}>
       {(failed || retrying) && <div data-testid="site-capability-notice" role={retrying ? 'status' : 'alert'} aria-busy={retrying} className="border-b border-border bg-muted text-foreground">
@@ -150,7 +158,7 @@ export function SiteRuntime({ navigation, navigationMount, bootstrap, realmKey, 
           }}>{retrying ? text.capabilitiesRetrying : text.capabilitiesRetry}</Button>
         </div>
       </div>}
-      <NavigationProvider value={loadNavigation}>{children}</NavigationProvider>
+      <NavigationProvider value={loadNavigation} mosaicValue={loadMosaicNavigation}>{children}</NavigationProvider>
     </AuthProvider>
   </Context.Provider>;
 }

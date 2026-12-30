@@ -12,7 +12,7 @@ import { SiteAuthDialog } from './SiteAuthDialog';
 import { SiteHeaderView, SiteSignIn } from './SiteHeaderView';
 
 export default function SiteHeader({ site, homeHref, nav, language, copy, languageControl, canSignIn }: {
-  homeHref?: string;
+  homeHref?: string | null;
   site: ResolvedSiteConfig | null; nav: readonly NavItem[]; language: string;
   languageControl?: ReactNode; canSignIn: boolean;
   copy: PublicSiteCopy;
@@ -26,8 +26,11 @@ export default function SiteHeader({ site, homeHref, nav, language, copy, langua
   const user = state.status === 'authenticated' ? state.user : null;
   const isAuthPage = pathname === '/auth' || pathname?.startsWith('/auth/');
 
+  const profileHref = homeHref === null ? undefined
+    : homeHref && /^https?:\/\//i.test(homeHref) ? new URL('/profile', homeHref).href : '/profile';
+
   return <SiteHeaderView {...{ site, homeHref, nav, language, copy, pathname, languageControl, user }}
-    Link={AppLink} profileHref="/profile" accountTriggerRef={accountTrigger}
+    Link={AppLink} profileHref={profileHref} accountTriggerRef={accountTrigger}
     onSignOut={client ? async () => {
       const result = await client.signOut();
       if (result.error) return false;

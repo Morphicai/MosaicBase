@@ -5,7 +5,7 @@ and is not appended to the product name. Morphix is the copyright holder. The wo
 `mosaic-base`; its packages use the `@mosaic-base/` scope. These are source and artifact names;
 public package and stable image publication are separate release steps.
 
-For the planned distinction between the `mosaic://` page address scheme and the `mosaic.*` official MF namespace, see [application entries](public-build/MOSAIC_APPLICATION_ENTRIES.md) (Chinese). Package names and service identities stay unchanged.
+Navigation major 2 uses the `mosaic://` page address scheme. The separate `mosaic.*` official MF migration is planned. See [application entries](public-build/MOSAIC_APPLICATION_ENTRIES.md) (Chinese) for the current contracts and target names.
 
 ## Naming hierarchy
 

@@ -20,7 +20,7 @@ export const readContentChrome = cache(async (fixedLanguage?: string) => {
     getChromeSite(language),
     publicSiteText(language),
     fetchSiteMenu(language).catch(() => null),
-    fetchSiteHome(origin).catch(() => "/"),
+    fetchSiteHome(origin).catch(() => null),
   ]);
   const nav = await fetchZoneNav(uiText(language), copy, language, origin).catch(() => []);
   return { site, nav, menu, homeHref, preference, language, copy };

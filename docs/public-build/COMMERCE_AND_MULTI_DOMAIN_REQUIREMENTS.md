@@ -16,7 +16,7 @@ Commerce 随 Mosaic 交付，使用独立订单镜像与 Gateway。已有交易�
 
 共享 Dev 已启用首选入口与统一品牌导航。Blog 和 Shop 从站点菜单直达各自子域，点品牌回主站。Shop 子域已验证跨站登录、Sandbox 收款和查单。旧书签按需迁移。 [多站点导航与统一登录实施方案](PORTAL_MULTI_SITE_AUTH_DESIGN_REPORT.html)
 
-后续的[应用入口与导航治理](MOSAIC_APPLICATION_ENTRIES.md)沿用已验收的多域名分发和登录机制。下列验收记录对应现行版本，不覆盖待实施的 `mosaic://` 与官方 MF 改名。
+[应用入口与导航治理](MOSAIC_APPLICATION_ENTRIES.md)沿用这里验收的多域名分发和登录机制。导航 major 2 的 `mosaic://` 与旧菜单迁移见入口指南，官方 MF 改名另行实施。下列结果保留当时的验收版本。
 
 ## 下一轮交付与验收
 
