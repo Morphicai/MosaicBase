@@ -26,7 +26,7 @@ commits, test counts or temporary branch state.
   PostgreSQL runtime still has gaps.
 - Commerce acceptance covers catalog, orders, Mock payment and fulfillment. Paddle Sandbox has
   verified one-time payment, signed notifications and a partial refund on the original Mosaic
-  order, and the one-time + fulfillment/refund handover loop is archived. [Archived one-time checklist](openspec/changes/archive/2026-12-29-add-commerce-paddle-checkout/tasks.md) · [Paddle fixed-monthly subscriptions](openspec/changes/add-commerce-paddle-subscriptions/tasks.md).
+  order, and the one-time + fulfillment/refund handover loop is archived. [Archived one-time checklist](openspec/changes/archive/2026-12-29-add-commerce-paddle-checkout/tasks.md) · [Paddle fixed-monthly subscriptions](openspec/changes/archive/2026-12-30-add-commerce-paddle-subscriptions/tasks.md).
 
 Completed changes are archived in the [OpenSpec history](openspec/changes/archive); process
 snapshots live in the [document history](docs/history/README.md).

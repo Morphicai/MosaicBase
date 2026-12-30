@@ -1,6 +1,6 @@
 # Commerce 管理后台闭环路线图
 
-本阶段沿用 Mosaic Admin 的 iframe 入口，用本地独立 Mock 打通供应商接入、商品运营、售后和异常处理。后台微前端的宿主路由和挂载方案留待 Commerce 验收后单独分析。Paddle 一次性支付已归档，固定月付沿后续订阅计划推进。 [管理后台实施规范](../../openspec/changes/archive/2026-12-24-complete-commerce-admin/proposal.md) · [现有 Mock 验收](../../openspec/changes/archive/2026-12-16-add-commerce-provider-mf-loop/tasks.md#验收证据) · [Paddle 一次性归档](../../openspec/changes/archive/2026-12-29-add-commerce-paddle-checkout/tasks.md) · [Paddle 订阅后续](../../openspec/changes/add-commerce-paddle-subscriptions/tasks.md)
+本阶段沿用 Mosaic Admin 的 iframe 入口，用本地独立 Mock 打通供应商接入、商品运营、售后和异常处理。后台微前端的宿主路由和挂载方案留待 Commerce 验收后单独分析。Paddle 一次性支付已归档，固定月付已完成共享 Dev 买家验收并归档。 [管理后台实施规范](../../openspec/changes/archive/2026-12-24-complete-commerce-admin/proposal.md) · [现有 Mock 验收](../../openspec/changes/archive/2026-12-16-add-commerce-provider-mf-loop/tasks.md#验收证据) · [Paddle 一次性归档](../../openspec/changes/archive/2026-12-29-add-commerce-paddle-checkout/tasks.md) · [Paddle 月付归档](../../openspec/changes/archive/2026-12-30-add-commerce-paddle-subscriptions/tasks.md)
 
 ## 当前后台
 

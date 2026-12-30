@@ -1,6 +1,6 @@
 # Tasks
 
-2026-12-29 收尾。Paddle 一次性 Sandbox 支付、签名通知核单、业务 `order:verify` 履约交接与 Admin 原单退款变化游标均已完成真实共享 Dev 联验与全链路集成闭环。未实现的 Paddle 固定月付首购、续费与期末取消（原 4.1）已拆分至独立变更 [add-commerce-paddle-subscriptions](../../add-commerce-paddle-subscriptions/tasks.md)。 [现行主规范](../../../specs/order-product-catalog/spec.md) · [Mock 供应商底座](../2026-12-16-strengthen-commerce-provider-foundation/tasks.md)
+2026-12-29 收尾。Paddle 一次性 Sandbox 支付、签名通知核单、业务 `order:verify` 履约交接与 Admin 原单退款变化游标均已完成真实共享 Dev 联验与全链路集成闭环。未实现的 Paddle 固定月付首购、续费与期末取消（原 4.1）已拆分至独立变更 [add-commerce-paddle-subscriptions](../2026-12-30-add-commerce-paddle-subscriptions/tasks.md)。 [现行主规范](../../../specs/order-product-catalog/spec.md) · [Mock 供应商底座](../2026-12-16-strengthen-commerce-provider-foundation/tasks.md)
 
 ## 阶段三 · 本地 Mock 闭环
 
@@ -46,7 +46,7 @@
 
 ### 后续拆出 · 固定月付
 
-- 原任务 `4.1`（Paddle 固定月付首购、常规续费及期末取消）未实现，已拆出至独立变更 [add-commerce-paddle-subscriptions](../../add-commerce-paddle-subscriptions/tasks.md)。
+- 原任务 `4.1`（Paddle 固定月付首购、常规续费及期末取消）未实现，已拆出至独立变更 [add-commerce-paddle-subscriptions](../2026-12-30-add-commerce-paddle-subscriptions/tasks.md)。
 
 ## 实施证据
 

@@ -48,11 +48,13 @@ Commerce 随 Mosaic 交付，使用独立订单镜像与 Gateway。已有交易�
 
 ### 3. Paddle 固定月付
 
-**现状。** 一次性 Sandbox 交易已闭环，订单服务的订阅模型由 Mock 验证。Paddle 固定月付已接通首购、续费和期末取消，并通过本地供应商响应夹具。共享 Dev Sandbox 前置已就绪（API Key 具备全部订阅权限、`saved_payment_methods_enabled: false`、已有无试用含税月付 Price `pri_01m9wk2m2kj3xx067c65zj0qbw`、已为 `ntfset_01manc4tfep5wn03drsdrq22jz` 补齐 11 项订阅与交易 webhook 事件、`shop.dev.morphix.app` v7 已放行买家 `POST /v1/apps/demo/subscriptions/:subscriptionId/cancel`），实单首购及期末取消仍待联验。每月一付的周期由 Paddle Price 决定。Paddle 负责扣款排期与重试，Mosaic 通过原连接核实实收与 UTC 账期。 [月付 OpenSpec](../../openspec/changes/add-commerce-paddle-subscriptions/proposal.md) · [实施任务](../../openspec/changes/add-commerce-paddle-subscriptions/tasks.md)
+**现状。** 共享 Dev Paddle Sandbox 已验证月付首购、首期入账、签名通知和买家期末取消。Paddle 负责扣款排期与重试，Mosaic 通过原连接核实实收与 UTC 账期。沙箱月付商品继续上架，供后续演示。 [月付 OpenSpec](../../openspec/changes/archive/2026-12-30-add-commerce-paddle-subscriptions/proposal.md) · [实测证据及验收边界](../../openspec/changes/archive/2026-12-30-add-commerce-paddle-subscriptions/tasks.md#共享-dev-sandbox-验收证据)
 
 - [x] **接线。** 复用 Paddle 适配器、统一 Checkout API、通知收件箱和订阅事务。支持绑定每月一次的循环价格、首购原订单关联外部订阅及首期、续费交易回读与期末取消。代码按原连接核对月付 Price 和 `transaction.read`、`subscription.read`、`subscription.write`，并通过签名通知收件箱处理订阅与续费事件。 [Paddle 读取订阅](https://developer.paddle.com/api-reference/subscriptions/get-subscription/) · [取消订阅](https://developer.paddle.com/api-reference/subscriptions/cancel-subscription/) · [查询交易](https://developer.paddle.com/api-reference/transactions/list-transactions/) · [通知事件](https://developer.paddle.com/webhooks/)
 - [x] **本地夹具。** 覆盖首购资料不齐后补查、续费失败后追回、通知重放与乱序、旧账期晚到、商品改绑、取消与续费交错及同步失败重试。按原连接与原条款核对，未确认实收不得延长已付期。每个已付账期最多一张已付单和一条履约交接，旧结果不得覆盖新状态。买家、Admin 和带 `order:verify` 的业务端在授权范围内读到同一账期。
-- [ ] **共享 Dev Sandbox。** 先确认实际连接具备所需权限、已订阅签名通知并提供无试用的月付测试 Price。从正常店铺买一笔月付测试商品，回读原单、`completed` 交易、实付金额和币种、外部订阅、首个已付账期、已核验通知及履约交接。通过买家入口确认期末取消，回读 Paddle 的取消安排与生效时间，买家与 Admin 保留原已付区间。跨月续费和期末状态变化以本地夹具覆盖，不等待真实账期到期。记录制品和脱敏标识，确认测试订阅已安排取消，撤下临时测试商品并补充商户核单与取消说明。
+- [x] **共享 Dev 首购与期末取消。** 同页支付实收 USD 10.88，首购订单和 Paddle 交易确认成功，首个已付账期和取消生效时间一致，5 条签名通知均已核验。跨月续费和期末状态变化沿用本地夹具。
+
+**真实接入时验收。** Admin 登录后读回、业务服务授权核单及履约交接随实际应用接入验证。共享 Dev 的演示订单未配置履约目标，本地三端核单和交接已通过。
 
 ### 复用证据与结案
 

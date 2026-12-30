@@ -28,7 +28,6 @@ app on a developer host does not satisfy the public demo or release candidate cr
 | [Account identifier ownership follow-up](openspec/changes/archive/2026-11-02-auth-account-identifier-ownership/tasks.md) | Real multi-provider Google subject/proof comparison (3.3) once tenant credentials are ready |
 | [Native identity methods](openspec/changes/auth-local-identity-providers/tasks.md) | Native SMS provider, phone OTP/rebind/recovery and delivery acceptance; Supabase OTP shipped separately; the WeChat driver is implemented and its spec moved into the main specifications with the identity refactor (3.3) |
 | [Auth Core standalone deployment](openspec/changes/auth-service-extraction/tasks.md) | Not implemented; scheduling yields to the identity refactor proposal. Core currently lives in mosaic-core and the Better Auth microservice is the provider |
-| [Commerce Paddle fixed-monthly subscriptions](openspec/changes/add-commerce-paddle-subscriptions/tasks.md) | **3/4.** Initial purchase, renewal, recovery, and period-end cancellation passed local provider-response fixtures. Shared Dev still needs a Sandbox monthly Price, subscription permissions and notifications, first purchase, and cancellation readback (`2.2`). |
 | [Admin ESMApp mounting](openspec/changes/archive/2026-12-30-add-admin-subapp-mount/tasks.md) | **13/13 (archived).** Local and shared Dev acceptance completed on `cand-permcode-core` / fixed `main-218cc5f0-admin` (A → B → A `40 → 41 → 42`, browser CRUD, volume asset retention, `service_revoke_esmapp` iframe fallback, audit `#15–#19`, `perm_code` `varchar(255)` fix, and cleanup). Synced spec: [admin-subapp-mount](openspec/specs/admin-subapp-mount/spec.md). |
 | [Platform closed loop](openspec/changes/platform-closed-loop/tasks.md) | Remaining real AI/translation acceptance follows its own list; no stale completion numbers are reused |
 | [Micro-frontend](openspec/changes/micro-frontend/tasks.md) | Evaluate the Admin menu, route ownership and module mount lifecycle after Commerce Admin acceptance. [Follow-up scope](docs/public-build/COMMERCE_ADMIN_ROADMAP.md#后续微前端分析) |
@@ -39,7 +38,12 @@ app on a developer host does not satisfy the public demo or release candidate cr
 - **验收待做（代码已完成，缺真实环境/凭据）**：Application lifecycle MCP 使用验收（代码 21/21 已归档，待构建后在 dev/宣传页/博客统一使用）；Platform closed loop（缺 AI key）、Cloud object storage（缺云账号）、Register-deployment-app（缺 Gitea/GitLab+Coolify）。
 - **短信供应商后置（2026-12-03 决策）**：Twilio 接入已验证（Trial 仅能发预定义模板给 Verified 号，不做业务通道）；国内短信以阿里云为准；Message center 2.6/3.3 等真实验收按需推进。
 - **代码未完成（真开发缺口，需排期开发）**：Deployment control plane（GitHub Provider 8.1 已完成真实验收和清理；GitLab 未写）、Micro-frontend（module loader/sharedPeers 未写）、Identity refactor（`@mosaic-base/auth` 包抽取 3.1/3.2）、Auth Core standalone（未开工）、Invitation-claim-email-proof（未开工）。
-- **deferred / coming-soon（业务未上线，待业务决策）**：partner/marketing businesses（见下方 deferred 节）。Paddle fixed-monthly Sandbox acceptance is tracked above.
+- **deferred / coming-soon（业务未上线，待业务决策）**：partner/marketing businesses（见下方 deferred 节）。
+
+## Platform follow-ups
+
+- 子应用 MCP 统一接入待设计。由子应用暴露 MCP，平台统一发现、授权和调用。Commerce 订单可作为后续接入示例。
+- Paddle 月付已归档。Admin 登录后读回、授权业务核单和履约交接随实际接入验收。 [验收记录](openspec/changes/archive/2026-12-30-add-commerce-paddle-subscriptions/tasks.md#共享-dev-sandbox-验收证据)
 
 ## Official site handoff
 

@@ -2,7 +2,7 @@
 
 ## Why
 
-Paddle 一次性购买、签名通知核单、业务履约交接和原单退款已在 [2026-12-29-add-commerce-paddle-checkout](../archive/2026-12-29-add-commerce-paddle-checkout/tasks.md) 完成闭环并归档。Mock 固定周期订阅（月付、季付、年付）、互斥订阅组和期末取消也已同步到现行主规范。本变更承接原计划中后置的任务 `4.1`，专门将 Paddle 固定月付的首购绑定、自动续费同步与期末取消接入既有订阅模型。
+Paddle 一次性购买、签名通知核单、业务履约交接和原单退款已在 [2026-12-29-add-commerce-paddle-checkout](../2026-12-29-add-commerce-paddle-checkout/tasks.md) 完成闭环并归档。Mock 固定周期订阅（月付、季付、年付）、互斥订阅组和期末取消也已同步到现行主规范。本变更承接原计划中后置的任务 `4.1`，专门将 Paddle 固定月付的首购绑定、自动续费同步与期末取消接入既有订阅模型。
 
 ## What Changes
 
