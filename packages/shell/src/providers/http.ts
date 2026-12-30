@@ -14,7 +14,7 @@ export function createSdk({ fetch: request = globalThis.fetch, apiBaseUrl }: { f
         const signal = AbortSignal.any([lifetime.signal, ...(policy.signal ? [policy.signal] : []), ...(options.signal ? [options.signal] : []), AbortSignal.timeout(options.timeout ?? 30_000)]);
         signal.throwIfAborted();
         const response = await request(url, {
-          method, signal, credentials: policy.credentials ?? 'omit', cache: 'no-store',
+          method, signal, ...(options.redirect && { redirect: options.redirect }), credentials: policy.credentials ?? 'omit', cache: 'no-store',
           headers: { ...(body === undefined ? {} : { 'Content-Type': 'application/json' }), ...policy.headers, ...options.headers },
           ...(body === undefined ? {} : { body: JSON.stringify(body) }),
         });

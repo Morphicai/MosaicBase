@@ -1598,6 +1598,9 @@ importers:
       '@module-federation/runtime':
         specifier: 2.9.2
         version: 2.9.2
+      '@mosaic-base/common':
+        specifier: workspace:*
+        version: link:../common
       '@mosaic-base/site-contract':
         specifier: workspace:*
         version: link:../site-contract

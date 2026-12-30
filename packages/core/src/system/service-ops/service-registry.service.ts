@@ -525,9 +525,9 @@ export class ServiceRegistryService implements OnApplicationBootstrap {
         return this.zoneRoutes(await this.rows());
     }
 
-    private zoneRoutes(rows: ServiceRegistryEntity[]) {
+    private zoneRoutes(rows: ServiceRegistryEntity[], includeMapped = false) {
         return rows
-            .filter((row) => row.enabled !== false && row.entryType === "zone" && row.pathPattern && row.portalVisibility !== "mapped-only")
+            .filter((row) => row.enabled !== false && row.entryType === "zone" && row.pathPattern && (includeMapped || row.portalVisibility !== "mapped-only"))
             .map((row) => ({
                 key: row.key,
                 pathPattern: row.pathPattern!,
@@ -559,7 +559,8 @@ export class ServiceRegistryService implements OnApplicationBootstrap {
             const owner = row.declarationOwnerId ? byId.get(row.declarationOwnerId) : undefined;
             zones.set(row.key, this.zoneContract(row, target, owner));
         }
-        return { entries: this.zoneRoutes(rows), zones, byId };
+        // Logical targets are never used to dispatch requests on the primary host.
+        return { entries: this.zoneRoutes(rows), logicalEntries: this.zoneRoutes(rows, true), zones, byId };
     }
 
     /** Read the approved contract and upstream together. Management and dispatch use the same view. */

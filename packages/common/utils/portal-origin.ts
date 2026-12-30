@@ -1,3 +1,13 @@
+/** Only public pagination and language preferences may be transported between sites. */
+export function isPublicLinkQuery(search: string): boolean {
+    let valid = true;
+    new URLSearchParams(search).forEach((value, key) => {
+        if (!(key === "page" && /^\d{1,6}$/.test(value) ||
+            key === "lang" && /^[a-z]{2,3}(-[a-z\d]{2,8}){0,2}$/i.test(value))) valid = false;
+    });
+    return valid;
+}
+
 export const PORTAL_ROUTING_SECRET_HEADER = "x-mosaic-portal-routing-secret";
 export const PORTAL_ORIGIN_HEADER = "x-mosaic-portal-origin";
 export const PORTAL_MOUNT_HEADER = "x-mosaic-portal-mount";

@@ -22,6 +22,7 @@ export interface Publisher {
 export const OFFICIAL: Record<string, { folder: string; container: string; exports: Record<string, [string, ...Target[]]> }> = {
     "platform.shell": { folder: "shell", container: "mosaic_shell", exports: {
         "platform.shell": ["./runtime", "browser", "node"], "platform.http": ["./http", "browser", "node"],
+        "platform.navigation": ["./navigation", "browser", "node"],
         "platform.locale": ["./locale", "browser", "node"], "platform.storage": ["./storage", "browser"],
     } },
     "platform.auth": { folder: "auth", container: "mosaic_auth", exports: { "auth.client": ["./sdk", "browser", "node"] } },

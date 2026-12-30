@@ -181,7 +181,7 @@ Portal SHALL 支持部署方接入的多个完整 Host，包括同父域的子�
 
 ### Requirement: 域内裁决先匹配显式页面与资源
 
-对启用映射的 Host，Portal 与 Gateway SHALL 依次处理平台保留入口、该域显式页面与资源、该域默认应用。静态路径段 SHALL 允许安全的 `.` 与 `_`（禁止前导 `.`、尾 `.`、`..`、纯下划线及壳保留根），并支持显式 `exact` 精确挂载（不捕获子路径）。当该域启用 `site` 能力时，显式挂载 SHALL 优先于共享站点品牌资源（`sharedSiteAssets`），且域配置 SHALL 支持 `sharedSiteAssets: false` 以关闭默认站点品牌资源拦截。Zone 注册项 SHALL 支持 `portalVisibility`（`primary` 或 `mapped-only`，默认 `primary`）；`mapped-only` 分区 SHALL 不进入主域路由表、主域分发、主域导航、主域别名与全站首选链接，仅通过已批准的映射域挂载对外服务。
+对启用映射的 Host，Portal 与 Gateway SHALL 依次处理平台保留入口、该域显式页面与资源、该域默认应用。静态路径段 SHALL 允许安全的 `.` 与 `_`（禁止前导 `.`、尾 `.`、`..`、纯下划线及壳保留根），并支持显式 `exact` 精确挂载（不捕获子路径）。当该域启用 `site` 能力时，显式挂载 SHALL 优先于共享站点品牌资源（`sharedSiteAssets`），且域配置 SHALL 支持 `sharedSiteAssets: false` 以关闭默认站点品牌资源拦截。Zone 注册项 SHALL 支持 `portalVisibility`（`primary` 或 `mapped-only`，默认 `primary`）；`mapped-only` 分区 SHALL 不进入主域路由表、主域分发、主域自动导航和主域别名，仅通过已批准的映射域挂载对外服务。
 
 #### Scenario: 显式资产不被根应用覆盖
 
@@ -201,7 +201,12 @@ Portal SHALL 支持部署方接入的多个完整 Host，包括同父域的子�
 #### Scenario: mapped-only 分区仅通过已批准映射域可见
 
 - **WHEN** 一个已启用 zone 登记为 `portalVisibility: "mapped-only"` 并被挂载至某映射域
-- **THEN** 主域分发、`/api/public/zone-routes`、主域导航与全站首选设置均排除该分区；该映射域上的页面请求、域内导航与域内链接正常解析至该分区。
+- **THEN** 主域分发、`/api/public/zone-routes`、主域自动导航均排除该分区；该映射域上的页面请求、域内导航与域内链接正常解析至该分区。
+
+#### Scenario: 仅映射域入口获得全站链接
+
+- **WHEN** 管理员明确批准 mapped-only 分区唯一完整的 preferred 挂载
+- **THEN** 允许全站通过逻辑路径解析到该挂载，主域仍不分发此分区，菜单需显式绑定。没有首选、首选失效或深链被覆盖时该分区无全站链接。
 
 ### Requirement: 公开页面别名只跳转至已登记地址
 
@@ -300,7 +305,7 @@ Portal SHALL 支持部署方接入的多个完整 Host，包括同父域的子�
 
 ### Requirement: 域映射沿用业务安全边界
 
-域名映射 SHALL 不扩大既有 API、Realm、应用、收款或业务权限。新增公开域 SHALL 默认关闭会话续期，且平台入口限已批准的公开能力。匿名映射请求 SHALL 剥离 `Authorization`、`Proxy-Authorization`、客户端伪造的 `x-mosaic-*` 请求头以及未经批准的 Cookie，且资产挂载、公开接口与未启用 `locale` 能力的域 SHALL 不转发 `mosaic_locale` Cookie 与 `Accept-Language`；匿名映射响应（含 HTTP 与 WebSocket 升级响应）SHALL 剥离全部上游 `Set-Cookie`。非匿名映射响应 SHALL 拒绝携带 `Domain=` 属性的 `Set-Cookie` 以防止跨子域 Cookie 污染。映射域的 HTTP `Upgrade`（WebSocket）SHALL 默认拒绝（`403`），仅在非资产页面或默认站点挂载显式启用 `upgrade` 能力且通过严格 `Origin` 校验时放行（映射域的 `/socket.io/` 升级一律拒绝）。使用登录的域 SHALL 按其公开 Origin 验证回调、Cookie 与写请求。跨租户或跨信任边界 SHALL 使用独立 Host。
+域名映射 SHALL 不扩大 API、Realm、应用、收款或业务权限。新域默认不续期会话，仅开放获批能力。匿名请求 SHALL 剥离 `Authorization`、`Proxy-Authorization`、伪造的 `x-mosaic-*` 头和未获批 Cookie。资产、公开接口及无 `locale` 的域不得转发 `mosaic_locale` 和 `Accept-Language`。匿名响应（含 WebSocket 升级）须剥离所有上游 `Set-Cookie`。非匿名响应须拒绝带 `Domain=` 的 Cookie。WebSocket 默认返回 403，仅非资产页面或默认站点挂载明确启用 `upgrade` 且严格验证 `Origin` 后可放行，`/socket.io/` 始终拒绝升级。登录域按公开 Origin 验证回调、Cookie 和写请求。跨租户或信任边界须使用独立 Host。
 
 #### Scenario: 公开域的保留入口与主域登录
 
@@ -383,3 +388,17 @@ Portal SHALL 支持部署方接入的多个完整 Host，包括同父域的子�
 
 - **WHEN** 映射域获批将 `GET /oauth/consent` 委托给已启用页面分区，分别收到合法的 `GET`/`HEAD /oauth/consent`、带重定向响应、以及 `POST /oauth/consent`、`/oauth/authorize` 或 WebSocket 升级请求
 - **THEN** `GET`/`HEAD /oauth/consent` 匿名且不缓存地到达目标分区（仅允许外部跳转或回到同一域同分区的合法页面跳转，跳向保留路由返回 `502`）；其余方法、其他 `/oauth/*` 路径、升级请求与未获批映射域一律拒绝，且主域原有 `/oauth/*` 行为不变。
+
+### Requirement: 页面入口按逻辑路径寻址
+
+每个页面入口 SHALL 占用稳定的 pathPattern，同一服务可登记不同入口。全站寻址 SHALL 按具体度确定逻辑归属，再检查公开地址能否回到同一入口与原路径。主域回退仅限仍归属同一入口的公开路径。平台 SHALL 保留平台保留路径、查询参数、静态资源和协议回调边界。
+
+#### Scenario: 主域和独立域的深链冲突
+
+- **WHEN** /docs/* 可在主域公开，而仅映射域入口 /docs/manual/* 的目标域 /manual/42 被别的应用覆盖
+- **THEN** 解析 /docs/manual/42 不返回其他应用或主域地址。绑定 docs 的菜单不能被新入口接管。
+
+#### Scenario: 移动公开入口
+
+- **WHEN** /shop/* 从 shop.example.com 的根挂载移动至 store.example.com/mall
+- **THEN** 新解析的 /shop/orders 指向 store.example.com/mall/orders，原逻辑契约保持不变。

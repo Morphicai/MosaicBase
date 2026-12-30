@@ -50,8 +50,10 @@ describe("central MF registry on fresh SQLite", () => {
         const commercePackaged = existsSync(join(root, "packages/commerce-web-sdk/dist/mf/browser"));
         expect(browser.revision).toBe(commercePackaged ? 4 : 3);
         expect(node.revision).toBe(browser.revision);
-        expect(Object.keys(browser.capabilities)).toHaveLength(commercePackaged ? 11 : 10);
-        expect(Object.keys(node.capabilities)).toHaveLength(9);
+        expect(Object.keys(browser.capabilities)).toHaveLength(commercePackaged ? 12 : 11);
+        expect(Object.keys(node.capabilities)).toHaveLength(10);
+        for (const snapshot of [browser, node])
+            expect(snapshot.capabilities["platform.navigation"]).toMatchObject({ producer: "platform.shell", expose: "./navigation" });
         expect(browser.capabilities["content.articles"]).toMatchObject({ producer, target: "browser" });
         expect(node.capabilities["content.articles"]).toMatchObject({ producer, target: "node" });
         expect(browser.capabilities["content.entries"]).toMatchObject({ producer, target: "browser", expose: "./entries" });

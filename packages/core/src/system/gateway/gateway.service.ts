@@ -249,7 +249,9 @@ export class GatewayService {
     }, query: string, requestId?: string, traceparent?: string): GatewayRouteMatch {
         const resolvedRequestId = requestId && /^[A-Za-z0-9._:-]{1,128}$/.test(requestId) ? requestId : randomUUID();
         const resolvedTraceparent = isTraceparent(traceparent) ? traceparent! : makeTraceparent();
-        const scope = zone.scope || zone.mountRoot.replace(/^\//, "") || "zone";
+        // A nested or underscored logical root is not a valid Gateway context scope.
+        const root = zone.mountRoot.slice(1);
+        const scope = zone.scope || (/^[a-z][a-z0-9-]{0,49}$/.test(root) ? root : "zone");
         const context: GatewayContext = {
             plane: "page", scope, audience: zone.serviceKey, requestId: resolvedRequestId,
             traceparent: resolvedTraceparent, issuedAt: Math.floor(Date.now() / 1000),

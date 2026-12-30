@@ -45,7 +45,8 @@ export class PublicZoneRoutesController {
     @AnonymousAuth("external")
     @Header("Cache-Control", "no-store")
     async links(@Query("paths") raw: string, @Query("origin") origin?: string,
-        @Query("prefix") prefix?: string, @Query("original") original?: string) {
+        @Query("prefix") prefix?: string, @Query("original") original?: string,
+        @Query("primaryRoot") primaryRoot?: string) {
         let paths: unknown;
         try { paths = typeof raw === "string" && raw.length <= 6000 && JSON.parse(raw); }
         catch { throw new BadRequestException("PORTAL_LINKS_INVALID"); }
@@ -54,7 +55,9 @@ export class PublicZoneRoutesController {
         const local = origin !== undefined || prefix !== undefined || original !== undefined;
         if (local && (!origin || normalizePortalOrigin(origin) !== origin || typeof prefix !== "string" || typeof original !== "string"))
             throw new BadRequestException("PORTAL_MOUNT_INVALID");
-        const current = local ? { origin: origin!, prefix: prefix!, original: original! } : undefined;
+        if (primaryRoot !== undefined && (local || typeof primaryRoot !== "string" || !primaryRoot.startsWith("/")))
+            throw new BadRequestException("PORTAL_MOUNT_INVALID");
+        const current = primaryRoot ? { primaryRoot } : local ? { origin: origin!, prefix: prefix!, original: original! } : undefined;
         return ResultData.ok(await this.domains.links(paths.map(href => ({ href })), current));
     }
 

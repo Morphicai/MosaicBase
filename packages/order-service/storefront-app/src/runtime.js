@@ -52,9 +52,10 @@ export async function startStorefront() {
   const shell = await startShell({ bootstrap, loader, host: {
     apiBaseUrl,
     storageArea: localStorage,
-    contractMajors: { "auth.client": 1 },
+    contractMajors: { "auth.client": 1, "platform.navigation": 1 },
     httpPolicies: { "auth.client": { credentials: "same-origin" } },
-    capabilityOptions: { "auth.client": { realmKey: config.realmKey, applicationKey: config.applicationKey }, "platform.locale": shopLocale },
+    capabilityOptions: { "auth.client": { realmKey: config.realmKey, applicationKey: config.applicationKey }, "platform.locale": shopLocale,
+      "platform.navigation": config.navigation },
   } });
   try {
     const auth = config.publicOnly ? null : await shell.getSdk("auth.client");

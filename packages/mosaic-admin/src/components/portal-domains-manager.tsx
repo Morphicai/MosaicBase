@@ -211,6 +211,10 @@ export function PortalDomainsManager({ canWrite, zh, canRegisterIdentity }: {
                     update(next);
                 }} />
             {t("Preferred link", "全站首选入口")}
+            {zones.some(zone => zone.key === mount.zoneKey && zone.portalVisibility === "mapped-only") &&
+                <span className="text-xs text-muted-foreground">{t(
+                    "Allows global links and manual menu binding. The primary path stays closed.",
+                    "允许全站链接及手动绑定菜单，主站路径仍不开放。")}</span>}
         </Label>;
     }
 

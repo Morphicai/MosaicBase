@@ -261,6 +261,49 @@ describe("Portal domain dispatch through real HTTP and persisted policy", () => 
         expect(await domains.links([{ href }], current)).toEqual([null]);
     });
 
+    it("uses an underscored name solely for addressing while dispatching signed requests on a public host", async () => {
+        const origin = "http://logical-shop.mosaic.test";
+        const service = await listen(upstream("logical-shop"));
+        await zone("logical-shop", "/_shop/*", service, "/storefront", "mapped-only");
+        const target = [{ href: "/_shop/orders" }];
+        expect(await domains.links(target)).toEqual([null]);
+        await domains.publish({ expectedVersion: 0, configuration: { origin,
+            defaultApp: { ...mount("page", "/", "logical-shop"), preferred: true } } }, "admin");
+        expect(await domains.links(target)).toEqual([origin + "/orders"]);
+        expect(JSON.parse((await through(origin, "/orders").expect(200)).text)).toMatchObject({
+            name: "logical-shop", path: "/storefront/orders",
+        });
+        expect((await registry.listZoneRoutes()).some(entry => entry.key === "logical-shop")).toBe(false);
+        await domains.disable({ origin, expectedVersion: 1 }, "admin");
+        expect(await domains.links(target)).toEqual([null]);
+    });
+
+    it("keeps mapped-only descendants separate from primary fallback and supports relocation", async () => {
+        const origin = "http://only.mosaic.test";
+        const nextOrigin = "http://relocated.mosaic.test";
+        const service = await listen(upstream("unique"));
+        await zone("manual-only", "/docs/unique/*", service, "", "mapped-only");
+        const paths = [{ href: "/docs/unique/42" }, { href: "/docs/unique/42", zoneKey: "docs" }];
+        expect(await domains.links(paths)).toEqual([null, null]);
+        await domains.publish({ expectedVersion: 0, configuration: { origin,
+            defaultApp: { ...mount("page", "/", "manual-only"), preferred: true } } }, "admin");
+        expect(await domains.links(paths)).toEqual([origin + "/42", null]);
+        expect(JSON.parse((await through(origin, "/42").expect(200)).text).name).toBe("unique");
+        await domains.disable({ origin, expectedVersion: 1 }, "admin");
+        expect(await domains.links(paths)).toEqual([null, null]);
+        await domains.publish({ expectedVersion: 0, configuration: { origin: nextOrigin, defaultApp: null,
+            mounts: [{ ...mount("page", "/new", "manual-only"), preferred: true }] } }, "admin");
+        expect(await domains.links(paths)).toEqual([nextOrigin + "/new/42", null]);
+        expect(JSON.parse((await through(nextOrigin, "/new/42").expect(200)).text).name).toBe("unique");
+        const unconfigured = jest.spyOn(domains, "primaryOrigin").mockReturnValue(null);
+        try {
+            expect(await domains.links([{ href: "/" }, { href: "/docs/42" }])).toEqual([null, null]);
+        } finally { unconfigured.mockRestore(); }
+        await domains.disable({ origin: nextOrigin, expectedVersion: 1 }, "admin");
+        expect(await domains.links([{ href: "/docs/42" }, { href: "/shop" }], { primaryRoot: "/docs" }))
+            .toEqual(["/docs/42", null]);
+    });
+
     it("does not refresh a drifted preference when approving another service", async () => {
         const origin = "https://drift.test";
         const repo = db.getRepository(ServiceRegistryEntity);
@@ -669,13 +712,21 @@ describe("Portal domain dispatch through real HTTP and persisted policy", () => 
             defaultApp: null,
             aliases: [{ path: "/go", exact: true, origin: main, destination: "/standalone", query: [], permanent: false }],
         })).rejects.toThrow("PORTAL_ALIAS_TARGET_INVALID");
-        await expect(domains.publish({
-            expectedVersion: 0,
-            configuration: {
-                origin: "http://mapped-pref.mosaic.test",
-                defaultApp: { kind: "page", path: "/", zoneKey: "standalone", targetPrefix: "/standalone", preferred: true },
+        const preferredOrigin = "http://mapped-pref.mosaic.test";
+        await domains.publish({
+            expectedVersion: 0, configuration: {
+                origin: preferredOrigin,
+                defaultApp: { ...mount("page", "/", "standalone"), preferred: true },
+                mounts: [mount("page", "/other", "shop")],
             },
-        }, "admin")).rejects.toThrow("PORTAL_PREFERRED_MOUNT_INVALID");
+        }, "admin");
+        const links = [{ href: "/standalone/hello" }, { href: "/standalone/other" }];
+        expect(await domains.links(links)).toEqual([preferredOrigin + "/hello", null]);
+        expect(JSON.parse((await through(preferredOrigin, "/hello").expect(200)).text).name).toBe("standalone");
+        expect((await domains.navigationEntries()).some(entry => entry.key === "standalone")).toBe(false);
+        expect(await domains.links(links, { primaryRoot: "/standalone" })).toEqual([null, null]);
+        await domains.disable({ origin: preferredOrigin, expectedVersion: 1 }, "admin");
+        expect(await domains.links(links)).toEqual([null, null]);
 
         // Reject invalid dot/underscore paths and invalid exact combinations
         await expect(domains.preview({

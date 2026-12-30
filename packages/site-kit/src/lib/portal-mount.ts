@@ -7,6 +7,9 @@ export function readPortalMount(headers: Pick<Headers, "get">) {
     const original = headers.get(PORTAL_ZONE_HEADER) ?? "/";
     return {
         origin, prefix: prefix || "/", original: original || "/",
+        localPath(path: string) {
+            return rebasePortalPath(path, original, "/");
+        },
         href(path: string, fallback = path) {
             return rebasePortalPath(path, original, prefix) ?? fallback;
         },

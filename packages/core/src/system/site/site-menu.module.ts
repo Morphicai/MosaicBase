@@ -31,7 +31,20 @@ export class SiteMenuService {
 
     async editor() {
         const menu = await this.getManaged();
-        const entries = menu.defaults ?? await this.services.listZoneRoutes();
+        const directory = await this.services.portalDirectory();
+        const entries = [...directory.entries];
+        // Binding is explicit. Never populate the default menu from the logical directory.
+        const mapped = directory.logicalEntries.filter(entry =>
+            directory.zones.get(entry.key)?.row.portalVisibility === "mapped-only");
+        if (mapped.length && this.domains) {
+            const targets = await this.domains.links(mapped.map(entry => ({
+                zoneKey: entry.key, href: entry.pathPattern.replace(/\/\*$/, ""),
+            })), undefined, directory);
+            entries.push(...mapped.filter((_, index) => {
+                try { return Boolean(parseSiteMenuHref(targets[index])); }
+                catch { return false; }
+            }));
+        }
         return { ...menu, entries, primaryOrigin: this.domains?.primaryOrigin() };
     }
 

@@ -1,4 +1,5 @@
-import { createPortalLinks } from '../portal-links';
+import { readPortalMount } from '../portal-mount';
+import { createPortalLinks, createPublicNavigation } from '../portal-links';
 
 describe('published page URLs', () => {
     const original = global.fetch;
@@ -22,4 +23,24 @@ describe('published page URLs', () => {
             })).rejects.toThrow('Invalid portal link');
         }
     });
+});
+
+
+it('checks the original article path exactly once under a non-root mount and filters a shadowed detail', async () => {
+    const values: Record<string, string> = {
+        'x-mosaic-portal-origin': 'https://content.test',
+        'x-mosaic-portal-mount': '/read',
+        'x-mosaic-portal-zone-prefix': '/blog',
+    };
+    const mount = readPortalMount({ get: name => values[name] ?? null })!;
+    const original = global.fetch;
+    try {
+        global.fetch = jest.fn(async url => {
+            expect(JSON.parse(new URL(String(url)).searchParams.get('paths')!)).toEqual(['/blog/42', '/blog/43']);
+            return { ok: true, json: async () => ({ code: 200, data: ['https://content.test/read/42', null] }) } as Response;
+        });
+        const sdk = createPublicNavigation('https://core.test/api', mount);
+        expect(await sdk.hrefs(['/blog/42', '/blog/43', '/other/42'].map(path => mount.localPath(path) ?? ''),
+            { local: true })).toEqual(['https://content.test/read/42', null, null]);
+    } finally { global.fetch = original; }
 });

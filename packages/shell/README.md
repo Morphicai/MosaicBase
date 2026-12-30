@@ -1,6 +1,6 @@
 # Mosaic Shell
 
-Shell is a headless runtime library: it loads MF SDKs from a global registry snapshot, reuses instances within a scope and disposes them when the scope ends. There is no Shell page, service or port. It produces the runtime and the shared HTTP, locale and key/value storage providers; Auth, site configuration, translations and content come from separate SDKs. See the [MF capability catalog](../../docs/SDK.md#mf-capability-catalog) for the exact exports, asset hosts and consumers.
+Shell is a headless runtime library: it loads MF SDKs from a global registry snapshot, reuses instances within a scope and disposes them when the scope ends. There is no Shell page, service or port. It produces the runtime and the shared HTTP, navigation, locale and key/value storage providers; Auth, site configuration, translations and content come from separate SDKs. See the [MF capability catalog](../../docs/SDK.md#mf-capability-catalog) for the exact exports, asset hosts and consumers.
 
 From the repository root:
 
@@ -24,6 +24,7 @@ Prerequisites and data boundaries for the acceptance run are in the [minimal hos
 | `@mosaic-base/shell/react` | `ShellProvider` preloading and `useSdk`; React is provided by the host |
 | MF `./runtime` | The official `platform.shell` capability; a host starts it with `startShell` |
 | MF `./http` | Optional `platform.http` transport for SDK factories |
+| MF `./navigation` | [`platform.navigation`](../../docs/SDK.md#unified-page-navigation) resolves global and current-mount links via `platform.http` |
 | MF `./locale` | Optional `platform.locale`; request snapshot on Node, read/set/subscribe in Browser |
 | MF `./storage` | Optional `platform.storage` backed by a host adapter. Both artifacts export it; the official registry offers it only in Browser. |
 

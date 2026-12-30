@@ -55,7 +55,7 @@ export default async function RootLayout({
       <body className="antialiased min-h-screen flex flex-col bg-background text-foreground">
         <ThemeProvider defaultTheme="auto" storageKey="mosaic-theme">
           <AppRootsProvider roots={mount ? null : []}>
-            {bootstrap && chrome ? <SiteRuntime bootstrap={bootstrap} realmKey={realmKey} initialState={initialState}
+            {bootstrap && chrome ? <SiteRuntime navigation={mount ? { origin: mount.origin, prefix: mount.prefix, original: mount.original } : undefined} bootstrap={bootstrap} realmKey={realmKey} initialState={initialState}
               defaultLanguage={language} initialLocale={preference} languageFromUrl={Boolean(fixedLanguage)}>
               <ContentLayout chrome={chrome}
                 canSetLocale={!fixedLanguage && bootstrap.modules[bootstrap.bindings['platform.locale']]?.enabled === true}

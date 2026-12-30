@@ -9,7 +9,7 @@ import type { CommerceAccess } from "./business/commerce/commerce.access";
 
 function shopMount(req: Request, fallback: string): string {
     const prefix = req.get("x-mosaic-portal-mount");
-    return prefix && /^\/(?:[a-z][a-z0-9-]*(?:\/[a-z][a-z0-9-]*)*)?$/.test(prefix) ? prefix : fallback;
+    return prefix && /^\/(?:[a-z0-9_][a-z0-9._-]*(?:\/[a-z0-9_][a-z0-9._-]*)*)?$/.test(prefix) ? prefix : fallback;
 }
 
 export function mountBuyerStorefront(app: NestExpressApplication, access: CommerceAccess, config: ConfigService) {
@@ -38,6 +38,10 @@ export function mountBuyerStorefront(app: NestExpressApplication, access: Commer
                 shops: eligible.map(({ appKey }) => ({ appKey })),
                 appKey: selected.appKey, realmKey: selected.realmKey, applicationKey: selected.applicationKey,
                 shopPath: shopMount(req, app.shopPath), returnPaths,
+                navigation: req.get("x-mosaic-portal-origin") ? {
+                    origin: req.get("x-mosaic-portal-origin"), prefix: shopMount(req, app.shopPath),
+                    original: req.get("x-mosaic-portal-zone-prefix") || app.shopPath,
+                } : { primaryRoot: app.shopPath },
                 publicOnly: Boolean(req.get("x-mosaic-portal-origin")) && !siteLogin,
                 siteLogin,
                 primaryShopUrl: new URL(app.shopPath, selected.publicOrigin).href,

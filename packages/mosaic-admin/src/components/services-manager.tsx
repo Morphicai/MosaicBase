@@ -1140,19 +1140,12 @@ export function ServicesManager({
                                             isReservedRootedPattern(
                                                 pattern,
                                             );
-                                        const shadowed =
-                                            (draft.data.portalVisibility === "mapped-only" ? [] : data.entries.filter(
-                                                (row) =>
-                                                    row.key !==
-                                                        draft.data
-                                                            .key &&
-                                                    row.pathPattern &&
-                                                    row.portalVisibility !== "mapped-only" &&
-                                                    routePatternsOverlap(
-                                                        pattern,
-                                                        row.pathPattern,
-                                                    ),
-                                            ));
+                                        const overlaps = data.entries.filter(row =>
+                                            row.key !== draft.data.key && row.pathPattern &&
+                                            routePatternsOverlap(pattern, row.pathPattern));
+                                        const mapped = draft.data.portalVisibility === "mapped-only";
+                                        const shadowed = overlaps.filter(row => !mapped && row.portalVisibility !== "mapped-only");
+                                        const logical = overlaps.filter(row => mapped || row.portalVisibility === "mapped-only");
                                         return (
                                             <>
                                                 {invalid && (
@@ -1170,6 +1163,9 @@ export function ServicesManager({
                                                         {reservedRoot}
                                                     </p>
                                                 )}
+                                                {logical.length > 0 && <p className="text-xs text-amber-600">
+                                                    {t.logicalOverlap} {logical.map(row => row.pathPattern).join(", ")}
+                                                </p>}
                                                 {shadowed.length >
                                                     0 && (
                                                     <p className="text-xs text-amber-600">

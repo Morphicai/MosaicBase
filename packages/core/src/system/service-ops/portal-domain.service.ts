@@ -2,7 +2,7 @@ import { BadRequestException, ConflictException, ForbiddenException, Injectable,
 import { InjectRepository } from "@nestjs/typeorm";
 import { randomUUID } from "node:crypto";
 import { EntityManager, IsNull, Repository } from "typeorm";
-import { findBestRouteMatch, rebasePortalPath, matchRoutePattern, matchShellReservedRoute, normalizePortalOrigin, parseRoutePattern, portalPathSuffix, routePatternsOverlap } from "@mosaic-base/common";
+import { isPublicLinkQuery, findBestRouteMatch, rebasePortalPath, matchRoutePattern, matchShellReservedRoute, normalizePortalOrigin, parseRoutePattern, portalPathSuffix, routePatternsOverlap } from "@mosaic-base/common";
 import { PortalDomainRequest, PortalDomainRevision } from "./portal-domain.entity";
 import {
     configuredPortalOrigin, isPortalIndexable, parsePortalPublicApiPath, portalAlias, portalAliasFor, portalArray,
@@ -284,41 +284,51 @@ export class PortalDomainService {
      * Explicit current mounts fail closed, while global links may return to the original page.
      */
     async links(items: readonly { href: string; zoneKey?: string }[],
-        current?: { origin: string; prefix: string; original: string },
+        current?: { origin: string; prefix: string; original: string } | { primaryRoot: string },
         snapshot?: Awaited<ReturnType<ServiceRegistryService["portalDirectory"]>>) {
         const primary = this.primaryOrigin();
-        const [{ entries, zones }, revisions] = await Promise.all([snapshot ?? this.registry.portalDirectory(), this.latest(this.revisions.manager)]);
+        const [{ entries, logicalEntries, zones }, revisions] = await Promise.all([snapshot ?? this.registry.portalDirectory(), this.latest(this.revisions.manager)]);
         const active = revisions.map(row => row.configuration).filter(config => config.enabled);
+        // Relative fallback is unambiguous only on installations with a single host.
+        const primaryHref = (href: string) => primary ? primary + href : active.length ? null : href;
         const preferred = new Map<string, { config: PortalDomainConfiguration; mount: PortalMount }>();
         for (const config of active) {
             for (const mount of [config.defaultApp, ...config.mounts]) {
                 if (mount?.preferred && mount.enabled !== false) preferred.set(mount.zoneKey, { config, mount });
             }
         }
-        const local = current && active.find(row => row.origin === current.origin);
+        const mapped = current && "origin" in current ? current : undefined;
+        const local = mapped && active.find(row => row.origin === mapped.origin);
         return items.map(({ href, zoneKey }) => {
             if (!href || href.length > 2048 || /[\\\x00-\x20\x7f]/.test(href)) return null;
-            if (href === "/" && !current && !zoneKey) return primary ? primary + "/" : "/";
+            if (href === "/" && !current && !zoneKey) return primaryHref("/");
             const [reference, fragment, extra] = href.split("#");
             const request = portalRequestPath(reference);
             if (!request || request.reserved || !isPortalIndexable(request.path) || extra !== undefined ||
                 fragment !== undefined && !/^[a-z][a-z0-9_-]{0,99}$/i.test(fragment)) return null;
             // Do not forward arbitrary parameters or credentials between sites.
-            for (const [key, value] of new URLSearchParams(request.search)) {
-                if (!(key === "page" && /^\d{1,6}$/.test(value) ||
-                    key === "lang" && /^[a-z]{2,3}(-[a-z\d]{2,8}){0,2}$/i.test(value))) return null;
-            }
+            if (!isPublicLinkQuery(request.search)) return null;
             let selected: { config: PortalDomainConfiguration; mount: PortalMount } | undefined;
             let key: string;
-            if (current) {
+            if (current && "primaryRoot" in current) {
+                const root = current.primaryRoot;
+                const owner = findBestRouteMatch(root, entries);
+                const hit = findBestRouteMatch(request.path, entries);
+                if (!owner || owner.viaAsset || owner.pathPattern === "/*" || !hit || hit.viaAsset ||
+                    hit.key !== owner.key || portalPathSuffix(request.path, root) === null) return null;
+                const zone = zones.get(owner.key);
+                if (!zone || this.registry.resolvePortalZone(zone, request.path)?.mountRoot !== root) return null;
+                return href;
+            }
+            if (mapped) {
                 if (!local) return null;
                 const matches = [...local.mounts, local.defaultApp].filter((item): item is PortalMount =>
-                    item?.kind === "page" && item.path === current.prefix && (item.targetPrefix ?? item.path) === current.original);
+                    item?.kind === "page" && item.path === mapped.prefix && (item.targetPrefix ?? item.path) === mapped.original);
                 if (matches.length !== 1) return null;
                 selected = { config: local, mount: matches[0] };
                 key = selected.mount.zoneKey;
             } else {
-                const match = findBestRouteMatch(request.path, entries);
+                const match = findBestRouteMatch(request.path, logicalEntries);
                 if (!match || match.viaAsset || match.pathPattern === "/*") return null;
                 key = match.key;
                 selected = preferred.get(key);
@@ -336,8 +346,10 @@ export class PortalDomainService {
                         return config.origin + path + href.slice(request.path.length);
                 }
             }
-            if (current) return null;
-            return primary ? primary + href : href;
+            if (current || zone.row.portalVisibility === "mapped-only") return null;
+            const fallback = findBestRouteMatch(request.path, entries);
+            if (!fallback || fallback.viaAsset || fallback.key !== key) return null;
+            return primaryHref(href);
         });
     }
 
@@ -528,13 +540,13 @@ export class PortalDomainService {
         const selected = new Set<string>();
         const preferences = [config.defaultApp, ...config.mounts].filter((item): item is PortalMount => !!item?.preferred);
         if (!preferences.length) return;
-        const { entries, zones } = await this.registry.portalDirectory(manager);
+        const { logicalEntries, zones } = await this.registry.portalDirectory(manager);
         for (const mount of preferences) {
             const zone = zones.get(mount.zoneKey);
             const root = zone && this.registry.resolvePortalZone(zone, portalOriginalPath(mount, mount.path) ?? "");
             const choice = this.selectRoute(config, { path: mount.path, search: "", reserved: null }, "GET");
             if (mount.kind !== "page" || mount.enabled === false || mount.exact || !root?.mountRoot ||
-                root.mountRoot !== portalOriginalPath(mount, mount.path) || findBestRouteMatch(root.mountRoot, entries)?.key !== mount.zoneKey ||
+                root.mountRoot !== portalOriginalPath(mount, mount.path) || findBestRouteMatch(root.mountRoot, logicalEntries)?.key !== mount.zoneKey ||
                 choice.kind !== "mount" || choice.mount !== mount ||
                 !isPortalIndexable(root.mountRoot) || !isPortalIndexable(mount.path))
                 throw new BadRequestException("PORTAL_PREFERRED_MOUNT_INVALID");

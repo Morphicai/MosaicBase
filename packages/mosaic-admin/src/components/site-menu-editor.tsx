@@ -108,7 +108,7 @@ export function SiteMenuEditor({ initial, revision, canWrite, locale, languages,
                                 <option key={entry.key} value={entry.key}>{zh ? "全站入口" : "Preferred entry"} · {entry.pathPattern}</option>)}
                         </select>
                         {row.zoneKey && <p className="text-xs text-muted-foreground">{zh ?
-                            "填写主站路径，发布后自动使用该入口的首选域名。" : "Enter the main-site path. The published preference determines its domain."}</p>}
+                            "填写应用的逻辑路径。发布后按首选入口生成链接，仅映射域应用不会开放主站路径。" : "Enter the logical path. Preferred links do not expose mapped-only pages on the primary site."}</p>}
                         <Input id={linkId} value={row.href} maxLength={SITE_MENU_LINK_LIMIT} placeholder="/marketing"
                             disabled={disabled} onChange={event => patch(row.id, { href: event.currentTarget.value })} />
                     </div>

@@ -6,6 +6,7 @@ import { createRoot } from "react-dom/client";
 import { ArrowLeft, ArrowRight, CalendarDays, Check, ChevronDown, Coins, ReceiptText, X } from "lucide-react";
 import { Dialog, Select } from "radix-ui";
 import { browserCheckoutHost, createCheckoutBrowserAdapter } from "@mosaic-base/commerce-web-sdk/browser";
+import { NavigationProvider, usePortalHref } from "../../../site-kit/src/components/MosaicLink";
 import { ThemeProvider } from "../../../site-kit/src/design-system/ThemeProvider";
 import { SiteButton as Button } from "../../../site-kit/src/components/layout/SiteButton";
 import { SiteHeaderView, SiteSignIn } from "../../../site-kit/src/components/layout/SiteHeaderView";
@@ -108,6 +109,14 @@ function ShopSkeleton({ label, kind }) {
   </div>;
 }
 
+// Only attach the storefront selection after resolving the public page.
+function LocalShopLink({ to, query = shopQuery(), ...props }) {
+  const href = usePortalHref(to, true);
+  if (!href) return typeof props.children === "string" ? <span>{props.children}</span> : null;
+  const target = new URL(href, location.origin);
+  return target.origin === location.origin ? <a {...props} href={target.pathname + query} /> : null;
+}
+
 function ShopLink({ href, ...props }) {
   return <a href={href === shopPath ? href + shopQuery() : href} {...props} />;
 }
@@ -152,9 +161,9 @@ function StorefrontLayout({ children, runtime, t, locale, session, chrome, copy,
       </>}
       actions={session?.user && <Button asChild variant="ghost" className="size-9 rounded-full px-0"
         aria-label={t("My subscriptions", "我的订阅")}>
-        <a href={subscriptionsPath + shopQuery()} aria-current={location.pathname === subscriptionsPath ? "page" : undefined}>
+        <LocalShopLink to="/subscriptions" aria-current={location.pathname === subscriptionsPath ? "page" : undefined}>
           <CalendarDays aria-hidden />
-        </a>
+        </LocalShopLink>
       </Button>}
     /> : <div className="site-header shop-header-placeholder" aria-hidden="true">
       <div className="site-container site-header-inner"><div className="shop-skeleton h-7 w-32" /></div>
@@ -208,6 +217,7 @@ function StorefrontLoading({ failed, retry, t }) {
 }
 
 function Storefront({ runtime, failed, retry }) {
+  const loadNavigation = useMemo(() => runtime ? () => runtime.shell.getSdk("platform.navigation") : null, [runtime]);
   const auth = runtime?.auth;
   const locale = useSyncExternalStore(shopLocale.subscribe, shopLocale.getLocale);
   const t = (en, zh) => locale.startsWith("zh") ? zh : en;
@@ -260,7 +270,7 @@ function Storefront({ runtime, failed, retry }) {
   }, [locale]);
   const userId = session?.user?.userId ?? null;
   const copy = chrome?.copy ?? resolvePublicSiteCopy(locale);
-  return <StorefrontLayout {...{ runtime, t, locale, session, chrome, copy }} onSignIn={openSignIn}>
+  return <NavigationProvider value={loadNavigation}><StorefrontLayout {...{ runtime, t, locale, session, chrome, copy }} onSignIn={openSignIn}>
     {runtime ? <Buyer key={userId ?? "anonymous"} {...{ runtime, locale, userId, t }} onSignIn={openSignIn} /> :
       <StorefrontLoading {...{ failed, retry, t }} />}
     {signingIn && auth && <AuthProvider client={auth} realmKey={runtime.config.realmKey} locale={locale} verifyOnAttach={false}>
@@ -271,7 +281,7 @@ function Storefront({ runtime, failed, retry }) {
           realm === runtime.config.realmKey ? runtime.config.applicationKey : undefined)}
         footer={<a href={signInPath(runtime.config)}>{copy["site.fullSignIn"]}</a>} />
     </AuthProvider>}
-  </StorefrontLayout>;
+  </StorefrontLayout></NavigationProvider>;
 }
 
 function Buyer({ runtime, userId, t, locale, onSignIn }) {
@@ -281,6 +291,22 @@ function Buyer({ runtime, userId, t, locale, onSignIn }) {
   const [categoryKey, setCategoryKey] = useState("all");
   const [selected, select] = useState(routeProduct);
   const [orderNo, setOrderNo] = useState(routeOrder);
+  const activeOrder = useRef(orderNo);
+  // The payment may continue in memory even if a more specific mount owns the order URL.
+  function showOrder(id) {
+    activeOrder.current = id;
+    setOrderNo(id);
+    const signal = lifetime.current?.signal;
+    const before = location.href;
+    void runtime.shell.getSdk("platform.navigation")
+      .then(nav => nav.href("/orders/" + encodeURIComponent(id), { local: true }))
+      .then(href => {
+        if (!href || signal?.aborted || activeOrder.current !== id || location.href !== before) return;
+        const url = new URL(href, location.origin);
+        if (url.origin === location.origin && url.pathname !== location.pathname)
+          history.pushState(null, "", url.pathname + query);
+      }).catch(() => { /* An unavailable page must not interrupt checkout. */ });
+  }
   const [orderInDialog, setOrderInDialog] = useState(false);
   const [checkoutOpen, setCheckoutOpen] = useState(false);
   const [order, setOrder] = useState(null);
@@ -320,7 +346,8 @@ function Buyer({ runtime, userId, t, locale, onSignIn }) {
       else void value.close();
     }).catch(() => { if (!controller.signal.aborted) setIssue("unavailable"); });
     const navigate = () => {
-      setOrderNo(routeOrder()); select(routeProduct()); setOrder(null); setOrderInDialog(false);
+      activeOrder.current = routeOrder();
+      setOrderNo(activeOrder.current); select(routeProduct()); setOrder(null); setOrderInDialog(false);
       setCheckoutTarget(null); setCheckoutFlow(null); setCheckoutManualMock(null); setCheckoutOrderNo(null);
       setCheckoutOpen(false); setIssue("");
     };
@@ -416,7 +443,7 @@ function Buyer({ runtime, userId, t, locale, onSignIn }) {
   async function follow(orderId, signal, attempts = 1) {
     for (let count = 0; count < attempts && !signal.aborted; count++) {
       const result = await sdk.getOrder(orderId);
-      if (signal.aborted || routeOrder() !== orderId) return;
+      if (signal.aborted || activeOrder.current !== orderId) return;
       setOrder(result);
       if (result.status === "paid" || result.payment?.status === "failed") return;
       if (count + 1 < attempts) await new Promise(resolve => setTimeout(resolve, 750));
@@ -425,7 +452,7 @@ function Buyer({ runtime, userId, t, locale, onSignIn }) {
 
   async function pay(orderId, signal, retryOf) {
     const payment = await sdk.startPayment(orderId, retryOf);
-    if (signal.aborted || routeOrder() !== orderId) return;
+    if (signal.aborted || activeOrder.current !== orderId) return;
     setOrder(payment.order);
     if (!payment.canOpen) return;
     const host = browserCheckoutHost({ bootstrap: runtime.bootstrap, loader: runtime.loader, language: locale,
@@ -461,8 +488,7 @@ function Buyer({ runtime, userId, t, locale, onSignIn }) {
       throw error;
     }
     if (signal.aborted) return;
-    history.pushState(null, "", ordersPath + "/" + encodeURIComponent(created.orderNo) + query);
-    setOrderNo(created.orderNo);
+    showOrder(created.orderNo);
     setOrderInDialog(true);
     select(null);
     setOrder(created);
@@ -665,6 +691,7 @@ function Buyer({ runtime, userId, t, locale, onSignIn }) {
     history[method](null, "", shopPath + query);
     select(null);
     setOrderInDialog(false);
+    activeOrder.current = null;
     setOrderNo(null);
     setOrder(null);
     setIssue("");
@@ -710,13 +737,13 @@ function Buyer({ runtime, userId, t, locale, onSignIn }) {
   return <main className="site-container shop-content" id="shop-main" tabIndex={-1}>
     <div ref={checkoutRegion} className="shop-checkout-region" />
     {orderPage && <Button variant="ghost" className="shop-back" asChild>
-      <a href={shopPath + query}><ArrowLeft size={16} />{t("Back to shop", "返回商店")}</a>
+      <LocalShopLink to="/" query={query}><ArrowLeft size={16} />{t("Back to shop", "返回商店")}</LocalShopLink>
     </Button>}
     <div className="shop-title flex flex-wrap items-center justify-between gap-3">
       <h1>{orderPage ? t("Order details", "订单详情") : t("Shop", "商店")}</h1>
-      {!orderPage && !publicOnly && <Button variant="outline" asChild><a href={ordersPath + shopQuery()}>
+      {!orderPage && !publicOnly && <Button variant="outline" asChild><LocalShopLink to="/orders">
         <ReceiptText aria-hidden />{t("My orders", "我的订单")}
-      </a></Button>}
+      </LocalShopLink></Button>}
       {publicOnly && <Button variant="outline" asChild><a href={runtime.config.primaryShopUrl}>{t("Open shop to buy", "前往原店铺购买")}</a></Button>}
     </div>
     {!purchaseDialog && notice}
@@ -804,8 +831,7 @@ function Buyer({ runtime, userId, t, locale, onSignIn }) {
                 setCheckoutOrderNo(null);
                 select(null);
                 setOrderInDialog(false);
-                setOrderNo(createdOrderNo);
-                history.pushState(null, "", ordersPath + "/" + encodeURIComponent(createdOrderNo) + query);
+                showOrder(createdOrderNo);
               }}
             >
               {t("View order", "查看订单")}
@@ -977,7 +1003,7 @@ function OrdersList({ sdk, userId, issue, retry, onSignIn, t, locale }) {
   const unavailable = issue || (sdk && !supported);
   return <main id="shop-main" tabIndex={-1} className="site-container shop-content">
     <Button variant="ghost" className="shop-back" asChild>
-      <a href={shopPath + shopQuery()}><ArrowLeft size={16} />{t("Back to shop", "返回商店")}</a>
+      <LocalShopLink to="/"><ArrowLeft size={16} />{t("Back to shop", "返回商店")}</LocalShopLink>
     </Button>
     <div className="shop-title"><h1>{t("My orders", "我的订单")}</h1></div>
     {!userId || error === "sign_in" ? <Notice action={onSignIn} label={t("Sign in", "登录")}>
@@ -989,8 +1015,8 @@ function OrdersList({ sdk, userId, issue, retry, onSignIn, t, locale }) {
       <ul className="divide-y divide-border rounded-xl border border-border bg-card">
         {items.map(item => <li key={item.orderNo} className="flex flex-wrap items-center justify-between gap-3 p-4 sm:p-5">
           <div className="min-w-0">
-            <a href={ordersPath + "/" + encodeURIComponent(item.orderNo) + shopQuery()}
-              className="font-semibold break-words hover:underline">{item.name}</a>
+            <LocalShopLink to={"/orders/" + encodeURIComponent(item.orderNo)}
+              className="font-semibold break-words hover:underline">{item.name}</LocalShopLink>
             <p className="mt-1 text-sm text-muted-foreground"><time dateTime={item.createdAt}>{date.format(new Date(item.createdAt))}</time></p>
           </div>
           <div className="flex flex-wrap items-center gap-2">
@@ -1020,9 +1046,9 @@ function SubscriptionList({ sdk, userId, issue, retry, onSignIn, t, locale }) {
     return () => { active = false; };
   }, [sdk, userId, attempt]);
   return <main id="shop-main" tabIndex={-1} className="site-container shop-content">
-    <Button asChild variant="ghost" className="shop-back"><a href={shopPath + shopQuery()}>
+    <Button asChild variant="ghost" className="shop-back"><LocalShopLink to="/">
       <ArrowLeft aria-hidden />{t("Back to shop", "返回商店")}
-    </a></Button>
+    </LocalShopLink></Button>
     <div className="shop-title"><h1>{t("My subscriptions", "我的订阅")}</h1></div>
     {!userId ? <Button type="button" onClick={onSignIn}>{t("Sign in to view subscriptions", "登录后查看订阅")}</Button> :
       issue || failed ? <Notice error action={issue ? retry : () => setAttempt(attempt + 1)} label={t("Try again", "重试")}>
@@ -1034,8 +1060,8 @@ function SubscriptionList({ sdk, userId, issue, retry, onSignIn, t, locale }) {
         <p className="shop-type">{purchaseLabel(item.product, t)}</p>
         <SubscriptionDetails {...{ sdk, t, locale }} subscription={item} onChange={update =>
           setItems(rows => rows.map(row => row.subscriptionId === item.subscriptionId ? { ...row, ...update } : row))} />
-        <div className="shop-actions"><Button variant="outline" asChild><a href={ordersPath + "/" + item.initialOrderNo + shopQuery()}>
-          {t("View original order", "查看首购订单")}</a></Button></div>
+        <div className="shop-actions"><Button variant="outline" asChild><LocalShopLink to={"/orders/" + item.initialOrderNo}>
+          {t("View original order", "查看首购订单")}</LocalShopLink></Button></div>
         {item.mode === "mock" && <p className="shop-mode">{t("Simulated payment", "模拟支付")}</p>}
       </article>)}</div>}
   </main>;

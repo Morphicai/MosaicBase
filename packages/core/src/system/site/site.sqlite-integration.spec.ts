@@ -267,6 +267,19 @@ describe("public site settings HTTP boundary", () => {
         await http().post(endpoints + "/disable").set("Authorization", authorization)
             .send({ origin: domain, expectedVersion: 2 }).expect(201);
         expect((await publicMenu())[0].href).toBe("https://portal.test/domain-test/42");
+        await registry.update({ key: zone }, { portalVisibility: "mapped-only" });
+        expect(await publicMenu()).toEqual([literal, external]);
+        const editorKeys = async () => (await http().get(menu).set("Authorization", authorization).expect(200))
+            .body.data.entries.map(entry => entry.key);
+        expect(await editorKeys()).not.toContain(zone);
+        await http().post(endpoints + "/publish").set("Authorization", authorization)
+            .send({ expectedVersion: 3, configuration: { origin: domain, defaultApp: null, mounts: [
+                { kind: "page", path: "/read", zoneKey: zone, preferred: true },
+            ] } }).expect(201);
+        expect(await editorKeys()).toContain(zone);
+        expect((await publicMenu())[0].href).toBe(domain + "/read/42");
+        expect((await http().get("/api/public/site-links").query({ paths, primaryRoot: "/domain-test" })
+            .expect(200)).body.data).toEqual([null, null, null]);
         await registry.update({ key: zone }, { enabled: false });
         expect(await publicMenu()).toEqual([literal, external]);
     });

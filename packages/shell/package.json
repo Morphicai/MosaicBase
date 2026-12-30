@@ -6,13 +6,14 @@
   "main": "dist/index.js",
   "types": "dist/index.d.ts",
   "typesVersions": { "*": {
-    "contracts": ["dist/contracts.d.ts"], "bootstrap": ["dist/bootstrap.d.ts"],
+    "navigation": ["dist/navigation.d.ts"], "contracts": ["dist/contracts.d.ts"], "bootstrap": ["dist/bootstrap.d.ts"],
     "node": ["dist/node.d.ts"], "react": ["dist/react.d.ts"]
   } },
   "files": ["dist", "scripts"],
   "exports": {
     ".": { "types": "./dist/index.d.ts", "default": "./dist/index.js" },
     "./contracts": { "types": "./dist/contracts.d.ts", "default": "./dist/contracts.js" },
+    "./navigation": { "types": "./dist/navigation.d.ts", "default": "./dist/navigation.js" },
     "./bootstrap": { "types": "./dist/bootstrap.d.ts", "default": "./dist/bootstrap.js" },
     "./node": { "types": "./dist/node.d.ts", "default": "./dist/node.js" },
     "./react": { "types": "./dist/react.d.ts", "default": "./dist/react.js" },
@@ -24,6 +25,7 @@
     "test": "pnpm build && node --test test/*.test.cjs"
   },
   "dependencies": {
+    "@mosaic-base/common": "workspace:*",
     "@mosaic-base/site-contract": "workspace:*",
     "@module-federation/runtime": "2.9.2"
   },

@@ -1,8 +1,8 @@
 import 'server-only';
 import { cache } from 'react';
 import { headers } from 'next/headers';
-import { apiBaseUrl, readSiteLocale, readPortalMount, getChromeSite, fetchZoneNav, fetchSiteHome, fetchSiteMenu, getDefaultLanguage, getSite, publicSiteText, withPublicSdk } from '@mosaic-base/site-kit/server';
-import { createPortalLinks, uiText } from '@mosaic-base/site-kit';
+import { getNavigation, readSiteLocale, readPortalMount, getChromeSite, fetchZoneNav, fetchSiteHome, fetchSiteMenu, getDefaultLanguage, getSite, publicSiteText, withPublicSdk } from '@mosaic-base/site-kit/server';
+import { uiText } from '@mosaic-base/site-kit';
 import { localizedCategory } from '@mosaic-base/site-contract';
 import type { Article } from '@mosaic-base/client-sdk';
 import { numericId, type ContentRoot } from './content-path';
@@ -107,14 +107,9 @@ export const readBlog = cache(async (entry?: string, keyword = '', page = 1, fix
   // Check concrete links together before rendering or sending the homepage projection.
   async function reachable<T>(rows: T[], path: (row: T) => string): Promise<T[]> {
     if (!mount || !rows.length) return rows;
-    const mosaic = createPortalLinks(apiBaseUrl());
-    const accepted: T[] = [];
-    for (let i = 0; i < rows.length; i += 25) {
-      const group = rows.slice(i, i + 25);
-      const targets = await mosaic.urls(group.map(path), mount);
-      group.forEach((row, index) => { if (targets[index]) accepted.push(row); });
-    }
-    return accepted;
+    const navigation = await getNavigation();
+    const targets = await navigation.hrefs(rows.map(row => mount.localPath(path(row)) ?? ''), { local: true });
+    return rows.filter((_, index) => targets[index]);
   }
   const data = resource.kind === 'detail' ? { ...resource, article: localizeArticle(resource.article) }
     : resource.kind === 'list' ? { ...resource, items: (await reachable(resource.items, article =>

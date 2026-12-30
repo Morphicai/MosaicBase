@@ -1,7 +1,8 @@
 import type { AuthClient, ServerAuthClient } from '@mosaic-base/auth-sdk';
 import type { ArticleSDK, ContentEntriesSDK, DynamicContentReader, I18nSDK, SiteSDK } from '@mosaic-base/client-sdk';
-import type { BrowserLocale, LocaleReader } from '@mosaic-base/shell';
+import type { BrowserLocale, LocaleReader, NavigationSdk } from '@mosaic-base/shell';
 export interface SiteCapabilities {
+  'platform.navigation': NavigationSdk;
   'site.config': Pick<SiteSDK, 'getConfig' | 'getExtensions'>;
   'content.articles': Pick<ArticleSDK, 'list' | 'getById' | 'getBySlug' | 'getPreview' | 'search'>;
   'content.dynamic': DynamicContentReader;

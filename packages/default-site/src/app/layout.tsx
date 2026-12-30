@@ -66,7 +66,7 @@ export default async function RootLayout({
         <ThemeProvider defaultTheme="auto" storageKey="mosaic-theme">
           {/* On a new installation Core does not issue a Shell bootstrap until Setup is complete. */}
           <AppRootsProvider roots={mount ? null : ['', 'auth', 'profile']}>
-            {bootstrap ? <SiteRuntime bootstrap={bootstrap} realmKey={realmKey} initialState={initialState} initialConfig={publicConfig?.data || undefined} initialLocale={preference} defaultLanguage={language} languageFromUrl={false}>
+            {bootstrap ? <SiteRuntime navigation={mount ? { origin: mount.origin, prefix: mount.prefix, original: mount.original } : undefined} bootstrap={bootstrap} realmKey={realmKey} initialState={initialState} initialConfig={publicConfig?.data || undefined} initialLocale={preference} defaultLanguage={language} languageFromUrl={false}>
               {pagePath.startsWith('/auth/login-embed') ? <main>{children}</main> : <SiteLayout homeHref={homeHref} site={site} nav={nav} menu={menu} preference={preference} language={language} copy={copy}
                 canSetLocale={bootstrap.modules[bootstrap.bindings['platform.locale']]?.enabled === true}
                 canSignIn={!mount && bootstrap.modules[bootstrap.bindings['auth.client']]?.enabled === true}>

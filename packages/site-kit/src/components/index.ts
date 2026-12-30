@@ -19,3 +19,4 @@ export * from './layout';
 
 // UI 组件
 export * from './ui/Modal';
+export { MosaicLink, NavigationProvider, usePortalHref, type MosaicLinkProps } from './MosaicLink';

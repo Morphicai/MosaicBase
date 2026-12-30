@@ -1,7 +1,9 @@
 # syntax=docker/dockerfile:1
-FROM node:22-alpine AS builder
-RUN apk add --no-cache python3 make g++ && npm install --global pnpm@9.15.4
+FROM node:22.23.3-alpine AS builder
+ENV PNPM_HOME="/pnpm" PATH="/pnpm:$PATH"
+RUN npm install -g pnpm@9.15.4
 WORKDIR /app
+RUN apk add --no-cache python3 make g++
 ARG NPM_REGISTRY=https://registry.npmjs.org/
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml .npmrc .pnpmfile.cjs ./
 COPY patches ./patches
@@ -44,6 +46,7 @@ COPY packages/site-kit/src/design-system ./packages/site-kit/src/design-system
 COPY packages/site-kit/src/components/layout ./packages/site-kit/src/components/layout
 COPY packages/site-kit/src/lib/auth-return-path.ts ./packages/site-kit/src/lib/auth-return-path.ts
 COPY packages/site-kit/src/lib/locale.ts ./packages/site-kit/src/lib/locale.ts
+COPY packages/site-kit/src/components/MosaicLink.tsx ./packages/site-kit/src/components/MosaicLink.tsx
 COPY packages/site-kit/src/components/Logo.tsx ./packages/site-kit/src/components/Logo.tsx
 COPY packages/site-kit/src/lib/utils.ts ./packages/site-kit/src/lib/utils.ts
 COPY packages/site-kit/styles.css packages/site-kit/auth.css ./packages/site-kit/
@@ -57,7 +60,7 @@ RUN pnpm -r --filter @mosaic-base/order-service^... run build && \
 RUN --mount=type=cache,id=commerce-pnpm,target=/pnpm/store \
     CI=true pnpm install --prod --offline --frozen-lockfile --ignore-scripts --filter @mosaic-base/order-service... --store-dir=/pnpm/store
 
-FROM node:22-alpine
+FROM node:22.23.3-alpine
 ENV NODE_ENV=production SQLITE_DATABASE_PATH=/data/commerce.sqlite
 RUN mkdir -p /data && chown node:node /data
 WORKDIR /app

@@ -12,3 +12,4 @@ export * from './lib/robots';
 export { fetchZoneNav, fetchZoneEntryPaths, fetchSiteMenu, fetchSiteHome } from './lib/zone-nav';
 export { readPortalMount } from './lib/portal-mount';
 export { navItemsFromZoneRoutes, type NavItem, type ZoneRouteRow } from './lib/nav';
+export { MosaicLink, getNavigation } from './components/ServerMosaicLink';

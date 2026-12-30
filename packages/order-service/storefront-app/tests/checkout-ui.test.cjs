@@ -208,6 +208,7 @@ function createCheckoutHarnessServer() {
                 "platform.shell": { key: "platform.shell", target: "browser", entry: `${origin}/mf/shell/mf-manifest.json`, expose: "./runtime", enabled: true, contractMajor: 1, producer: "platform.shell", version: "1.0.0" },
                 "platform.http": { key: "platform.http", target: "browser", entry: `${origin}/mf/shell/mf-manifest.json`, expose: "./http", enabled: true, contractMajor: 1, producer: "platform.shell", version: "1.0.0" },
                 "platform.locale": { key: "platform.locale", target: "browser", entry: `${origin}/mf/shell/mf-manifest.json`, expose: "./locale", enabled: true, contractMajor: 1, producer: "platform.shell", version: "1.0.0" },
+                "platform.navigation": { key: "platform.navigation", target: "browser", entry: `${origin}/mf/shell/mf-manifest.json`, expose: "./navigation", enabled: true, contractMajor: 1, producer: "platform.shell", version: "1.0.0" },
                 "platform.storage": { key: "platform.storage", target: "browser", entry: `${origin}/mf/shell/mf-manifest.json`, expose: "./storage", enabled: true, contractMajor: 1, producer: "platform.shell", version: "1.0.0" },
                 "auth.client": { key: "auth.client", target: "browser", entry: `${origin}/mf/auth/mf-manifest.json`, expose: "./sdk", enabled: true, contractMajor: 1, producer: "platform.auth", version: "1.0.0" },
                 "commerce.buyer": { key: "commerce.buyer", target: "browser", entry: `${origin}/mf/commerce/mf-manifest.json`, expose: "./buyer", enabled: true, contractMajor: 1, producer: "platform.commerce", version: "1.0.0" },
@@ -216,6 +217,13 @@ function createCheckoutHarnessServer() {
             return res.end(JSON.stringify({ code: 200, data: { revision: 1, target: "browser", capabilities } }));
         }
 
+        if (pathname === "/api/public/site-links") {
+            const paths = JSON.parse(url.searchParams.get("paths"));
+            const primary = url.searchParams.get("primaryRoot");
+            res.writeHead(200, { "Content-Type": "application/json" });
+            return res.end(JSON.stringify({ code: 200, data: paths.map(p =>
+                primary === "/shop" && p.startsWith("/shop") ? p : null) }));
+        }
         // Public site chrome & auth session
         if (pathname === "/api/public/site" || pathname === "/api/public/site/menu" || pathname === "/api/public/site-navigation") {
             res.writeHead(200, { "Content-Type": "application/json" });
@@ -239,7 +247,7 @@ function createCheckoutHarnessServer() {
                 appKey: "demo",
                 realmKey: "users",
                 applicationKey: "demo-app",
-                shopPath: "/shop",
+                shopPath: "/shop", navigation: { primaryRoot: "/shop" },
                 returnPaths: ["/"],
                 publicOnly: false,
                 siteLogin: false,
@@ -526,6 +534,7 @@ test("4.4 official Shop dialog & standalone checkout page: no order before confi
 
         // 1. Open Shop, click Buy -> auto-quotes with tax breakdown, ZERO orders before Confirm.
         await page.goto(`${origin}/shop`);
+        await page.locator('a[href="/shop/orders"]').waitFor({ timeout: 10_000 });
         const buyBtn = page.getByRole("button", { name: /Buy Pro Pass/i });
         await buyBtn.waitFor({ timeout: 10_000 });
         await buyBtn.click();
@@ -878,6 +887,39 @@ test("H7 & H8 regression: expired unpaid order cache does not lock Shop/custom p
         assert.equal(await page.locator("main.checkout-main").getByRole("button", { name: /Confirm purchase/i }).count(), 0);
         assert.equal(await page.locator("main.checkout-main").getByRole("link", { name: /Back to/i }).count(), 0);
         await ctx.close();
+    } finally {
+        await browser.close();
+        harness.close();
+    }
+});
+
+test("Shell resolves only approved Shop links on a mapped path and keeps business query local", async () => {
+    const harness = createCheckoutHarnessServer();
+    const origin = await harness.start();
+    const browser = await chromium.launch({ channel: "msedge", headless: true });
+    try {
+        const page = await browser.newPage();
+        const seen = [];
+        await page.route("**/shop/config.json*", async route => {
+            const response = await route.fetch();
+            const config = await response.json();
+            await route.fulfill({ json: { ...config, navigation: {
+                origin, prefix: "/shop", original: "/_shop",
+            } } });
+        });
+        await page.route("**/api/public/site-links?*", async route => {
+            const params = new URL(route.request().url()).searchParams;
+            const paths = JSON.parse(params.get("paths"));
+            seen.push({ original: params.get("original"), prefix: params.get("prefix"), paths });
+            await route.fulfill({ json: { code: 200, data: paths.map(p =>
+                p === "/_shop/orders" ? origin + "/shop/orders" : null) } });
+        });
+        await page.goto(origin + "/shop?app=demo");
+        await page.locator('a[href="/shop/orders?app=demo"]').waitFor({ timeout: 10_000 });
+        assert.ok(seen.some(batch => batch.original === "/_shop" && batch.prefix === "/shop" &&
+            batch.paths.includes("/_shop/orders")));
+        assert.ok(seen.every(batch => batch.paths.every(path => !path.includes("?"))));
+        assert.equal(await page.locator('a[href*="/subscriptions"]').count(), 0);
     } finally {
         await browser.close();
         harness.close();

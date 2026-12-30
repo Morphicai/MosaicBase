@@ -5,6 +5,7 @@ export interface HttpRequestOptions {
   signal?: AbortSignal;
   timeout?: number;
   skipDedup?: boolean;
+  redirect?: 'error';
 }
 export interface HttpReader {
   get<T = unknown>(path: string, options?: HttpRequestOptions): Promise<T>;
@@ -101,7 +102,16 @@ export interface BrowserLocale extends LocaleReader {
   setLocale(locale: string): Promise<void>;
   subscribe(listener: (locale: string) => void): () => void;
 }
+export interface PortalMountAddress { origin: string; prefix: string; original: string }
+export type NavigationContext = PortalMountAddress | { primaryRoot: string };
+export interface NavigationOptions { local?: boolean }
+export interface NavigationSdk {
+  href(path: string, options?: NavigationOptions): Promise<string | null>;
+  hrefs(paths: readonly string[], options?: NavigationOptions): Promise<(string | null)[]>;
+  go(path: string, options?: NavigationOptions): Promise<boolean>;
+}
 export interface SdkRegistry {
+  'platform.navigation': NavigationSdk;
   'platform.http': HttpService;
   'platform.storage': StorageService;
   'platform.locale': LocaleReader | BrowserLocale;

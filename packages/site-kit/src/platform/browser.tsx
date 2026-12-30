@@ -2,7 +2,8 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import type { ReactNode } from 'react';
 import { createBrowserLocaleHost, createModuleLoader, startShell } from '@mosaic-base/shell/bootstrap';
-import type { Bootstrap, LocaleSnapshot, Shell, Subject } from '@mosaic-base/shell';
+import { NavigationProvider } from '../components/MosaicLink';
+import type { NavigationContext, Bootstrap, LocaleSnapshot, Shell, Subject } from '@mosaic-base/shell';
 import { AuthProvider } from '@mosaic-base/auth-ui';
 import type { AuthClient, AuthPublicConfig, AuthState, createAuthShellHost } from '@mosaic-base/auth-sdk';
 import { usePathname, useSearchParams } from 'next/navigation';
@@ -29,8 +30,8 @@ function deferred() {
 }
 
 /** App UI stays mounted while an optional browser capability loads or fails. */
-export function SiteRuntime({ bootstrap, realmKey, initialState, initialConfig, initialLocale, defaultLanguage, languageFromUrl = true, restoreSiteSession = false, children }: {
-  bootstrap: Bootstrap; realmKey: string; initialState: AuthState; initialConfig?: AuthPublicConfig; initialLocale?: LocaleSnapshot; defaultLanguage?: string; languageFromUrl?: boolean; restoreSiteSession?: boolean; children: ReactNode;
+export function SiteRuntime({ navigation, bootstrap, realmKey, initialState, initialConfig, initialLocale, defaultLanguage, languageFromUrl = true, restoreSiteSession = false, children }: {
+  navigation?: NavigationContext; bootstrap: Bootstrap; realmKey: string; initialState: AuthState; initialConfig?: AuthPublicConfig; initialLocale?: LocaleSnapshot; defaultLanguage?: string; languageFromUrl?: boolean; restoreSiteSession?: boolean; children: ReactNode;
 }) {
   const pathname = usePathname() || '';
   const query = useSearchParams();
@@ -40,6 +41,7 @@ export function SiteRuntime({ bootstrap, realmKey, initialState, initialConfig, 
   const language = (languageFromUrl ? pageLanguage(pathname, query) : undefined) || (hasLocale && (initialLocale || !defaultLanguage) ? locale : defaultLanguage);
   const text = uiText(language);
   // RSC refresh can deserialize an identical mapping as a new object. Keep the current Auth/Shell until the mapping changes.
+  const navMapping = JSON.stringify(navigation);
   const mapping = useMemo(() => JSON.stringify(bootstrap), [bootstrap]);
   const [authEnabled, enable] = useState(restoreSiteSession || initialState.status === 'authenticated' || pathname.startsWith('/auth') || pathname === '/profile');
   const [initialVerification, setInitialVerification] = useState(() => initialState.status === 'authenticated');
@@ -92,7 +94,7 @@ export function SiteRuntime({ bootstrap, realmKey, initialState, initialConfig, 
         apiBaseUrl: new URL('/api', location.origin).href, subject,
         ...(bootstrap.bindings['platform.storage'] ? { storageArea: localStorage } : {}),
         httpPolicies: { 'auth.client': { credentials: 'same-origin' } },
-        capabilityOptions: { 'auth.client': { realmKey }, 'platform.locale': localeHost },
+        capabilityOptions: { 'platform.navigation': navMapping && JSON.parse(navMapping), 'auth.client': { realmKey }, 'platform.locale': localeHost },
       }, report: (_capability, status) => { if (scope === generation && status === 'error') failedState(); } });
     };
     const failed = (reason: unknown) => {
@@ -133,7 +135,8 @@ export function SiteRuntime({ bootstrap, realmKey, initialState, initialConfig, 
       }
     })().catch(failed);
     return () => { active = false; ready.reject(new Error('Application scope retired')); if (host) void host.dispose(); else void current?.dispose(); };
-  }, [mapping, realmKey, authEnabled, attempt, localeHost, restoreSiteSession]);
+  }, [mapping, navMapping, realmKey, authEnabled, attempt, localeHost, restoreSiteSession]);
+  const loadNavigation = useCallback(() => getSdk('platform.navigation'), [getSdk, epoch, navMapping]);
   return <Context.Provider value={{ getSdk, enableAuth: () => enable(true), restoreSiteSession, epoch, locale, language }}>
     <AuthProvider client={auth} realmKey={realmKey} initialState={initialState} initialConfig={initialConfig} locale={language} preserveInitialState={initialVerification} verifyOnAttach={false}>
       {(failed || retrying) && <div data-testid="site-capability-notice" role={retrying ? 'status' : 'alert'} aria-busy={retrying} className="border-b border-border bg-muted text-foreground">
@@ -145,7 +148,7 @@ export function SiteRuntime({ bootstrap, realmKey, initialState, initialConfig, 
           }}>{retrying ? text.capabilitiesRetrying : text.capabilitiesRetry}</Button>
         </div>
       </div>}
-      {children}
+      <NavigationProvider value={loadNavigation}>{children}</NavigationProvider>
     </AuthProvider>
   </Context.Provider>;
 }
