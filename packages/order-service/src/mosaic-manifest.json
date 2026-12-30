@@ -1,60 +1,113 @@
 {
-  "$comment": [
-    "订单服务的 manifest：声明服务自己的入口、路由和权限目录。",
-    "平台裁决字段(key/baseUrl/enabled/trustLevel/grants/scope/target/parentKey/sortOrder)不在此声明。"
-  ],
-  "manifestVersion": 1,
-  "revision": 8,
+  "manifestVersion": 2,
+  "appKey": "order-service",
   "name": "Commerce",
   "healthPath": "/health",
-  "metricsPath": "/metrics-lite",
-  "entryType": "embed",
-  "embedPath": "/admin/",
-  "menuTitle": "Commerce",
-  "menuIcon": "ShoppingCartOutlined",
-  "permCode": "order-service:order:read",
-  "permCodes": [
-    "order-service:order:read",
-    "order-service:product:read",
-    "order-service:provider:read",
-    "order-service:application:write"
+  "install": {
+    "required": false,
+    "version": 1
+  },
+  "entries": [
+    {
+      "id": "workspace",
+      "type": "admin",
+      "scope": "commerce",
+      "embedPath": "/admin",
+      "esmApp": true,
+      "permission": "order-service:order:read",
+      "permCodes": [
+        "order-service:order:read",
+        "order-service:product:read",
+        "order-service:provider:read",
+        "order-service:application:write"
+      ],
+      "menuTitle": "Commerce",
+      "menuIcon": "ShoppingCartOutlined"
+    },
+    {
+      "id": "buyer-api",
+      "type": "publicApi",
+      "scope": "commerce",
+      "basePath": "/public"
+    },
+    {
+      "id": "service-api",
+      "type": "internalApi",
+      "scope": "commerce",
+      "basePath": "/"
+    }
   ],
   "permissions": {
     "order": {
       "purpose": "Order queries, creation and payment status",
       "actions": {
-        "read": { "source": "explicit" },
-        "write": { "source": "explicit" }
+        "read": {
+          "source": "explicit"
+        },
+        "write": {
+          "source": "explicit"
+        }
       }
     },
     "refund": {
       "purpose": "Request refunds on confirmed original payments",
       "actions": {
-        "write": { "source": "explicit" }
+        "write": {
+          "source": "explicit"
+        }
       }
     },
     "subscription": {
       "purpose": "Schedule cancellation on the original subscription",
-      "actions": { "cancel": { "source": "explicit" } }
+      "actions": {
+        "cancel": {
+          "source": "explicit"
+        }
+      }
     },
     "provider": {
       "purpose": "Payment connections",
       "actions": {
-        "read": { "source": "explicit" },
-        "write": { "source": "explicit" }
+        "read": {
+          "source": "explicit"
+        },
+        "write": {
+          "source": "explicit"
+        }
       }
     },
     "application": {
       "purpose": "Configure registered Commerce applications",
-      "actions": { "write": { "source": "explicit" } }
+      "actions": {
+        "write": {
+          "source": "explicit"
+        }
+      }
     },
     "product": {
       "purpose": "Product catalog and listing status",
       "actions": {
-        "read": { "source": "explicit" },
-        "write": { "source": "explicit" }
+        "read": {
+          "source": "explicit"
+        },
+        "write": {
+          "source": "explicit"
+        }
       }
     }
   },
-  "install": { "required": false, "version": 1 }
+  "requests": [
+    {
+      "code": "auth:introspect",
+      "reason": "Verify Commerce buyer, operator and service authorization."
+    },
+    {
+      "code": "shell-config:read",
+      "reason": "Read shared storefront configuration and language."
+    },
+    {
+      "code": "commerce:provider-control",
+      "reason": "Call approved Commerce provider capabilities."
+    }
+  ]
 }

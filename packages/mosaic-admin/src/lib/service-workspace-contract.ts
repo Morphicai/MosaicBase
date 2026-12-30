@@ -1,6 +1,11 @@
 export type DeclarationState = "active" | "pending" | "waiting" | "unverified" | "stopped" | "failed";
 type Entry = { id: string; type: string; pathPattern?: string; entryName?: string; scope?: string; basePath?: string; embedPath?: string; esmApp?: true };
-type AppDescription = { appKey: string; name: string; description?: string; entries: Entry[] };
+type AppDescription = {
+    manifestVersion: number; appKey: string; name: string; description?: string; entries: Entry[];
+    install?: { required: boolean; version?: number };
+    sdkRequirements?: { id: string; target: Target; major: number }[];
+    permissions?: Record<string, string[] | { actions: Record<string, { source: "explicit" | "derived" }> }>;
+};
 type Capability = { id: string; major: number; description: string };
 type Preview = { packages: { producer: string; version: string; capabilities: (Capability & { targets: string[] })[] }[]; unavailable: number };
 
@@ -10,11 +15,12 @@ export type PageEntryApproval = {
 
 export type ApplicationDeclaration = {
     key: string; serviceId: number; serviceRevision: number; sourceRevision: number; deploymentAttempt: string | null;
+    activeDeploymentAttempt?: string | null;
     state: DeclarationState; error: string | null; origin: string; checkedAt: string | null; publicEnabled: boolean; publicPath: string;
     canApproveEsmApp?: boolean; activeEsmAppEntries?: string[]; hasEsmAppApproval?: boolean;
     activePageEntries?: Array<{
         entryId: string; key: string; id: number; pageEntryName: string | null;
-        pathPattern: string | null; portalVisibility: PageEntryApproval["portalVisibility"];
+        pathPattern: string | null; enabled: boolean; portalAsset: boolean; portalVisibility: PageEntryApproval["portalVisibility"];
     }>;
     activeFingerprint: string | null; activeGrants: string[]; activeDeclaration: AppDescription | null;
     candidate: { integrationFingerprint: string; mfPreview?: Preview;
@@ -23,14 +29,40 @@ export type ApplicationDeclaration = {
 };
 
 export type Target = "browser" | "node";
-export type Release = { version: string; status: "active" | "verified"; conflicts: string[]; declaration: {
+export type Release = { version: string; published?: boolean; status: "active" | "verified"; conflicts: string[]; declaration: {
     capabilities: (Capability & { usage: string; exposes: Partial<Record<Target, string>> })[];
     targets: Partial<Record<Target, { digest: string }>>;
 } };
 export type Producer = { key: string; owner: string; official: boolean; liveVersion: string | null; releases: Release[];
     application?: { key: string; name: string; description: string | null } | null };
 export type MfRegistry = { revision: number; extensions: boolean; nodeExtensions: boolean; producers: Producer[];
-    namespaces: { serviceId: number; publisherKey: string; checkedAt: string | null; error: string | null }[] };
+    namespaces: { serviceId: number; publisherKey: string; checkedAt: string | null; error: string | null }[];
+    identities?: { serviceId: number; nodeCapabilities: string[] }[];
+};
+
+export type ServiceMount = {
+    zoneKey: string; kind: "page" | "asset"; origin: string; path: string; pattern: string; preferred: boolean; defaultApp: boolean;
+    version: number; state: "disabled" | "unavailable" | "shadowed" | "active" | "pattern";
+};
+
+export type ApplicationOperations = {
+    serviceId: number; rowRevision: number; mounts: ServiceMount[];
+    services: {
+        key: string; entryType: string; pathPattern: string | null; primaryRoute: boolean; pageEnabled?: boolean;
+        portalVisibility?: "primary" | "mapped-only"; pageEntryName?: string; portalAsset?: boolean;
+        adminMode: "iframe" | "esmapp" | null; savedEsmApp: boolean; permCodes: string[];
+        scope: string | null; gateway: { plane: string; routed: boolean; targetServiceKey?: string }[];
+    }[];
+};
+
+export type ServiceImpact = {
+    checkedAt: string; ownedEntries: string[]; mounts: ServiceMount[];
+    referencedBy: {
+        applications: { appId: string; name: string; relation: string }[];
+        gatewayReferences: { key: string; name: string; planes: string[] }[];
+        directoryReferences: { key: string; parentKey: string }[];
+    };
+};
 
 export function declarationLabel(row: ApplicationDeclaration, zh: boolean) {
     const states = zh

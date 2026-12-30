@@ -1,6 +1,6 @@
 import { commerceReservationKey } from "@mosaic-base/common/dist/utils/commerce-reservation";
 import { createHash } from "node:crypto";
-import { findBestRouteMatch, joinPortalPath, matchShellReservedRoute, normalizePortalOrigin } from "@mosaic-base/common";
+import { findBestRouteMatch, joinPortalPath, matchShellReservedRoute, normalizePortalOrigin, routeStaticRoot } from "@mosaic-base/common";
 import { PortalDomainService } from "../service-ops/portal-domain.service";
 import { allowedSiteApi, validSiteResource } from "../service-ops/portal-site-identity";
 import { InjectConnection } from "@nestjs/typeorm";
@@ -181,8 +181,9 @@ export class AuthIntrospectController {
         return !!application && application.sessionIssuerRef === "client-session" && !!realm;
     }
 
-    private async commercePage(path: string, basePath: string, scope: string, suffix: string, reservationAppKey?: string): Promise<boolean | ServiceRegistryEntity> {
-        const { entries, zones, byId } = await this.serviceRegistry.portalDirectory();
+    private async commercePage(path: string, basePath: string, scope: string | null, suffix: string,
+        reservationAppKey?: string, directory?: Awaited<ReturnType<ServiceRegistryService["portalDirectory"]>>): Promise<boolean | ServiceRegistryEntity> {
+        const { entries, zones, byId } = directory ?? await this.serviceRegistry.portalDirectory();
         const root = findBestRouteMatch(path, entries);
         const child = findBestRouteMatch(path + suffix, entries);
         if (root && !root.viaAsset && child && !child.viaAsset && root.key === child.key) {
@@ -190,7 +191,7 @@ export class AuthIntrospectController {
             if (!zone || zone.row.trustLevel !== "first-party" || zone.target.trustLevel !== "first-party" ||
                 zone.target.key !== "order-service" || zone.basePath !== basePath) return false;
             const route = this.serviceRegistry.resolvePortalZone(zone, path);
-            return route?.mountRoot === path && (route.scope || path.slice(1)) === scope;
+            return route?.mountRoot === path && (scope === null || (route.scope || path.slice(1)) === scope);
         }
         if (!reservationAppKey) return false;
         const rows = [...byId.values()];
@@ -206,7 +207,7 @@ export class AuthIntrospectController {
             row.trustLevel === "first-party" &&
             row.gatewayTargets?.page?.serviceKey === "order-service" &&
             row.gatewayTargets?.page?.basePath === basePath &&
-            (row.scope || path.slice(1)) === scope,
+            (scope === null || (row.scope || path.slice(1)) === scope),
         );
         if (!reserved?.pathPattern) return false;
         const withReserved = [...entries, { key: reserved.key, pathPattern: reserved.pathPattern }];
@@ -216,15 +217,35 @@ export class AuthIntrospectController {
             reservedChild && !reservedChild.viaAsset && reservedChild.key === reserved.key ? reserved : false;
     }
 
+    private async commerceShop(path: string, scope: string, appKey: string | undefined) {
+        // Mapped-only stores carry an explicit signing scope, independent of the logical or public path.
+        const { zones } = await this.serviceRegistry.portalDirectory();
+        const mapped = [...zones.values()].find(zone => zone?.row.scope === scope && zone.row.portalVisibility === "mapped-only");
+        if (mapped) {
+            const root = routeStaticRoot(mapped.pattern);
+            return mapped.target.key === "order-service" && mapped.target.trustLevel === "first-party" &&
+                mapped.row.trustLevel === "first-party" && !mapped.row.portalAsset && mapped.basePath === "/storefront" &&
+                !!this.serviceRegistry.resolvePortalZone(mapped, joinPortalPath(root, "/orders/" + checkoutProbe));
+        }
+        return this.commercePage(path, "/storefront", scope, "/orders/" + checkoutProbe, appKey);
+    }
+
+    private mappedShop(rows: Iterable<ServiceRegistryEntity>, scope: string | null | undefined) {
+        return Boolean(scope && [...rows].some(row =>
+            row.entryType === "zone" && row.scope === scope && row.portalVisibility === "mapped-only" &&
+            row.gatewayTargets?.page?.serviceKey === "order-service" && row.gatewayTargets.page.basePath === "/storefront"));
+    }
+
     /** Bind the approved primary-site destination, not merely its pathname. */
-    private async primaryReturnBinding(origin: string, template: string, orderNo = checkoutProbe) {
+    private async primaryReturnBinding(input: CommerceBinding, template: string, orderNo = checkoutProbe) {
         const path = template.replace("{orderNo}", orderNo);
         const { entries, zones, byId } = await this.serviceRegistry.portalDirectory();
+        const rows = [...byId.values()];
+        if (input.shopPath && path.startsWith(input.shopPath + "/") && this.mappedShop(rows, input.shopScope)) return;
         const match = findBestRouteMatch(path, entries);
-        const identity = [origin, template];
+        const identity = [input.publicOrigin, template];
         if (!match) {
             // An inactive page or legacy gateway scope must never be mistaken for the default site.
-            const rows = [...byId.values()];
             if (rows.some(row => row.scope === path.split("/")[1])) return;
             const inactive = rows.filter(row => !row.enabled && row.entryType === "zone" && row.pathPattern)
                 .map(row => ({ key: row.key, pathPattern: row.pathPattern! }));
@@ -258,10 +279,10 @@ export class AuthIntrospectController {
         }
         const [valid, shop, checkout, services, checkoutReturnBinding] = await Promise.all([
             this.commerceIdentity(input),
-            !input.shopPath || this.commercePage(input.shopPath, "/storefront", input.shopScope!, "/orders/" + checkoutProbe, input.appKey),
-            !input.checkoutPath || this.commercePage(input.checkoutPath, "/checkout", input.checkoutPath.slice(1), "/" + checkoutProbe, input.appKey),
+            !input.shopPath || this.commerceShop(input.shopPath, input.shopScope!, input.appKey),
+            !input.checkoutPath || this.commercePage(input.checkoutPath, "/checkout", null, "/" + checkoutProbe, input.appKey),
             Promise.all(input.serviceKeys.map(key => this.serviceRegistry.getByKey(key))),
-            input.checkoutReturnPath && this.primaryReturnBinding(input.publicOrigin, input.checkoutReturnPath),
+            input.checkoutReturnPath && this.primaryReturnBinding(input, input.checkoutReturnPath),
         ]);
         const authorized = valid && shop && checkout && (!input.checkoutReturnPath || !!checkoutReturnBinding) &&
             services.every(service => !!service && service.enabled !== false);
@@ -291,18 +312,21 @@ export class AuthIntrospectController {
             input.checkoutKind !== undefined && !validCheckoutKinds.has(input.checkoutKind)) return denied;
         const { appKey, checkoutPath, site, orderNo, publicOrigin, shopPath, shopScope, checkoutReturnPath } = input;
         if (!await this.commerceIdentity(input) ||
-            (requireHostedPage && !await this.commercePage(checkoutPath!, "/checkout", checkoutPath!.slice(1), "/" + (input.sessionId ?? checkoutProbe)))) return denied;
+            (requireHostedPage && !await this.commercePage(checkoutPath!, "/checkout", null, "/" + (input.sessionId ?? checkoutProbe)))) return denied;
         const orderPath = "/orders/" + (orderNo ?? checkoutProbe);
         const query = "?app=" + appKey;
         if (site != null) return this.siteCheckoutAuthorization(input, site, orderPath, query);
         const approved = ResultData.ok({ authorized: true });
         if (!orderNo) return approved;
         if (checkoutReturnPath) {
-            const binding = await this.primaryReturnBinding(publicOrigin, checkoutReturnPath, orderNo);
+            const binding = await this.primaryReturnBinding(input, checkoutReturnPath, orderNo);
             if (!binding || input.checkoutReturnBinding !== binding) return approved;
             return ResultData.ok({ authorized: true, returnUrl: publicOrigin + checkoutReturnPath.replace("{orderNo}", orderNo) });
         }
-        if (!shopPath || !await this.commercePage(shopPath, "/storefront", shopScope!, orderPath)) return approved;
+        if (!shopPath) return approved;
+        const directory = await this.serviceRegistry.portalDirectory();
+        if (this.mappedShop(directory.byId.values(), shopScope) ||
+            !await this.commercePage(shopPath, "/storefront", shopScope!, orderPath, undefined, directory)) return approved;
         return ResultData.ok({ authorized: true, returnUrl: publicOrigin + shopPath + orderPath + query });
     }
 
@@ -353,8 +377,12 @@ export class AuthIntrospectController {
         const zone = mount && await this.serviceRegistry.portalZone(api.zoneKey);
         if (!zone || zone.contract !== mount.contract || (zone.target.key === "order-service" && zone.basePath === "/checkout")) return denied;
         const shop = zone.target.key === "order-service" && zone.basePath === "/storefront";
-        if (shop && (!shopPath || (mount.targetPrefix ?? mount.path) !== shopPath ||
-            (zone.row.scope || shopPath.slice(1)) !== shopScope)) return denied;
+        if (shop) {
+            const logicalRoot = routeStaticRoot(zone.pattern);
+            const expectedRoot = zone.row.portalVisibility === "mapped-only" && zone.row.scope ? logicalRoot : shopPath;
+            if (!shopPath || (mount.targetPrefix ?? mount.path) !== expectedRoot ||
+                (zone.row.scope || shopPath.slice(1)) !== shopScope) return denied;
+        }
 
         // A newly added alias or more-specific mount can shadow a return URL without invalidating the source identity.
         const extra = {

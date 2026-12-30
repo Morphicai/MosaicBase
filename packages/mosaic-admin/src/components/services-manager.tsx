@@ -1,6 +1,7 @@
 "use client";
 import { FederationManager } from './federation-manager';
 import { ApplicationDeclarationDetails } from './application-declarations-manager';
+import { ApplicationRuntime, ServiceMounts } from './application-runtime';
 import { useInterfaceText } from "@/components/providers";
 import { useEffect, useRef, useState } from "react";
 import { Blocks, ChevronDown, Ellipsis, Plus, Route, Search, Server } from "lucide-react";
@@ -42,7 +43,7 @@ import {
 } from "@/components/ui/select";
 import Link from "next/link";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
-import { declarationError, declarationLabel, type ApplicationDeclaration } from "@/lib/service-workspace-contract";
+import { declarationError, declarationLabel, type ApplicationDeclaration, type ServiceImpact } from "@/lib/service-workspace-contract";
 import { Badge } from "@/components/ui/badge";
 import { EmptyState } from "@/components/ui/empty-state";
 import { SkeletonRegion, SkeletonRows } from "@/components/ui/skeleton";
@@ -186,18 +187,12 @@ export function ServicesManager({
         action: () => Promise<unknown>;
         impactKey?: string;
         description?: string;
+        removing?: boolean;
     } | null>(null);
     const [impact, setImpact] = useState<
         | { state: "loading" }
         | { state: "unavailable" }
-        | {
-              state: "ready";
-              referencedBy: {
-                  applications: Array<{ appId: string; name: string; relation: string }>;
-                  gatewayReferences: Array<{ key: string; name: string; planes: string[] }>;
-              };
-              checkedAt: string;
-          }
+        | ({ state: "ready" } & ServiceImpact)
         | null
     >(null);
     async function request<T = unknown>(
@@ -320,9 +315,9 @@ export function ServicesManager({
             grants: (row?.grants || []).join("\n"),
         });
     }
-    function confirm(title: string, action: () => Promise<unknown>, impactKey?: string, description?: string) {
+    function confirm(title: string, action: () => Promise<unknown>, impactKey?: string, description?: string, removing = false) {
         setError("");
-        setConfirmation({ title, action, impactKey, description });
+        setConfirmation({ title, action, impactKey, description, removing });
     }
     // 影响预览:确认前加载直接引用(应用/Gateway),失败不阻塞也不伪造为空;
     // 提交仍由 action 内捕获的 expectedRevision/expectedServiceId 做 CAS,
@@ -334,15 +329,9 @@ export function ServicesManager({
         }
         let active = true;
         setImpact({ state: "loading" });
-        request<{
-            referencedBy: {
-                applications: Array<{ appId: string; name: string; relation: string }>;
-                gatewayReferences: Array<{ key: string; name: string; planes: string[] }>;
-            };
-            checkedAt: string;
-        }>(`services/${confirmation.impactKey}/impact`)
+        request<ServiceImpact>(`services/${confirmation.impactKey}/impact`)
             .then((value) => {
-                if (active) setImpact({ state: "ready", referencedBy: value.referencedBy, checkedAt: value.checkedAt });
+                if (active) setImpact({ state: "ready", ...value });
             })
             .catch(() => {
                 if (active) setImpact({ state: "unavailable" });
@@ -444,6 +433,10 @@ export function ServicesManager({
     const selected = data.entries.find(row => row.declarationOwnerId == null && row.id === selection?.id && row.key === selection?.key);
     const selectedTarget = selected?.pageTargetServiceKey ? byKey.get(selected.pageTargetServiceKey) : undefined;
     const selectedDeclaration = selected && declarationFor(selected);
+    const lifecycle = messages.applicationRuntimeUi;
+    const canRevokeMf = mfPermissions.some(permission => matches(permission, "platform:mf:grant"));
+    const pageRows = selectedDeclaration?.activePageEntries?.filter(entry => !entry.portalAsset) ?? [];
+
     const selectedManifest = selected && !selected.pageTargetServiceKey && !selectedDeclaration && data.manifests.find(row =>
         row.key === selected.key && (row.hasManifest || row.pending || row.error));
     const selectedStatus = selected && statusFor(selected);
@@ -471,13 +464,19 @@ export function ServicesManager({
                 : request(`services/${row.key}`, "PUT", { ...editable(row), enabled }),
             row.key, enabled ? t.resumeIntegrationHint : t.pauseIntegrationHint);
     }
+    function togglePages(row: ApplicationDeclaration, enabled: boolean) {
+        confirm(enabled ? lifecycle.resumePages : lifecycle.pausePages,
+            () => request(`application-declarations/${row.key}/pages/enabled`, "POST", {
+                expectedServiceId: row.serviceId, expectedRevision: row.serviceRevision, enabled,
+            }), undefined, enabled ? lifecycle.resumePagesHint : lifecycle.pausePagesHint);
+    }
     function removeDeclaration(row: ApplicationDeclaration) {
         const copy = messages.applicationDeclarationUi;
         confirm(copy.remove, () => request(`application-declarations/${row.key}`, "DELETE", {
             expectedRevision: row.serviceRevision,
             expectedServiceId: row.serviceId,
             expectedSourceRevision: row.sourceRevision,
-        }), row.key, copy.removeHint);
+        }), row.key, [copy.removeHint, lifecycle.removeSourceHint, lifecycle.removePermissionsHint].join(" "), true);
     }
     const routeCount = (row: ServiceEntry) => routesFor(row).flatMap(route => serviceDestinations(route, t));
     function statusBadges(row: ServiceEntry, status?: ServiceStatus) {
@@ -650,6 +649,14 @@ export function ServicesManager({
                                 <Button variant="outline" size="sm" disabled={busy} onClick={() => toggleAvailability(selected)}>
                                     {selected.enabled === false ? t.resumeIntegration : t.pauseIntegration}
                                 </Button>
+                                {selected.enabled !== false && selectedDeclaration && pageRows.some(page => page.enabled) &&
+                                    <Button variant="outline" size="sm" disabled={busy} onClick={() => togglePages(selectedDeclaration, false)}>
+                                        {lifecycle.pausePages}
+                                    </Button>}
+                                {selected.enabled !== false && selectedDeclaration && pageRows.some(page => !page.enabled) &&
+                                    <Button variant="outline" size="sm" disabled={busy} onClick={() => togglePages(selectedDeclaration, true)}>
+                                        {lifecycle.resumePages}
+                                    </Button>}
                                 {selected.pageTargetServiceKey && selected.gatewayRollbackAvailable &&
                                     <Button variant="outline" size="sm" disabled={busy} onClick={() => confirm(
                                         t.rollBackGatewayConfiguration, () => request(`services/${selected.key}/gateway/rollback`, "POST", baseline(selected)), selected.key,
@@ -689,6 +696,11 @@ export function ServicesManager({
                             </div> : <p className="text-sm text-muted-foreground">{t.noEntrances}</p>}
                             {selected.enabled === false && <p className="text-xs text-muted-foreground">{t.pauseIntegrationHint}</p>}
                         </section>
+                        <ApplicationRuntime key={selected.key + ":" + selected.id} service={selected} declaration={selectedDeclaration}
+                            snapshot={data} locale={locale} busy={busy} canRevokeMf={canRevokeMf}
+                            onRevokeMf={() => confirm(lifecycle.revokeCredential,
+                                () => request("mf/identities/revoke", "POST", { serviceId: selected.id }),
+                                undefined, lifecycle.removePermissionsHint)} />
                         {selected.pageTargetServiceKey ? <section className="space-y-2 border-b pb-4">
                             <h3 className="text-sm font-medium">{zh ? "目标服务" : "Target service"}</h3>
                             {selectedTarget && !selectedTarget.pageTargetServiceKey && selectedTarget.declarationOwnerId == null
@@ -1416,7 +1428,8 @@ export function ServicesManager({
                             {impact?.state === "unavailable" && <p role="alert" className="text-muted-foreground">{t.impactUnavailable}</p>}
                             {impact?.state === "ready" && (
                                 <div className="space-y-2">
-                                    {!impact.referencedBy.applications.length && !impact.referencedBy.gatewayReferences.length && (
+                                    {!impact.referencedBy.applications.length && !impact.referencedBy.gatewayReferences.length &&
+                                        !impact.referencedBy.directoryReferences?.length && !impact.mounts?.length && (
                                         <p className="text-muted-foreground">{t.impactNone}</p>
                                     )}
                                     {impact.referencedBy.applications.length > 0 && (
@@ -1443,6 +1456,19 @@ export function ServicesManager({
                                             </div>
                                         </div>
                                     )}
+                                    {confirmation.removing && !!impact.ownedEntries?.length && <div>
+                                        <p className="text-xs font-medium text-muted-foreground">{lifecycle.removeRegistrations}</p>
+                                        <p className="break-all">{impact.ownedEntries.join(" · ")}</p>
+                                    </div>}
+                                    {!!impact.referencedBy.directoryReferences?.length && <div>
+                                        <p className="text-xs font-medium text-muted-foreground">{lifecycle.directoryReferences}</p>
+                                        <ul>{impact.referencedBy.directoryReferences.map(ref =>
+                                            <li key={ref.key}><code>{ref.key}</code> → <code>{ref.parentKey}</code></li>)}</ul>
+                                    </div>}
+                                    {!!impact.mounts?.length && <div>
+                                        <p className="text-xs font-medium text-muted-foreground">{lifecycle.mappedDomains}</p>
+                                        <ServiceMounts mounts={impact.mounts} t={lifecycle} />
+                                    </div>}
                                     <p className="text-xs text-muted-foreground">{impact.checkedAt}</p>
                                 </div>
                             )}

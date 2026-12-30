@@ -32,17 +32,17 @@ docker compose -f docker-compose.cms.yml -f docker-compose.commerce.yml up -d --
 
 Mosaic creates the service's derived credentials in the private Compose volume. The service reads them from `SERVICE_IDENTITY_SECRET_FILE` and `GATEWAY_CONTEXT_SECRET_FILE`. Standalone installations can mount the equivalent derived credentials at those paths.
 
-The container checks readiness over its loopback address after applying its database migrations. Core checks `/health` and pulls the declaration through signed Internal Gateway requests. The declaration marks the separate installation hook as optional.
+The container checks readiness on loopback after its database migrations. Core uses a signed Internal Gateway request for `/health` and reads the V2 declaration from the private service origin.
 
-In **Services**, register `order-service` at `http://order-service:8104` with scope `commerce`, the `auth:introspect` grant and the Internal target. Start with the entry type set to `none` so Core can pull the declaration through the Internal Gateway. When the declaration appears for review, approve it and configure the Public API and Admin targets.
+In **Services**, register the trusted `order-service` identity at `http://order-service:8104` with scope `commerce` and the Internal target. Use **Add application** with that same private origin, then review and approve the V2 candidate. Upgrading an existing installation uses its existing service record. Check the candidate's grants against the installed service. The bundled workspace uses the trusted deployment origin recorded during registration. Approve `auth:introspect` for Commerce authorization, and approve `shell-config:read` and `commerce:provider-control` when the installation uses those capabilities.
 
 | Plane | Target base path |
 | --- | --- |
 | Public API | `/public` |
 | Admin | `/admin` |
-| Internal | Empty |
+| Internal | `/` |
 
-All three targets use service key `order-service`. Choose an embedded Admin entry and set its allowed permission codes to `order-service:product:read`, `order-service:order:read` and `order-service:provider:read`. These codes let the host show Commerce to anyone who can read at least one workspace. To confirm the activation, open Commerce from Admin and load the buyer shop at `/api/commerce/v1/apps/demo/shop` on the Portal origin. Disabling the directory entry removes route access and keeps order storage.
+The approved declaration supplies the Commerce Admin workspace and its four entry permissions. The operator can then enable **Trading only**, **Shop**, or **Hosted checkout** per Commerce App. The page setup reserves and binds each optional entry before it becomes public. Page URLs and checkout returns are approved separately from Gateway scopes. When upgrading, retain the existing page records and hosted addresses while their sessions are active.
 
 ## Purchase and verification
 
@@ -184,7 +184,7 @@ Send an empty JSON object for buyer cancellation or Admin synchronization. Admin
 
 ## Buyer storefront
 
-With Commerce registered as `order-service`, approve the buyer path in **Commerce → App settings → Storefront setup**. Publish the platform Browser MF `commerce.buyer`. Portal serves the shop, product links and order pages from the same order image. `MOSAIC_COMMERCE_SHOP_APP_KEY` is optional and selects the default Commerce App when several Apps share a store.
+With Commerce registered as `order-service`, approve the buyer path in **Commerce → App settings → Storefront setup**. Activate the official Browser MF `mosaic.commerce.buyer`. Portal serves the shop, product links and order pages from the same order image. `MOSAIC_COMMERCE_SHOP_APP_KEY` is optional and selects the default Commerce App when several Apps share a store.
 
 Link from a business page using `/shop?product=<product-code>`. Use `returnTo` only for same-origin paths listed in `MOSAIC_COMMERCE_SHOP_RETURN_PATHS`, a comma-separated list of exact paths. A buyer can return to an existing order at `/shop/orders/<order-number>`. The shop presents payment verification and fulfillment separately. [Buyer SDK](../commerce-web-sdk/README.md)
 

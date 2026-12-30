@@ -68,7 +68,6 @@ function isOwnedReservation(
     key: string,
     pageTarget: { serviceKey: string; basePath: string },
     checkout: boolean,
-    scope: string,
     path: string,
     appKey: string,
     items: CommerceApp[],
@@ -78,7 +77,6 @@ function isOwnedReservation(
         Object.keys(zone.gatewayTargets ?? {}).length !== 1) return false;
     if (zone.gatewayTargets?.page?.serviceKey !== pageTarget.serviceKey) return false;
     if (zone.gatewayTargets?.page?.basePath !== pageTarget.basePath) return false;
-    if (checkout && (zone.scope || scope) !== scope) return false;
     return !items.some(item => item.appKey !== appKey && (checkout ? item.checkoutPath === path : item.shopPath === path));
 }
 
@@ -307,17 +305,17 @@ export async function commerceStorefrontSetup(request: Request, token: string, u
                     if (zone.portalVisibility === "mapped-only" ||
                         zone.gatewayTargets?.page?.serviceKey !== pageTarget.serviceKey ||
                         zone.gatewayTargets?.page?.basePath !== pageTarget.basePath ||
-                        (checkout && (zone.trustLevel !== "first-party" || (zone.scope || scope) !== scope))) {
+                        zone.trustLevel !== "first-party") {
                         return reply(409, {}, "routeConflict");
                     }
-                } else if (isOwnedReservation(zone, key, pageTarget, checkout, scope, path, appKey, items)) {
+                } else if (isOwnedReservation(zone, key, pageTarget, checkout, path, appKey, items)) {
                     ownedReservation = true;
                 } else {
                     return reply(409, {}, "routeConflict");
                 }
             }
             const shopPath = checkout ? current?.shopPath : path;
-            const shopScope = checkout ? current?.shopScope : zone?.scope || scope;
+            const shopScope = checkout ? current?.shopScope : zone ? zone.scope || scope : key;
             const checkoutPath = checkout ? path : current?.checkoutPath;
             const checkoutReturnPath = input.checkoutReturnPath === undefined ? current?.checkoutReturnPath ?? null
                 : input.checkoutReturnPath || null;
@@ -358,7 +356,7 @@ export async function commerceStorefrontSetup(request: Request, token: string, u
                 try {
                     const created = await core<{ id?: number; configurationRevision?: number }>("system/services", token, "POST", {
                         key, name: (checkout ? "Commerce checkout" : "Commerce storefront") + " (" + scope + ")", baseUrl: order.baseUrl,
-                        entryType: "zone", pathPattern, enabled: false, trustLevel: "first-party", grants: [],
+                        entryType: "zone", scope: key, pathPattern, enabled: false, trustLevel: "first-party", grants: [],
                         gatewayTargets: { page: pageTarget },
                     });
                     ownedReservation = true;
@@ -367,6 +365,7 @@ export async function commerceStorefrontSetup(request: Request, token: string, u
                         name: (checkout ? "Commerce checkout" : "Commerce storefront") + " (" + scope + ")",
                         baseUrl: order.baseUrl,
                         entryType: "zone",
+                        scope: key,
                         pathPattern,
                         enabled: false,
                         trustLevel: "first-party",
@@ -444,6 +443,7 @@ export async function commerceStorefrontSetup(request: Request, token: string, u
                         name: fresh.name,
                         baseUrl: order.baseUrl,
                         entryType: "zone",
+                        scope: fresh.scope ?? null,
                         pathPattern,
                         enabled: true,
                         trustLevel: "first-party",

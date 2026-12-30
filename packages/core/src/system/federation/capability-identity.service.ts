@@ -40,6 +40,12 @@ export class CapabilityIdentity {
         }
     }
 
+    async listGrants() {
+        const rows = await this.db.getRepository(MfIdentity).createQueryBuilder("identity")
+            .select(["identity.serviceId", "identity.nodeCapabilities"]).where("identity.hash IS NOT NULL").getMany();
+        return rows.map(({ serviceId, nodeCapabilities }) => ({ serviceId, nodeCapabilities }));
+    }
+
     async revoke(serviceId: number) {
         if (!Number.isInteger(serviceId) || serviceId < 1) throw new BadRequestException("MF_INVALID_SERVICE_INSTANCE");
         const result = await this.db.getRepository(MfIdentity).update(serviceId, { hash: null, nodeCapabilities: [] });

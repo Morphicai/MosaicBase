@@ -1,6 +1,6 @@
 # Mosaic 应用入口与导航
 
-本文描述应用入口和导航 major 2 的契约。共享 Dev 已启用导航 major 2。开发者按目标环境选中的 major 使用对应的 SDK 写法。导航 major 2 与官方命名独立切换。旧投影使用 `platform.navigation`，新版投影使用 `mosaic.navigation`。 [SDK 导航接口](../SDK.md#unified-page-navigation) · [MF 注册表](../MF_REGISTRY.md)
+本文描述应用入口和导航 major 2 的契约。共享 Dev 已启用导航 major 2。开发者按目标环境选中的 major 使用对应的 SDK 写法。导航 major 2 与官方命名独立切换。官方命名的 legacy 代际使用 `platform.navigation`，Mosaic 代际使用 `mosaic.navigation`。 [SDK 导航接口](../SDK.md#unified-page-navigation) · [MF 注册表](../MF_REGISTRY.md)
 
 应用只表达要去的页面。管理员决定入口在哪里公开，基座负责把目标解析为真实地址。一个服务可以提供多个页面入口，每个页面入口保留稳定的逻辑路径。只提供 API 的应用无需申请页面。
 
@@ -14,11 +14,11 @@
 | 查看本店订单 | `local to="/orders"` | `to="/orders"` | `https://store.example.com/mall/orders` |
 | 去指定店铺的首选地址 | `to="/shop/orders"` | `to="mosaic://shop/orders"` | `https://shop.example.com/orders` |
 | 共享 Logo 回主站 | `to="/"` | `to="mosaic://"` | `https://www.example.com/` |
-| 阅读另一应用的文章 | `to="/blog/article/42"` | `to="mosaic://blog/article/42"` | `https://blog.example.com/article/42` |
+| 阅读另一应用的文章 | `to="/blog/first-article"` | `to="mosaic://blog/first-article"` | `https://blog.example.com/first-article` |
 
 ```tsx
 <MosaicLink to="/orders">本店订单</MosaicLink>
-<MosaicLink to="mosaic://blog/article/42">阅读文章</MosaicLink>
+<MosaicLink to="mosaic://blog/first-article">阅读文章</MosaicLink>
 <MosaicLink to="mosaic://">返回主站</MosaicLink>
 ```
 
@@ -29,7 +29,7 @@ const [orders, home] = await nav.hrefs(["/orders", "mosaic://"])
 await nav.go("/orders") // 仅浏览器执行跳转
 ```
 
-`/orders` 从当前挂载根起算，与当前文档目录无关。要去别的店，使用该安装实例获批的入口名。可复用组件从宿主取得目标，避免写死某个站点的 `shop`。无需传入域名、`local`、`app` 或 `primaryRoot`。React 和普通 JS 使用同一个解析器。服务端按请求、浏览器按文档提供上下文。批量解析保留输入顺序和去重，找不到目标返回 `null`，网络或响应契约错误交由调用方处理。解析失败时不输出猜测的地址。
+`/orders` 从当前挂载根起算，与当前文档目录无关。要去别的店，使用该安装实例获批的入口名。可复用组件从宿主取得目标，避免写死某个站点的 `shop`。无需传入域名、`local`、`app` 或 `primaryRoot`。React 和普通 JS 使用同一个解析器。服务端按请求、浏览器按文档提供上下文。批量解析去重并按输入顺序返回结果，找不到目标返回 `null`，网络或响应契约错误交由调用方处理。解析失败时不输出猜测的地址。
 
 ### 协议边界
 
@@ -80,7 +80,19 @@ await nav.go("/orders") // 仅浏览器执行跳转
 | 公开地址 | `https://shop.example.com/orders` | 浏览器访问的完整 URL |
 | 上游地址 | `order-service /storefront/orders` | 去掉挂载前缀后拼接服务声明的 basePath |
 
-**释放主站 /shop。** 仅设置 mapped-only 仍然占用逻辑路径。先盘点旧书签、菜单、资源和在途交易回跳，迁移受控调用者。平台分配新内部逻辑路径并显式登记资源，保持店铺入口绑定，更新并验证子域映射。确认原路径不再承担必要回跳后才允许另一应用取得主站 `/shop`。此后旧裸 URL 无法表达原访问意图。原店铺停用或被遮蔽时，指向它的链接应不可用，绝不能跳到新业务。
+## 迁移与回滚
+
+### 把主站 /shop 交接给另一应用
+
+以下顺序适用于已登记店铺 A 迁往独立域、再由 B 接管主站 `/shop`。5.3 使用隔离夹具调用现有目录事务；部署时应通过受控目录迁移和现有域名审批执行，常规开店表单不提供旧路径强制移交。
+
+1. **保存基线。** 记录 A 的页面记录 ID、签名 scope、目录和域配置修订、菜单 revision、站点身份和 API 授权。备份 Core 与 Commerce 数据，以及当前可回滚的镜像和静态资源。确认原路径、子域和收银台在切换前可用。
+2. **清点回跳依赖。** 暂停依赖旧路径的新交易。检查 Commerce 回单模板、支付连接的恢复地址和已发给供应商的在途会话。用原地址结清或按供应商流程处理未完成付款，再撤下旧模板并核对保留的托管收银台地址。任一必要返回仍依赖 `/shop` 时延后交接。
+3. **移动 A。** 仅设置 `mapped-only` 会保留旧逻辑路径的占用。把 A 的页面改到获批的 `/_apps/{appKey}/{entryKey}`，保留记录 ID 和签名 scope。显式批准静态资源，发布独立域映射和首选地址。目录迁移遇到既有身份或受影响的协议委派会返回 409。按原审批权限显式撤销或调整旧配置，再按新挂载重新审批所需授权。
+4. **验证后移交。** 通过 A 的域名实测资源、登录回原页、已付订单、订阅，以及从 A 发起、经托管收银台完成的新回跳。核对菜单和具名链接仍指向 A，直访隐藏路径返回 404。确认 `/shop` 的回退演练成功后，再允许 B 接管。
+5. **按当前所有者回滚。** B 接管前，确认旧根和深链仍可恢复，使用当前目录与域名修订协调恢复。B 接管后，A 的回退必须拒绝覆盖 B 的主路由或更具体的深链。恢复 A 时优先使用其独立域、已保存的挂载和兼容制品，必要时按新配置重新审批身份。A 停用、被遮蔽或无法确认目的地时，具名链接显示不可用。
+
+隔离验收使用实际 Core、Portal、Order Service、Edge 与 Mock 支付。共享 Dev 上的店铺移交和真实支付供应商恢复流程需要在对应环境另行复验。 [Commerce 隔离验收](../../openspec/changes/archive/2026-12-31-unify-mosaic-application-entries/tasks.md#phase-53-commerce-主站路径移交隔离验收)
 
 ## 基座怎样分发
 
@@ -133,21 +145,8 @@ sequenceDiagram
 
 ## 统一接入与生命周期
 
-| 对象 | 当前情况 | 目标 |
-| --- | --- | --- |
-| Core、Portal、Admin | 固定服务 | 单列平台依赖。CMS、Auth 为基础能力，默认站点提供兜底 |
-| Blog | V1 描述和安装配方 | 用 V2 声明页面及资源，保留安装选择和分类 |
-| Commerce | V1 管理入口和专用向导 | V2 声明固定 API、权限及管理入口。Shop 与 Checkout 按实例绑定，允许仅交易 |
-| Notes、Mock、Paddle | V2 示例、无页面供应商、服务内适配器 | 验证第三方同规则接入，避免为纯 API 强制创建页面 |
+- **固定服务和默认站点。** 工作台区分 Core、Portal、Admin 等固定服务与默认站点。默认站点提供首页、登录、个人资料和站点兜底。
+- **可选应用。** Blog 用 V2 声明页面和显式资源，Commerce 用 V2 声明固定 API、权限和管理入口。Shop 与 Checkout 按实例审批，仅交易的应用可以没有页面。Notes 展示网站、API、管理入口和 SDK 发布。Commerce Mock 展示 API-only 接入及独立 MF 选择。
+- **分开操作。** 页面暂停、整个接入停用、可信 ESMApp 撤销、SDK 取消选中与凭据撤销各自有生效记录。服务工作台显示实际入口、域名挂载、健康、发布和选中状态。SDK 加载尚无消费者反馈。卸载前查看直接引用与部署来源，再按现有授权处理各项配置。
 
-管理页按来源汇总声明、审批、安装、启用、升级、停用、撤权及卸载的状态。显示实际生效版本、入口归属、依赖、健康、失败原因与恢复操作。可信 ESMApp、域名、身份及 SDK 发布分别审批。停止展示、停止销售、清理数据是独立操作。卸载需检查重启是否会由部署组合补建。
-
-## 交付顺序
-
-[提案](../../openspec/changes/unify-mosaic-application-entries/proposal.md) · [技术设计](../../openspec/changes/unify-mosaic-application-entries/design.md) · [实施与验收清单](../../openspec/changes/unify-mosaic-application-entries/tasks.md)
-
-1. 修复独立客户端的存储区域和假值读取，统一路由校验，处理 Commerce 开通中断与细分权限。
-2. 建立入口绑定、可信挂载上下文和协议解析。用两个店铺、一个外部应用及默认站点验证。
-3. **先切换导航语义。** 暂用旧 MF 名，按版本区分旧全站请求与新挂载请求，迁移全站调用。已绑定菜单保留归属，旧字面链接逐项核对，不自动推断。
-4. **再独立切换 MF 标识。** 对齐 Core、Shell、SSR、Browser、Node、构建产物、注册表和消费方。两次发布分别备份、演练和回滚，旧页面保持同一批快照直至刷新。尚未启动的页面须取得匹配投影或安全刷新，不能重放交易。
-5. Blog 先行，Commerce 随后。按需释放自然路径，复测受影响的登录、资源、订单和支付回跳。沿用[既有验收证据](COMMERCE_AND_MULTI_DOMAIN_REQUIREMENTS.md#下一轮交付与验收)，按实际发布更新接入指南。
+[应用接入与工作台](../APPLICATIONS.md#service-catalog-writes-and-operations-reads) · [实施与验收清单](../../openspec/changes/archive/2026-12-31-unify-mosaic-application-entries/tasks.md) · [多域名最终验收报告](PORTAL_MULTI_DOMAIN_FINAL_REPORT.html)

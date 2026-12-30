@@ -99,7 +99,7 @@ try {
   admin = spawn(process.execPath,[requireAdmin.resolve('next/dist/bin/next'),production?'start':'dev','-p',String(adminPort),'-H','127.0.0.1'],{cwd:join(root,'packages/mosaic-admin'),env:adminEnv,stdio:['ignore','pipe','pipe']});
   admin.stdout.on('data',data=>writeFileSync(join(artifacts,'admin-runtime.log'),data,{flag:'a',mode:0o600}));admin.stderr.on('data',data=>writeFileSync(join(artifacts,'admin-runtime.log'),data,{flag:'a',mode:0o600}));
   for(let i=0;i<120;i++){try{const r=await fetch(origin+'/setup',{signal:AbortSignal.timeout(2000)});if(r.ok)break;}catch{}await new Promise(r=>setTimeout(r,500));}
-  browser=await chromium.launch({headless:true,...(['deploy','bootstrap-defaults','services','menu'].includes(process.env.MOSAIC_ACCEPTANCE_PHASE)?{channel:'msedge'}:{})});
+  browser=await chromium.launch({headless:true,...(['deploy','bootstrap-defaults','services','menu','app'].includes(process.env.MOSAIC_ACCEPTANCE_PHASE)?{channel:'msedge'}:{})});
   const context=await browser.newContext({viewport:{width:1440,height:1000}});const page=await context.newPage();page.setDefaultTimeout(60000);
   const errors=[];page.on('pageerror',e=>errors.push(e.message));page.on('console',message=>{if(message.type()==='error')console.error('Browser error: '+message.text());if(/hydrated|Hydration failed/.test(message.text()))errors.push(message.text());});
   const password=requireApi(process.env.MOSAIC_ACCEPTANCE_COMPILED==='true'?'./dist/src/shared/testing/credentials.js':'./src/shared/testing/credentials.ts').TEST_ADMIN_PASSWORD;

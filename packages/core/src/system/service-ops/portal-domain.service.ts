@@ -453,6 +453,24 @@ export class PortalDomainService {
         });
     }
 
+    async serviceMounts(keys: ReadonlySet<string>, directory?: Awaited<ReturnType<ServiceRegistryService["portalDirectory"]>>) {
+        const [revisions, { zones }] = await Promise.all([this.latest(this.revisions.manager),
+            directory ?? this.registry.portalDirectory()]);
+        return revisions.flatMap(({ configuration, version }) =>
+            [configuration.defaultApp, ...configuration.mounts].flatMap(mount => {
+                if (!mount || !keys.has(mount.zoneKey)) return [];
+                const zone = zones.get(mount.zoneKey);
+                const choice = this.selectRoute(configuration, { path: mount.path, search: "", reserved: null }, "GET");
+                const state = !configuration.enabled || mount.enabled === false ? "disabled"
+                    : !zone || zone.contract !== mount.contract ? "unavailable"
+                    : choice.kind !== "mount" || choice.mount !== mount ? "shadowed"
+                    : this.zoneRoute(mount, zone, mount.path) ? "active" : "pattern";
+                return [{ zoneKey: mount.zoneKey, kind: mount.kind, origin: configuration.origin,
+                    path: mount.path, pattern: mount.pattern, preferred: mount.preferred === true,
+                    defaultApp: configuration.defaultApp === mount, version, state } as const];
+            }));
+    }
+
     async publicEntries(origin: string) {
         const revision = await this.current(origin);
         if (!revision?.configuration.enabled || revision.configuration.origin !== origin) return [];
@@ -476,6 +494,26 @@ export class PortalDomainService {
             };
         });
         return result.flatMap(item => item ? [item] : []).sort((a, b) => a.sortOrder - b.sortOrder || a.publicHref.localeCompare(b.publicHref));
+    }
+
+    async activeSiteIdentityConfigurations(manager: EntityManager) {
+        const active: PortalDomainConfiguration[] = [];
+        for (const { configuration } of await this.latest(manager)) {
+            const identity = configuration.identity;
+            if (!identity) continue;
+            const current = await inspectSiteIdentity(configuration, identity, this.registry, manager);
+            if (current?.binding === identity.binding) active.push(configuration);
+        }
+        return active;
+    }
+
+    async assertSiteIdentityContinuity(configurations: PortalDomainConfiguration[], manager: EntityManager) {
+        for (const config of configurations) {
+            const identity = config.identity!;
+            const current = await inspectSiteIdentity(config, identity, this.registry, manager);
+            if (current?.binding !== identity.binding)
+                throw new ConflictException("PORTAL_MIGRATION_REQUIRES_EXPLICIT_APPROVAL: " + config.origin);
+        }
     }
 
     /** Recompile approved mounts in the same transaction as an in-place directory migration. */

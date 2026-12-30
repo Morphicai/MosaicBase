@@ -17,6 +17,8 @@ export interface CommerceApplication {
     publicOrigin: string;
     adminIds: string[];
     serviceKeys: string[];
+    shopScope?: string | null;
+    shopPath?: string | null;
 }
 
 export interface CommerceRequest extends Request {
@@ -82,7 +84,8 @@ export class CommerceAccess {
                 if (await manager.findOne(CommerceAppRecord, { appKey: app.appKey })) continue;
                 await manager.insert(CommerceAppRecord, { ...app, salesEnabled: true, revision: 1,
                     locales: ["en", "zh-CN"], defaultLocale: "en", currencies: [], defaultCurrency: "USD",
-                    ...(fallbackShop === app.appKey && { shopScope: "shop", shopPath: "/shop" }),
+                    ...(fallbackShop === app.appKey && app.shopScope === undefined && app.shopPath === undefined &&
+                        { shopScope: "shop", shopPath: "/shop" }),
                 });
             }
         });

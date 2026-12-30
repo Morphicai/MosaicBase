@@ -6,6 +6,8 @@ import { MfNamespace } from "../../../federation/capability-discovery.entity";
 import { MfProducer } from "../../../federation/capability-registry.entity";
 import { createDatabaseConfig } from "@mosaic-base/database-config";
 import { randomUUID } from "node:crypto";
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
 import { createServer, Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { Connection, createConnection } from "typeorm";
@@ -70,6 +72,71 @@ describe("application declaration discovery over HTTP", () => {
         await expect(read.register(origin, "admin", "zone-content")).rejects.toThrow("APPLICATION_KEY_CHANGED");
         expect(await db.getRepository(ServiceRegistryEntity).count()).toBe(0);
         expect(await db.getRepository(ApplicationDeclarationEntity).count()).toBe(0);
+    });
+
+    it.each([true, false])("approves the shipped Commerce V2 manifest in place (existing workspace: %s)", async existingWorkspace => {
+        manifest = JSON.parse(readFileSync(resolve(__dirname, "../../../../../../order-service/src/mosaic-manifest.json"), "utf8"));
+        const reserved = {
+            name: "Shop", baseUrl: origin, entryType: "zone" as const, trustLevel: "first-party" as const,
+            grants: [], enabled: false, pathPattern: "/shop/*",
+            gatewayTargets: { page: { serviceKey: "order-service", basePath: "/storefront" } },
+        };
+        await expect(read.register(origin, "admin")).rejects.toThrow("APPLICATION_MANUAL_ENTRY_EXISTS");
+        const order = await registry.upsertManual("order-service", {
+            name: "Commerce", baseUrl: origin, scope: "commerce", entryType: existingWorkspace ? "embed" : "none",
+            trustLevel: "first-party", grants: ["auth:introspect"],
+            ...(existingWorkspace ? {
+                permCodes: ["order-service:order:read", "order-service:product:read",
+                    "order-service:provider:read", "order-service:application:write"],
+                gatewayTargets: { admin: { serviceKey: "order-service", basePath: "/admin/" },
+                    publicApi: { serviceKey: "order-service", basePath: "/public" }, internal: { serviceKey: "order-service" } },
+            } : { gatewayTargets: { internal: { serviceKey: "order-service" } } }),
+        }, "admin", { expectedRevision: 0 });
+        const shop = await registry.upsertManual("shop-page", reserved, "admin", { expectedRevision: 0 });
+        const candidate = await read.register(origin, "admin", "order-service");
+        const approved = await read.approve(candidate.key, {
+            expectedRevision: candidate.serviceRevision, expectedServiceId: candidate.serviceId,
+            expectedSourceRevision: candidate.sourceRevision, expectedDeploymentAttempt: null,
+            expectedFingerprint: candidate.candidate!.integrationFingerprint, grants: ["auth:introspect"],
+        }, "admin");
+        expect(approved).toMatchObject({ serviceId: order.id,
+            serviceRevision: order.configurationRevision + (existingWorkspace ? 0 : 1), state: "active", activePageEntries: [] });
+        expect(await registry.getRawByKey("order-service")).toMatchObject({
+            id: order.id, manifestVersion: 2, scope: "commerce", entryType: "embed",
+            permCodes: ["order-service:order:read", "order-service:product:read",
+                "order-service:provider:read", "order-service:application:write"],
+            grants: ["auth:introspect"],
+            manifest: { permissions: { order: { purpose: "Order queries, creation and payment status" } } },
+        });
+        expect(await registry.resolveGatewayTarget("commerce", "publicApi")).toMatchObject({ basePath: "/public", serviceKey: "order-service" });
+        expect(await registry.resolveGatewayTarget("commerce", "internal")).toMatchObject({ basePath: "", serviceKey: "order-service" });
+        expect(await registry.getRawByKey("shop-page")).toMatchObject({ id: shop.id, enabled: false, declarationOwnerId: null });
+        const checkout = await registry.upsertManual("commerce-pay-standalone", {
+            ...reserved, scope: "commerce-pay-standalone", pathPattern: "/purchase/*",
+            gatewayTargets: { page: { serviceKey: "order-service", basePath: "/checkout" } },
+        }, "admin", { expectedRevision: 0 });
+        expect(checkout.id).not.toBe(shop.id);
+        await registry.upsertManual("shop-page", { ...reserved, name: "Legacy Shop" }, "admin", {
+            expectedServiceId: shop.id, expectedRevision: shop.configurationRevision,
+        });
+        const checkoutPage = await registry.getRawByKey(checkout.key);
+        expect(checkoutPage).toMatchObject({ enabled: false, grants: [] });
+        await registry.upsertManual(checkout.key, {
+            ...reserved, scope: checkout.key, pathPattern: "/purchase/*", enabled: true,
+            gatewayTargets: { page: { serviceKey: "order-service", basePath: "/checkout" } },
+        }, "admin", { expectedServiceId: checkout.id, expectedRevision: checkout.configurationRevision });
+        for (const plane of ["page", "publicApi", "internal", "admin"] as const)
+            await expect(registry.resolveGatewayTarget(checkout.key, plane)).resolves.toBeNull();
+        await expect(registry.upsertManual("commerce-pay-ungranted", {
+            ...reserved, grants: undefined, scope: "commerce-pay-ungranted", pathPattern: "/ungranted/*",
+            gatewayTargets: { page: { serviceKey: "order-service", basePath: "/checkout" } },
+        }, "admin", { expectedRevision: 0 })).rejects.toThrow("APPLICATION_ORIGIN_ALREADY_REGISTERED");
+        await expect(read.changeOrigin("order-service", {
+            expectedServiceId: approved.serviceId, expectedRevision: approved.serviceRevision,
+        }, "http://unused.example.test")).rejects.toThrow("APPLICATION_SOURCE_MANAGED_BY_DEPLOYMENT");
+        await expect(registry.upsertManual("unrelated", {
+            name: "Other", baseUrl: origin,
+        }, "admin", { expectedRevision: 0 })).rejects.toThrow("APPLICATION_ORIGIN_ALREADY_REGISTERED");
     });
 
     it("reopens the same source without creating a second registration and refuses an identity change", async () => {
@@ -332,8 +399,18 @@ describe("application declaration discovery over HTTP", () => {
         const reduced = await approve(changed, []);
         expect(await registry.resolveGatewayTarget("notes", "publicApi")).toBeNull();
         expect(await registry.getRawByKey("notes")).toMatchObject({ grants: [] });
-        await read.setEnabled("notes", { expectedServiceId: reduced.serviceId, expectedRevision: reduced.serviceRevision }, false);
+        const stopped = await read.setEnabled("notes", { expectedServiceId: reduced.serviceId, expectedRevision: reduced.serviceRevision }, false);
         expect(await registry.matchZonePage("/notes/1")).toBe("disabled");
+        expect(await registry.listZoneRoutes()).not.toContainEqual(expect.objectContaining({ pathPattern: "/notes/*" }));
+        expect(stopped.activePageEntries[0].enabled).toBe(true);
+
+        // Older releases wrote the parent switch into the page row. Preserve the saved false on resume.
+        await db.getRepository(ServiceRegistryEntity).update(stopped.activePageEntries[0].id, { enabled: false });
+        const resumed = await read.setEnabled("notes", expected(stopped), true);
+        expect(resumed.activePageEntries[0].enabled).toBe(false);
+        expect(await registry.matchZonePage("/notes/1")).toBe("disabled");
+        await read.setPagesEnabled("notes", expected(resumed), true);
+        expect(await registry.matchZonePage("/notes/1")).toMatchObject({ basePath: "/notes", rest: "/1" });
     });
 
     it("approves an API-only application without any site entry", async () => {

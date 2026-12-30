@@ -49,6 +49,19 @@ test("SDK version changes discovery, while an authorization change invalidates i
   assert.deepEqual(current, applicationFingerprints({ ...notes, entries: [...notes.entries].reverse(), permissions: { notes: ["write", "read"] } }));
 });
 
+test("SDK requirements are discovery metadata rather than an authorization change", () => {
+  const sdkRequirements = [
+    { id: "mosaic.auth", target: "node", major: 1 },
+    { id: "app.mosaic-notes.personal", target: "browser", major: 1 },
+  ];
+  const current = applicationFingerprints(notes);
+  const withRequirements = applicationFingerprints({ ...notes, sdkRequirements });
+  assert.equal(withRequirements.integration, current.integration);
+  assert.notEqual(withRequirements.discovery, current.discovery);
+  assert.deepEqual(withRequirements, applicationFingerprints({ ...notes, sdkRequirements: [...sdkRequirements].reverse() }));
+  assert.throws(() => parseApplicationDeclaration({ ...notes, sdkRequirements: [...sdkRequirements, sdkRequirements[0]] }),
+    /APP_DUPLICATE_SDK_REQUIREMENT/);
+});
 test("reject release indexes with missing manifests, foreign capability IDs, or invalid files", () => {
   for (const mutate of [
     value => { delete value.targets.node; },

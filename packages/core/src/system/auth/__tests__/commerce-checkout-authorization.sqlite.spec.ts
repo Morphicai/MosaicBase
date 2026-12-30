@@ -117,6 +117,56 @@ describe("Commerce checkout authorization", () => {
             .rejects.toThrow("Commerce service required");
     });
 
+    it("keeps a standalone checkout on its approved return URL when its signing scope differs from its path", async () => {
+        const rows = db.getRepository(ServiceRegistryEntity);
+        const key = "checkout-stable-scope";
+        await rows.update({ key: "pay-zone" }, { scope: key });
+        try {
+            const gateway = new GatewayService(registry);
+            const route = await gateway.resolve("/pay/" + checkout.sessionId);
+            expect(route).toMatchObject({ scope: key, localPath: "/checkout/" + checkout.sessionId });
+            expect((await controller.commerceAppBinding({ ...checkout, serviceKeys: [] }, caller)).data.authorized).toBe(true);
+            expect((await controller.commerceCheckoutAuthorization(checkout, caller)).data.authorized).toBe(true);
+        } finally {
+            await rows.update({ key: "pay-zone" }, { scope: null });
+        }
+    });
+
+    it("binds a mapped-only store by signing scope and keeps a second primary shop independent", async () => {
+        const rows = db.getRepository(ServiceRegistryEntity);
+        const key = "enterprise-shop";
+        await rows.insert({
+            key, name: "Enterprise", baseUrl: "http://order.test", entryType: "zone", enabled: true,
+            scope: "enterprise-store", portalVisibility: "mapped-only", pathPattern: "/_apps/order-service/enterprise/*",
+            gatewayTargets: { page: { serviceKey: "order-service", basePath: "/storefront" } },
+        });
+        try {
+            const enterprise = { ...identity, appKey: "enterprise", shopPath: "/enterprise", shopScope: "enterprise-store", publicOrigin: portal };
+            expect((await controller.commerceAppBinding({ ...enterprise, serviceKeys: [] }, caller)).data.authorized).toBe(true);
+            expect((await controller.commerceAppBinding({ ...enterprise, shopScope: "wrong-store", serviceKeys: [] }, caller)).data.authorized).toBe(false);
+            expect((await controller.commerceCheckoutAuthorization({ ...enterprise, requireHostedPage: false, orderNo }, caller)).data)
+                .toEqual({ authorized: true });
+            await rows.insert({ key: "replacement-enterprise", name: "Replacement", baseUrl: "http://replacement.test",
+                entryType: "zone", enabled: true, trustLevel: "first-party", pathPattern: "/enterprise/*" });
+            const stale = { ...checkout, ...enterprise, checkoutReturnPath: "/enterprise/orders/{orderNo}", serviceKeys: [] };
+            expect((await controller.commerceAppBinding(stale, caller)).data).toEqual({ authorized: false });
+            expect((await controller.commerceAppBinding({ ...stale, checkoutReturnPath: "/receipts/{orderNo}" }, caller)).data.authorized)
+                .toBe(true);
+            await rows.update({ key: "replacement-enterprise" }, {
+                pathPattern: "/enterprise-store/*", baseUrl: "http://order.test",
+                gatewayTargets: { page: { serviceKey: "order-service", basePath: "/storefront" } },
+            });
+            expect((await controller.commerceCheckoutAuthorization({
+                ...checkout, ...enterprise, shopPath: "/enterprise-store", orderNo,
+            }, caller)).data).toEqual({ authorized: true });
+            expect((await controller.commerceCheckoutAuthorization({ ...checkout, ...shop, orderNo }, caller)).data)
+                .toEqual({ authorized: true, returnUrl: portal + "/shop/orders/" + orderNo + "?app=demo" });
+        } finally {
+            await rows.delete({ key: "replacement-enterprise" });
+            await rows.delete({ key });
+        }
+    });
+
     it("rejects a checkout session URL shadowed by a more specific page", async () => {
         const records = db.getRepository(ServiceRegistryEntity);
         const sessionId = "a0000000-0000-4000-a000-000000000000";

@@ -19,10 +19,13 @@ Choose the Browser projection when the document starts, then keep that projectio
 | Server-rendered document with Node and Browser MF | Use `bindRegistryPair` with `getRegistrySnapshot(credential, { format: 3 })` and serialize only the Browser bootstrap. |
 | Existing navigation major 1 client | `readPublicBootstrap(appId)` preserves the legacy navigation contract. |
 
-Format 3 reads the selected official generation, identified by `generation` in both projections.
-Format 2 provides legacy names and the legacy release's navigation major. The unversioned
-Browser route uses legacy names and navigation major 1. When the Mosaic generation is active,
-legacy requests keep the previous official releases and the current extension selection.
+Browser and Node format 3 follow the selected official generation and share its registry revision.
+Browser format 2 uses legacy names and the legacy Shell release's navigation major. The unversioned
+Browser endpoint uses legacy names and navigation major 1. The unversioned Node endpoint keeps the
+legacy pair. Node accepts format 3 when a format is specified. When the Mosaic generation is active,
+the compatibility projections retain the previous official releases and the current extension selection.
+A deployment without a retained legacy baseline can return `503 MF_LEGACY_PROJECTION_UNAVAILABLE`
+to a legacy projection request.
 The Shell startup contract remains major 1.
 
 A Node app reads the matching pair using its service identity with the `shell-config:read` grant.
@@ -62,6 +65,7 @@ paths to Mosaic Portal as needed:
 | `/mf/:path*`, `/api/public/mf/registry` | Public Browser MF assets and registry discovery. |
 | `/api/public/articles/:path*`, `/api/public/content/metadata/groups/:path*` | Public article and metadata reads from the Browser MF. |
 | `/api/public/site`, `/api/public/locale` | Site configuration and display language. |
+| `/api/public/site-links`, `/api/public/site-navigation`, `/api/public/site/menu` | Navigation resolution and menu reads. Preserve query parameters. |
 
 Set `MOSAIC_PORTAL_PUBLIC_URL` to the origin visitors actually use for the forwarded pages. The
 language preference write validates that origin and saves a cookie on it. Keep the existing host's
@@ -120,11 +124,13 @@ the naming generations at the same navigation contract.
 
 ### Navigation major 2
 
-Build the candidate with `MOSAIC_NAVIGATION_CONTRACT_MAJOR=2`. Core imports the Browser and Node contract markers together. On an existing installation, use `list`, `import` and `select platform.shell <version> <expected-revision>` to activate the verified candidate. Restart the SSR consumers so their new documents carry the selected revision.
+Build the candidate with `MOSAIC_NAVIGATION_CONTRACT_MAJOR=2`. Core imports the Browser and Node contract markers together. On an existing installation, use `list`, `import` and `select <producer> <version> <expected-revision>` to activate the verified candidate. The producer is `platform.shell` in the legacy generation and `mosaic.shell` in the Mosaic generation. Restart the SSR consumers so their new documents carry the selected revision.
 
 Shop and Checkout embed the Browser projection when the server renders the document. The unversioned `/api/public/mf/registry` preserves the legacy navigation contract. The `format=2` projection always uses legacy names. Format 3 follows the active official names and navigation contract. A failed Shop or Checkout bootstrap prompts the user to refresh before opening a buyer session.
 
 Record the previous Shell release, registry revision, and current `builtin.site.navigation/_singleton` revision and contents before the cutover. For an independent navigation rollback, select the previous Shell and restart the SSR consumers with transitional Core still running. If the target Core predates support for stable bindings of unnamed entries, restore the compatible menu and Core together in a maintenance window. Compare the live menu revision with the recorded migration revision and reconcile later edits before restoring. Use the deployment's datastore recovery procedure for the menu record. The current menu editor cannot reintroduce a legacy key-only binding. Retain the previous hashed storefront assets through the rollout window so a document can still load entry JavaScript after an image replacement.
+
+Retire a compatibility projection only after all deployed hosts have moved to the selected format, documents pinned before the cutover have aged out, and access logs confirm the old projection and artifact digests are no longer in use. Review rollback retention separately. Keep the existing refresh boundary for missing or mixed projections in Shop and Checkout. Refresh is user initiated and never replays order creation, confirmation or payment.
 
 ## Discover and enable a business extension
 
@@ -148,7 +154,7 @@ new snapshots, or select a previous verified version to roll back.
 Business packages and capability IDs must stay under their application's
 namespace. Core refuses a namespace occupied by another service, a duplicate
 capability ID in the active snapshot or different content under an existing
-release version. The capability list is read-only and comes from the publisher;
+release version. The capability list is read-only and comes from the publisher. The workbench identifies verified, published and selected releases separately and labels consumer loading unobserved;
 the declared contract version is not a compatibility guarantee.
 
 For business extensions, enable `MOSAIC_MF_EXTENSIONS=true`. Enable
@@ -162,7 +168,7 @@ For private Node consumption, an administrator with `platform:mf:grant` issues
 a consumer credential with `POST /api/system/mf/identities` and
 `{ serviceKey, expectedServiceId, nodeCapabilities }`. Include the complete
 Node capability set of each private package the consumer may load. Pass that
-credential to `getRegistrySnapshot(credential)` and
+credential to `getRegistrySnapshot(credential, { format: 3 })` and
 `createNodeModuleLoader({ privateAssets: { origin: apiBaseUrl, credential } })`.
 The credential stays in the protected Node environment and is used for the
 manifest, entry and chunk requests. Revoking it at

@@ -15,6 +15,13 @@ export default defineApp({
     { code: 'shell-config:read', reason: 'Load platform and business SDKs from the global registry.' },
     { code: 'auth:introspect', reason: 'Verify visitor and delegated administrator identities.' },
   ],
+  sdkRequirements: [
+    { id: 'mosaic.auth', target: 'browser', major: 1 },
+    { id: 'mosaic.auth', target: 'node', major: 1 },
+    { id: 'mosaic.i18n', target: 'node', major: 1 },
+    { id: 'mosaic.site.config', target: 'node', major: 1 },
+    { id: 'app.mosaic-notes.personal', target: 'browser', major: 1 },
+  ],
   sdkPackages: [{
     name: 'sdk',
     exports: {

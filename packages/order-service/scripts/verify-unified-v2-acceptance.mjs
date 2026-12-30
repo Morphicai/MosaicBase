@@ -10,7 +10,7 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { chromium } from "playwright";
-import { activate, credential as issueMfCredential, integrate } from "../../../scripts/lib/declaration-acceptance.mjs";
+import { activate, approval, credential as issueMfCredential, integrate } from "../../../scripts/lib/declaration-acceptance.mjs";
 import { CommerceServiceSdk } from "../../commerce-server-sdk/dist/index.js";
 
 const require = createRequire(import.meta.url);
@@ -23,6 +23,7 @@ const root = mkdtempSync(join(tmpdir(), "mosaic-v2-acceptance-"));
 const clean = Object.fromEntries(["PATH", "HOME", "TMPDIR", "LANG"].filter(k => process.env[k]).map(k => [k, process.env[k]]));
 const rand = () => randomBytes(16).toString("hex");
 const servers = [];
+const pathHandoff = process.argv.includes("--path-handoff");
 
 async function serve(server) {
     servers.push(server);
@@ -47,7 +48,8 @@ function ipcCall(child, payload) {
             if (msg.id !== id) return;
             clearTimeout(timeout);
             child.off("message", onMsg);
-            resolve(msg.data);
+            if (msg.ok) resolve(msg.data);
+            else reject(new Error(msg.error));
         }
         child.on("message", onMsg);
         child.send({ id, ...payload });
@@ -100,6 +102,7 @@ try {
             MOSAIC_PORTAL_PUBLIC_URL: primary,
             MOSAIC_PORTAL_ROUTING_SECRET: routingSecret,
             MOSAIC_ACCEPTANCE_PHASE: "menu",
+            MOSAIC_ACCEPTANCE_COMMERCE_HANDOFF: String(pathHandoff),
             MOSAIC_MF_WORKSPACE_ROOT: home,
             MOSAIC_MF_EXTENSIONS: "true",
             MOSAIC_MF_NODE_EXTENSIONS: "true",
@@ -211,7 +214,7 @@ try {
         entryType: "embed",
         menuTitle: "Commerce",
         scope: "commerce",
-        permCodes: ["order-service:order:read", "order-service:product:read", "order-service:product:write", "order-service:provider:read", "order-service:provider:write", "order-service:application:write"],
+        permCodes: ["order-service:order:read", "order-service:product:read", "order-service:provider:read", "order-service:application:write"],
         grants: ["auth:introspect", "shell-config:read", "commerce:provider-control"],
         gatewayTargets: {
             publicApi: { serviceKey: "order-service", basePath: "/public" },
@@ -226,8 +229,13 @@ try {
     });
     await callCore("system/services", {
         key: "checkout-page", name: "Checkout", baseUrl: orderBaseUrl, enabled: true, trustLevel: "first-party",
-        entryType: "zone", scope: "checkout", pathPattern: "/checkout/*", grants: [],
+        entryType: "zone", scope: "standalone-pay", pathPattern: "/checkout/*", grants: [],
         gatewayTargets: { page: { serviceKey: "order-service", basePath: "/checkout" } },
+    });
+    await callCore("system/services", {
+        key: "second-shop-page", name: "Second Shop", baseUrl: orderBaseUrl, enabled: true, trustLevel: "first-party",
+        entryType: "zone", scope: "enterprise-store", pathPattern: "/enterprise/*", grants: [],
+        gatewayTargets: { page: { serviceKey: "order-service", basePath: "/storefront" } },
     });
     const orderSecret = (await ipcCall(core, { action: "service-identity", serviceKey: "order-service" })).secret;
 
@@ -263,6 +271,7 @@ try {
         await delay(150);
     }
     await integrate(coreOps, "commerce-mock", mockUrl, ["auth:introspect", "commerce:provider-events"]);
+    if (pathHandoff) await ipcCall(core, { action: "commerce-path-acceptance", operation: "observe-provider" });
     await activate(coreOps, "app.commerce-mock.sdk", "1.0.0");
     const mockSecret = (await ipcCall(core, { action: "service-identity", serviceKey: "commerce-mock" })).secret;
     mockProc.kill();
@@ -295,6 +304,15 @@ try {
             checkoutPath: "/checkout",
             checkoutReturnPath: "/shop/orders/{orderNo}",
             legacyOneTimeEnabled: true,
+        },
+        {
+            ...identity,
+            appKey: "enterprise",
+            publicOrigin: primary,
+            adminIds: [adminUserId],
+            serviceKeys: [],
+            shopScope: "enterprise-store",
+            shopPath: "/enterprise",
         },
         {
             ...identity,
@@ -372,7 +390,7 @@ try {
             shopScope: current.shopScope,
             shopPath: current.shopPath,
             checkoutPath: current.checkoutPath,
-            checkoutReturnPath: "/shop/orders/{orderNo}",
+            checkoutReturnPath: current.checkoutReturnPath,
             salesEnabled: current.salesEnabled ?? true,
             legacyOneTimeEnabled: current.legacyOneTimeEnabled ?? true,
             ...overrides,
@@ -502,6 +520,17 @@ try {
     const context = await browser.newContext({ ignoreHTTPSErrors: true, locale: "en-US" });
     const page = await context.newPage();
 
+    for (const [path, appKey, other] of [["/shop", "demo", "enterprise"], ["/enterprise", "enterprise", "demo"]]) {
+        const config = await page.goto(primary + path + "/config.json");
+        assert.equal(config.status(), 200);
+        assert.equal((await config.json()).appKey, appKey);
+        assert.equal((await page.goto(primary + path + "/config.json?app=" + other)).status(), 404);
+    }
+    const scopePath = await page.goto(primary + "/enterprise-store/config.json");
+    assert(!(await scopePath.text()).includes('"appKey":"enterprise"'),
+        "the signing scope must not itself be a public address");
+
+
     const buyerPassword = rand() + "Ab9!";
     await page.goto(`${primary}/biz/page`);
     const regRes = await page.evaluate(async pwd => {
@@ -568,6 +597,61 @@ try {
         };
     }
 
+    if (pathHandoff) {
+        const declaration = await callCore("system/application-declarations", {
+            origin: orderBaseUrl, expectedAppKey: "order-service",
+        });
+        const approved = await callCore("system/application-declarations/order-service/approve", approval(
+            declaration, ["auth:introspect", "shell-config:read", "commerce:provider-control"],
+        ));
+        assert.equal(approved.serviceId, orderSvcReg.id);
+        assert.equal(approved.state, "active");
+        assert.deepEqual(approved.activePageEntries, []);
+        const { verifyCommercePathHandoff } = await import("./lib/verify-commerce-path-handoff.mjs");
+        const Database = require("better-sqlite3");
+        const orders = new Database(orderDbPath, { readonly: true, fileMustExist: true });
+        try {
+            evidence.scenarios["5.3_commerce_path_handoff"] = await verifyCommercePathHandoff({
+                primary, edgePort, callCore, orderAdmin, saveDemoSettings, context, page, pageApi,
+                demoBindOne, assertSinglePaidOrder, demoServiceSdk, orders,
+                writeEntry: (operation, options) => ipcCall(core, { action: "commerce-path-acceptance", operation, ...options }),
+                startSite: handler => serve(createServer(handler)),
+            });
+        } finally {
+            orders.close();
+        }
+    } else {
+        await verifyUnifiedCheckout({
+            primary, handoffOrigin, approvedOrigin, orderBaseUrl, orderDbPath, orderSvcReg, callCore, orderAdmin,
+            saveDemoSettings, context, page, pageApi, signInForeign, demoBindOne, demoBindTwo, headlessBinding,
+            assertSinglePaidOrder, demoServiceSdk, headlessServiceSdk, buyer1Id, buyerPassword, dm, identity,
+        });
+    }
+
+    console.log("PASS isolated Commerce acceptance:");
+    console.log(JSON.stringify(evidence, null, 2));
+} catch (error) {
+    console.error("ACCEPTANCE FAILED:", error);
+    if (coreLog) console.error("--- CORE LOG TAIL ---\n", coreLog.slice(-2000));
+    if (orderLog) console.error("--- ORDER LOG TAIL ---\n", orderLog.slice(-2000));
+    if (mockLog) console.error("--- MOCK LOG TAIL ---\n", mockLog.slice(-2000));
+    process.exitCode = 1;
+} finally {
+    for (const proc of [orderProc, mockProc, core]) {
+        try { proc?.kill("SIGKILL"); } catch {}
+    }
+    for (const s of servers) {
+        try { s.closeAllConnections?.(); s.close(); } catch {}
+    }
+    rmSync(root, { recursive: true, force: true });
+    await browser?.close();
+}
+
+async function verifyUnifiedCheckout({
+    primary, handoffOrigin, approvedOrigin, orderBaseUrl, orderDbPath, orderSvcReg, callCore, orderAdmin,
+    saveDemoSettings, context, page, pageApi, signInForeign, demoBindOne, demoBindTwo, headlessBinding,
+    assertSinglePaidOrder, demoServiceSdk, headlessServiceSdk, buyer1Id, buyerPassword, dm, identity,
+}) {
     // 5.1.1 Single-domain headless (zero official pages)
     await page.goto(`${primary}/biz/page`);
     const hCreate = await pageApi(page, "POST", "/api/commerce/v2/apps/headless/checkouts", {
@@ -878,6 +962,38 @@ try {
     });
     assert.equal(inFlightCheckout.status, 200);
     assert.equal(inFlightCheckout.body.data.order.payment.paymentId, preSwitchPaymentId, "in-flight payment must remain bound to original paymentId");
+    const mappedSessionBefore = await pageApi(approvedPage, "GET", "/api/auth/session");
+    assert.equal(mappedSessionBefore.status, 200);
+    assert(mappedSessionBefore.body?.data?.user?.userId, "the mapped checkout source has an approved active session");
+    const declaration = await callCore("system/application-declarations", {
+        origin: orderBaseUrl, expectedAppKey: "order-service",
+    });
+    const approval = {
+        expectedRevision: declaration.serviceRevision, expectedServiceId: declaration.serviceId,
+        expectedSourceRevision: declaration.sourceRevision, expectedDeploymentAttempt: declaration.deploymentAttempt,
+        expectedFingerprint: declaration.candidate.integrationFingerprint,
+    };
+    await assert.rejects(callCore("system/application-declarations/order-service/approve", {
+        ...approval, grants: ["shell-config:read", "commerce:provider-control"],
+    }), /409.*PORTAL_MIGRATION_REQUIRES_EXPLICIT_APPROVAL/);
+    const approved = await callCore("system/application-declarations/order-service/approve", {
+        ...approval, grants: ["auth:introspect", "shell-config:read", "commerce:provider-control"],
+    });
+    assert.equal(approved.serviceId, orderSvcReg.id);
+    assert.equal(approved.serviceRevision, declaration.serviceRevision, "equivalent approval keeps existing site trust active");
+    assert.equal(approved.state, "active");
+    assert.deepEqual(approved.activePageEntries, []);
+    const mappedSessionAfter = await pageApi(approvedPage, "GET", "/api/auth/session");
+    assert.equal(mappedSessionAfter.status, 200);
+    assert.equal(mappedSessionAfter.body?.data?.user?.userId, mappedSessionBefore.body.data.user.userId);
+    const liveHosted = new URL(mappedV1Link.body.data.url);
+    assert.equal(liveHosted.pathname.split("/")[1], "checkout");
+    const openedCheckout = await page.evaluate(async url => {
+        const response = await fetch(url);
+        return { status: response.status, html: await response.text() };
+    }, liveHosted.href);
+    assert.equal(openedCheckout.status, 200, "the in-flight hosted URL must survive V2 declaration approval");
+    assert(openedCheckout.html.includes('content="/checkout"'), "use the approved public mount, independent of its signing scope");
     const inFlightPay = await pageApi(page, "POST",
         `/api/commerce/v2/apps/demo/checkouts/${inFlightCheckout.body.data.checkoutId}/pay`, {
             expectedRevision: inFlightCheckout.body.data.revision,
@@ -990,22 +1106,4 @@ try {
         rollbackLegacyStatus: afterRollbackQuote.status,
         paidOrderIntactAfterPrune: paidAfterPrune.body.data.order.orderNo,
     };
-
-    console.log("PASS 5.1 + 5.2 isolated unified checkout acceptance:");
-    console.log(JSON.stringify(evidence, null, 2));
-} catch (error) {
-    console.error("ACCEPTANCE FAILED:", error);
-    if (coreLog) console.error("--- CORE LOG TAIL ---\n", coreLog.slice(-2000));
-    if (orderLog) console.error("--- ORDER LOG TAIL ---\n", orderLog.slice(-2000));
-    if (mockLog) console.error("--- MOCK LOG TAIL ---\n", mockLog.slice(-2000));
-    process.exitCode = 1;
-} finally {
-    await browser?.close();
-    for (const proc of [orderProc, mockProc, core]) {
-        try { proc?.kill("SIGKILL"); } catch {}
-    }
-    for (const s of servers) {
-        try { s.closeAllConnections?.(); s.close(); } catch {}
-    }
-    rmSync(root, { recursive: true, force: true });
 }

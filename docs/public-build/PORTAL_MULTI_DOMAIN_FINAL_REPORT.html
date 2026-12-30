@@ -1,0 +1,277 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>多域名路由、统一入口与跨站登录终版报告 · Mosaic Base</title>
+<style>
+:root{color-scheme:light;--paper:#f5f6f4;--ink:#17242a;--muted:#506068;--line:#d6dfd9;--white:#ffffff;--hero:#102b30;--hero-text:#f3faf8;--highlight:#a8f1da;--accent:#00634e;--soft:#e5f4ee;--warn:#fff4de;--warn-ink:#6e430f;--warn-line:#d8a354;--pending:#f2f4f8;--pending-ink:#394a63;--pending-line:#8da0bd}
+*{box-sizing:border-box}
+body{margin:0;background:var(--paper);color:var(--ink);font:16px/1.7 -apple-system,BlinkMacSystemFont,"PingFang SC","Noto Sans CJK SC","Microsoft YaHei",sans-serif;word-break:normal;overflow-wrap:anywhere}
+a{color:var(--accent);text-underline-offset:3px}
+a:hover{text-decoration-thickness:2px}
+a:focus-visible,summary:focus-visible,select:focus-visible{outline:3px solid var(--accent);outline-offset:3px}
+code{font:0.87em/1.45 ui-monospace,SFMono-Regular,Consolas,monospace;color:var(--accent);background:var(--soft);padding:.12em .32em;border-radius:.24em;box-decoration-break:clone}
+.hero code{background:#1a4047;color:var(--highlight)}
+.wrap{width:min(1120px,calc(100% - 64px));margin:auto}
+.hero{background:var(--hero);color:var(--hero-text);padding:32px 0 46px}
+.topline{padding-bottom:16px;border-bottom:1px solid #ffffff38;display:flex;justify-content:space-between;gap:16px;align-items:center;flex-wrap:wrap}
+.topline strong{font-size:15px;letter-spacing:.03em}
+.topline a{color:var(--highlight);font:13px ui-monospace,monospace;text-decoration:none}
+.topline a:hover{text-decoration:underline}
+.hero-grid{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,.78fr);align-items:end;gap:36px;padding-top:30px}
+h1,h2,h3,p{margin:0}
+h1{font-size:clamp(32px,5.2vw,58px);font-weight:760;line-height:1.1;letter-spacing:-.04em;margin:0 0 16px}
+.hero .lede{max-width:38em;font-size:clamp(16px,1.9vw,19px);color:#e8f3ee;line-height:1.65}
+.thesis{border-left:3px solid var(--highlight);padding:6px 0 6px 20px}
+.thesis strong{display:block;font-size:12px;letter-spacing:.08em;color:var(--highlight);margin-bottom:6px;text-transform:uppercase}
+.thesis p{font-size:15px;color:var(--hero-text);line-height:1.6}
+.hero-stats{display:flex;flex-wrap:wrap;gap:10px 24px;margin-top:24px;padding-top:16px;border-top:1px solid #ffffff28;font-size:14px;color:#d6ebe3}
+.hero-stats span strong{color:var(--highlight);font-variant-numeric:tabular-nums;margin-right:4px}
+.toc{display:flex;flex-wrap:wrap;gap:8px 22px;padding:15px 0;border-bottom:1px solid var(--line)}
+.toc a{font-size:14px;font-weight:600;text-decoration:none;white-space:nowrap}
+.toc a:hover{text-decoration:underline}
+section{padding:38px 0 32px;border-bottom:1px solid var(--line);scroll-margin-top:16px}
+section:last-of-type{border-bottom:0}
+h2{font-size:clamp(22px,2.8vw,30px);line-height:1.25;letter-spacing:-.025em;margin-bottom:12px}
+h3{font-size:17px;line-height:1.4;margin-bottom:6px}
+p+p,p+ul,p+ol{margin-top:10px}
+.intro{max-width:68ch;color:var(--muted)}
+.refs{display:flex;flex-wrap:wrap;gap:6px 14px;margin-top:12px;font-size:13px;color:var(--muted)}
+.refs a{color:var(--muted);text-decoration-color:#98aaa4}
+.refs a:hover{color:var(--accent);text-decoration-color:var(--accent)}
+.badge{display:inline-block;padding:2px 8px;border-radius:999px;font-size:12px;font-weight:700;line-height:1.5;white-space:nowrap;vertical-align:middle}
+.badge.done{background:var(--soft);color:var(--accent);border:1px solid #a8d5c5}
+.badge.pending{background:var(--warn);color:var(--warn-ink);border:1px solid #e6c48a}
+.badge.design{background:var(--pending);color:var(--pending-ink);border:1px solid #c3cede}
+.cards{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px;margin:16px 0 0;padding:0}
+.cards>div{padding:15px 16px;background:var(--white);border:1px solid var(--line);border-top:3px solid var(--accent)}
+.cards>div.warn-card{border-top-color:var(--warn-line)}
+.cards dt{font-weight:700;font-size:13px;color:var(--muted);margin-bottom:4px}
+.cards .metric{display:block;font-size:28px;font-weight:760;color:var(--ink);line-height:1.15;margin-bottom:4px;font-variant-numeric:tabular-nums}
+.cards dd{margin:0;font-size:14px;color:var(--muted)}
+.diagram-box{margin:16px 0 0;padding:18px;background:var(--white);border:1px solid var(--line)}
+.diagram-box svg{display:block;width:100%;height:auto}
+.diagram-box figcaption{margin-top:10px;font-size:13px;color:var(--muted)}
+.table{overflow-x:auto;margin-top:16px;border:1px solid var(--line);background:var(--white)}
+table{border-collapse:collapse;width:100%;min-width:640px}
+th,td{padding:10px 13px;vertical-align:top;border-bottom:1px solid var(--line);text-align:left;font-size:14px}
+thead th{background:var(--soft);font-size:13px;font-weight:700;color:var(--accent)}
+tbody th{font-weight:650;width:22%;min-width:8.5rem}
+tr:last-child>*{border-bottom:0}
+.seq{list-style:none;margin:14px 0 0;padding:0;counter-reset:step;background:var(--white);border:1px solid var(--line)}
+.seq li{position:relative;padding:12px 16px 12px 52px;display:grid;grid-template-columns:minmax(10.5rem,1fr) minmax(0,2.35fr);gap:12px;counter-increment:step}
+.seq li+li{border-top:1px solid var(--line)}
+.seq li::before{content:counter(step);position:absolute;left:15px;top:12px;width:24px;height:24px;line-height:24px;text-align:center;font-size:13px;font-weight:700;color:var(--accent);background:var(--soft);border-radius:50%}
+.seq strong{font-size:14px;color:var(--accent)}
+.seq span{font-size:14px}
+.scenarios{padding:18px;background:var(--white);border:1px solid var(--line);margin-top:18px}
+.scenarios label{display:block;font-size:14px;font-weight:700;margin-bottom:6px}
+.scenarios select{font:inherit;font-size:14px;color:var(--ink);background:var(--paper);border:1px solid #96a8a1;border-radius:4px;padding:8px 12px;width:min(100%,46rem)}
+.scenario-result{margin:14px 0 0;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.scenario-result>div{padding:11px 13px;border-top:2px solid var(--accent);background:var(--soft);min-width:0}
+.scenario-result>div.full{grid-column:1 / -1;background:var(--paper);border-top-color:#7c9089}
+.scenario-result dt{font-weight:700;font-size:12px;color:var(--muted);letter-spacing:.02em}
+.scenario-result dd{margin:4px 0 0;font-size:14px;overflow-wrap:anywhere}
+.callout{background:var(--soft);padding:14px 16px;border-left:3px solid var(--accent);margin:16px 0 0;font-size:15px}
+.callout.warn{background:var(--warn);border-left-color:var(--warn-ink);color:#3c2507}
+.callout.warn code{background:#f5e4c2;color:#6e430f}
+.finding{padding:14px 16px;margin-top:12px;background:var(--white);border:1px solid var(--line);border-left:3px solid var(--accent)}
+.finding.important{background:var(--warn);border-left-color:var(--warn-ink)}
+.finding.important code{background:#f5e4c2;color:#6e430f}
+.finding p{font-size:14px}
+details.example{margin-top:14px;padding:12px 15px;background:var(--white);border:1px solid var(--line)}
+details.example summary{cursor:pointer;font-weight:650;font-size:14px;color:var(--accent)}
+.code-pair{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;margin-top:12px}
+.code-pair h4{margin:0 0 6px;font-size:13px;color:var(--muted)}
+pre.config{margin:0;white-space:pre-wrap;overflow-wrap:anywhere;background:var(--hero);color:var(--hero-text);padding:13px 15px;border-radius:4px;font:13px/1.55 ui-monospace,SFMono-Regular,Consolas,monospace}
+.checklist{list-style:none;margin:14px 0 0;padding:0;background:var(--white);border:1px solid var(--line)}
+.checklist li{padding:10px 14px;font-size:14px;display:flex;gap:10px;align-items:baseline}
+.checklist li+li{border-top:1px solid var(--line)}
+.checklist .step-id{font:700 13px/1.4 ui-monospace,monospace;color:var(--accent);white-space:nowrap}
+footer{color:var(--muted);font-size:13px;padding:24px 0 36px;border-top:1px solid var(--line)}
+@media(max-width:860px){.wrap{width:calc(100% - 40px)}.hero-grid,.code-pair{grid-template-columns:1fr;gap:20px}.cards{grid-template-columns:1fr}}
+@media(max-width:600px){.wrap{width:calc(100% - 28px)}.hero{padding:22px 0 30px}.hero-grid{padding-top:20px}.seq li{grid-template-columns:1fr;gap:4px}.scenario-result{grid-template-columns:1fr}section{padding:26px 0 22px}.toc{gap:6px 14px}}
+@media print{.wrap{width:100%}.hero{background:#fff;color:#111;padding:0 0 12px}.hero .lede,.topline a,.thesis strong,.hero-stats{color:#222}.toc{display:none}section{padding:14px 0}.diagram-box,.finding,.callout,.scenarios{break-inside:avoid}body{background:#fff;font-size:10.5pt}}
+</style>
+</head>
+<body>
+<header class="hero">
+  <div class="wrap">
+    <div class="topline">
+      <strong>Mosaic Base · 多域名与统一应用入口架构终版报告</strong>
+      <a href="https://github.com/Morphicai/MosaicBase/commit/9256e3cbf2283f288a9cf20aa546701524a3dbed">共享 Dev 记录基线 · 9256e3cb</a>
+    </div>
+    <div class="hero-grid">
+      <div>
+        <h1>多域名路由、统一入口与跨站登录终版报告</h1>
+        <p class="lede">从 Host 与路径路由起步，建立可以随部署迁移的应用入口、站点会话和交易地址。报告汇总共享 Dev 发布记录，以及同一治理工作树中 Commerce 和服务管理工作台的隔离验收。</p>
+      </div>
+      <div class="thesis">
+        <strong>架构结论与闭环判定</strong>
+        <p>统一入口实现与本地最终验收已完成，OpenSpec 规范已同步并归档。导航、菜单、官方 MF 切换和 Blog V2 已有共享 Dev 证据。Commerce 主站路径交接及工作台通过隔离环境验收，真实支付供应商和共享 Dev 的店铺移交仍需在对应环境验证。</p>
+      </div>
+    </div>
+    <div class="hero-stats">
+      <span><strong>24/24</strong>OpenSpec · 已归档</span>
+      <span><strong>rev 16</strong>共享 Dev 官方 MF 验收</span>
+      <span><strong>rev 4</strong>共享 Dev 菜单入口重绑</span>
+      <span><strong>rev 13</strong>共享 Dev Blog V2 域配置</span>
+    </div>
+  </div>
+</header>
+<main class="wrap">
+  <nav class="toc" aria-label="报告目录"><a href="#evolution">四版演进</a><a href="#addressing">三层地址与协议</a><a href="#routing">裁决与交互推演</a><a href="#auth">跨站登录与防护</a><a href="#closed-loop">闭环全景评估</a><a href="#boundaries">反方审视与边界</a><a href="#evidence">验收记录</a></nav>
+  <section id="evolution" aria-labelledby="h-evolution"><h2 id="h-evolution">从多域名映射到统一入口治理的四步演进</h2><p class="intro">本报告接续仓库与架构评审中的前三份多域名文档，保留 <code>9256e3cb</code> 的共享 Dev 基线，并纳入后续隔离验收。相比 <code>009ee591</code> 时期的 v2 报告，核心变化是把“按主站路径拼链接”彻底升级为“稳定入口 ID + <code>mosaic://</code> 协议 + 隐藏逻辑根 + 文档固定官方 MF”。</p><div class="table"><table><thead><tr><th scope="col">阶段与报告版本</th><th scope="col">基线与状态</th><th scope="col">解决的问题</th><th scope="col">当时遗留的关键缺口</th></tr></thead><tbody><tr><th scope="row">第 1 版 · 多域名设计定稿<br><code>PORTAL_MULTI_DOMAIN_DESIGN_REPORT.html</code></th><td><span class="badge done">已归档</span><br>2026-12-26</td><td>同一 Portal 挂载多域名、子域根映射、保留路由保护、单域停用 404 与版本回滚。</td><td>没有跨站首选链接、无子域统一登录，子应用需各自维护路径。</td></tr><tr><th scope="row">第 2 版 · 多站点导航与登录<br><code>PORTAL_MULTI_SITE_AUTH_DESIGN_REPORT.html</code></th><td><span class="badge done">已归档</span><br>2026-12-27 ~ 12-29</td><td>增加 <code>preferred</code> 首选、同站静默恢复、跨根域 OIDC 登录、<code>publicApis</code> 与 <code>/oauth/consent</code> 委派。</td><td>链接解析依赖全站主站路径；跨应用裸路径与当前应用路径语义混用。</td></tr><tr><th scope="row">第 3 版 · 跳转与登录报告 v1 / v2<br><code>mosaic-multi-domain(-v2).html</code></th><td><span class="badge design">评审快照</span><br>2026-12-30 · <code>009ee591</code></td><td>明确三层地址模型，梳理 <code>createPortalLinks().url()</code> 与 <code>currentUrl()</code> 的差异，暴露回调白名单与单身份限制。</td><td>主站路径必须占用；<code>zoneKey</code> 无实例 ID 防劫持；旧 MF 与新导航未分步切换。</td></tr><tr><th scope="row">终版 · 统一应用入口</th><td><span class="badge done">本地最终验收通过</span><br>2026-12-31</td><td>统一具名链接、入口 ID、隐藏逻辑根和注册表投影。Blog 完成共享 Dev 纳管，Commerce 移交和工作台完成隔离验收。</td><td>共享 Dev 店铺交接、真实支付供应商恢复及旧投影退出按后续环境计划核对。</td></tr></tbody></table></div><p class="refs"><a href="https://github.com/Morphicai/MosaicBase/blob/9256e3cbf2283f288a9cf20aa546701524a3dbed/docs/public-build/MOSAIC_APPLICATION_ENTRIES.md#L1-L90">目标契约与官方 SDK 迁移表</a><a href="https://github.com/Morphicai/MosaicBase/blob/9256e3cbf2283f288a9cf20aa546701524a3dbed/openspec/changes/unify-mosaic-application-entries/tasks.md#L28-L94">OpenSpec 任务与共享 Dev 验收记录</a></p></section><section id="addressing" aria-labelledby="h-addressing"><h2 id="h-addressing">三层地址解耦与 V2 导航输入契约</h2><p class="intro">此前多域名最大的心智负担，是代码层既要写 <code>/shop/orders</code> 表达“我要去 Shop”，又要用 <code>local</code> 标志表达“别跳离当前挂载”。V2 契约用四类互不歧义的输入替代猜测。</p>
+<figure class="diagram-box">
+  <svg viewBox="0 0 980 250" role="img" aria-labelledby="svg-title svg-desc">
+    <title id="svg-title">Mosaic Base 三层地址解耦架构</title>
+    <desc id="svg-desc">开发者使用相对路径和 mosaic:// 协议，Core 目录绑定稳定实例 ID、逻辑路径与隐藏根，Portal 与管理员将其映射到主域、独立子域或 mapped-only。</desc>
+    <rect x="8" y="18" width="290" height="214" rx="8" fill="#e5f4ee" stroke="#00634e" stroke-width="1.5"/>
+    <text x="26" y="48" font-size="13" font-weight="700" fill="#00634e">第 1 层 · 开发者与代码层</text>
+    <text x="26" y="72" font-size="14" font-weight="700" fill="#17242a">不感知部署前缀与域名</text>
+    <rect x="26" y="90" width="254" height="34" rx="4" fill="#ffffff" stroke="#b6d2c7"/>
+    <text x="38" y="112" font-size="12.5" font-family="ui-monospace,monospace" fill="#00634e">/orders/0001  (当前挂载相对)</text>
+    <rect x="26" y="134" width="254" height="34" rx="4" fill="#ffffff" stroke="#b6d2c7"/>
+    <text x="38" y="156" font-size="12.5" font-family="ui-monospace,monospace" fill="#00634e">mosaic://shop/orders/0001</text>
+    <rect x="26" y="178" width="254" height="34" rx="4" fill="#ffffff" stroke="#b6d2c7"/>
+    <text x="38" y="200" font-size="12.5" font-family="ui-monospace,monospace" fill="#00634e">mosaic://  (主站首页根)</text>
+
+    <path d="M300 125 L340 125" stroke="#00634e" stroke-width="2" fill="none"/>
+    <polygon points="338,119 350,125 338,131" fill="#00634e"/>
+
+    <rect x="352" y="18" width="290" height="214" rx="8" fill="#ffffff" stroke="#00634e" stroke-width="1.5"/>
+    <text x="370" y="48" font-size="13" font-weight="700" fill="#00634e">第 2 层 · 平台目录与归属层</text>
+    <text x="370" y="72" font-size="14" font-weight="700" fill="#17242a">稳定入口名 + 安装实例 ID</text>
+    <rect x="370" y="90" width="254" height="40" rx="4" fill="#f5f6f4" stroke="#cbd6d0"/>
+    <text x="382" y="108" font-size="12" font-weight="700" fill="#17242a">entryName: "blog" · id: 8</text>
+    <text x="382" y="124" font-size="11.5" font-family="ui-monospace,monospace" fill="#506068">逻辑根 /blog/* 或 /_apps/…</text>
+    <rect x="370" y="140" width="254" height="36" rx="4" fill="#f5f6f4" stroke="#cbd6d0"/>
+    <text x="382" y="162" font-size="11.5" font-family="ui-monospace,monospace" fill="#506068">X-Mosaic-Page-Mount + contract</text>
+    <rect x="370" y="184" width="254" height="30" rx="4" fill="#fff4de" stroke="#d8a354"/>
+    <text x="382" y="203" font-size="11.5" font-weight="600" fill="#6e430f">公网直访 /_apps/* 统一拒绝 404</text>
+
+    <path d="M644 125 L684 125" stroke="#00634e" stroke-width="2" fill="none"/>
+    <polygon points="682,119 694,125 682,131" fill="#00634e"/>
+
+    <rect x="696" y="18" width="276" height="214" rx="8" fill="#102b30" stroke="#102b30" stroke-width="1.5"/>
+    <text x="714" y="48" font-size="13" font-weight="700" fill="#a8f1da">第 3 层 · 公开域名挂载层</text>
+    <text x="714" y="72" font-size="14" font-weight="700" fill="#ffffff">管理员控制位置与首选</text>
+    <rect x="714" y="90" width="240" height="34" rx="4" fill="#1c3f46" stroke="#3c6d75"/>
+    <text x="726" y="112" font-size="12" font-family="ui-monospace,monospace" fill="#f3faf8">www.example.com/blog/*</text>
+    <rect x="714" y="134" width="240" height="34" rx="4" fill="#1c3f46" stroke="#3c6d75"/>
+    <text x="726" y="156" font-size="12" font-family="ui-monospace,monospace" fill="#a8f1da">blog.example.com/* (preferred)</text>
+    <rect x="714" y="178" width="240" height="34" rx="4" fill="#1c3f46" stroke="#3c6d75"/>
+    <text x="726" y="200" font-size="12" font-family="ui-monospace,monospace" fill="#f3faf8">mapped-only · 独立域 + 显式资源</text>
+  </svg>
+  <figcaption>三层解耦后，开发者代码只面对相对路径和 <code>mosaic://</code>；只有管理员在发布域名配置时决定公开 Host、前缀与首选入口。</figcaption>
+</figure>
+<div class="table"><table><thead><tr><th scope="col">输入写法</th><th scope="col">目标语义</th><th scope="col">解析与失败关闭策略</th><th scope="col">典型适用场景</th></tr></thead><tbody><tr><th scope="row"><code>mosaic://</code><br>（等价 <code>mosaic:///</code>）</th><td>部署主站首页根地址</td><td>不保留 <code>portal</code> / <code>host</code> 关键字，首版拒绝 <code>mosaic:///</code> 下的非根路径；主站地址不可用时返回 <code>null</code>。</td><td>Header / Footer 品牌 Logo、返回平台首页。</td></tr><tr><th scope="row"><code>mosaic://{entry}/{path}</code></th><td>跨应用稳定入口寻址</td><td>仅通过目录内唯一小写 slug <code>entryName</code> 与实例 ID 解析，不把入口名当主机名；首选失效时仅允许回退仍归原入口的公开主域地址，<code>mapped-only</code> 无回退。</td><td>主站菜单跳转店铺、博客互链、跨业务 CTA。</td></tr><tr><th scope="row"><code>/path</code>（裸根路径）</th><td>严格相对当前应用挂载</td><td>依赖 Gateway 注入的可信 <code>X-Mosaic-Page-Mount</code> 与 <code>pageMountContract</code> 摘要；缺上下文、被覆盖或 <code>targetPrefix</code> 变更时返回 <code>null</code>。</td><td>店铺内 <code>/orders/{id}</code>、博客内文章与分页链接。</td></tr><tr><th scope="row">原生 HTTPS URL / 回调</th><td>外部站点与交易 / 认证协议</td><td>导航解析器仅放行合法 <code>https://</code> 外链，不改写普通 <code>&lt;a&gt;</code>、表单、支付回跳与 OAuth 回调。</td><td>外链、Paddle 结账与回单、OIDC 登录与退出。</td></tr></tbody></table></div><p class="refs"><a href="https://github.com/Morphicai/MosaicBase/blob/9256e3cbf2283f288a9cf20aa546701524a3dbed/packages/shell/src/navigation.ts#L134-L187">Shell 导航契约与 V2 解析</a><a href="https://github.com/Morphicai/MosaicBase/blob/9256e3cbf2283f288a9cf20aa546701524a3dbed/packages/site-kit/src/components/MosaicLink.tsx#L10-L37">MosaicLink 双上下文组件</a><a href="https://github.com/Morphicai/MosaicBase/blob/9256e3cbf2283f288a9cf20aa546701524a3dbed/packages/core/src/system/service-ops/public-zone-routes.controller.ts#L46-L75">site-links 分代接口</a><a href="https://github.com/Morphicai/MosaicBase/blob/9256e3cbf2283f288a9cf20aa546701524a3dbed/docs/public-build/MOSAIC_APPLICATION_ENTRIES.md#L1-L90">目标契约与官方 SDK 迁移表</a></p></section><section id="routing" aria-labelledby="h-routing"><h2 id="h-routing">正向入站裁决、逆向链接生成与交互推演</h2><p class="intro">所有站内链接生成与入站访问共享同一份已发布目录，在 <code>version=2</code> 下执行“双向核验”：出站生成时模拟一次正向 GET，确保生成的公开地址确实能回到同一个入口和原逻辑路径。</p><ol class="seq"><li><strong>Portal → Gateway 剥离与注入</strong><span>入口处无条件剥离外部伪造的 <code>x-mosaic-portal-*</code> 与 <code>x-mosaic-page-mount</code>，校验 <code>MOSAIC_PORTAL_ROUTING_SECRET</code> 后按域名版本裁决路由。</span></li><li><strong>Gateway 阻止隐藏根公网直访</strong><span>任何来自公网的 <code>/_apps/*</code> 请求在路由判定前直接返回不可用 404，同时继续拒绝非授权发现路径。</span></li><li><strong>注入可信挂载与上游头</strong><span>命中映射域页面时，Gateway 注入 <code>x-mosaic-page-mount</code>（含 <code>pageMountContract</code> 摘要）、<code>x-mosaic-portal-upstream-prefix</code> 与 <code>x-mosaic-portal-session-realm</code>，默认站获得独立 <code>site</code> 上下文。</span></li><li><strong>SSR / 浏览器调用 V2 解析</strong><span><code>MosaicLink</code> 与 <code>createNavigationV2</code> 向 <code>GET /api/public/site-links?version=2</code> 发送批量去重请求；<code>version</code> 未知直接 400 拒绝，不回落旧全站解释。</span></li><li><strong>Core 双向复核与 fail-closed</strong><span>Core 先按 <code>entryName</code> / <code>entryId</code> 或当前 <code>pageMountContract</code> 确定归属，再校验 <code>selectRoute</code> 与 <code>portalOriginalPath</code> 双向一致；失配或条目为 <code>mapped-only</code> 且首选不可达时返回 <code>null</code>。</span></li></ol>
+<div class="scenarios" id="path-scenarios">
+  <label for="path-case">离线交互推演：切换 8 种真实 V2 路由与治理场景</label>
+  <select id="path-case"><option value="0">跨应用导航：解析 mosaic://shop/orders/{id}（shop 子域为首选）</option><option value="1">当前应用内跳转：子域店铺渲染裸路径 /orders/{id}</option><option value="2">同款应用主站部署：主站店铺渲染同一裸路径 /orders/{id}</option><option value="3">共享品牌回主站：子域页头点击 mosaic://</option><option value="4">释放主站自然路径：Blog 设为 mapped-only 并由应用 B 接管 /blog</option><option value="5">动态挂载变更：targetPrefix 修改后，未刷新旧页面解析 /42</option><option value="6">仅映射子域停用：主站渲染 mosaic://blog/hello 或直访旧书签</option><option value="7">同名重装防劫持：旧菜单项只有历史 zoneKey（无 entry.id）</option></select>
+  <dl class="scenario-result" aria-live="polite">
+    <div><dt>输入写法 / 请求</dt><dd id="case-input"><code>mosaic://shop/orders/00000000-0000-4000-8000-000000000001</code></dd></div>
+    <div><dt>当前宿主与目录状态</dt><dd id="case-context">主站 / Blog 任意页；<code>shop.example.com</code> 为唯一完整首选</dd></div>
+    <div><dt>解析或请求结果</dt><dd id="case-result"><code>https://shop.example.com/orders/00000000-0000-4000-8000-000000000001</code></dd></div>
+    <div class="full"><dt>核心裁决依据</dt><dd id="case-reason">先经入口名 <code>shop</code> 找到稳定条目，再查首选根挂载把逻辑前缀替换为 <code>/</code>。Core 模拟一次 GET 并逆向校验仍回到同一条目与原路径，通过后输出普通 HTTPS 链接。</dd></div>
+  </dl>
+</div>
+<p class="refs">离线演示基于源码基线 <code>9256e3cb</code> 的规则逻辑，使用示例域名与虚拟订单号，不发起网络请求。</p>
+<script>
+const scenarios = [["跨应用导航：解析 mosaic://shop/orders/{id}（shop 子域为首选）","<code>mosaic://shop/orders/00000000-0000-4000-8000-000000000001</code>","主站 / Blog 任意页；<code>shop.example.com</code> 为唯一完整首选","<code>https://shop.example.com/orders/00000000-0000-4000-8000-000000000001</code>","先经入口名 <code>shop</code> 找到稳定条目，再查首选根挂载把逻辑前缀替换为 <code>/</code>。Core 模拟一次 GET 并逆向校验仍回到同一条目与原路径，通过后输出普通 HTTPS 链接。"],["当前应用内跳转：子域店铺渲染裸路径 /orders/{id}","<code>/orders/00000000-0000-4000-8000-000000000001</code>","当前请求来自 <code>shop.example.com</code>（挂载前缀 <code>/</code>）","<code>https://shop.example.com/orders/00000000-0000-4000-8000-000000000001</code>（留在当前子域）","V2 契约下裸路径严格相对当前挂载。Gateway 注入可信 <code>X-Mosaic-Page-Mount</code>，Core 核对 <code>pageMountContract</code> 摘要一致后解析回当前挂载内的订单详情。"],["同款应用主站部署：主站店铺渲染同一裸路径 /orders/{id}","<code>/orders/00000000-0000-4000-8000-000000000001</code>","当前请求来自 <code>www.example.com/shop</code>（挂载前缀 <code>/shop</code>）","<code>https://www.example.com/shop/orders/00000000-0000-4000-8000-000000000001</code>（留在主站挂载）","应用代码无需知道自己挂在 <code>/shop</code> 还是 <code>/</code>。同一份业务代码依据宿主提供的挂载上下文自动输出主站路径，不会把主站用户跳走。"],["共享品牌回主站：子域页头点击 mosaic://","<code>mosaic://</code>（等价接受 <code>mosaic:///</code>）","任意子域，主站 Origin 为 <code>https://www.example.com</code>","<code>https://www.example.com/</code>（不可用时退化纯文本）","空入口名固定指向部署主站首页，不保留 <code>portal</code> 或 <code>host</code> 关键字。若导航接口不可用，Header/Logo 退化为纯文本品牌，不再猜测 <code>/</code>。"],["释放主站自然路径：Blog 设为 mapped-only 并由应用 B 接管 /blog","<code>mosaic://blog/hello</code> 与公网直访 <code>/_apps/zone-content/blog/hello</code>","Blog 逻辑根迁为 <code>/_apps/zone-content/zone-content-blog-plain</code>；主站 <code>/blog</code> 归应用 B","协议 → <code>https://blog.example.com/hello</code>；直访 <code>/_apps/...</code> → <code>404</code>","内部逻辑路径只用于目录寻址与逆向核对，Gateway 在入口处直接拒绝公网访问 <code>/_apps/*</code>。主站 <code>/blog</code> 已归属应用 B，二者互不串站。"],["动态挂载变更：targetPrefix 修改后，未刷新旧页面解析 /42","<code>/42</code>","管理端把挂载的 <code>targetPrefix</code> 由 <code>/blog/series</code> 改为 <code>/blog/archive</code>","返回不可用（<code>null</code>），刷新页面后恢复","<code>pageMountContract</code> 摘要同时涵盖 <code>contract</code>、<code>path</code>、<code>pattern</code>、<code>targetPrefix</code> 与 <code>preservePath</code>。旧页携带过期摘要触发 fail-closed，避免跳进错的内容目录。"],["仅映射子域停用：主站渲染 mosaic://blog/hello 或直访旧书签","<code>mosaic://blog/hello</code> 与 <code>https://blog.example.com/hello</code>","Blog 为 <code>mapped-only</code>，且 <code>blog.example.com</code> 整域停用","菜单隐藏该项（不回退应用 B）；子域书签返回 <code>404</code>","因为条目标记 <code>mapped-only</code>，Core 禁止回退到主站路径。整域停用不透传主站，避免把旧读者错误导流到主站 <code>/blog</code> 下的应用 B。"],["同名重装防劫持：旧菜单项只有历史 zoneKey（无 entry.id）","历史菜单项 <code>{ zoneKey: \"shop\", href: \"/orders\" }</code>","原入口被删除后，新实例使用相同 <code>zoneKey</code> 与路径重建","公开菜单隐藏该项；后台保留「待核对」","缺少安装实例 <code>entry.id</code> 时，旧 <code>zoneKey</code> 不能证明仍为同一实例。公开接口不渲染该项，无关菜单编辑也不改写它，必须由管理员显式重绑。"]];
+const select = document.getElementById('path-case');
+select.addEventListener('change', () => {
+  const [, input, context, result, reason] = scenarios[Number(select.value)];
+  document.getElementById('case-input').innerHTML = input;
+  document.getElementById('case-context').innerHTML = context;
+  document.getElementById('case-result').innerHTML = result;
+  document.getElementById('case-reason').innerHTML = reason;
+});
+</script><details class="example"><summary>展开查看官方 Blog V2 声明节选与映射域配置示例</summary>
+<div class="code-pair">
+  <div><h4>packages/zone-content/public/mosaic-manifest.json</h4><pre class="config">{
+  "manifestVersion": 2,
+  "appKey": "zone-content",
+  "name": "Mosaic Blog",
+  "healthPath": "/api/health",
+  "entries": [
+    { "id": "blog", "type": "page",
+      "entryName": "blog",
+      "pathPattern": "/blog/*", "basePath": "/blog" },
+    { "id": "assets", "type": "asset",
+      "pathPattern": "/content-static/*",
+      "basePath": "/content-static" }
+  ]
+}</pre></div>
+  <div><h4>独立域名发布配置（示例）</h4><pre class="config">{
+  "origin": "https://blog.example.com",
+  "enabled": true,
+  "capabilities": ["site", "assets", "locale"],
+  "defaultApp": {
+    "kind": "page",
+    "zoneKey": "zone-content-blog-plain",
+    "path": "/",
+    "targetPrefix": "/blog",
+    "preferred": true
+  },
+  "mounts": [
+    { "kind": "asset", "zoneKey": "zone-content-blog-assets", "path": "/content-static" }
+  ]
+}</pre></div>
+</div>
+<p class="refs">共享 Dev 的 <code>blog.dev.morphix.app</code> 升至 revision <code>13</code>，沿用原服务 / 资源 / 页面 ID <code>6</code> / <code>7</code> / <code>8</code>；迁移到 <code>mapped-only</code> 时，目标逻辑根会改为 <code>/_apps/zone-content/zone-content-blog-plain</code>。</p>
+</details><p class="refs"><a href="https://github.com/Morphicai/MosaicBase/blob/9256e3cbf2283f288a9cf20aa546701524a3dbed/packages/portal/src/main.ts#L30-L38">Portal 部署开关</a><a href="https://github.com/Morphicai/MosaicBase/blob/9256e3cbf2283f288a9cf20aa546701524a3dbed/packages/portal/src/server.ts#L229-L250">Portal 主站与多域入口</a><a href="https://github.com/Morphicai/MosaicBase/blob/9256e3cbf2283f288a9cf20aa546701524a3dbed/packages/core/src/system/gateway/http-gateway.ts#L23-L46">内部头剥离与可信头注入</a><a href="https://github.com/Morphicai/MosaicBase/blob/9256e3cbf2283f288a9cf20aa546701524a3dbed/packages/core/src/system/gateway/http-gateway.ts#L427-L431">转发时写入 X-Mosaic-Page-Mount</a><a href="https://github.com/Morphicai/MosaicBase/blob/9256e3cbf2283f288a9cf20aa546701524a3dbed/packages/core/src/system/gateway/gateway.service.ts#L80-L95">Gateway 拒绝 /_apps 公网直访</a><a href="https://github.com/Morphicai/MosaicBase/blob/9256e3cbf2283f288a9cf20aa546701524a3dbed/packages/core/src/system/gateway/gateway.service.ts#L175-L215">Gateway 映射路由与挂载上下文</a><a href="https://github.com/Morphicai/MosaicBase/blob/9256e3cbf2283f288a9cf20aa546701524a3dbed/packages/core/src/system/service-ops/portal-domain.service.ts#L20-L25">挂载契约摘要 pageMountContract</a><a href="https://github.com/Morphicai/MosaicBase/blob/9256e3cbf2283f288a9cf20aa546701524a3dbed/packages/core/src/system/service-ops/portal-domain.service.ts#L297-L395">V2 链接解析 links / pageLinks</a><a href="https://github.com/Morphicai/MosaicBase/blob/9256e3cbf2283f288a9cf20aa546701524a3dbed/packages/zone-content/public/mosaic-manifest.json#L1-L16">Blog V2 声明</a></p></section><section id="auth" aria-labelledby="h-auth"><h2 id="h-auth">跨站会话建立、V2 登录回跳与改绑防线</h2><p class="intro">同一套账户中心允许复用登录态，但每个站点仍签发独立的 host-only 会话 Cookie。本轮把 Blog V2 隐藏路径回跳与身份改绑保护彻底接进同一套 V2 契约。</p><div class="table"><table><thead><tr><th scope="col">场景</th><th scope="col">行为与用户感知</th><th scope="col">关键安全校验</th></tr></thead><tbody><tr><th scope="row">同站子域，无本站会话</th><td>条件满足时留在当前页面无感建会；否则展示登录入口。</td><td>短期挑战 + 中心校验同站请求、已批准 Origin 与同 Realm 会话，通过后签发 <code>__Host-</code> 会话 Cookie。</td></tr><tr><th scope="row">不同根域交互登录</th><td>经主站 OIDC 授权后原样返回发起文章的路径、查询和锚点。</td><td><code>SiteLoginService.complete</code> 改用 V2 <code>domains.pageLinks</code> 校验回调目标，再复核 <code>domains.route</code> 命中同一挂载，支持 <code>/_apps/...</code> 隐藏逻辑根还原。</td></tr><tr><th scope="row">未登记身份的子域</th><td>公开文章阅读与语言切换正常，页头隐藏登录入口。</td><td><code>/api/auth/session</code> 返回 404；匿名 <code>publicApis</code> 严格剥离 Cookie 与认证头。</td></tr><tr><th scope="row">已带身份的域遇到目录改绑</th><td>目录迁移事务直接拒绝，保留原有生效页面与会话。</td><td><code>rebindEntryMounts</code> 检测到域包含 <code>identity</code> 或 <code>protocolDelegations</code> 时返回 <code>409 PORTAL_MIGRATION_REQUIRES_EXPLICIT_APPROVAL</code>，必须显式重审。</td></tr></tbody></table></div><p class="refs"><a href="https://github.com/Morphicai/MosaicBase/blob/9256e3cbf2283f288a9cf20aa546701524a3dbed/packages/core/src/system/site-login/site-login.service.ts#L164-L205">同站后台恢复挑战</a><a href="https://github.com/Morphicai/MosaicBase/blob/9256e3cbf2283f288a9cf20aa546701524a3dbed/packages/core/src/system/site-login/site-login.service.ts#L241-L279">OIDC 回调经 V2 pageLinks 核验</a><a href="https://github.com/Morphicai/MosaicBase/blob/9256e3cbf2283f288a9cf20aa546701524a3dbed/packages/core/src/system/service-ops/portal-site-identity.ts#L1-L45">站点身份与受保护 API 契约</a><a href="https://github.com/Morphicai/MosaicBase/blob/9256e3cbf2283f288a9cf20aa546701524a3dbed/packages/core/src/system/service-ops/portal-domain.service.ts#L482-L520">事务级挂载重绑与 409 拦截</a></p></section>
+  <section id="closed-loop" aria-labelledby="h-closed-loop">
+    <h2 id="h-closed-loop">多域名闭环评估</h2>
+    <p class="intro">应用通过稳定入口访问，平台按获批挂载确定公开地址。认证、资源与交易回跳对当前目标重新校验。Commerce 的店铺迁域、付款返回和主路径移交在隔离 HTTPS 环境跑通。</p>
+    <div class="table">
+      <table>
+        <thead><tr><th scope="col">能力</th><th scope="col">验收环境</th><th scope="col">结果</th></tr></thead>
+        <tbody>
+          <tr><th scope="row">入站路由与入口归属</th><td>共享 Dev、隔离 HTTP / HTTPS</td><td>支持主站和映射域、显式资源、受控别名和协议委派。具名链接命中同一入口与完整深链，菜单绑定页面 ID，旧 key-only 项需要人工核对。</td></tr>
+          <tr><th scope="row">导航与官方 MF 切换</th><td>共享 Dev、隔离浏览器与 Node</td><td>导航 major 与 MF 名称分开切换。共享 Dev 完成注册表 <code>13 → 14 → 15 → 16</code> 的切换和回滚。旧文档继续使用固定投影及制品。</td></tr>
+          <tr><th scope="row">Blog 与跨站登录</th><td>Blog 纳管在共享 Dev，跨站登录在隔离 HTTPS</td><td>保留 Blog 服务、资源和页面记录 ID <code>6 / 7 / 8</code>。V2 Blog 页面跨根域登录后回原文章。带身份的现有域改绑需要显式审批。</td></tr>
+          <tr><th scope="row">Commerce V2 固定能力</th><td>隔离 Core、Portal、Order 与 Mock</td><td>固定 API、管理入口和权限声明可就地纳管。仅交易、独立收银台、两店并存和在途付款恢复均通过。</td></tr>
+          <tr><th scope="row">Commerce 主站路径移交</th><td>隔离 HTTPS、Edge 与 Mock</td><td>A 保留入口 ID 和签名 scope，迁独立域。B 接管 <code>/shop</code> 后，A 的资源、登录、订单、订阅和新交易回跳通过。A 停用或深链失效时，具名链接不串站。交接前可回退，B 接管后拒绝覆盖。</td></tr>
+          <tr><th scope="row">工作台与生命周期</th><td>隔离 Edge、Notes 与 Commerce Mock</td><td>分别显示实际路由、权限、MF 发布与选中、健康和卸载影响。页面停用和 SDK 撤权跨重启保持，托管 Notes 的 ESMApp 回退保留原内容深链。</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p class="refs"><a href="../../openspec/changes/archive/2026-12-31-unify-mosaic-application-entries/tasks.md">OpenSpec 实施与验收记录</a><a href="../APPLICATIONS.md#service-catalog-writes-and-operations-reads">服务管理工作台</a></p>
+  </section>
+  <section id="boundaries" aria-labelledby="h-boundaries">
+    <h2 id="h-boundaries">上线前仍需核对的边界</h2>
+    <article class="finding">
+      <h3>店铺移交取决于原付款返回地址</h3>
+      <p>先清点应用回单模板、支付连接的旧恢复地址及已提交的付款。仍依赖原 <code>/shop</code> 的事务处理完毕后才移交。Core 拒绝把已迁走店铺的旧回单模板重新审批给新所有者。隔离测试用目录事务夹具演练切换；共享 Dev 店铺移交和真实支付供应商恢复需另行复验。</p>
+      <p class="refs"><a href="MOSAIC_APPLICATION_ENTRIES.md#迁移与回滚">移交与回滚步骤</a></p>
+    </article>
+    <article class="finding">
+      <h3>域名可达和身份授权各自生效</h3>
+      <p>各域独立发布路由、资源和站点身份。身份登记绑定 HTTPS origin、允许的应用和 Realm，受保护 API 再核对方法、路径与应用。Blog 和 Commerce 买家已在隔离环境验证实际跨根域回跳。映射域 Notes 的真实站点身份 OIDC 回跳仍需单独验证。</p>
+    </article>
+    <article class="finding">
+      <h3>旧投影退出依赖线上访问证据</h3>
+      <p>旧版宿主、固定快照的老页面和已安装 SSR 进程可以继续访问其配套投影。等部署宿主升级、旧文档有效期结束且日志确认已停止使用旧投影与制品后，再安排退出和回滚留存。</p>
+      <p class="refs"><a href="../MF_REGISTRY.md#navigation-major-2">MF 回滚与退出条件</a></p>
+    </article>
+  </section>
+  <section id="evidence" aria-labelledby="h-evidence">
+    <h2 id="h-evidence">最终验收记录</h2>
+    <p class="intro">本轮复验发生在隔离环境。共享 Dev 的记录来自已完成的 Phase 3、4 和 5.1 发布验收。</p>
+    <ul class="checklist">
+      <li><span class="step-id">路由与身份</span><span>Core 域名集成测试、真实 Blog V2 部署夹具与跨站登录浏览器验收。</span></li>
+      <li><span class="step-id">MF</span><span>官方名称整组切换、回滚及旧文档延迟加载。新旧 SSR 与 Browser 使用各自固定的投影。</span></li>
+      <li><span class="step-id">Commerce</span><span>统一结账回归与 <code>--path-handoff</code> 店铺移交验收。付款继续使用原 Payment ID，新付款返回 A。</span></li>
+      <li><span class="step-id">工作台</span><span>独立与托管 Notes、Commerce Mock，以及声明、授权与影响预览的 Core 回归。</span></li>
+      <li><span class="step-id">文档</span><span>SDK、应用接入、MF 指南和架构索引已对齐。15 份增量规范已纳入主规范，实施清单已归档。</span></li>
+    </ul>
+    <p class="refs"><a href="../../openspec/changes/archive/2026-12-31-unify-mosaic-application-entries/tasks.md#phase-55-文档对齐与最终验收">最终验收命令和环境</a><a href="MOSAIC_APPLICATION_ENTRIES.md">入口与导航指南</a></p>
+  </section>
+</main>
+<footer class="wrap">
+  <p>2026 年 12 月 31 日 · Mosaic Base 统一应用入口治理 · 可离线阅读与打印</p>
+</footer>
+</body>
+</html>

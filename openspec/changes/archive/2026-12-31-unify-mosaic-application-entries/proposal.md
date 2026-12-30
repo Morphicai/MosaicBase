@@ -37,4 +37,4 @@
 
 ## Impact
 
-涉及 Core、Portal、Admin、Shell、站点组件、SDK、官方及外部消费方、应用声明、构建和升级记录。先清点菜单、调用者、回跳依赖与既有保留词冲突。两次切换分别演练回滚。详见[目标契约与迁移表](../../../docs/public-build/MOSAIC_APPLICATION_ENTRIES.md)。
+涉及 Core、Portal、Admin、Shell、站点组件、SDK、官方及外部消费方、应用声明、构建和升级记录。先清点菜单、调用者、回跳依赖与既有保留词冲突。两次切换分别演练回滚。详见[目标契约与迁移表](../../../../docs/public-build/MOSAIC_APPLICATION_ENTRIES.md)。

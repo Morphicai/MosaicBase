@@ -30,7 +30,7 @@ import { builtinCoreServices, isBuiltinCoreServiceKey, toBuiltinCoreServiceRow }
 import { applicationDeclarationWithProof, applicationRuntimeEvidence } from "../deploy/orchestration/application-runtime-evidence";
 import { builtinSubapps } from "./builtin-subapps.config";
 import { assertServiceBaseline, changesServiceConfiguration, ServiceConfigurationBaseline } from "./service-configuration";
-import { findDeclarationAtOrigin, rootOrigin, serviceRegistrationTransaction } from "./service-registration";
+import { isCommerceInstancePage, isCommerceInstanceWrite, findDeclarationAtOrigin, rootOrigin, serviceRegistrationTransaction } from "./service-registration";
 
 /** 目录条目——服务的自我声明。存储为 op_sys_service_registry 专表一行 */
 export interface ServiceEntry {
@@ -86,7 +86,7 @@ export function pageOnlyTarget(row: {
     const targets = row.gatewayTargets;
     const target = targets?.page?.serviceKey;
     if (!target || target === row.key || !targets || Object.keys(targets).length !== 1) return;
-    if (row.entryType !== "zone" || !row.pathPattern || row.scope || row.metricsPath || row.toolsPath) return;
+    if (row.entryType !== "zone" || !row.pathPattern || (row.scope && !isCommerceInstancePage(row)) || row.metricsPath || row.toolsPath) return;
     if (row.healthPath && row.healthPath !== "/health") return;
     if (row.declarationOwnerId == null && row.manifestVersion !== 2) return target;
 }
@@ -351,7 +351,7 @@ export class ServiceRegistryService implements OnApplicationBootstrap {
     } | null> {
         const repository = manager?.getRepository(ServiceRegistryEntity) ?? this.repo;
         const owner = await repository.findOne({ where: { scope } });
-        if (!owner || owner.enabled === false || !owner.scope) return null;
+        if (!owner || owner.enabled === false || !owner.scope || isCommerceInstancePage(owner)) return null;
         const configured = owner.gatewayTargets?.[plane];
         if (!configured && (owner.declarationOwnerId != null || owner.manifestVersion === 2)) return null;
         const target = configured?.serviceKey
@@ -503,9 +503,14 @@ export class ServiceRegistryService implements OnApplicationBootstrap {
         return this.zoneRoutes(await this.rows());
     }
 
+    private disabledZoneOwners(rows: ServiceRegistryEntity[]) {
+        return new Set(rows.filter(row => !row.enabled).map(row => row.id));
+    }
+
     private zoneRoutes(rows: ServiceRegistryEntity[], includeMapped = false) {
+        const disabledOwners = this.disabledZoneOwners(rows);
         return rows
-            .filter((row) => row.enabled !== false && row.entryType === "zone" && row.pathPattern && (includeMapped || row.portalVisibility !== "mapped-only"))
+            .filter((row) => row.enabled !== false && !disabledOwners.has(row.declarationOwnerId ?? 0) && row.entryType === "zone" && row.pathPattern && (includeMapped || row.portalVisibility !== "mapped-only"))
             .map((row) => ({
                 key: row.key,
                 pathPattern: row.pathPattern!,
@@ -519,8 +524,10 @@ export class ServiceRegistryService implements OnApplicationBootstrap {
 
     async matchZonePage(pathname: string) {
         if (isInternalAppPath(pathname)) return null;
-        const rows = (await this.rows()).filter(row => row.entryType === "zone" && row.pathPattern && row.portalVisibility !== "mapped-only");
-        const entries = rows.map(row => ({ key: row.key, pathPattern: row.pathPattern!, enabled: row.enabled,
+        const rows = await this.rows();
+        const disabledOwners = this.disabledZoneOwners(rows);
+        const entries = rows.filter(row => row.entryType === "zone" && row.pathPattern && row.portalVisibility !== "mapped-only")
+            .map(row => ({ key: row.key, pathPattern: row.pathPattern!, enabled: row.enabled && !disabledOwners.has(row.declarationOwnerId ?? 0),
             ...(row.pageEntryName || row.portalAsset ? { explicitAssets: true as const } : {}),
         }));
         const active = entries.filter(entry => entry.enabled);
@@ -544,8 +551,9 @@ export class ServiceRegistryService implements OnApplicationBootstrap {
         }
         // Logical targets are never used to dispatch requests on the primary host.
         const namedEntries = new Map(rows.flatMap(row => row.pageEntryName ? [[row.pageEntryName, row.key] as const] : []));
+        const disabledOwners = this.disabledZoneOwners(rows);
         const disabledPrimaryEntries = rows.flatMap(row =>
-            row.enabled === false && row.entryType === "zone" && row.pathPattern && row.portalVisibility !== "mapped-only"
+            (row.enabled === false || disabledOwners.has(row.declarationOwnerId ?? 0)) && row.entryType === "zone" && row.pathPattern && row.portalVisibility !== "mapped-only"
                 ? [{ key: row.key, pathPattern: row.pathPattern,
                     ...(row.pageEntryName || row.portalAsset ? { explicitAssets: true as const } : {}) }] : []);
         const pageScopes = new Set(rows.flatMap(row => {
@@ -623,8 +631,14 @@ export class ServiceRegistryService implements OnApplicationBootstrap {
             if (current?.manifestVersion === 2 || current?.declarationOwnerId != null)
                 throw new ConflictException("APPLICATION_DECLARATION_MANAGED");
             const origin = rootOrigin(entry.baseUrl);
-            if (origin && await findDeclarationAtOrigin(manager, origin))
-                throw new ConflictException("APPLICATION_ORIGIN_ALREADY_REGISTERED");
+            const declaration = origin && await findDeclarationAtOrigin(manager, origin);
+            if (declaration) {
+                const owner = await manager.getRepository(ServiceRegistryEntity).findOne(declaration.serviceId);
+                const page = { ...current, ...entry };
+                if (owner?.key !== "order-service" || owner.trustLevel !== "first-party" || !declaration.activeFingerprint ||
+                    !isCommerceInstanceWrite(key, current, page))
+                    throw new ConflictException("APPLICATION_ORIGIN_ALREADY_REGISTERED");
+            }
             const result = await this.upsert(key, entry, by, baseline, manager);
             const action = !current ? "service.registered" : result.configurationRevision !== current.configurationRevision ? "service.updated" : null;
             return { result, action };

@@ -34,7 +34,9 @@ async function bootstrap() {
       process.env.GATEWAY_CONTEXT_SECRET,
       { audience: serviceKey },
     );
-    const infrastructure = ["/health", "/metrics-lite", "/.well-known/mosaic-manifest", "/.well-known/mosaic-install"];
+    // V2 discovery reads the private service origin. The public Gateway blocks discovery paths.
+    if ((req.method === "GET" || req.method === "HEAD") && req.path === "/.well-known/mosaic-manifest") return next();
+    const infrastructure = ["/health", "/metrics-lite", "/.well-known/mosaic-install"];
     if (infrastructure.includes(req.path)) {
       if (context?.plane === "internal") return next();
     } else if (context?.plane === "page" && /^\/(?:storefront|checkout)(?:\/|$)/.test(req.path)

@@ -724,8 +724,10 @@ function Buyer({ runtime, userId, t, locale, onSignIn }) {
   if (publicOnly && (viewingOrders || orderPage || location.pathname === shopRoute("/subscriptions"))) return <main
     className="site-container shop-content" id="shop-main" tabIndex={-1}>
       <h1>{t("Orders and subscriptions", "订单与订阅")}</h1>
-      <Notice>{t("Open the original shop to sign in and view your orders.", "请前往原店铺登录并查看订单。")}</Notice>
-      <Button asChild variant="outline"><a href={runtime.config.primaryShopUrl}>{t("Open shop", "前往原店铺")}</a></Button>
+      <Notice>{runtime.config.primaryShopUrl
+        ? t("Open the original shop to sign in and view your orders.", "请前往原店铺登录并查看订单。")
+        : t("Orders and subscriptions are unavailable on this site.", "本站暂不能查看订单和订阅。")}</Notice>
+      {runtime.config.primaryShopUrl && <Button asChild variant="outline"><a href={runtime.config.primaryShopUrl}>{t("Open shop", "前往原店铺")}</a></Button>}
   </main>;
   const notice = issue && <Notice error action={issue === "sign_in" ? onSignIn : retry}
     label={issue === "sign_in" ? t("Sign in", "登录") : t("Try again", "重试")}>{issueText[issue] || issueText.transport}</Notice>;
@@ -752,7 +754,7 @@ function Buyer({ runtime, userId, t, locale, onSignIn }) {
       {!orderPage && !publicOnly && <Button variant="outline" asChild><LocalShopLink to="/orders">
         <ReceiptText aria-hidden />{t("My orders", "我的订单")}
       </LocalShopLink></Button>}
-      {publicOnly && <Button variant="outline" asChild><a href={runtime.config.primaryShopUrl}>{t("Open shop to buy", "前往原店铺购买")}</a></Button>}
+      {publicOnly && runtime.config.primaryShopUrl && <Button variant="outline" asChild><a href={runtime.config.primaryShopUrl}>{t("Open shop to buy", "前往原店铺购买")}</a></Button>}
     </div>
     {!purchaseDialog && notice}
     {orderPage ? orderContent

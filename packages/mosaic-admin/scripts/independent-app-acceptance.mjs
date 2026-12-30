@@ -1,11 +1,14 @@
 import assert from "node:assert/strict";
-import { fork } from "node:child_process";
+import { fork, spawn } from "node:child_process";
+import { once } from "node:events";
+import { createServer } from "node:http";
+import { setTimeout as delay } from "node:timers/promises";
 import { createHash, randomBytes } from "node:crypto";
 import { cpSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { tmpdir } from "node:os";
-import { activate, approval, baseline, declarations, integrate } from "../../../scripts/lib/declaration-acceptance.mjs";
+import { activate, approval, baseline, declarations, integrate, waitForRelease } from "../../../scripts/lib/declaration-acceptance.mjs";
 
 export async function runIndependentAppAcceptance({
     page,
@@ -498,6 +501,62 @@ export async function runIndependentAppAcceptance({
                 assert.equal(stored[0].id, id);
             },
         );
+        const endpoint = declarations + "/" + key;
+        const concreteExample = !process.env.MOSAIC_ACCEPTANCE_APP_PATH && key === "mosaic-notes";
+        if (concreteExample) {
+            const available = await mutate(endpoint);
+            const mounted = available.activePageEntries.find(entry => !entry.portalAsset);
+            const mappedOrigin = "https://notes-workspace.example.test";
+            await mutate("portal-domains/publish", "POST", {
+                expectedVersion: 0,
+                configuration: { origin: mappedOrigin, defaultApp: null,
+                    mounts: [{ kind: "page", zoneKey: mounted.key, path: "/reading", preferred: true }] },
+            });
+            const runtime = page.getByTestId("application-runtime-" + key);
+            const detail = () => page.locator('[data-slot="sheet-content"]');
+            const open = key => page.goto(origin + "/services?app=" + key);
+            await open("mosaic-default-site");
+            await page.getByTestId("application-runtime-mosaic-default-site").getByText("Default site", { exact: true }).waitFor();
+            await open(key);
+            await runtime.getByText("iframe", { exact: true }).waitFor();
+            await runtime.getByText("app.mosaic-notes.personal", { exact: true }).waitFor();
+            await runtime.getByText("mosaic-notes:notes:write", { exact: true }).waitFor();
+            await runtime.getByText(mappedOrigin + "/reading/*", { exact: true }).waitFor();
+            assert.equal(await runtime.getByText("ESMApp", { exact: true }).count(), 0);
+            await detail().getByRole("button", { name: "Pause pages", exact: true }).click();
+            await page.getByRole("dialog", { name: "Pause pages" }).getByRole("button", { name: "Confirm", exact: true }).click();
+            await runtime.getByText("Pages paused", { exact: true }).waitFor();
+
+            await check("Notes page pause preserves public API, management, and saved business data", async () => {
+                assert.equal((await fetch(portalOrigin + "/" + scope)).status, 404);
+                const publicRows = await fetch(portalOrigin + "/api/" + scope + "/notes").then(r => r.json());
+                assert.equal(publicRows.items[0].id, id);
+                const direct = await mutate("service-applications/" + key + "/operations");
+                assert.equal(direct.mounts.find(item => item.origin === mappedOrigin).state, "unavailable");
+                assert.equal(direct.services.find(row => row.key === adminKey).adminMode, "iframe");
+            });
+
+            const paused = await mutate(endpoint);
+            const stopped = await mutate(endpoint + "/enabled", "POST", { ...baseline(paused), enabled: false });
+            await command({ action: "restart" });
+            const afterRestart = await mutate(endpoint);
+            assert.equal(afterRestart.state, "stopped");
+            assert.equal(afterRestart.activePageEntries[0].enabled, false);
+            assert.equal(afterRestart.serviceRevision, stopped.serviceRevision);
+            const resumed = await mutate(endpoint + "/enabled", "POST", { ...baseline(afterRestart), enabled: true });
+            assert.equal(resumed.activePageEntries[0].enabled, false);
+            await open(key);
+            await runtime.getByText("Pages paused", { exact: true }).waitFor();
+            await check("Core restart and integration resume do not reopen paused Notes pages", async () => {
+                assert.equal((await fetch(portalOrigin + "/" + scope)).status, 404);
+                assert.equal((await fetch(portalOrigin + "/api/" + scope + "/notes")).status, 200);
+            });
+            await detail().getByRole("button", { name: "Resume pages", exact: true }).click();
+            await page.getByRole("dialog", { name: "Resume pages" }).getByRole("button", { name: "Confirm", exact: true }).click();
+            await runtime.getByText("Primary-site route", { exact: true }).waitFor();
+            assert.equal((await fetch(portalOrigin + "/" + scope)).status, 200);
+            await verifyMockWorkspace({ page, origin, portalOrigin, apiPort, root, storage, command, check, mutate, open });
+        }
         const snapshot = await mutate(declarations + "/" + key);
         await mutate(declarations + "/" + key + "/enabled", "POST", { ...baseline(snapshot), enabled: false });
         await check(
@@ -533,6 +592,18 @@ export async function runIndependentAppAcceptance({
                 );
             },
         );
+        if (concreteExample) {
+            await page.goto(origin + "/services?app=" + key);
+            await page.getByRole("button", { name: "Remove application declaration", exact: true }).click();
+            const removal = page.getByRole("dialog", { name: "Remove application declaration" });
+            await removal.getByText("Directory entries removed", { exact: true }).waitFor();
+            await removal.getByText(/can recreate its registration/).waitFor();
+            await removal.getByText(/SDK credentials separately/).waitFor();
+            await removal.getByText("Domain mounts", { exact: true }).waitFor();
+            await removal.getByRole("button", { name: "Cancel", exact: true }).click();
+            await check("Notes removal preview shows owned entries, domain references, and separately governed credentials",
+                async () => assert.equal((await mutate(endpoint)).state, "stopped"));
+        }
         await page.goto(origin + "/i18n?namespace=portal");
     } finally {
         await viewer?.close();
@@ -563,6 +634,90 @@ function makeAlternateNotesRelease(applicationRoot, storage) {
     return { directory, assetA: oldEntry, assetB: manifest.clientEntry };
 }
 
+async function verifyMockWorkspace({ page, origin, portalOrigin, apiPort, root, storage, command, check, mutate, open }) {
+    const listen = createServer();
+    listen.listen(0, "127.0.0.1");
+    await once(listen, "listening");
+    const { port } = listen.address();
+    await new Promise(resolve => listen.close(resolve));
+    const { secret } = await command({ action: "service-identity", serviceKey: "commerce-mock" });
+    const baseUrl = "http://127.0.0.1:" + port;
+    const appRoot = join(root, "packages/commerce-provider-mock");
+    const mock = spawn(process.execPath, [join(appRoot, "server.mjs")], {
+        cwd: appRoot, stdio: ["ignore", "ignore", "ignore"],
+        env: {
+            PATH: process.env.PATH, PORT: String(port), NODE_ENV: "test",
+            MOSAIC_COMMERCE_ENV: "development", MOSAIC_COMMERCE_MOCK_ENABLED: "true", COMMERCE_MOCK_ENABLED: "true",
+            COMMERCE_MOCK_BUYER_ORIGIN: portalOrigin, COMMERCE_MOCK_PORTAL_ORIGIN: portalOrigin,
+            COMMERCE_MOCK_DB_PATH: join(storage, "commerce-mock.sqlite"),
+            MOSAIC_API_URL: "http://127.0.0.1:" + apiPort + "/api",
+            SERVICE_IDENTITY_SECRET: secret, GATEWAY_CONTEXT_SECRET: secret,
+        },
+    });
+    try {
+        const deadline = Date.now() + 10000;
+        while (!await fetch(baseUrl + "/health").then(response => response.ok, () => false)) {
+            assert(mock.exitCode === null && Date.now() < deadline, "Commerce Mock did not start");
+            await delay(100);
+        }
+        const endpoint = declarations + "/commerce-mock";
+        const pending = await mutate(declarations, "POST", { origin: baseUrl });
+        assert.equal(pending.state, "pending");
+        const active = await mutate(endpoint + "/approve", "POST", approval(pending, ["auth:introspect"]));
+        assert.deepEqual(active.activePageEntries, []);
+        assert.deepEqual(active.activeGrants, ["auth:introspect"]);
+        const producer = "app.commerce-mock.sdk";
+        const { registry, release } = await waitForRelease(mutate, producer, "1.0.0");
+        assert.equal(release.published, false);
+        await command({ action: "probe" });
+        await open("commerce-mock");
+        const runtime = page.getByTestId("application-runtime-commerce-mock");
+        const detail = page.locator('[data-slot="sheet-content"]');
+        await runtime.getByText("/api/commerce-provider-mock/*", { exact: true }).waitFor();
+        await runtime.getByText("/internal/commerce-provider-mock/*", { exact: true }).waitFor();
+        await detail.getByText("Healthy", { exact: true }).waitFor();
+        assert.equal(await detail.getByRole("button", { name: "Pause pages", exact: true }).count(), 0);
+        const unobserved = runtime.getByText("SDK loading by consumers is unobserved.", { exact: true });
+        await unobserved.waitFor();
+        await mutate("mf/selection", "POST", { producer, version: "1.0.0", expectedRevision: registry.revision });
+        const selected = await mutate("mf/registry");
+        await mutate("mf/selection", "POST", { producer, version: null, expectedRevision: selected.revision });
+        const reduced = await mutate(endpoint + "/approve", "POST", approval(active, []));
+        assert.deepEqual(reduced.activeGrants, []);
+        await mutate("mf/identities", "POST", { serviceKey: "commerce-mock", expectedServiceId: active.serviceId,
+            nodeCapabilities: ["app.mosaic-notes.personal"] });
+        await open("commerce-mock");
+        await detail.locator("summary").filter({ hasText: producer }).click();
+        await detail.getByText("Published · not selected", { exact: true }).waitFor();
+        await unobserved.waitFor();
+        await runtime.getByRole("button", { name: "Revoke Node SDK credential", exact: true }).click();
+        await page.getByRole("dialog", { name: "Revoke Node SDK credential" }).getByRole("button", { name: "Confirm", exact: true }).click();
+        await runtime.getByRole("button", { name: "Revoke Node SDK credential", exact: true }).waitFor({ state: "hidden" });
+        const revoked = await mutate("mf/registry");
+        assert(!revoked.identities.some(item => item.serviceId === active.serviceId));
+        const stopped = await mutate(endpoint + "/enabled", "POST", { ...baseline(reduced), enabled: false });
+        await command({ action: "restart" });
+        await check("Commerce Mock has independent API, platform grants, MF selection and credential revocation across restart", async () => {
+            const after = await mutate(endpoint);
+            const latest = await mutate("mf/registry");
+            const sdk = latest.producers.find(item => item.key === producer);
+            assert.equal(sdk.liveVersion, null);
+            assert.equal(sdk.releases[0].published, true);
+            assert(!latest.identities.some(item => item.serviceId === active.serviceId));
+            assert.equal(after.state, "stopped");
+            assert.equal(after.serviceRevision, stopped.serviceRevision);
+            assert.deepEqual(after.activeGrants, []);
+            assert.equal((await fetch(baseUrl + "/health")).status, 200);
+        });
+    } finally {
+        if (mock.exitCode === null) {
+            mock.kill("SIGTERM");
+            await Promise.race([once(mock, "exit"), delay(3000)]);
+            if (mock.exitCode === null) mock.kill("SIGKILL");
+        }
+    }
+}
+
 async function runManagedWorkspaceAcceptance({ page, browser, origin, baseUrl, key, adminScope, proof,
     password, mutate, check, chooseLanguage, command, databasePath, applicationRoot, storage, restart }) {
     const install = await fetch(baseUrl + "/.well-known/mosaic-install", { method: "POST" });
@@ -590,6 +745,8 @@ async function runManagedWorkspaceAcceptance({ page, browser, origin, baseUrl, k
     assert.equal(change.canApproveEsmApp, true);
     const result = await mutate(endpoint + "/approve", "POST", { ...approval(change, grants), esmAppEntries: ["admin"], trustEsmAppCode: true });
     assert.deepEqual(result.activeEsmAppEntries, ["admin"]);
+    const operations = () => mutate("service-applications/" + key + "/operations");
+    assert.equal((await operations()).services.find(row => row.key === adminKey).adminMode, "esmapp");
     let note;
     await check("Mosaic Notes renders and writes through the registered ESMApp workspace", async () => {
         await page.goto(address);
@@ -770,6 +927,9 @@ async function runManagedWorkspaceAcceptance({ page, browser, origin, baseUrl, k
     await check("iframe recovery keeps the record deep link even when deployment proof is unavailable", async () => {
         await command({ action: "notes-managed-expire-proof", serviceKey: key });
         assert.equal((await page.request.get(notes)).status(), 403);
+        const actual = (await operations()).services.find(row => row.key === adminKey);
+        assert.equal(actual.adminMode, "iframe");
+        assert.equal(actual.savedEsmApp, true);
         const before = await mutate(endpoint);
         const fallback = await mutate(endpoint + "/esmapp/revoke", "POST", baseline(before));
         assert.deepEqual(fallback.activeEsmAppEntries, []);

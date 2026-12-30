@@ -2,7 +2,7 @@ export type ApplicationEntry =
   | { id: string; type: "page"; pathPattern: string; basePath?: string; entryName?: string }
   | { id: string; type: "asset"; pathPattern: string; basePath: string }
   | { id: string; type: "publicApi" | "internalApi"; scope: string; basePath: string }
-  | { id: string; type: "admin"; scope?: string; embedPath: string; esmApp?: true; permission: string; menuTitle?: string; menuIcon?: string };
+  | { id: string; type: "admin"; scope?: string; embedPath: string; esmApp?: true; permission: string; permCodes?: string[]; menuTitle?: string; menuIcon?: string };
 
 export interface ApplicationDeclaration {
   manifestVersion: 2;
@@ -12,8 +12,9 @@ export interface ApplicationDeclaration {
   healthPath?: string;
   install?: { required: boolean; version?: number };
   entries: ApplicationEntry[];
-  permissions?: Record<string, string[]>;
+  permissions?: Record<string, string[] | { purpose: string; actions: Record<string, { source: "explicit" | "derived" }> }>;
   requests?: { code: string; reason: string }[];
+  sdkRequirements?: { id: string; target: Target; major: number }[];
   mfReleases?: string[];
 }
 

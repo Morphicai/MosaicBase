@@ -20,9 +20,11 @@ export class AdminCapabilityRegistryController {
     @Perm("platform:mf:read")
     @Header("Cache-Control", "no-store")
     async browse() {
-        const [registry, namespaces] = await Promise.all([this.registry.browse(), this.discovery.list()]);
+        const [registry, namespaces, identities] = await Promise.all([
+            this.registry.browse(), this.discovery.list(), this.identities.listGrants(),
+        ]);
         const publishers = await this.discovery.publisherDetails(registry.producers.filter(producer => !producer.official).map(producer => producer.owner));
-        return ResultData.ok({ ...registry, extensions: mfExtensions(), nodeExtensions: mfNodeExtensions(), namespaces,
+        return ResultData.ok({ ...registry, extensions: mfExtensions(), nodeExtensions: mfNodeExtensions(), namespaces, identities,
             producers: registry.producers.map(producer => ({ ...producer, application: publishers.get(producer.owner) ?? null })) });
     }
 

@@ -973,34 +973,30 @@ try {
         scope: service.scope, healthPath: service.healthPath, trustLevel: service.trustLevel, grants: service.grants,
         entryType: "none", gatewayTargets: { internal: service.gatewayTargets.internal },
     });
-    const manifestDeadline = Date.now() + 80_000;
-    let manifest;
-    do {
-        manifest = (await platform("system/services/manifests")).find(item => item.key === serviceKey);
-        if (manifest?.pendingFingerprint || manifest?.error) break;
-        await delay(1_000);
-    } while (Date.now() < manifestDeadline);
-    assert(manifest?.pendingFingerprint, `Commerce declaration was not ready for approval: ${manifest?.error || "not observed"}`);
+    const candidate = await platform("system/application-declarations", "POST", {
+        origin: service.baseUrl, expectedAppKey: serviceKey,
+    });
     await http(portal, path + "/products", { expected: 404 });
     assert(!(await platform("system/services/entries")).some(item => item.key === serviceKey));
-    const approved = await platform(`system/services/${serviceKey}/manifest/approve`, "POST", {
-        ...baseline(await findService(serviceKey)), expectedFingerprint: manifest.pendingFingerprint,
+    const approved = await platform(`system/application-declarations/${serviceKey}/approve`, "POST", {
+        expectedRevision: candidate.serviceRevision, expectedServiceId: candidate.serviceId,
+        expectedSourceRevision: candidate.sourceRevision, expectedDeploymentAttempt: candidate.deploymentAttempt,
+        expectedFingerprint: candidate.candidate.integrationFingerprint, grants: service.grants,
     });
-    assert.equal(approved.approved, true);
-    const registration = await platform(`system/services/${serviceKey}`, "PUT", {
-        ...service, ...baseline(await findService(serviceKey)),
-    });
+    assert.equal(approved.state, "active");
+    assert.deepEqual(approved.activePageEntries, []);
+    const registration = await findService(serviceKey);
     await http(core, "/internal/commerce/health", {
         headers: { "X-Mosaic-Internal-Secret": env.MOSAIC_INTERNAL_CALL_SECRET }, expected: 200,
     });
     console.log("PASS: container readiness and signed platform probes without a shared secret in Commerce");
     await platform("system/services", "POST", { key: "commerce-consumer", name: "Commerce consumer",
-        baseUrl: "http://order-service:8104", enabled: true, trustLevel: "first-party", entryType: "none", grants: ["order:verify",
+        baseUrl: "http://commerce-consumer.test", enabled: true, trustLevel: "first-party", entryType: "none", grants: ["order:verify",
             ...(transactionEngine || unifiedCheckout ? ["commerce:transaction:prepare", "commerce:transaction:price"] : []),
             ...(transactionEngine ? ["commerce:refund:request"] : []), ...(transactionEngine || process.env.MOSAIC_COMMERCE_TEST_PRODUCT_CONTENT === "true"
                 ? ["commerce:product-extensions:write", "commerce:fulfillment:report"] : [])] });
     await platform("system/services", "POST", { key: "commerce-ungranted", name: "Commerce ungranted",
-        baseUrl: "http://order-service:8104", enabled: true, trustLevel: "first-party", entryType: "none", grants: [] });
+        baseUrl: "http://commerce-ungranted.test", enabled: true, trustLevel: "first-party", entryType: "none", grants: [] });
     const embed = (await platform("auth/embed/order-service/session", "POST", {})).token;
     if (adminWorkspace) {
         browser = await chromium.launch({ channel: process.env.MOSAIC_COMMERCE_BROWSER || "msedge", headless: true });
@@ -1416,7 +1412,7 @@ try {
     assert.equal(renewalAudit.filter(event => event.type === "fulfillment_succeeded").length, 1);
     const rows = (await platform("system/services")).filter(item => item.key === serviceKey);
     assert.deepEqual(rows.map(row => row.id), [registration.id]);
-    await platform(`system/services/${serviceKey}`, "PUT", { ...service, enabled: false, ...baseline(rows[0]) });
+    await platform(`system/application-declarations/${serviceKey}/enabled`, "POST", { enabled: false, ...baseline(rows[0]) });
     await http(portal, path + "/products", { expected: 404 });
     assert(!(await platform("system/services/entries")).some(item => item.key === "order-service"));
 

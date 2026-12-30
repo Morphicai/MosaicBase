@@ -146,7 +146,7 @@ Public SSR uses an absolute API URL and never puts user cookies or `Authorizatio
 
 These IDs are used when the Mosaic generation is selected. The [entry guide](public-build/MOSAIC_APPLICATION_ENTRIES.md#官方-sdk-迁移表) gives the legacy equivalents. Use `getOfficialSdk(shell, bootstrap, id)` when a host must handle either generation.
 
-Shared capabilities are selected together with their producer's package and all declared targets. Admin shows the version and installation state separately from whether a consumer actually loaded it. The [Notes example](../examples/mosaic-notes/README.md#select-the-shell-and-mf-capabilities) publishes `app.mosaic-notes.personal` as a business extension enabled from the global registry. Its capability never substitutes for a platform capability, and access to its Node files does not grant access to note data.
+Shared capabilities are selected together with their producer's package and all declared targets. For a V2 application, `sdkRequirements` can declare a dependency such as `{ "id": "mosaic.auth", "target": "browser", "major": 1 }`. The workbench displays the requirement as discovery metadata. SDK selection, credentials and business permissions are approved separately. Consumer loading is unobserved in the registry. The [Notes example](../examples/mosaic-notes/README.md#select-the-shell-and-mf-capabilities) publishes `app.mosaic-notes.personal` as a business extension enabled from the global registry. Its capability never substitutes for a platform capability, and access to its Node files does not grant access to note data.
 
 ### Unified page navigation
 
@@ -189,7 +189,7 @@ export async function startBrowserNavigation(bootstrap: Bootstrap, mount?: Mosai
 
 Keep the Shell with the document and dispose it at host teardown. `navigation.hrefs(['mosaic://', 'mosaic://shop/orders', '/orders'])` resolves a batch. In a browser event handler, `navigation.go('/orders')` returns whether it navigated. Node returns `false` from `go()`.
 
-At `https://store.example.com/mall/products/42`, `/orders` resolves to `https://store.example.com/mall/orders`. A named target follows the preferred mount. Both `mosaic://` and `mosaic:///` resolve to the primary site. A missing or shadowed target, or a current mount whose target has changed, yields `null`. A transport or response validation error rejects the request. The public path accepts validated `page`, `lang` and simple fragments.
+At `https://store.example.com/mall/products/42`, `/orders` resolves to `https://store.example.com/mall/orders`. A named target follows the preferred mount. Use `mosaic://` for the primary home. The resolver also accepts `mosaic:///` as a root alias and rejects non-root paths under it. Named targets address approved page entries through the catalog. If a named preferred mount cannot serve the full target, the resolver can return the primary URL when the same entry still owns that full path. A mapped-only named entry and a current-mount target have no primary fallback. Unavailable targets yield `null`. A transport or response validation error rejects the request. The public path accepts validated `page`, `lang` and simple fragments.
 
 #### Site Kit and independent link resolution
 
@@ -211,7 +211,7 @@ const resolver = createPublicNavigationV2(coreApiBaseUrl, mount)
 const href = await resolver.href('/orders')
 ```
 
-Use the mount header on requests received through the trusted Gateway. `coreApiBaseUrl` is the absolute API base for server-side callers. A standalone resolver provides `href` and `hrefs`. Its `go()` returns `false`. Keep login callbacks, payment returns and native links on their own contracts.
+Use the mount header on requests received through the trusted Gateway. `coreApiBaseUrl` is the absolute API base for server-side callers. A standalone resolver provides `href` and `hrefs`. Its `go()` returns `false`. Keep login callbacks, payment returns and native links on their own contracts. Site identity and authorized API operations must be approved for the mapped origin before enabling a buyer or authenticated workflow.
 
 See the [entry and navigation design](public-build/MOSAIC_APPLICATION_ENTRIES.md) for worked examples and the [registry operator guide](MF_REGISTRY.md#official-releases) for activation and rollback.
 

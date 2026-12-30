@@ -77,6 +77,13 @@
               "embedPath": { "$ref": "#/definitions/path" },
               "esmApp": { "const": true },
               "permission": { "$ref": "#/definitions/permission" },
+              "permCodes": {
+                "type": "array",
+                "minItems": 1,
+                "maxItems": 50,
+                "uniqueItems": true,
+                "items": { "$ref": "#/definitions/permission" }
+              },
               "menuTitle": { "$ref": "#/definitions/label" },
               "menuIcon": { "type": "string", "pattern": "^[A-Za-z][A-Za-z0-9-]{0,49}$(?![\\s\\S])" }
             }
@@ -89,11 +96,35 @@
       "maxProperties": 64,
       "propertyNames": { "$ref": "#/definitions/slug" },
       "additionalProperties": {
-        "type": "array",
-        "minItems": 1,
-        "maxItems": 64,
-        "uniqueItems": true,
-        "items": { "$ref": "#/definitions/slug" }
+        "oneOf": [
+          {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 64,
+            "uniqueItems": true,
+            "items": { "$ref": "#/definitions/slug" }
+          },
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["purpose", "actions"],
+            "properties": {
+              "purpose": { "type": "string", "minLength": 1, "maxLength": 500, "pattern": "\\S" },
+              "actions": {
+                "type": "object",
+                "minProperties": 1,
+                "maxProperties": 64,
+                "propertyNames": { "$ref": "#/definitions/slug" },
+                "additionalProperties": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": ["source"],
+                  "properties": { "source": { "enum": ["explicit", "derived"] } }
+                }
+              }
+            }
+          }
+        ]
       }
     },
     "requests": {
@@ -106,6 +137,20 @@
         "properties": {
           "code": { "$ref": "#/definitions/permission" },
           "reason": { "type": "string", "minLength": 1, "maxLength": 500, "pattern": "\\S" }
+        }
+      }
+    },
+    "sdkRequirements": {
+      "type": "array",
+      "maxItems": 32,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["id", "target", "major"],
+        "properties": {
+          "id": { "type": "string", "maxLength": 150, "pattern": "^(?:mosaic|app)\\.[a-z][a-z0-9-]*(?:\\.[a-z][a-z0-9-]*)*$(?![\\s\\S])" },
+          "target": { "enum": ["browser", "node"] },
+          "major": { "type": "integer", "minimum": 1, "maximum": 2147483647 }
         }
       }
     },

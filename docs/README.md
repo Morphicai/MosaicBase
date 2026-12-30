@@ -2,7 +2,7 @@
 
 [Project README](../README.md) · [简体中文](../zh-CN/README.md) · [Developer journey](DEVELOPER_JOURNEY.md)
 
-[Planned application entries, navigation and MF migration](public-build/MOSAIC_APPLICATION_ENTRIES.md) (Chinese) · [Current SDK contracts](SDK.md)
+[Application entries, navigation and migration](public-build/MOSAIC_APPLICATION_ENTRIES.md) (Chinese) · [SDK contracts](SDK.md) · [Multi-domain acceptance report](public-build/PORTAL_MULTI_DOMAIN_FINAL_REPORT.html) (Chinese)
 
 ## Start here
 

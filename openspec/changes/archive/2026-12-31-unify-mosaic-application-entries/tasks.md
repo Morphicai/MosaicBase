@@ -35,10 +35,10 @@
 ## 5. 官方应用与运行状态
 
 - [x] 5.1 Blog 按 V2 迁移页面及静态资源。验证安装选择、分类、语言、内容、登录、重启、停用和既有业务路径保护。
-- [ ] 5.2 Commerce 用 V2 声明固定能力，分离实例入口、签名 scope 与公开交易回跳。验证仅交易、独立收银台、多店铺和在途会话。
-- [ ] 5.3 在隔离环境让 A 转为仅子域，B 取得主站 /shop，验证 A 的资源、登录、订单、订阅、付款返回及失效不串站。演练转交前回退与转交后所有者保护。
-- [ ] 5.4 汇总应用实际状态、权限、SDK、健康与卸载影响。用 Notes 与 Mock 验证独立审批、撤权和重启不误启用。沿用未受影响的已验收证据。
-- [ ] 5.5 更新实际接入指南、索引、迁移与回滚说明。运行文档和 OpenSpec 严格校验，确认验收与范围后再同步归档。
+- [x] 5.2 Commerce 用 V2 声明固定能力，分离实例入口、签名 scope 与公开交易回跳。验证仅交易、独立收银台、多店铺和在途会话。
+- [x] 5.3 在隔离环境让 A 转为仅子域，B 取得主站 /shop，验证 A 的资源、登录、订单、订阅、付款返回及失效不串站。演练转交前回退与转交后所有者保护。
+- [x] 5.4 汇总应用实际状态、权限、SDK、健康与卸载影响。用 Notes 与 Mock 验证独立审批、撤权和重启不误启用。沿用未受影响的已验收证据。
+- [x] 5.5 更新实际接入指南、索引、迁移与回滚说明。运行文档和 OpenSpec 严格校验，确认验收与范围后再同步归档。
 
 ## 验收记录
 
@@ -50,7 +50,7 @@
 
 - `f0e8974f` 的 Core、Portal、Admin、Default Site、Blog 和 Order 服务已更新并通过健康检查。发布前在部署宿主保存并校验平台库、Commerce 库和菜单备份，当时菜单为 revision 3。首次失败由 macOS 打包引入的 `._*` 文件触发 MF 制品校验，已回滚。清理制品后先在无网络容器验证官方 MF 导入，再重新发布成功。
 - 新 Shop 文档固定使用 registry revision 11 的导航 major 2。发布前挂起的旧 Shop 页面在新镜像上仍能加载原静态文件，通过无参数投影使用 major 1，订单链接可用。
-- 浏览器验证了主站菜单直达 Shop 首选子域、真实链接新开标签、Shop 的 Header 与 Footer 返回主站、Shop `/orders` 和 Blog 文章深链。匿名 Shop 发起登录时携带 `/orders` 并进入主站认证。沿用已通过的真实买家登录回跳验收，本轮未重复支付、退款或填入账号。 [跨域登录既有验收](../archive/2026-12-27-implement-portal-site-navigation/tasks.md#shop-子站首次支付)
+- 浏览器验证了主站菜单直达 Shop 首选子域、真实链接新开标签、Shop 的 Header 与 Footer 返回主站、Shop `/orders` 和 Blog 文章深链。匿名 Shop 发起登录时携带 `/orders` 并进入主站认证。沿用已通过的真实买家登录回跳验收，本轮未重复支付、退款或填入账号。 [跨域登录既有验收](../2026-12-27-implement-portal-site-navigation/tasks.md#shop-子站首次支付)
 - 共享 Dev 继续使用原来的菜单 revision 3 和既有 Page Zone 绑定。具名入口写入、主域与子域归属和失效保护采用本地数据库集成证据。官方 Blog、Commerce 的 V2 入口迁移按 Phase 5 追踪。
 - 已在保持 Core 版本的条件下单独回滚 Shell。主站和 Shop 均回到 revision 12 / major 1，主站、Blog 和 Shop 订单页可访问。随后恢复为 revision 13 / major 2。SSR 重启期间短暂返回 502，探活恢复后再继续验证。
 
@@ -92,3 +92,34 @@
 - Core 通过 V2 声明完成就地审批。服务、页面和资源仍为 ID 6、8、7。主站保留 `/blog`，子域仍为首选，域配置 revision 由 12 升至 13。既有挂载、别名和菜单 revision 4 通过回读。MF 保持 `mosaic` revision 16，导航使用 major 2。
 - Edge 实测主站菜单直达 Blog 子域、列表进入已发布文章、同页切换中文。HTTP 复验主站文章、子域文章、旧 `/blog/:id` 地址跳转、canonical、旧哈希资源及 sitemap。管理后台健康与 Shop、收银台测试来源域订单页探活通过。共享 Blog 域未登记站点身份，HTTPS 登录回跳采用上一轮隔离环境证据。
 - 暖机探活通过后，运维脚本的 PostgreSQL 元数据初始化曾触发回退。第二次回退时旧 Core、Portal 镜像标签已不可用，两者继续运行健康的候选版本。后续先校验快照，再继续更新。继承镜像的旧应用声明 schema 已补齐，并通过离线解析实际 V2 声明后才做审批。
+
+### Phase 5.2 Commerce V2 隔离验收
+
+- 固定声明经 V2 审批提供 Admin 工作台、公开 API、内部 API、四项入口权限及平台 grant 请求。现有 `order-service` 保留服务 ID。等价纳管保留运行修订号和既有站点身份。会导致获批身份失效的授权变更返回 409，原配置保持生效。
+- 新开通的店铺和收银台使用独立签名 scope。店铺按实例分发，收银台按获批公开挂载和原会话地址打开。仅交易应用可走 Checkout API，固定声明审批不创建店铺或收银台页面。
+- `node packages/order-service/scripts/verify-unified-v2-acceptance.mjs` 用本地 Core、Portal、Order Service、Mock 与 Edge 验证仅交易、独立收银台、两店并存、站点会话和在途结账跨 V2 审批。既有付款按原 Payment ID 完成，已付单均只有一笔成功付款。主站 `/shop` 移交及回退见 5.3 的验收记录。
+
+### Phase 5.3 Commerce 主站路径移交隔离验收
+
+- 运行 `node packages/order-service/scripts/verify-unified-v2-acceptance.mjs --path-handoff`。实际 Core、Portal、Order Service、SQLite、Mock 和 Edge 通过隔离 HTTPS 联调。Commerce 的固定能力先按 V2 审批，再开始店铺移交。
+- 预检从隔离 Order 数据库只读核对应用回单模板、支付连接恢复路径和未完成的结账。旧 `/shop` 依赖阻止移交。原在途付款以同一 Payment ID 在主站结清，随后清理旧模板和支付连接的恢复路径。
+- A 保留原入口 ID、`shop` 签名 scope 和具名入口，改为 `mapped-only`，逻辑根为 `/_apps/order-service/shop`。已有域身份时移交事务被拒，显式撤销后迁移，按新挂载重新审批。B 接管后，A 的具名链接和绑定菜单仍指向独立域，主站与独立域直访隐藏根均返回 404。
+- Edge 加载了 A 独立域的显式 JS 和 CSS 资源。跨站登录返回原订单，浏览器读取到迁移前的已付订单和有效订阅。迁移后从 A 发起的 Mock 付款在主站收银台完成，返回 A 独立域的订单页。两笔核对订单均只有一笔成功付款。
+- B 接管前恢复 `/shop` 成功。过期的目录版本、B 的精确订单深链和整段 `/shop/*` 均阻止旧入口恢复。A 停用后域名访问返回 503，具名链接和菜单项隐藏。订单深链在域内被其他挂载遮蔽时，具名链接返回空，其他未遮蔽链接仍可解析。两种情况下主站继续由 B 提供。Core 同时拒绝把 A 在旧店铺路径下的回单模板重新绑定给 B。
+- 目录移交与回退通过隔离夹具调用现有事务原语，域身份、交易配置和买家流程走实际接口。验收范围为本地 HTTPS 与 Mock。共享 Dev 和真实支付供应商的恢复流程仍待单独复验。
+
+### Phase 5.4 服务管理工作台隔离验收
+
+- 服务详情基于目录、域配置、探针、部署证明和 MF 注册表展示实际开放范围。按安装实例区分平台固定服务、默认站点、独立登记与部署托管应用，列出声明与生效修订、页面和域挂载、API、管理入口模式、权限与健康状态。
+- `sdkRequirements` 记录声明的能力、运行环境和契约主版本。发布、选中、Node SDK 凭据和消费者加载分别显示，当前加载状态为未观测。需求元数据变化不改动集成审批指纹。
+- 停用页面保留其余入口的配置。恢复应用保留页面自己的开关。旧版全停曾写入的页面关闭状态按保存值保留，可用「恢复页面」逐应用重新开放。卸载预览列出声明子条目、直接目录与 Gateway 引用和域挂载，并提示部署或启动可补建的登记，以及需独立核对的身份与授权。
+- `MOSAIC_ACCEPTANCE_PHASE=app node packages/mosaic-admin/scripts/foundation-acceptance.mjs` 在隔离 Core、Admin、Portal、SQLite 和 Edge 验证 Notes 页面暂停、独立 API 和管理入口、原笔记数据保留、Core 重启及应用恢复、卸载预览。真实 Commerce Mock 验证 API-only 接入、健康探针、权限变更、MF 已发布未选中、Node SDK 凭据撤销和重启后的回读。
+- 同一验收以 `MOSAIC_ACCEPTANCE_APP_MANAGED=true` 运行托管 Notes。显式批准后工作台显示 ESMApp，部署证明到期后显示实际 iframe 模式及已保存的审批。撤销审批后原笔记深链仍可用。同源 release 的 A → B → A 切换保留旧页面资产和 API。
+
+### Phase 5.5 文档对齐与最终验收
+
+- 对齐 [SDK](../../../../docs/SDK.md)、[应用接入](../../../../docs/APPLICATIONS.md)、[MF 注册表](../../../../docs/MF_REGISTRY.md)、[应用入口与迁移](../../../../docs/public-build/MOSAIC_APPLICATION_ENTRIES.md) 与 [架构索引](../../../../ARCHITECTURE.md)。[多域名最终报告](../../../../docs/public-build/PORTAL_MULTI_DOMAIN_FINAL_REPORT.html) 分别列出共享 Dev 实测、隔离验收和待在对应环境验证的场景。
+- 隔离环境复跑 `node scripts/mf-registry-acceptance.mjs --official-cutover`、`MOSAIC_ADMIN_ARTIFACT=.next MOSAIC_EDGE_CHANNEL=1 node scripts/content-blog-acceptance.mjs`、`MOSAIC_SITE_LOGIN_BLOG=true node scripts/site-login-acceptance.mjs`，验证官方 MF 切换回滚、Blog V2 审批与跨站身份。
+- 隔离环境复跑 `node packages/order-service/scripts/verify-unified-v2-acceptance.mjs` 及同一脚本的 `--path-handoff` 场景，验证 Commerce V2 审批和在途会话、释放主站路径、独立域付款及回退所有者保护。支付由 Mock 提供。
+- 工作台复验通过，命令为 `MOSAIC_ACCEPTANCE_COMPILED=true MOSAIC_ACCEPTANCE_PHASE=app node packages/mosaic-admin/scripts/foundation-acceptance.mjs`。Core 主动重启期间工作台操作状态短暂返回 503，恢复后回读通过。沿用同一代码的 5.4 托管 Notes ESMApp 批准、回退和撤权证据。
+- 复核 Core 域名、应用审批、工作台和 Commerce 授权测试（66 项）、Admin 测试（153 项）、应用协议测试（6 项）、文档引用检查及 OpenSpec 严格校验。共享 Dev 仍沿用 Phase 3、4 和 5.1 的已记录证据。文档与最终隔离验收已完成。最终验收范围已确认，15 份增量规范已同步至主规范，随变更归档。

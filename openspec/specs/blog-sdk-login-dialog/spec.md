@@ -8,7 +8,7 @@ Verify the public browser Auth SDK by consuming it in the deployed blog's commen
 
 ### Requirement: Login dialog through the public SDK
 
-The deployed blog SHALL load the built-in `auth.client` from the Browser projection for the same revision as the article's SSR, and use the official Auth UI. Late dialog startup SHALL reuse that projection rather than fetch the latest registry. Native modal sign-in SHALL work with Default Site stopped; the full-page fallback and configured callbacks are tested with Default Site running.
+The deployed blog SHALL load the built-in `mosaic.auth` from the Browser projection for the same revision as the article's SSR, and use the official Auth UI. Late dialog startup SHALL reuse that projection rather than fetch the latest registry. Native modal sign-in SHALL work with Default Site stopped; the full-page fallback and configured callbacks are tested with Default Site running.
 
 #### Scenario: Sign in and continue commenting
 

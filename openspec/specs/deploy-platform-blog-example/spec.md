@@ -28,7 +28,8 @@ The blog SHALL read only published articles from its configured CMS category usi
 - **AND** after publication the blog displays the approved snapshot without rebuilding the blog
 
 ### Requirement: Blog uses the shared public language preference
-The blog SHALL provide the concrete entry `/blog` and details at `/blog/:id`. It SHALL use the current `platform.locale` preference for the list and the interface, and render the preferred published translation of the linked article when available. A language change SHALL preserve the current address. The blog SHALL identify the actual language on fallback content and continue serving explicitly registered legacy routes.
+
+The blog SHALL provide the concrete entry `/blog` and details at `/blog/:id`. It SHALL use the current `mosaic.locale` preference for the list and the interface, and render the preferred published translation of the linked article when available. A language change SHALL preserve the current address. The blog SHALL identify the actual language on fallback content and continue serving explicitly registered legacy routes.
 
 #### Scenario: Switch the blog list and detail without changing paths
 - **WHEN** a reader selects English on the shared Shell or on a Chinese blog page, and a peer has been published in English

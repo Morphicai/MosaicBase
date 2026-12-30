@@ -32,19 +32,23 @@ function parseApplicationDeclaration(value) {
   checkSchema(validateApp, value, "APP_DECLARATION_INVALID");
   assertUnique(value.entries, "id", "APP_DUPLICATE_ENTRY_ID");
   assertUnique(value.requests ?? [], "code", "APP_DUPLICATE_GRANT_REQUEST");
+  assertUnique((value.sdkRequirements ?? []).map(item => ({ key: item.id + ":" + item.target })),
+    "key", "APP_DUPLICATE_SDK_REQUIREMENT");
   return value;
 }
 
 function applicationFingerprints(app) {
-  const { mfReleases = [], description, ...rest } = parseApplicationDeclaration(app);
+  const { mfReleases = [], description, sdkRequirements, ...rest } = parseApplicationDeclaration(app);
   const integration = {
     ...rest,
     entries: [...rest.entries].sort(by("id")),
-    permissions: Object.fromEntries(Object.entries(rest.permissions ?? {}).map(([resource, actions]) => [resource, [...actions].sort()])),
+    permissions: Object.fromEntries(Object.entries(rest.permissions ?? {}).map(([resource, entry]) =>
+      [resource, Array.isArray(entry) ? [...entry].sort() : entry])),
     requests: [...(rest.requests ?? [])].sort(by("code")),
   };
   return { integration: sha256(canonical(integration)), discovery: sha256(canonical({
     ...integration, ...(description === undefined ? {} : { description }), mfReleases: [...mfReleases].sort(),
+    ...(sdkRequirements?.length && { sdkRequirements: [...sdkRequirements].sort((a, b) => by("id")(a, b) || by("target")(a, b)) }),
   })) };
 }
 

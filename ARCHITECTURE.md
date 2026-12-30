@@ -97,8 +97,7 @@ Module/wujie/native runtime
 shapes are delivered by their own changes — the existence of a protocol never means it is
 implemented.
 
-Responsibilities: applications own pages, SSR and interaction; Shell loads MFs from the current
-mapping and injects request/storage context; Portal proxies same-origin APIs and Zones; the admin
+Responsibilities: applications own pages, SSR and interaction; Shell loads capabilities from the registry projection pinned for the request or document and injects request/storage context; Portal proxies same-origin APIs and Zones; the admin
 BFF constrains console calls. Menu and button visibility in the UI layer is not authorization.
 
 L0 stores no business facts, decides no business permissions and selects no business service
@@ -107,8 +106,7 @@ host/port.
 Dependencies on L1:
 
 - `mosaic-portal` (Portal) provides API/Zone/Cookie and renderer integration only; `default-site` owns
-  pages, SSR/SEO and language rules and consumes the selected MF through Shell. By default both run
-  in one process; an external renderer can be deployed separately. The Zone catalog returns
+  pages, SSR/SEO and language rules and consumes the selected MF through Shell. The production Compose stack runs a separate renderer service. Portal can embed the renderer in development or with explicit opt-in. The Zone catalog returns
   `key/pathPattern` only — never internal addresses.
 - `mosaic-admin` builds console entry points from the service catalog; menu and button visibility
   is experience optimization only.
@@ -130,20 +128,19 @@ Request-level responsibilities (single owner each):
 | Session renewal | Portal (apps only verify the cookie) | GET/HEAD document boundary |
 | Capabilities | Core + MF contracts (capability names) | rendering app is interchangeable per name |
 
-Reserved roots `/api`, `/auth`, `/embed`, `/profile` can never be claimed by a registration row and
-always fall to the default site. `/embed` is reserved for the admin embed/callback surface and has
-no page yet — reserved, not broken. MF browser artifacts are published per application origin
-(`/{app}/mf/*`, CORS-open); each app hosts its own copy — there is no single asset host. The Shell
-package (`@mosaic-base/shell`) is the in-process MF runtime/capability assembler, not a deployable
-service; "默认站" (`packages/default-site`) is the default page application, not the Shell.
+Platform-reserved routes dispatch to their platform handlers. API paths go to Core or a Gateway
+plane, the default renderer provides the primary home, sign-in, profile and localized 404, and Mosaic
+Admin hosts its own embedded application surface. Core maintains the versioned MF registry and
+immutable artifacts. Portal serves public Browser assets from `/mf/<digest>/`; Core serves Node
+assets via its private asset route. Shell (`@mosaic-base/shell`) assembles capabilities inside
+each consumer. `packages/default-site` is the default page renderer.
 
-L0 has no compile-time dependency on L2. A new L2 service only registers `scope/target` with the
-platform — L0 never registers business routes one by one.
+L0 has no compile-time dependency on L2. The approved directory defines a new L2 application's
+page patterns and API scopes. The application handles its own local business routes.
 
 ### L1 — platform capabilities
 
-Core members: `mosaic-core` (platform controllers + Gateway), the service catalog, simple MF/app
-mapping, users/roles/permissions, authentication introspection, logging/errors, storage and the
+Core members: `mosaic-core` (platform controllers + Gateway), the service catalog, the MF capability registry, users/roles/permissions, authentication introspection, logging/errors, storage and the
 generic SDK.
 
 L1 keeps the service catalog as the source of truth. It resolves pages from the public host and
@@ -179,11 +176,19 @@ upstream targets in the service catalog.
 | Admin | `admin + scope` | `/admin/order/products` | `/admin/products` |
 | Internal | `internal + scope` | `/internal/order/health` | `/health` |
 
-Page Zones use `pathPattern` on the primary site and can have separate public mounts on mapped
-domains. A stable page entry name lets navigation resolve a target to its current public address.
-A V2 page entry can omit `scope`. The signed page context uses the configured scope, a valid
+Page Zones use `pathPattern` for directory routing and can have independent public mounts on mapped
+domains. A stable entry name resolves through the catalog. `mosaic://` addresses the primary home,
+`mosaic://shop/orders` resolves the named Shop entry, and `/orders` resolves within the active
+mount. The resolver verifies that each returned URL routes back to the intended entry. Menu
+bindings carry the entry's record ID. Portal and Gateway deny direct public access to
+`/_apps/{appKey}/{entryKey}`, a logical root that can be allocated to a mapped-only entry.
+
+V2 page declarations describe routing independently of signing scope. The signed page context uses a scope configured in the directory, a valid
 single-segment logical root, or the fallback value `zone`. Legacy pages without a Zone can still
-use the approved `/{scope}/*` entry.
+use an approved `/{scope}/*` where supported. Gateway injects the page-mount context after stripping
+caller-supplied routing headers. Mapped site identity and transaction return validation are separate
+from the page routing decision. A mapped login origin has its own HTTPS registration, application,
+realm and method/path-scoped API grant. Its session cookie is host-only.
 
 Each API plane and scope resolves to at most one target. The target service answers for its own
 local routes, including 404 for unknown routes.
@@ -258,15 +263,20 @@ export class OrderController {
 }
 ```
 
-The Manifest is a versioned summary of an application's capabilities: name, version, health check,
-console entry and permission catalog. It does not list every `/list` or `/create-order`. The
-platform pulls the Manifest from a fixed path and records version, fingerprint, failure state and
-history; a Manifest cannot change the platform-decided
-`key/scope/target/enabled/trustLevel/grants`.
+Core reads the versioned declaration at `/.well-known/mosaic-manifest` from the private application
+origin. If publication is approved, Portal exposes the public description separately at
+`/.well-known/mosaic/apps/{key}.json`. V2 can declare page and
+asset patterns, scoped APIs, management entries, health checks, permission definitions, grant
+requests and MF references. Optional `sdkRequirements` is discovery metadata. Core records the
+observed candidate and its fingerprint, and installs approved entries against an explicit
+installation and revision. Domain mappings, site identity, trusted ESMApp execution, platform
+grants, and MF selection have separate approvals.
 
-The permission catalog is reconciled automatically between the `@Perm`/`@PermResource` declarations
-in code and the application's own declarations. Developers maintain no second complete
-route/permission table, and CI fails when declarations and generated output disagree.
+Commerce approves its fixed API and administration capabilities independently of the Shop and
+Checkout instances. The signature scope remains stable when the public mount moves. A return URL is
+validated against its currently authorized destination. The operations workbench projects the
+existing directory, domain, probe, deployment and registry records. See the
+[application integration and lifecycle guide](docs/APPLICATIONS.md).
 
 ## 6. Service-to-service calls
 

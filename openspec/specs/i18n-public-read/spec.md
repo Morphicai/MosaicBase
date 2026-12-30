@@ -23,7 +23,8 @@
 - **THEN** 返回 404
 
 ### Requirement: client-sdk 消费
-词条运行 SDK SHALL 通过 Shell 解析全局内置 `i18n.messages`，保留 `load(namespace, locale)` 扁平词条 map、`t(namespace, key, locale)`、`clearCache()` 和 namespace/locale 隔离的有期限内存缓存。内部类型/构建包不得成为失败时的静默回退。官方升级不得要求改变业务能力名。现有公开接口、源文回退、响应校验和应用提示保持。
+
+词条运行 SDK SHALL 通过 Shell 解析全局内置 `mosaic.i18n`，保留 `load(namespace, locale)` 扁平词条 map、`t(namespace, key, locale)`、`clearCache()` 和 namespace/locale 隔离的有期限内存缓存。内部类型/构建包不得成为失败时的静默回退。官方升级不得要求改变业务能力名。现有公开接口、源文回退、响应校验和应用提示保持。
 
 #### Scenario: 缓存
 - **WHEN** 同 namespace/locale 在缓存有效期内连续 load 两次
@@ -34,7 +35,7 @@
 - **THEN** 生效 MF 调用真实公开接口并显示新词条，不返回原型夹具或旧已完成响应
 
 #### Scenario: 替换词条实现
-- **WHEN** 可信平台发行升级 `i18n.messages`，消费者按刷新或重启规则启动
+- **WHEN** 可信平台发行升级 `mosaic.i18n`，消费者按刷新或重启规则启动
 - **THEN** 原 `load(namespace, locale)` 调用执行新版本；缺失导出或加载错误如实返回
 
 ### Requirement: SDK 缓存与 C 端示例
@@ -106,7 +107,7 @@ Setup SHALL store English and Simplified Chinese public navigation and content U
 
 ### Requirement: 可配置文案可读取指定语言的词条
 
-`i18n.messages` 的 Browser 和 Node 能力 SHALL 支持以命名空间批量读取指定语言的公开译文，并为命中的键返回实际译文语言。指定语言读取 SHALL 将缺失或空白译文视为缺失。缓存 SHALL 按站点来源、命名空间、语言和读取模式隔离，公开读取和显式刷新仍适用限频。
+`mosaic.i18n` 的 Browser 和 Node 能力 SHALL 支持以命名空间批量读取指定语言的公开译文，并为命中的键返回实际译文语言。指定语言读取 SHALL 将缺失或空白译文视为缺失。缓存 SHALL 按站点来源、命名空间、语言和读取模式隔离，公开读取和显式刷新仍适用限频。
 
 #### Scenario: 读取由消费方选择默认语言的词条
 

@@ -4,6 +4,7 @@ import type { Request, Response } from "express";
 import { join } from "node:path";
 import { readFile } from "node:fs/promises";
 import { MOSAIC_PAGE_MOUNT_HEADER, parseMosaicPageMount } from "@mosaic-base/common/dist/utils/mosaic-link";
+import { findBestRouteMatch, type RouteEntryLike } from "@mosaic-base/common/dist/utils/route-pattern";
 import { joinPortalPath } from "@mosaic-base/common/dist/utils/portal-origin";
 import { readSelectedBrowserRegistry, readRequestLocale } from "@mosaic-base/shell/bootstrap";
 import type { CommerceAccess } from "./business/commerce/commerce.access";
@@ -35,6 +36,19 @@ export function mountBuyerStorefront(app: NestExpressApplication, access: Commer
                 eligible.find(shop => shop.appKey === req.query.app);
             if (!selected) return res.sendStatus(404);
             const siteLogin = Boolean(site?.resourceKey || site?.resourceKeys?.length);
+            const publicOnly = Boolean(req.get("x-mosaic-portal-origin")) && !siteLogin;
+            let primaryShopUrl: string | null = null;
+            const page = parseMosaicPageMount(req.get(MOSAIC_PAGE_MOUNT_HEADER));
+            if (publicOnly && page?.kind === "mount") {
+                // An old primary path may now belong to a different app. Confirm current ownership before offering it.
+                const entries = await fetch(apiBaseUrl + "/public/zone-routes", {
+                    signal: AbortSignal.timeout(2000), redirect: "error",
+                }).then(async response => response.ok ? (await response.json()).data as RouteEntryLike[] : [])
+                    .catch(() => []);
+                if (Array.isArray(entries) && findBestRouteMatch(app.shopPath, entries)?.key === page.zoneKey &&
+                    findBestRouteMatch(app.shopPath + "/orders", entries)?.key === page.zoneKey)
+                    primaryShopUrl = new URL(app.shopPath, selected.publicOrigin).href;
+            }
             return res.set("Cache-Control", "no-store").json({
                 shops: eligible.map(({ appKey }) => ({ appKey })),
                 appKey: selected.appKey, realmKey: selected.realmKey, applicationKey: selected.applicationKey,
@@ -43,9 +57,7 @@ export function mountBuyerStorefront(app: NestExpressApplication, access: Commer
                     origin: req.get("x-mosaic-portal-origin"), prefix: shopMount(req, app.shopPath),
                     original: req.get("x-mosaic-portal-zone-prefix") || app.shopPath,
                 } : { primaryRoot: app.shopPath },
-                publicOnly: Boolean(req.get("x-mosaic-portal-origin")) && !siteLogin,
-                siteLogin,
-                primaryShopUrl: new URL(app.shopPath, selected.publicOrigin).href,
+                publicOnly, siteLogin, primaryShopUrl,
             });
         } catch (error) { next(error); }
     });
@@ -81,7 +93,8 @@ export function mountBuyerStorefront(app: NestExpressApplication, access: Commer
     router.get("/storefront/orders/:orderNo", index);
     const checkout = async (req: Request, res: Response, next: (error: unknown) => void) => {
         try {
-            const mount = "/" + res.locals.commerceShopScope;
+            const page = parseMosaicPageMount(req.get(MOSAIC_PAGE_MOUNT_HEADER));
+            const mount = page?.kind === "mount" ? page.prefix : "/" + res.locals.commerceShopScope;
             if (!/^\/[a-z][a-z0-9-]{0,49}$/.test(mount) ||
                 (req.params.sessionId && !/^[a-f0-9-]{36}$/i.test(req.params.sessionId))) return res.sendStatus(404);
             const login = await access.checkoutLogin(mount, req.params.sessionId);

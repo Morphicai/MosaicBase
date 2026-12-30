@@ -309,6 +309,13 @@ describe("application operations on isolated migrated SQLite", () => {
             ),
         );
 
+        const child = await registry.upsert("ops-child", { ...entry, name: "Declared child" }, "fixture", { expectedRevision: 0 });
+        await connection.getRepository(ServiceRegistryEntity).update(child.id, { declarationOwnerId: created.id });
+        await registry.upsert("ops-dependent", {
+            ...entry, name: "Dependent", parentKey: "ops-child",
+            gatewayTargets: { internal: { serviceKey: "ops-child" } },
+        }, "fixture", { expectedRevision: 0 });
+
         const impact = await operations.serviceImpact("ops-target");
         expect(impact.service).toMatchObject({
             key: "ops-target",
@@ -319,9 +326,13 @@ describe("application operations on isolated migrated SQLite", () => {
         expect(impact.referencedBy.applications).toEqual([
             { appId: "ops-target", name: "Target", enabled: true, relation: "owner" },
         ]);
-        expect(impact.referencedBy.gatewayReferences).toEqual([
+        expect(impact.ownedEntries).toEqual(["ops-child"]);
+        expect(impact.referencedBy.gatewayReferences).toEqual(expect.arrayContaining([
             { key: "ops-owner", name: "Owner", planes: ["page"] },
-        ]);
+            { key: "ops-dependent", name: "Dependent", planes: ["internal"] },
+        ]));
+        expect(impact.referencedBy.gatewayReferences).toHaveLength(2);
+        expect(impact.referencedBy.directoryReferences).toEqual([{ key: "ops-dependent", parentKey: "ops-child" }]);
         expect(impact.checkedAt).toBeTruthy();
 
         // 预览基线之后的真实配置修改使确认按 409 拒绝,且不覆盖新编辑

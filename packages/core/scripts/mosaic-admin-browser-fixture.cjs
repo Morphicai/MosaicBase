@@ -280,6 +280,11 @@ async function start(port = 0) {
             } else if (message.action === "deploy-fixture-service-token") {
                 const { ServiceTokenService } = requireCore("system/auth/service-token.service");
                 data = { token: app.get(ServiceTokenService).issue("deploy-release-demo-prod") };
+            } else if (message.action === "commerce-path-acceptance") {
+                if (!siteMenuAcceptance || process.env.MOSAIC_ACCEPTANCE_COMMERCE_HANDOFF !== "true")
+                    throw Error("Commerce path handoff requires the isolated acceptance fixture");
+                const run = require("./commerce-path-acceptance.cjs");
+                data = await run(app, connection, requireCore, message);
             } else if (message.action === "service-identity") {
                 data = {
                     secret: requireCore("system/auth/service-token.service").deriveServiceSecret(

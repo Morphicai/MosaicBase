@@ -3,6 +3,7 @@ import { ServiceManifestService } from "./manifest/service-manifest.service";
 import { ServiceProbeService } from "./service-probe.service";
 import { ServiceRegistryService } from "./service-registry.service";
 import { forEachServiceBounded } from "./service-check";
+import { PortalDomainService } from "./portal-domain.service";
 
 const GATEWAY_PLANES = ["page", "publicApi", "admin", "internal"] as const;
 /** 一次诊断的总预算:到期后不再启动新服务的检查,在飞阶段由各自 3s 上限收尾 */
@@ -22,13 +23,14 @@ export class ApplicationOperationsService {
         private readonly registry: ServiceRegistryService,
         private readonly probe: ServiceProbeService,
         private readonly manifests: ServiceManifestService,
+        private readonly domains?: PortalDomainService,
     ) {}
 
     private async application(appId: string) {
         const entries = await this.registry.list();
         const app = entries.find(entry => entry.key === appId);
         if (!app) throw new NotFoundException(`应用不存在: ${appId}`);
-        const related = entries.filter(entry => entry.key === app.key ||
+        const related = entries.filter(entry => entry.key === app.key || app.id > 0 && entry.declarationOwnerId === app.id ||
             Object.values(entry.gatewayTargets ?? {}).some(target => target.serviceKey === app.key)).map(entry => entry.key).sort();
         return { app, related, entries };
     }
@@ -38,7 +40,10 @@ export class ApplicationOperationsService {
         const owner = app.key;
         const byKey = new Map(entries.map((entry) => [entry.key, entry]));
         const health = new Map(this.probe.getStatus().map((status) => [status.key, status]));
-        const manifestStatus = new Map((await this.manifests.listStatus()).map((status) => [status.key, status]));
+        const [manifestRows, directory] = await Promise.all([this.manifests.listStatus(), this.registry.portalDirectory()]);
+        const manifestStatus = new Map(manifestRows.map(status => [status.key, status]));
+        const mounts = await this.domains?.serviceMounts(new Set(related), directory) ?? [];
+        const primaryKeys = new Set(directory.entries.map(entry => entry.key));
 
         const services = [] as any[];
         for (const key of related) {
@@ -49,7 +54,8 @@ export class ApplicationOperationsService {
                 services.push({ key, relation, configuration: "missing" });
                 continue;
             }
-            const probeStatus = row.enabled === false || row.pageTargetServiceKey ? undefined : health.get(key);
+            const probe = health.get(key);
+            const probeStatus = row.enabled === false || row.pageTargetServiceKey || probe?.baseUrl !== row.baseUrl ? undefined : probe;
             const manifest = manifestStatus.get(key);
             const gateway = row.scope
                 ? await Promise.all(
@@ -63,6 +69,14 @@ export class ApplicationOperationsService {
                       }),
                   )
                 : [];
+            const hasAdmin = row.entryType === "embed" && row.enabled !== false && row.embedUrl &&
+                (!row.scope || gateway.some(route => route.plane === "admin" && route.routed));
+            const savedEsmApp = Boolean(row.adminEsmApp);
+            let adminMode: "esmapp" | "iframe" | null = hasAdmin ? "iframe" : null;
+            if (hasAdmin && savedEsmApp && row.scope) {
+                const [raw, target] = await Promise.all([this.registry.getRawByKey(key), this.registry.resolveGatewayTarget(row.scope, "admin")]);
+                if (raw && target && await this.registry.approvedAdminEsmApp(raw, target)) adminMode = "esmapp";
+            }
             services.push({
                 key,
                 relation,
@@ -73,6 +87,14 @@ export class ApplicationOperationsService {
                 serviceId: row.id,
                 entryType: row.entryType,
                 pathPattern: row.pathPattern ?? null,
+                primaryRoute: primaryKeys.has(key) && Boolean(directory.zones.get(key)),
+                pageEnabled: row.entryType === "zone" ? row.enabled !== false : undefined,
+                pageEntryName: row.pageEntryName,
+                portalAsset: row.portalAsset,
+                portalVisibility: row.portalVisibility,
+                adminMode,
+                savedEsmApp,
+                permCodes: row.permCodes ?? [],
                 pageTargetServiceKey: row.pageTargetServiceKey,
                 scope: row.scope ?? null,
                 health: row.enabled === false
@@ -114,6 +136,8 @@ export class ApplicationOperationsService {
             name: app.name,
             enabled: app.enabled,
             rowRevision: app.configurationRevision,
+            serviceId: app.id,
+            mounts,
             ownerServiceKey: owner,
             entryServiceKeys: related,
             checkedAt: new Date().toISOString(),
@@ -243,10 +267,14 @@ export class ApplicationOperationsService {
         const applications = entries.filter(entry => entry.key === key || owners.has(entry.key)).map(entry => ({
             appId: entry.key, name: entry.name, enabled: entry.enabled, relation: entry.key === key ? "owner" : "entry",
         }));
-        const gatewayReferences = entries.filter(entry => entry.key !== key)
+        const owned = entries.filter(entry => row.id > 0 && entry.declarationOwnerId === row.id);
+        const affected = new Set([key, ...owned.map(entry => entry.key)]);
+        const directoryReferences = entries.filter(entry => !affected.has(entry.key) && entry.parentKey && affected.has(entry.parentKey))
+            .map(entry => ({ key: entry.key, parentKey: entry.parentKey! }));
+        const gatewayReferences = entries.filter(entry => !affected.has(entry.key))
             .map(entry => {
                 const planes = Object.entries(entry.gatewayTargets ?? {})
-                    .filter(([, target]) => target?.serviceKey === key).map(([plane]) => plane).sort();
+                    .filter(([, target]) => target && affected.has(target.serviceKey)).map(([plane]) => plane).sort();
                 return planes.length ? { key: entry.key, name: entry.name, planes } : null;
             }).filter(Boolean);
         return {
@@ -258,7 +286,9 @@ export class ApplicationOperationsService {
                 configurationRevision: row.configurationRevision,
                 builtin: row.builtin,
             },
-            referencedBy: { applications, gatewayReferences },
+            referencedBy: { applications, gatewayReferences, directoryReferences },
+            ownedEntries: owned.map(entry => entry.key),
+            mounts: await this.domains?.serviceMounts(affected) ?? [],
             checkedAt: new Date().toISOString(),
         };
     }

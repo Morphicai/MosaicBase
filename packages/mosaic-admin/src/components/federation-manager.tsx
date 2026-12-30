@@ -145,7 +145,7 @@ export function FederationManager({ permissions, locale, ownerId, snapshot, onCh
                             return <div key={release.version} className="mt-3 space-y-2 border-t pt-3">
                                 <div className="flex flex-wrap items-center gap-2">
                                     <span className="break-all font-mono text-xs" title={release.version}>{shortVersion(release.version)}</span>
-                                    <Badge variant={release.status === "active" ? "secondary" : "outline"}>{release.status === "active" ? t.active : t.verified}</Badge>
+                                    <Badge variant={release.status === "active" ? "secondary" : "outline"}>{release.status === "active" ? t.active : release.published ? messages.applicationRuntimeUi.published : t.verified}</Badge>
                                     {!!release.conflicts.length && <span className="text-sm text-destructive">
                                         {t.conflictingIds}{release.conflicts.join(", ")}
                                     </span>}

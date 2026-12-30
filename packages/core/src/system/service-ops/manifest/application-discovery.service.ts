@@ -20,7 +20,7 @@ import { ServiceEntry, ServiceRegistryService } from "../service-registry.servic
 import { forEachServiceBounded, serviceCheck } from "../service-check";
 import { assertServiceBaseline, ServiceConfigurationBaseline } from "../service-configuration";
 import { GRANT_CODES } from "../service-trust.constants";
-import { assertOriginAvailableForDeclaration, findDeclarationAtOrigin, rootOrigin, serviceRegistrationTransaction } from "../service-registration";
+import { assertOriginAvailableForDeclaration, findDeclarationAtOrigin, isCommerceInstancePage, rootOrigin, serviceRegistrationTransaction } from "../service-registration";
 import { ApplicationCandidate, ApplicationDeclarationEntity } from "./application-declaration.entity";
 import { blogEntryKey, legacyBlogEntries } from "./bundled-blog";
 import { previewMf } from "./application-mf-preview";
@@ -55,6 +55,19 @@ function declarationEntryKey(serviceId: number, identity: string) {
 
 function pageKey(service: ServiceRegistryEntity, identity: string) {
     return blogEntryKey(service, identity) ?? declarationEntryKey(service.id, identity);
+}
+
+function sameCommerceRuntime(service: ServiceRegistryEntity, entry: ServiceEntry, grants: string[]) {
+    const previous = service.gatewayTargets ?? {};
+    const next = entry.gatewayTargets ?? {};
+    const orderedSet = (values: string[]) => JSON.stringify([...new Set(values)].sort());
+    const basePath = (value?: string) => (value ?? "").replace(/\/+$/, "");
+    return service.entryType === entry.entryType && service.scope === entry.scope &&
+        Object.keys(previous).length === Object.keys(next).length &&
+        Object.entries(next).every(([plane, target]) => previous[plane]?.serviceKey === target.serviceKey &&
+            basePath(previous[plane]?.basePath) === basePath(target.basePath)) &&
+        orderedSet(service.permCodes?.length ? service.permCodes : service.permCode ? [service.permCode] : []) ===
+            orderedSet(entry.permCodes ?? []) && orderedSet(service.grants ?? []) === orderedSet(grants);
 }
 
 function discoveryError(cause: unknown): string {
@@ -123,14 +136,20 @@ export class ApplicationDiscoveryService {
                 select: ["serviceId", "candidate", "activeDeclaration", "error"] });
             if (managed.some(source => source.activeDeclaration?.appKey === key ||
                 (!source.error && source.candidate?.declaration.appKey === key))) throw new ConflictException("APPLICATION_KEY_IN_USE");
-            const adopting = existing && key === "zone-content" && declaration.appKey === key && existing.trustLevel === "first-party" &&
-                existing.entryType === "none" && existing.enabled && rootOrigin(existing.baseUrl) === origin;
-            if (existing && !adopting) throw new ConflictException("APPLICATION_MANUAL_ENTRY_EXISTS");
+            const trustedExisting = existing?.trustLevel === "first-party" && existing.enabled && rootOrigin(existing.baseUrl) === origin;
+            const bundledCommerce = key === "order-service" && trustedExisting &&
+                ["none", "embed"].includes(existing.entryType) && existing.scope === "commerce";
+            const adopting = bundledCommerce || (trustedExisting && key === "zone-content" && existing.entryType === "none");
+            if ((existing && !adopting) || (key === "order-service" && !bundledCommerce))
+                throw new ConflictException("APPLICATION_MANUAL_ENTRY_EXISTS");
             const entry = existing ?? await this.registry.upsert(key, {
                 name: declaration.name, baseUrl: origin, enabled: true, entryType: "none", trustLevel: "third-party", grants: [],
             }, actor, { expectedRevision: 0 }, manager);
             const legacy = existing ? await legacyBlogEntries(manager, existing, origin, declaration) : new Map();
-            await this.configure(manager, entry.id, origin, undefined, [...legacy.values()].map(row => row.id));
+            const instanceIds = bundledCommerce ? (await manager.getRepository(ServiceRegistryEntity).find())
+                .filter(row => rootOrigin(row.baseUrl) === origin && row.trustLevel === "first-party" &&
+                    !row.grants?.length && isCommerceInstancePage(row)).map(row => row.id) : [];
+            await this.configure(manager, entry.id, origin, undefined, [...legacy.values()].map(row => row.id).concat(instanceIds));
             await sources.update({ serviceId: entry.id }, { checkedAt, candidate: {
                 declaration, integrationFingerprint: fingerprints.integration, discoveryFingerprint: fingerprints.discovery,
                 serviceRevision: entry.configurationRevision, sourceRevision: 1, deploymentAttempt: null, mfPreview,
@@ -214,11 +233,11 @@ export class ApplicationDiscoveryService {
             : source.error === UNVERIFIED || (evidence?.requiresVerification && !evidence.verified) ? "unverified"
             : source.error ? "failed"
             : !candidate ? "waiting"
-            : esmAppReleaseChanged || candidate.integrationFingerprint !== source.activeFingerprint || service.baseUrl !== source.origin ? "pending"
+            : esmAppReleaseChanged || candidate.integrationFingerprint !== source.activeFingerprint || rootOrigin(service.baseUrl) !== source.origin ? "pending"
             : "active";
         return {
             key, serviceId: service.id, serviceRevision: service.configurationRevision, origin: source.origin,
-            sourceRevision: source.revision, deploymentAttempt: source.deploymentAttempt, checkedAt: source.checkedAt,
+            sourceRevision: source.revision, deploymentAttempt: source.deploymentAttempt, activeDeploymentAttempt: source.activeDeploymentAttempt, checkedAt: source.checkedAt,
             state, error: source.error, candidate, activeFingerprint: source.activeFingerprint,
             activeDeclaration: source.activeDeclaration,
             activePageEntries: source.activeDeclaration?.entries.flatMap(entry => {
@@ -344,6 +363,15 @@ export class ApplicationDiscoveryService {
             if (runtime.requiresVerification && !runtime.verified)
                 throw new ConflictException(policy?.authorize ? "DEPLOYMENT_APPROVAL_RUNTIME_UNVERIFIED" : "APPLICATION_CANDIDATE_CHANGED");
             const app = candidate.declaration;
+            // Keep the bundled Commerce identity and existing Admin entry key during in-place approval.
+            const bundledCommerce = service.key === "order-service" && service.trustLevel === "first-party" &&
+                source.deploymentAttempt === null && app.appKey === key;
+            if (bundledCommerce && (rootOrigin(service.baseUrl) !== source.origin || app.entries.length !== 3 ||
+                app.entries.some(entry => !("scope" in entry) || entry.scope !== "commerce" ||
+                    (entry.type === "admin" ? !entry.esmApp || entry.embedPath !== "/admin"
+                        : entry.type === "publicApi" ? entry.basePath !== "/public"
+                        : entry.type !== "internalApi" || entry.basePath !== "/"))))
+                throw new BadRequestException("APPLICATION_COMMERCE_DECLARATION_INVALID");
             if (modes?.some(id => !app.entries.some(entry => entry.id === id && entry.type === "admin" && entry.esmApp)))
                 throw new BadRequestException("APPLICATION_ESMAPP_ENTRIES_INVALID");
             const pages = approval.pageEntries;
@@ -381,6 +409,11 @@ export class ApplicationDiscoveryService {
             if (!Array.isArray(approval.grants) || approval.grants.some(code => !requested.has(code)))
                 throw new BadRequestException("APPLICATION_GRANT_NOT_REQUESTED");
             const grants = [...new Set(approval.grants)].sort();
+            const permissionSummary = Object.fromEntries(Object.entries(app.permissions ?? {}).map(([resource, entry]) => [
+                resource, Array.isArray(entry)
+                    ? { actions: Object.fromEntries(entry.map(action => [action, { source: "explicit" }])) }
+                    : entry,
+            ]));
             const projected = new Map<string, ServiceEntry>();
             const pageApprovals = new Map<string, { name: string; internalRoot?: string } | { asset: true; internalRoot?: string }>();
             const base = { name: app.name, baseUrl: source.origin, enabled: true, trustLevel: service.trustLevel, grants: [] };
@@ -436,17 +469,22 @@ export class ApplicationDiscoveryService {
                     continue;
                 }
                 const scope = entry.scope ?? key;
-                const partition = entryKey(`scope:${scope}`);
+                const partition = bundledCommerce ? key : entryKey(`scope:${scope}`);
                 const current = projected.get(partition) ?? { ...base, scope, entryType: "none", gatewayTargets: {} };
                 const plane = entry.type === "internalApi" ? "internal" : entry.type;
                 if (Object.hasOwn(current.gatewayTargets!, plane))
                     throw new BadRequestException(`APPLICATION_DUPLICATE_PLANE: ${entry.id}`);
                 if (entry.type === "admin") {
                     const prefix = `${key}:`;
-                    const localPermission = entry.permission.startsWith(prefix) ? entry.permission.slice(prefix.length) : entry.permission;
-                    const [resource, action, extra] = localPermission.split(":");
-                    if (extra || !app.permissions?.[resource]?.includes(action))
-                        throw new BadRequestException(`APPLICATION_ADMIN_PERMISSION_NOT_DECLARED: ${entry.id}`);
+                    const permissions = [entry.permission, ...(entry.permCodes ?? [])].map(code => {
+                        const local = code.startsWith(prefix) ? code.slice(prefix.length) : code;
+                        const [resource, action, extra] = local.split(":");
+                        if (extra || !Object.hasOwn(permissionSummary, resource) ||
+                            !Object.hasOwn(permissionSummary[resource].actions, action))
+                            throw new BadRequestException(`APPLICATION_ADMIN_PERMISSION_NOT_DECLARED: ${entry.id}`);
+                        return prefix + local;
+                    });
+                    const [permCode] = permissions;
                     const previous = owned.get(partition);
                     const previousTarget = previous?.gatewayTargets?.admin;
                     const keepApproval = previous?.adminEsmApp?.codeTrust === "first-party" && previous.adminEsmApp.appId === app.appKey
@@ -454,7 +492,7 @@ export class ApplicationDiscoveryService {
                         && previous.baseUrl === source.origin
                         && previousTarget?.serviceKey === key && previousTarget.basePath === entry.embedPath;
                     const esmApp = entry.esmApp && (modes ? modes.includes(entry.id) : keepApproval);
-                    Object.assign(current, { entryType: "embed", permCode: prefix + localPermission,
+                    Object.assign(current, { entryType: "embed", permCode, permCodes: [...new Set(permissions)],
                         menuTitle: entry.menuTitle ?? app.name, menuIcon: entry.menuIcon ?? null,
                         adminEsmApp: esmApp && source.deploymentAttempt ? { appId: app.appKey, deploymentId: source.deploymentAttempt, codeTrust: "first-party" } : null });
                 }
@@ -477,7 +515,12 @@ export class ApplicationDiscoveryService {
             } else {
                 await services.update({ declarationOwnerId: service.id }, { scope: null, pathPattern: null });
             }
+            const commerceEntry = bundledCommerce ? projected.get(key) : undefined;
+            if (bundledCommerce && (!commerceEntry || commerceEntry.entryType !== "embed" ||
+                !commerceEntry.gatewayTargets?.publicApi || !commerceEntry.gatewayTargets?.internal))
+                throw new BadRequestException("APPLICATION_COMMERCE_DECLARATION_INVALID");
             for (const [rowKey, entry] of projected) {
+                if (bundledCommerce && rowKey === key) continue;
                 const previous = owned.get(rowKey);
                 const result = await this.registry.upsert(rowKey, entry, actor, previous
                     ? { expectedRevision: previous.configurationRevision, expectedServiceId: previous.id }
@@ -487,14 +530,24 @@ export class ApplicationDiscoveryService {
             for (const row of previouslyOwned) {
                 if (!projected.has(row.key)) await services.delete({ id: row.id, declarationOwnerId: service.id });
             }
-            const permissionSummary = Object.fromEntries(Object.entries(app.permissions ?? {}).map(([resource, actions]) => [
-                resource, { actions: Object.fromEntries(actions.map(action => [action, { source: "explicit" }])) },
-            ]));
-            const applied = await services.update({ id: service.id, configurationRevision: service.configurationRevision }, {
-                name: app.name, baseUrl: source.origin, healthPath: app.healthPath ?? null, grants,
+            const equivalentCommerce = commerceEntry !== undefined && sameCommerceRuntime(service, commerceEntry, grants);
+            const protectedDomains = commerceEntry && !equivalentCommerce && this.domains
+                ? await this.domains.activeSiteIdentityConfigurations(manager) : [];
+            const projectedOwner = commerceEntry && !equivalentCommerce ? await this.registry.upsert(key, {
+                ...commerceEntry, healthPath: app.healthPath ?? null, metricsPath: service.metricsPath,
+                toolsPath: service.toolsPath, grants, parentKey: service.parentKey, menuTitleReference: service.menuTitleReference,
+            }, actor, { expectedRevision: service.configurationRevision, expectedServiceId: service.id }, manager) : service;
+            if (protectedDomains.length)
+                await this.domains?.assertSiteIdentityContinuity(protectedDomains, manager);
+            // Equivalent in-place discovery changes metadata only. The live revision is also bound to
+            // approved site identities and Commerce return destinations, including in-flight sessions.
+            const serviceRevision = commerceEntry ? projectedOwner.configurationRevision : service.configurationRevision + 1;
+            const applied = await services.update({ id: service.id, configurationRevision: projectedOwner.configurationRevision }, {
+                name: app.name, baseUrl: equivalentCommerce ? service.baseUrl : source.origin,
+                healthPath: app.healthPath ?? null, grants,
                 manifest: { permissions: permissionSummary, ...(app.install ? { install: app.install } : {}) },
                 manifestFingerprint: candidate.integrationFingerprint, manifestFetchedAt: source.checkedAt,
-                configurationRevision: service.configurationRevision + 1,
+                configurationRevision: serviceRevision,
             });
             if (applied.affected !== 1) throw new ConflictException("APPLICATION_CANDIDATE_CHANGED");
             if (mounted.size) await this.domains?.rebindEntryMounts(mounted, actor, manager);
@@ -502,7 +555,7 @@ export class ApplicationDiscoveryService {
                 activeFingerprint: candidate.integrationFingerprint,
                 activeDeploymentAttempt: candidate.deploymentAttempt,
                 activeDeclaration,
-                candidate: { ...candidate, serviceRevision: service.configurationRevision + 1 },
+                candidate: { ...candidate, serviceRevision },
             });
             if (activated.affected !== 1) throw new ConflictException("APPLICATION_CANDIDATE_CHANGED");
             const previousModes = previouslyOwned.filter(row => row.adminEsmApp).map(row => row.key).sort();
@@ -582,8 +635,10 @@ export class ApplicationDiscoveryService {
                 enabled, configurationRevision: service.configurationRevision + 1,
             });
             if (result.affected !== 1) throw new ConflictException("SERVICE_CONFIGURATION_CONFLICT");
+            // Page rows keep their own saved switch. The directory checks the owner for effective page routing.
             await services.createQueryBuilder().update().set({ enabled, configurationRevision: () => "configuration_revision + 1" })
-                .where("declaration_owner_id = :id", { id: service.id }).execute();
+                .where("declaration_owner_id = :id AND (entry_type != :zone OR portal_asset = :asset)",
+                    { id: service.id, zone: "zone", asset: true }).execute();
             return service.id;
         });
         if (enabled) await this.observe(id);
@@ -672,6 +727,8 @@ export class ApplicationDiscoveryService {
             if (!source) throw new NotFoundException("APPLICATION_DISCOVERY_NOT_REGISTERED");
             if (source.deploymentAttempt !== null) throw new ConflictException("APPLICATION_SOURCE_MANAGED_BY_DEPLOYMENT");
             if (source.origin === origin) return service.id;
+            if (service.key === "order-service" && service.trustLevel === "first-party")
+                throw new ConflictException("APPLICATION_SOURCE_MANAGED_BY_DEPLOYMENT");
             // Bind all future approvals to the new source, but keep the old live origin until approval.
             const result = await services.update({ id: service.id, configurationRevision: service.configurationRevision }, {
                 configurationRevision: service.configurationRevision + 1,

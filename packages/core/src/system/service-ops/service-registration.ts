@@ -1,6 +1,7 @@
 import { ConflictException } from "@nestjs/common";
 import { EntityManager } from "typeorm";
 import { serializeSqliteTransaction } from "../../shared/database/transaction";
+import { COMMERCE_CHECKOUT_RESERVATION_PREFIX, COMMERCE_SHOP_RESERVATION_PREFIX } from "@mosaic-base/common/dist/utils/commerce-reservation";
 import { ServiceRegistryEntity } from "./service-registry.entity";
 import { ApplicationDeclarationEntity } from "./manifest/application-declaration.entity";
 
@@ -38,6 +39,26 @@ export async function assertOriginAvailableForDeclaration(manager: EntityManager
     if (registered.some(row => row.id !== serviceId && !adoptedIds.includes(row.id) && row.declarationOwnerId == null &&
         row.manifestVersion !== 2 && rootOrigin(row.baseUrl) === origin))
         throw new ConflictException("APPLICATION_MANUAL_ENTRY_EXISTS");
+}
+
+export function isCommerceInstancePage(row: { entryType?: string | null; gatewayTargets?: ServiceRegistryEntity["gatewayTargets"] }) {
+    const page = row.gatewayTargets?.page;
+    return row.entryType === "zone" && Object.keys(row.gatewayTargets ?? {}).length === 1 &&
+        page?.serviceKey === "order-service" && (page.basePath === "/storefront" || page.basePath === "/checkout");
+}
+
+export function isCommerceInstanceWrite(key: string, current: ServiceRegistryEntity | null, entry:
+    Parameters<typeof isCommerceInstancePage>[0] & { enabled?: boolean; trustLevel?: string; grants?: string[];
+        baseUrl?: string; scope?: string; pathPattern?: string }) {
+    if (!isCommerceInstancePage(entry) || entry.trustLevel !== "first-party" || entry.grants?.length !== 0)
+        return false;
+    if (current) return isCommerceInstancePage(current) && current.trustLevel === "first-party" &&
+        !current.grants?.length && rootOrigin(current.baseUrl) === rootOrigin(entry.baseUrl) &&
+        current.gatewayTargets?.page?.basePath === entry.gatewayTargets?.page?.basePath &&
+        current.pathPattern === entry.pathPattern && (current.scope || null) === (entry.scope || null);
+    const prefix = entry.gatewayTargets?.page?.basePath === "/checkout"
+        ? COMMERCE_CHECKOUT_RESERVATION_PREFIX : COMMERCE_SHOP_RESERVATION_PREFIX;
+    return key.startsWith(prefix) && entry.scope === key && entry.enabled === false;
 }
 
 /** Serialize origin checks across entry points. Retry only transient database contention. */
