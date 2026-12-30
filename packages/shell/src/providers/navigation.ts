@@ -2,7 +2,7 @@ import type { FactoryContext, NavigationContext, NavigationHostV2 } from '../con
 import { createNavigation, createNavigationV2 } from '../navigation';
 
 export function createSdk({ http, options, target, signal, contractMajor = 1 }: FactoryContext) {
-  if (!http) throw new Error('Navigation requires platform.http');
+  if (!http) throw new Error('Navigation requires the Shell HTTP capability');
   const assign = target === 'browser' ? (href: string) => {
     signal.throwIfAborted();
     location.assign(href);

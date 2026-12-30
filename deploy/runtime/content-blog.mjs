@@ -3,6 +3,7 @@ import { pathToFileURL } from 'node:url';
 import { readFileSync } from 'node:fs';
 import { setTimeout as delay } from 'node:timers/promises';
 import { parseRoutePattern, compareRouteSpecificity, matchRoutePattern } from '@mosaic-base/common';
+import { OFFICIAL_MF_GENERATIONS, officialMfIdForGeneration, officialMfProducer } from '@mosaic-base/common/dist/utils/official-mf-catalog.js';
 import { contentServiceKey as owner, contentAssets as assets, contentBlog as blog, contentPage } from './content-blog-routes.mjs';
 const sections = [
   ['zone-content-news', '/news/*', '/news', 'News'],
@@ -115,8 +116,16 @@ export async function configureContentBlog({ origin, token, category, sectionCat
       if (configured.code !== code) throw new Error('Unknown content category: ' + code);
     }
   }
-  const registry = await api('public/mf/registry');
-  if (!['platform.shell', 'platform.locale', 'content.articles'].every(capability => registry.capabilities?.[capability]?.entry))
+  const registry = await api('public/mf/registry?format=3');
+  if (registry?.target !== 'browser' || !OFFICIAL_MF_GENERATIONS.includes(registry?.generation))
+    throw new Error('Content requires a supported official Browser MF projection.');
+  const generation = registry.generation;
+  const [shell, locale, articles] = ['mosaic.shell', 'mosaic.locale', 'mosaic.content.articles']
+    .map(id => registry.capabilities?.[officialMfIdForGeneration(generation, id)]);
+  const shellProducer = officialMfProducer(generation, 'shell');
+  const contentProducer = officialMfProducer(generation, 'content');
+  if (!shell?.entry || shell.producer !== shellProducer || !locale?.entry || locale.producer !== shellProducer ||
+      !articles?.entry || articles.producer !== contentProducer)
     throw new Error('Content requires the official Shell, locale and article capabilities.');
 
   for (let attempt = 0; ; attempt++) {
@@ -128,7 +137,7 @@ export async function configureContentBlog({ origin, token, category, sectionCat
   const assetRow = initial.find(row => row.key === assets[0]);
   if (assetRow?.enabled === false) throw new Error('The Content asset registration is disabled.');
   if (!assetRow) await api('system/services', 'POST', pageFor(assets));
-  const manifests = [...new Set(['platform.shell', 'content.articles'].map(key => registry.capabilities[key].entry))];
+  const manifests = [...new Set([shell.entry, articles.entry])];
   for (let attempt = 0; ; attempt++) {
     const verified = await Promise.all(manifests.map(async path => {
       try {

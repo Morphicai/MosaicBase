@@ -35,7 +35,7 @@ export function DynamicText({
     async function fetchText() {
       try {
         setIsLoading(true);
-        const value = await (await getSdk('content.dynamic')).getText(contentKey, defaultValue);
+        const value = await (await getSdk('mosaic.content.dynamic')).getText(contentKey, defaultValue);
         
         if (isMounted) {
           setText(value);

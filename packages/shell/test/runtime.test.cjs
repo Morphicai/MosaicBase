@@ -72,3 +72,54 @@ test('storage is explicit and reports unavailable adapters instead of false succ
   const service = storage.createSdk({ appId: 'node' });
   assert.throws(() => service.scope('x').get('y'), /No storage adapter/);
 });
+
+test('Mosaic generation initializes native infrastructure only and preserves stored user state on rollback', async () => {
+  const { getOfficialSdk } = require('../dist/bootstrap');
+  const area = memory(), requests = [], loads = [];
+  const parts = { http, storage, auth: { createSdk: ({ http, storage, options }) => ({ http, storage, options }) },
+    navigation: { createSdk: ({ http }) => http },
+    optional: { createSdk: () => assert.fail('Unused providers must remain lazy') } };
+  async function start(generation, prefix) {
+    const names = generation === 'mosaic'
+      ? ['mosaic.http', 'mosaic.storage', 'mosaic.auth', 'mosaic.navigation', 'mosaic.commerce.buyer']
+      : ['platform.http', 'platform.storage', 'auth.client', 'platform.navigation', 'commerce.buyer'];
+    const options = setup(parts, Object.fromEntries(names.map((name, i) => [name, Object.keys(parts)[i]])));
+    options.bootstrap.generation = generation;
+    options.host = {
+      apiBaseUrl: 'https://core.example/api',
+      fetch: async (url, init) => {
+        requests.push([String(url), init.headers.Cookie]);
+        return Response.json({ code: 200 });
+      },
+      storageArea: area, subject: { realmKey: 'realm', userId: 'buyer' },
+      httpPolicies: { [names[2]]: { headers: { Cookie: 'test-cookie' } }, [names[3]]: { headers: { Cookie: 'unexpected' } } },
+      capabilityOptions: { [names[2]]: { realmKey: prefix } },
+    };
+    const shell = await createShell({ ...options, loadModule: definition => {
+      loads.push([generation, definition.key]); return options.loadModule(definition);
+    } });
+    return { shell, bootstrap: options.bootstrap };
+  }
+  const modern = await start('mosaic', 'mosaic');
+  assert.deepEqual(loads, [['mosaic', 'http'], ['mosaic', 'storage']]);
+  await assert.rejects(modern.shell.getSdk('auth.client'), /missing/);
+  const modernAuth = await getOfficialSdk(modern.shell, modern.bootstrap, 'mosaic.auth');
+  assert.deepEqual(modernAuth.options, { realmKey: 'mosaic' });
+  modernAuth.storage.forUser().set('draft', 'survives rollback');
+  await modernAuth.http.get('/auth');
+  await (await getOfficialSdk(modern.shell, modern.bootstrap, 'mosaic.navigation')).get('/site-links');
+  assert.deepEqual(requests, [
+    ['https://core.example/api/auth','test-cookie'],
+    ['https://core.example/api/site-links',undefined],
+  ]);
+  await modern.shell.dispose();
+
+  const legacy = await start('legacy', 'legacy');
+  const legacyAuth = await getOfficialSdk(legacy.shell, legacy.bootstrap, 'mosaic.auth');
+  assert.deepEqual(legacyAuth.options, { realmKey: 'legacy' });
+  assert.equal(legacyAuth.storage.forUser().get('draft'), 'survives rollback');
+  await legacy.shell.dispose({ forgetUser: true });
+  const resumed = await start('mosaic', 'mosaic');
+  assert.equal((await getOfficialSdk(resumed.shell, resumed.bootstrap, 'mosaic.auth')).storage.forUser().get('draft'), null);
+  await resumed.shell.dispose();
+});

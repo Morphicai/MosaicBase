@@ -35,7 +35,7 @@ export function DynamicHTML({
     async function fetchHTML() {
       try {
         setIsLoading(true);
-        const value = await (await getSdk('content.dynamic')).getHTML(contentKey, defaultValue);
+        const value = await (await getSdk('mosaic.content.dynamic')).getHTML(contentKey, defaultValue);
         
         if (isMounted) {
           // 简单的 HTML 清理（生产环境应使用 DOMPurify）

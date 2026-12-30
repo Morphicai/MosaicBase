@@ -69,7 +69,7 @@ export default function SiteLayout({
     setFailed(undefined);
     setSavingPreference(true);
     try {
-      if (next !== locale) await (await getSdk('platform.locale')).setLocale(next);
+      if (next !== locale) await (await getSdk('mosaic.locale')).setLocale(next);
       if (refreshContent) await refreshContent(next);
       else if (next === locale && next !== preference.locale) startRefresh(() => router.refresh());
     } catch {

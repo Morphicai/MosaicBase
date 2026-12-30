@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { headers } from "next/headers";
+import { officialModule } from "@mosaic-base/shell/bootstrap";
 import { initializeSiteHost } from '@mosaic-base/site-kit/server';
 import type { AuthState } from "@mosaic-base/auth-sdk";
 import "./globals.css";
@@ -43,7 +44,7 @@ export default async function RootLayout({
   const bootstrap = host?.browser;
   const copy = await publicSiteText(language);
   const [authResult, nav, menu, homeHref] = await Promise.all([
-    host?.node.bindings['auth.client'] && (requiresSession || requiresConfig) ? getSiteAuth(requiresConfig) : null,
+    host && officialModule(host.node, 'mosaic.auth') && (requiresSession || requiresConfig) ? getSiteAuth(requiresConfig) : null,
     bootstrap ? fetchZoneNav(uiText(language), copy, language, mount?.origin).catch(() => []) : [],
     bootstrap ? fetchSiteMenu(language).catch(() => null) : null,
     bootstrap ? fetchSiteHome(mount?.origin).catch(() => mount ? null : "/") : (mount ? null : "/"),
@@ -68,8 +69,8 @@ export default async function RootLayout({
           <AppRootsProvider roots={mount ? null : ['', 'auth', 'profile']}>
             {bootstrap ? <SiteRuntime navigationMount={readMosaicPageMount(requestHeaders)} navigation={mount ? { origin: mount.origin, prefix: mount.prefix, original: mount.original } : undefined} bootstrap={bootstrap} realmKey={realmKey} initialState={initialState} initialConfig={publicConfig?.data || undefined} initialLocale={preference} defaultLanguage={language} languageFromUrl={false}>
               {pagePath.startsWith('/auth/login-embed') ? <main>{children}</main> : <SiteLayout homeHref={homeHref} site={site} nav={nav} menu={menu} preference={preference} language={language} copy={copy}
-                canSetLocale={bootstrap.modules[bootstrap.bindings['platform.locale']]?.enabled === true}
-                canSignIn={!mount && bootstrap.modules[bootstrap.bindings['auth.client']]?.enabled === true}>
+                canSetLocale={officialModule(bootstrap, 'mosaic.locale')?.enabled === true}
+                canSignIn={!mount && officialModule(bootstrap, 'mosaic.auth')?.enabled === true}>
                 {children}
               </SiteLayout>}
             </SiteRuntime> : <main className="flex-1">

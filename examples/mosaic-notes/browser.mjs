@@ -1,8 +1,9 @@
-import { createModuleLoader, startShell } from "@mosaic-base/shell/bootstrap";
+import { createModuleLoader, officialCapability, officialModule, startShell } from "@mosaic-base/shell/bootstrap";
 import { createPublicNavigationV2 } from "@mosaic-base/shell/navigation";
 
 const config = JSON.parse(document.getElementById("notes-bootstrap").textContent);
 const { scope, locale, realmKey, bootstrap, detailId, siteLogin = false, navigation = {} } = config;
+const authKey = officialCapability(bootstrap, "mosaic.auth");
 const noteHref = href => href ? href + "?locale=" + locale : null;
 const mineHref = noteHref(navigation.mine);
 const pageNavigation = createPublicNavigationV2("/api", navigation.mount);
@@ -78,13 +79,13 @@ const loader = createModuleLoader({ target: "browser" });
 async function connect() {
     await host?.dispose(); host = undefined; currentShell = undefined; pending(); $("retry").hidden = true;
     try {
-        const module = await loader.load(bootstrap.modules[bootstrap.bindings["auth.client"]]);
-        host = module.createAuthShellHost({ realmKey, restoreSiteSession: siteLogin,
+        const module = await loader.load(officialModule(bootstrap, "mosaic.auth"));
+        host = module.createAuthShellHost({ realmKey, authCapability: authKey, restoreSiteSession: siteLogin,
             start: subject => startShell({ bootstrap, loader, host: {
                 apiBaseUrl: new URL("/api", location.origin).href, subject,
-                ...(bootstrap.bindings["platform.storage"] ? { storageArea: localStorage } : {}),
-                httpPolicies: { "auth.client": { credentials: "same-origin" }, "app.mosaic-notes.personal": { credentials: "same-origin" } },
-                capabilityOptions: { "auth.client": { realmKey }, "app.mosaic-notes.personal": { scope } },
+                ...(officialModule(bootstrap, "mosaic.storage")?.enabled ? { storageArea: localStorage } : {}),
+                httpPolicies: { [authKey]: { credentials: "same-origin" }, "app.mosaic-notes.personal": { credentials: "same-origin" } },
+                capabilityOptions: { [authKey]: { realmKey }, "app.mosaic-notes.personal": { scope } },
             } }),
             onPending: pending,
             onError: () => { pending(); failure(text.unavailable); $("retry").hidden = false; },

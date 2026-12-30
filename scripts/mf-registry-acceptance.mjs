@@ -27,6 +27,7 @@ let browser;
 const pass = name => console.log('PASS ' + name);
 const contentOutput = process.env.MOSAIC_ZONE_CONTENT_ARTIFACT;
 const minimalOutput = process.env.MOSAIC_SHELL_CONSUMER_ARTIFACT;
+const officialCutover = process.argv.includes("--official-cutover");
 const notesKit = process.env.MOSAIC_NOTES_KIT;
 const notesImage = process.env.MOSAIC_NOTES_IMAGE;
 let notesContainer;
@@ -51,6 +52,7 @@ const coreEnv = {
     CACHE_PROVIDER: 'memory', AUTH_STATE_PROVIDER: 'database', STORAGE_PROVIDER: 'local', STORAGE_DATA_DIR: join(dir, 'media'),
     LOG_DIR: join(dir, 'logs'), BACKUP_ENABLED: 'false', TEST_MODE: 'false',
     MOSAIC_API_URL: apiBaseUrl, MOSAIC_PORTAL_PUBLIC_URL: portalUrl, SITE_PUBLIC_URL: portalUrl, AUTH_PUBLIC_ORIGIN: portalUrl,
+    MOSAIC_OAUTH_ISSUER: portalUrl, MOSAIC_OAUTH_JWKS_PATH: join(dir, 'oauth-jwks.json'), MOSAIC_MCP_RESOURCE_URL: portalUrl + '/mcp',
     MOSAIC_MF_STORE: join(dir, 'assets'), MOSAIC_MF_OFFICIAL_ROOT: stock,
     MOSAIC_MF_EXTENSIONS: 'true', MOSAIC_MF_NODE_EXTENSIONS: 'true',
 };
@@ -117,8 +119,12 @@ try {
         JSON.stringify(join(coreCwd, 'package.json')) + '); const m=r("@nestjs/config").ConfigModule;const f=m.forRoot;' +
         'm.forRoot=function(o){return f.call(this,{...o,ignoreEnvFile:true})};r(' + JSON.stringify(coreEntry) + ');');
     for (const [folder, pkg] of [['shell', 'shell'], ['auth', 'auth-sdk'], ['content', 'client-sdk']]) {
-        await mkdir(join(stock, folder), { recursive: true });
-        await cp(join(root, 'packages', pkg, 'dist/mf'), join(stock, folder), { recursive: true });
+        for (const target of ['browser', 'node']) {
+            await mkdir(join(stock, folder, target), { recursive: true });
+            await cp(join(root, 'packages', pkg, 'dist/mf', target), join(stock, folder, target), { recursive: true });
+            if (officialCutover) await cp(join(root, 'packages', pkg, 'dist/mf/mosaic', target),
+                join(stock, 'mosaic', folder, target), { recursive: true });
+        }
     }
     const core = launch([isolatedLoader], coreCwd, coreEnv);
     await waitFor(coreUrl + '/api/setup/status', core);
@@ -133,7 +139,7 @@ try {
     assert.equal((await api('system/service-applications/' + blogKey + '/operations')).services.length, 2);
     await api('system/federation/applications/' + blogKey, 'GET', undefined, 404);
     const initial = await registry();
-    assert.equal(initial.revision, 3);
+    assert.equal(initial.revision, 1);
     pass('Isolated SQLite Setup, runtime service and page registration, no application MF endpoints');
 
     const category = await api('category', 'POST', { name: 'Registry acceptance', code: 'mf-acceptance' });
@@ -259,7 +265,113 @@ try {
     assert.equal(await rolledBackDocument.locator('body').evaluate(body => JSON.parse(body.dataset.mfBootstrap).revision), rollback.revision);
     await rolledBackDocument.close();
     pass('Official activation, rollback, and Core restart preserved content and immutable assets');
+    if (officialCutover) {
+        const tuned = await registry();
+        const legacySet = Object.fromEntries(Object.entries(tuned.selected).filter(([key]) => key.startsWith('platform.')));
+        const mosaicSet = Object.fromEntries(tuned.producers.filter(row => row.official && row.key.startsWith('mosaic.'))
+            .map(row => [row.key, row.releases[0].version]));
+        assert.deepEqual(Object.keys(mosaicSet).sort(), ['mosaic.auth', 'mosaic.content', 'mosaic.shell']);
+        await writeFile(join(dir, 'legacy.json'), JSON.stringify(legacySet));
+        await writeFile(join(dir, 'mosaic.json'), JSON.stringify(mosaicSet));
 
+        const readProjection = async format => {
+            const response = await fetch(portalUrl + '/api/public/mf/registry' + (format ? '?format=' + format : ''));
+            assert.equal(response.status, 200);
+            return (await response.json()).data;
+        };
+        const pinnedLegacy = await ctx.newPage();
+        await pinnedLegacy.goto(url);
+        await pinnedLegacy.locator('[data-blog-login]').waitFor();
+        const pinnedLegacyAuth = (await readProjection(2)).capabilities['auth.client'].entry;
+
+        const candidate = localRegistry('select-set', join(dir, 'mosaic.json'), String(tuned.revision));
+        assert.equal(candidate.revision, tuned.revision + 1);
+        const active = await readProjection(3);
+        assert.equal(active.generation, 'mosaic');
+        assert.equal(active.capabilities['mosaic.navigation'].contractMajor, 2);
+        assert.equal(Object.keys(active.capabilities).length, 11);
+        assert.ok(!active.capabilities['mosaic.commerce.buyer']);
+        assert.ok((await readProjection()).capabilities['auth.client']);
+        assert.ok((await readProjection(2)).capabilities['platform.navigation']);
+
+        let legacyAuthLoaded = false;
+        pinnedLegacy.on('request', req => { if (new URL(req.url()).pathname === pinnedLegacyAuth) legacyAuthLoaded = true; });
+        await pinnedLegacy.locator('[data-blog-login]').click();
+        await pinnedLegacy.getByRole('dialog').getByLabel('Username', { exact: true }).waitFor();
+        assert.ok(legacyAuthLoaded);
+        await pinnedLegacy.close();
+
+        await stop(rolledBackBlog);
+        const modernBlog = startBlog();
+        await waitFor(blogUrl + '/healthz', modernBlog);
+        const pinnedModern = await ctx.newPage();
+        await pinnedModern.goto(url);
+        await pinnedModern.getByRole('heading', { name: /registry published in english|注册表中文已发布/i }).waitFor();
+        const metadata = await pinnedModern.locator('body').evaluate(body => JSON.parse(body.dataset.mfBootstrap));
+        assert.equal(metadata.generation, 'mosaic');
+        assert.equal(metadata.revision, candidate.revision);
+
+        const siteDirectory = join(root, 'packages/default-site');
+        const siteKey = 'mosaic-default-site';
+        await service(siteKey, { baseUrl: siteUrl });
+        const startSite = () => launch([requireSite.resolve('next/dist/bin/next'), 'start', '-H', '127.0.0.1', '-p', String(sitePort)],
+            siteDirectory, { ...serverEnv(siteKey), MOSAIC_PORTAL_PUBLIC_URL: portalUrl });
+        const modernSite = startSite();
+        await waitFor(siteUrl + '/api/health', modernSite);
+        const siteBrowser = await browser.newPage({ locale: 'en-US' });
+        const pageErrors = [];
+        siteBrowser.on('pageerror', error => pageErrors.push(error.message));
+        const siteSSR = await siteBrowser.goto(portalUrl);
+        assert.equal(siteSSR.status(), 200);
+        assert.ok((await siteSSR.text()).includes("mosaic.shell"), "SSR must serialize the Mosaic Shell projection");
+        await siteBrowser.getByTestId('site-language-trigger').click();
+        await siteBrowser.getByRole('menuitemradio').and(siteBrowser.locator('[lang=zh-CN]')).click();
+        await siteBrowser.waitForFunction(() => document.documentElement.lang === 'zh-CN');
+        assert.equal(siteBrowser.url(), portalUrl + '/');
+
+        const restored = localRegistry('select-set', join(dir, 'legacy.json'), String(candidate.revision));
+        const fresh = await readProjection(3);
+        assert.equal(fresh.generation, 'legacy');
+        assert.equal(fresh.revision, restored.revision);
+        assert.equal(fresh.capabilities['platform.navigation'].contractMajor, 2);
+        let modernAuthLoaded = false;
+        const modernAuth = active.capabilities['mosaic.auth'].entry;
+        pinnedModern.on('request', req => { if (new URL(req.url()).pathname === modernAuth) modernAuthLoaded = true; });
+        await pinnedModern.locator('[data-blog-login]').click();
+        await pinnedModern.getByRole('dialog').getByLabel(/username|用户名/i).waitFor();
+        assert.ok(modernAuthLoaded);
+        await pinnedModern.close();
+
+        const siteAuth = siteBrowser.waitForRequest(req => new URL(req.url()).pathname === modernAuth);
+        await siteBrowser.getByRole('button', { name: /sign in|登录/i }).first().click();
+        await siteAuth;
+        await siteBrowser.getByRole('dialog').waitFor();
+        assert.deepEqual(pageErrors, []);
+        await siteBrowser.close();
+
+        await stop(modernSite);
+        const restoredSite = startSite();
+        await waitFor(siteUrl + '/api/health', restoredSite);
+        const afterSiteRollback = await fetch(portalUrl);
+        assert.equal(afterSiteRollback.status, 200);
+        assert.ok((await afterSiteRollback.text()).includes("platform.shell"), "SSR must serialize the restored legacy Shell projection");
+        pass('Production Default Site SSR hydrates the selected Browser locale and loads pinned Auth after a namespace rollback');
+
+        await stop(modernBlog);
+        const restoredBlog = startBlog();
+        await waitFor(blogUrl + '/healthz', restoredBlog);
+        const afterRollback = await ctx.newPage();
+        await afterRollback.goto(url);
+        await afterRollback.locator('[data-blog-login]').waitFor();
+        const last = await afterRollback.locator('body').evaluate(body => JSON.parse(body.dataset.mfBootstrap));
+        assert.equal(last.generation, 'legacy');
+        assert.equal(last.revision, restored.revision);
+        await afterRollback.close();
+        pass('Official namespace activates and rolls back atomically; real Blog SSR and late Browser Auth follow their pinned releases without Commerce');
+    }
+
+
+    if (!officialCutover) {
     const { MosaicServerSdk } = requireSite('@mosaic-base/server-sdk');
     const { bindRegistryPair, startShell } = requireSite('@mosaic-base/shell/bootstrap');
     const { createNodeModuleLoader } = requireSite('@mosaic-base/shell/node');
@@ -636,6 +748,7 @@ try {
         assert.equal((await change('enable')).state, 'ready');
         assert.match(await fetch(portalUrl + '/blog', { headers: { 'Accept-Language': 'en-US' } }).then(r => r.text()), /Registry published in English/);
         pass('Optional Content Blog installs, disables and re-enables while its Next assets and global MF stay separate');
+    }
     }
 } catch (error) {
     console.error(redact(log.slice(-7100)));

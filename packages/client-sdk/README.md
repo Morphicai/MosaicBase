@@ -1,5 +1,7 @@
 # @mosaic-base/client-sdk
 
+Examples use the Mosaic generation. For a host that also runs against a legacy projection, use `officialCapability(bootstrap, id)` for host option keys and `getOfficialSdk(shell, bootstrap, id)` to request a capability.
+
 Business SDK for Mosaic Base: articles, site configuration, collections, dynamic content, i18n and HTTP requests. Authentication is provided by the independent `@mosaic-base/auth-sdk`; this package does not expose an Auth client or Provider bridge.
 
 Current source/build availability and package selection are documented in the [SDK guide](../../docs/SDK.md). Do not assume a public npm release exists for this source version. The [Mosaic official site](https://github.com/Morphicai/mosaic-site) provides bilingual capability examples at `/docs/sdk` and compiles them with `pnpm check:examples`.
@@ -8,16 +10,16 @@ Runtime domain SDKs are delivered by the selected browser/Node MF. The package o
 
 | Expose | Capability |
 | --- | --- |
-| `./site` | `site.config` |
-| `./articles` | `content.articles` |
-| `./sdk` | `i18n.messages` |
-| `./dynamic` | `content.dynamic` |
-| `./entries` | `content.entries` |
+| `./site` | `mosaic.site.config` |
+| `./articles` | `mosaic.content.articles` |
+| `./sdk` | `mosaic.i18n` |
+| `./dynamic` | `mosaic.content.dynamic` |
+| `./entries` | `mosaic.content.entries` |
 
 ```ts
 // After declaring the application's capability contracts:
-const articles = await shell.getSdk('content.articles');
-const siteReader = await shell.getSdk('site.config');
+const articles = await shell.getSdk('mosaic.content.articles');
+const siteReader = await shell.getSdk('mosaic.site.config');
 const list = await articles.list({ language: 'en-US', page: 1 });
 ```
 
@@ -53,7 +55,7 @@ Domain constructors require an injected structural `HttpReader` or `HttpClient`;
 The admin translation workspace stores `namespace`, relative `key`, a locale-to-text map and a remark. It is separate from article translations and site language settings.
 
 ```ts
-const reader = await shell.getSdk('i18n.messages');
+const reader = await shell.getSdk('mosaic.i18n');
 const labels = await reader.load('portal', 'en-US');
 const search = labels['blog.searchPlaceholder'] ?? 'Search articles…';
 reader.clearCache();

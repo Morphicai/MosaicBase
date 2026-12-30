@@ -1,3 +1,4 @@
+import type { OfficialMfGeneration } from "@mosaic-base/common/dist/utils/official-mf-catalog";
 import type { MosaicPageMount } from "@mosaic-base/common/dist/utils/mosaic-link";
 
 /** Structural contracts only; importing types never loads a provider implementation. */
@@ -57,12 +58,14 @@ export interface ModuleDefinition {
   version?: string;
 }
 export interface RegistrySnapshot {
+  generation?: OfficialMfGeneration;
   revision: number;
   target: Target;
   capabilities: Readonly<Record<string, ModuleDefinition>>;
 }
 export interface RegistryPair { node: RegistrySnapshot; browser: RegistrySnapshot }
 export interface Bootstrap {
+  generation?: OfficialMfGeneration;
   appId: string;
   target: Target;
   shell: string;
@@ -115,6 +118,10 @@ export interface NavigationSdk {
   go(path: string, options?: NavigationOptions): Promise<boolean>;
 }
 export interface SdkRegistry {
+  'mosaic.navigation': NavigationSdk;
+  'mosaic.http': HttpService;
+  'mosaic.storage': StorageService;
+  'mosaic.locale': LocaleReader | BrowserLocale;
   'platform.navigation': NavigationSdk;
   'platform.http': HttpService;
   'platform.storage': StorageService;

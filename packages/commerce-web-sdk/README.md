@@ -1,15 +1,17 @@
 # Commerce buyer SDK
 
+Examples use the Mosaic generation. For a host that also runs against a legacy projection, use `officialCapability(bootstrap, id)` for host option keys and `getOfficialSdk(shell, bootstrap, id)` to request a capability.
+
 Use the Browser MF capability on a Mosaic page hosted on its configured Commerce origin. Give the Shell the Commerce app key and the existing buyer cookie policy.
 
 ```ts
 import type { CommerceBuyerSdk } from "@mosaic-base/commerce-web-sdk";
 
-const shop: CommerceBuyerSdk = await shell.getSdk("commerce.buyer");
+const shop: CommerceBuyerSdk = await shell.getSdk("mosaic.commerce.buyer");
 const products = await shop.listProducts();
 ```
 
-Set `capabilityOptions["commerce.buyer"] = { appKey }` and `httpPolicies["commerce.buyer"] = { credentials: "same-origin" }` on the host. Configure `contractMajors["commerce.buyer"] = 1`. The same Shell can load the platform's `auth.client`. Start a new buyer SDK scope when the authenticated buyer, realm, or application changes. Disposing the scope aborts in-flight work.
+Set `capabilityOptions["mosaic.commerce.buyer"] = { appKey }` and `httpPolicies["mosaic.commerce.buyer"] = { credentials: "same-origin" }` on the host. Configure `contractMajors["mosaic.commerce.buyer"] = 1`. The same Shell can load the platform's `mosaic.auth`. Start a new buyer SDK scope when the authenticated buyer, realm, or application changes. Disposing the scope aborts in-flight work.
 
 ## Unified CheckoutFlow (v2, recommended for one-time purchases)
 

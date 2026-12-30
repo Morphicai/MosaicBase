@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { resolve } from "node:path";
 import { MosaicServerSdk, verifyGatewayContext } from "@mosaic-base/server-sdk";
+import { officialCapability } from "@mosaic-base/shell/bootstrap";
 import { createPublicNavigationV2, MOSAIC_PAGE_MOUNT_HEADER, parseMosaicPageMount } from "@mosaic-base/shell/navigation";
 import { matches } from "@mosaic-base/permission";
 import { createDiscoveryHandler } from "@mosaic-base/app-runtime/server";
@@ -181,14 +182,14 @@ const server = createServer(async (req, res) => {
             const mount = requestMount(req);
             if (mapped && mount?.kind !== "mount") return json(res, 503, { error: "Notes mount unavailable." });
             const prefix = publicPagePrefix(mount);
-            const { shell, browser } = await host.open(mapped ? "" : String(req.headers.cookie || ""));
+            const { shell, node, browser } = await host.open(mapped ? "" : String(req.headers.cookie || ""));
             try {
                 const detailId = personalPage[1] ? parseId(personalPage[1]) : null;
                 let rows = [];
                 // The mapped session belongs to the browser. The shell renders without private data,
                 // then the browser loads it through the approved API and a verified site receipt.
                 if (!mapped) {
-                    const result = await (await shell.getSdk("auth.client")).getUser();
+                    const result = await (await shell.getSdk(officialCapability(node, "mosaic.auth"))).getUser();
                     if (result.error) throw new Error("Identity unavailable");
                     if (!result.data.user) {
                         res.writeHead(303, { Location: `/auth?redirect=${encodeURIComponent(prefix + path + url.search)}`, "Cache-Control": "private, no-store" });
@@ -215,10 +216,11 @@ const server = createServer(async (req, res) => {
             const locale = readPageLanguage(url);
             let site, text, shell;
             try {
-                ({ shell } = await host.open());
+                const opened = await host.open();
+                shell = opened.shell;
                 [site, text] = await Promise.allSettled([
-                    shell.getSdk("site.config").then(sdk => sdk.getConfig(locale)),
-                    shell.getSdk("i18n.messages").then(sdk => sdk.load("notes", locale)),
+                    shell.getSdk(officialCapability(opened.node, "mosaic.site.config")).then(sdk => sdk.getConfig(locale)),
+                    shell.getSdk(officialCapability(opened.node, "mosaic.i18n")).then(sdk => sdk.load("notes", locale)),
                 ]);
             } catch { /* Public application content remains readable with an explicit settings error. */ }
             finally { await shell?.dispose(); }

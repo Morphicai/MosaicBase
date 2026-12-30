@@ -1,7 +1,7 @@
 'use client';
 import { useEffect, useState } from 'react';
 import { AuthPanel, AuthProvider, useAuth } from '@mosaic-base/auth-ui';
-import { createModuleLoader, startShell } from '@mosaic-base/shell/bootstrap';
+import { createModuleLoader, getOfficialSdk, officialCapability, officialModule, startShell } from '@mosaic-base/shell/bootstrap';
 import type { Bootstrap, Shell } from '@mosaic-base/shell';
 import type { AuthClient, AuthPublicConfig, AuthState } from '@mosaic-base/auth-sdk';
 import type { createAuthShellHost } from '@mosaic-base/auth-sdk';
@@ -14,17 +14,19 @@ export function AuthEntry(props: { bootstrap: Bootstrap; realmKey: string; initi
   useEffect(() => {
     let active = true, host: ReturnType<typeof createAuthShellHost> | undefined;
     loader ??= createModuleLoader({ target: 'browser' });
-    const key = props.bootstrap.bindings['auth.client'];
+    const authCapability = officialCapability(props.bootstrap, 'mosaic.auth');
     setStarted(true);
     setReady(undefined); setError('');
     (async () => {
-      const module = await loader!.load(props.bootstrap.modules[key]) as { createAuthShellHost: typeof createAuthShellHost };
+      const definition = officialModule(props.bootstrap, 'mosaic.auth');
+      if (!definition?.enabled) throw new Error('Auth unavailable');
+      const module = await loader!.load(definition) as { createAuthShellHost: typeof createAuthShellHost };
       if (!active) return;
-      host = module.createAuthShellHost({ realmKey: props.realmKey,
+      host = module.createAuthShellHost({ realmKey: props.realmKey, authCapability,
         start: subject => startShell({ bootstrap: props.bootstrap, loader: loader!, host: {
           apiBaseUrl: new URL('/api', location.origin).href, storageArea: localStorage, subject,
-          httpPolicies: { 'auth.client': { credentials: 'same-origin' } },
-          capabilityOptions: { 'auth.client': { realmKey: props.realmKey } },
+          httpPolicies: { [authCapability]: { credentials: 'same-origin' } },
+          capabilityOptions: { [authCapability]: { realmKey: props.realmKey } },
         } }),
         onReady: (shell, auth) => { if (active) { setError(''); setReady({ shell, auth }); } },
         onPending: () => { if (active) setReady(undefined); },
@@ -40,15 +42,15 @@ export function AuthEntry(props: { bootstrap: Bootstrap; realmKey: string; initi
   if (error) return <>{snapshot}<div role="alert">{error}<button onClick={() => retry(n => n + 1)}>Retry Auth</button></div></>;
   if (!ready) return <>{snapshot}<p role="status">Verifying platform session…</p></>;
   return <>{snapshot}<AuthProvider client={ready.auth} realmKey={props.realmKey} initialState={props.initialState} initialConfig={props.initialConfig}>
-    <Profile shell={ready.shell} />
+    <Profile shell={ready.shell} bootstrap={props.bootstrap} />
   </AuthProvider></>;
 }
 
-function Profile({ shell }: { shell: Shell }) {
+function Profile({ shell, bootstrap }: { shell: Shell; bootstrap: Bootstrap }) {
   const { client, state } = useAuth();
   const [message, setMessage] = useState(''), [cache, setCache] = useState('');
   async function remember() {
-    const storage = (await shell.getSdk('platform.storage')).scope('auth-demo');
+    const storage = (await getOfficialSdk(shell, bootstrap, 'mosaic.storage')).scope('auth-demo');
     storage.set('theme', 'dark');
     if (state.user) storage.forUser().set('draft', state.user.userId);
     setCache('Saved public theme and current user draft');

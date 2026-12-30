@@ -1,7 +1,7 @@
 'use client';
 import { useEffect, useRef, useState } from 'react';
 import { ShellProvider, useSdk } from '@mosaic-base/shell/react';
-import { createModuleLoader, startShell } from '@mosaic-base/shell/bootstrap';
+import { createModuleLoader, officialCapability, startShell } from '@mosaic-base/shell/bootstrap';
 import type { Bootstrap, Shell } from '@mosaic-base/shell/contracts';
 import type { Messages } from '../contracts';
 
@@ -24,10 +24,11 @@ export function BrowserEntry(props: { bootstrap: Bootstrap; initialMessages: Mes
   }, [props.bootstrap, attempt]);
   if (error) return <div role="alert"><p>{error.message}</p><button onClick={() => retry(value => value + 1)}>Retry loading</button></div>;
   if (!shell) return <p role="status">Loading Shell…</p>;
-  return <><button onClick={() => retry(value => value + 1)}>Restart application</button><ShellProvider shell={shell} capabilities={['i18n.messages']} loading={<p role="status">Loading SDK…</p>}><SdkPanel {...props} /></ShellProvider></>;
+  const capability = officialCapability(props.bootstrap, 'mosaic.i18n');
+  return <><button onClick={() => retry(value => value + 1)}>Restart application</button><ShellProvider shell={shell} capabilities={[capability]} loading={<p role="status">Loading SDK…</p>}><SdkPanel {...props} capability={capability} /></ShellProvider></>;
 }
-function SdkPanel({ initialMessages, initialLocale, namespace }: { initialMessages: Messages; initialLocale: string; namespace: string }) {
-  const sdk = useSdk('i18n.messages');
+function SdkPanel({ initialMessages, initialLocale, namespace, capability }: { initialMessages: Messages; initialLocale: string; namespace: string; capability: 'i18n.messages' | 'mosaic.i18n' }) {
+  const sdk = useSdk(capability);
   const [locale, setLocale] = useState(initialLocale), [messages, setMessages] = useState(initialMessages), [error, setError] = useState('');
   const latest = useRef(0);
   useEffect(() => () => { latest.current++; }, []);

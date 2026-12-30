@@ -14,7 +14,7 @@ import { PUBLIC_SITE_NAMESPACE, resolvePublicSiteCopy, type PublicSiteCopy } fro
 
 async function loadMessages(locale: string): Promise<Record<string, string>> {
     try {
-        return await withPublicSdk('i18n.messages', sdk => sdk.load(PUBLIC_SITE_NAMESPACE, locale));
+        return await withPublicSdk('mosaic.i18n', sdk => sdk.load(PUBLIC_SITE_NAMESPACE, locale));
     } catch {
         return {};
     }
@@ -34,7 +34,7 @@ export const cmsText = cache(async (locale: string): Promise<CmsText> => {
 });
 
 export const publicSiteText = cache(async (locale: string): Promise<PublicSiteCopy> => {
-    const dictionary = await withPublicSdk('i18n.messages', async sdk => typeof sdk.loadResolved === 'function'
+    const dictionary = await withPublicSdk('mosaic.i18n', async sdk => typeof sdk.loadResolved === 'function'
         ? sdk.loadResolved(PUBLIC_SITE_NAMESPACE, locale)
         : { messages: await sdk.load(PUBLIC_SITE_NAMESPACE, locale), resolvedLocales: undefined }).catch(() => undefined);
     return resolvePublicSiteCopy(locale, dictionary);

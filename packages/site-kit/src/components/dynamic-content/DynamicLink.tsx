@@ -40,7 +40,7 @@ export function DynamicLink({
     async function fetchURL() {
       try {
         setIsLoading(true);
-        const url = await (await getSdk('content.dynamic')).getURL(contentKey, defaultHref);
+        const url = await (await getSdk('mosaic.content.dynamic')).getURL(contentKey, defaultHref);
         
         if (isMounted) {
           setHref(url);

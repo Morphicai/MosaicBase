@@ -53,11 +53,11 @@ The React provider only handles preloading, errors and retries — it does not o
 
 ## Registry and lifecycle
 
-Use `readPublicBootstrap(appId, { format: 2 })` once at browser-only document startup for the selected capability versions. The original `readPublicBootstrap(appId)` preserves navigation major 1. Read the [navigation SDK guide](../../docs/SDK.md#unified-page-navigation) for mount context and contract selection.
+Use `readPublicBootstrap(appId, { format: 3 })` once per new browser document for the selected official generation. Format 2 keeps the legacy names. The original `readPublicBootstrap(appId)` preserves navigation major 1. Read the [navigation SDK guide](../../docs/SDK.md#unified-page-navigation) for mount context and contract selection.
 
-For server-rendered pages with Browser MF only, read and embed the Browser snapshot with `readBrowserRegistry(apiBaseUrl)`, then bind it in the client with `bindRegistry`. A host using Node MF reads the matching pair with Server SDK's `getRegistrySnapshot()` and the `shell-config:read` service grant. Use `bindRegistryPair(snapshot, appId)` and pass only its Browser bootstrap to the page. That document uses the same revision for hydration, locale and delayed Auth startup.
+For server-rendered pages with Browser MF only, read and embed the Browser snapshot with `readSelectedBrowserRegistry(apiBaseUrl)`, then bind it in the client with `bindRegistry`. A host using Node MF reads the matching pair with Server SDK's `getRegistrySnapshot(credential, { format: 3 })` and the `shell-config:read` service grant. Use `bindRegistryPair(snapshot, appId)` and pass only its Browser bootstrap to the page. That document uses the same revision for hydration, locale and delayed Auth startup.
 
-The registry groups activation and rollback by producer package. Existing Node processes stay on their pinned revision; restarting the process picks up the active release. See [the registry guide](../../docs/MF_REGISTRY.md) for publishing, approved private Node transports, and protected built-ins.
+Use `officialCapability(bootstrap, id)` for pinned native host option keys and `getOfficialSdk(shell, bootstrap, id)` to consume an official capability across naming rollback. Each projection contains only its own official IDs. The registry switches the full official producer set in one revision. Existing Node processes stay on their pinned revision; restarting the process picks up the active release. See [the registry guide](../../docs/MF_REGISTRY.md) for publishing, approved private Node transports, and protected built-ins.
 
 ## Verify
 

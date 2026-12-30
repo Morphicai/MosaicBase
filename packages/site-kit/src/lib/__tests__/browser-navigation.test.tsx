@@ -11,6 +11,7 @@ jest.mock('../../components/MosaicLink', () => ({
     },
 }));
 jest.mock('@mosaic-base/shell/bootstrap', () => ({
+    ...require('../../../../shell/dist/official'),
     createBrowserLocaleHost: () => ({ getLocale: () => 'en-US', subscribe: () => () => {} }),
 }), { virtual: true });
 jest.mock('@mosaic-base/auth-ui', () => ({ AuthProvider: ({ children }: { children: unknown }) => children }));

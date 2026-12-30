@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { headers } from "next/headers";
+import { officialModule } from "@mosaic-base/shell/bootstrap";
 import { buildRootMetadata, getChromeSite, initializeSiteHost, readMosaicPageMount, readPortalMount, readRequestAuth } from '@mosaic-base/site-kit/server';
 import type { AuthState } from "@mosaic-base/auth-sdk";
 import { writingDirection } from '@mosaic-base/site-kit';
@@ -41,7 +42,7 @@ export default async function RootLayout({
   const bootstrap = host?.browser;
   const [chrome, authResult] = await Promise.all([
     bootstrap ? readContentChrome(fixedLanguage ?? undefined) : null,
-    host?.node.bindings['auth.client'] && requiresSession ? readRequestAuth(new Headers(requestHeaders)) : null,
+    host && officialModule(host.node, 'mosaic.auth') && requiresSession ? readRequestAuth(new Headers(requestHeaders)) : null,
   ]);
   const session = authResult?.session;
   const initialState: AuthState = !session
@@ -58,8 +59,8 @@ export default async function RootLayout({
             {bootstrap && chrome ? <SiteRuntime navigationMount={readMosaicPageMount(requestHeaders)} navigation={mount ? { origin: mount.origin, prefix: mount.prefix, original: mount.original } : undefined} bootstrap={bootstrap} realmKey={realmKey} initialState={initialState}
               defaultLanguage={language} initialLocale={preference} languageFromUrl={Boolean(fixedLanguage)}>
               <ContentLayout chrome={chrome}
-                canSetLocale={!fixedLanguage && bootstrap.modules[bootstrap.bindings['platform.locale']]?.enabled === true}
-                canSignIn={!mount && bootstrap.modules[bootstrap.bindings['auth.client']]?.enabled === true}>
+                canSetLocale={!fixedLanguage && officialModule(bootstrap, 'mosaic.locale')?.enabled === true}
+                canSignIn={!mount && officialModule(bootstrap, 'mosaic.auth')?.enabled === true}>
                 {children}
               </ContentLayout>
             </SiteRuntime> : preview ? children : <main className="flex-1">{children}</main>}

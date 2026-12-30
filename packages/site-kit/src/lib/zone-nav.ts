@@ -49,7 +49,7 @@ export const fetchZoneNav = cache(async (text: Parameters<typeof navItemsFromZon
     const { rows } = await readNavigation(origin);
     const references = rows.flatMap(row => row.menuTitleReference ? [row.menuTitleReference] : []);
     const resolved = locale && references.length
-        ? await withPublicSdk('i18n.messages', sdk => sdk.resolveText?.(references, locale) ?? Promise.resolve([])).catch(() => [])
+        ? await withPublicSdk('mosaic.i18n', sdk => sdk.resolveText?.(references, locale) ?? Promise.resolve([])).catch(() => [])
         : [];
     let index = 0;
     return navItemsFromZoneRoutes(rows.map(row => row.menuTitleReference

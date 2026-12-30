@@ -510,6 +510,10 @@
     "heading": "Application declaration"
   },
   "mfRegistryPublishers": {
+    "platform.commerce": {
+      "name": "Commerce",
+      "description": "Buyer checkout and order reads."
+    },
     "platform.auth": {
       "name": "Authentication",
       "description": "Sign-in, sign-out and session reads."

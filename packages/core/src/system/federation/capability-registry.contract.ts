@@ -1,4 +1,10 @@
 import { BadRequestException, ForbiddenException } from "@nestjs/common";
+import {
+    OFFICIAL_MF_CATALOG, OFFICIAL_MF_GENERATIONS, OFFICIAL_MF_ROLES,
+    officialMfCapabilityId, officialMfContainer, officialMfProducer,
+    type OfficialMfGeneration, type OfficialMfRole,
+} from "@mosaic-base/common/dist/utils/official-mf-catalog";
+
 
 export const TARGETS = ["browser", "node"] as const;
 export type Target = typeof TARGETS[number];
@@ -19,22 +25,32 @@ export interface Publisher {
     key: string;
     official?: boolean;
 }
-export const OFFICIAL: Record<string, { folder: string; container: string; exports: Record<string, [string, ...Target[]]> }> = {
-    "platform.shell": { folder: "shell", container: "mosaic_shell", exports: {
-        "platform.shell": ["./runtime", "browser", "node"], "platform.http": ["./http", "browser", "node"],
-        "platform.navigation": ["./navigation", "browser", "node"],
-        "platform.locale": ["./locale", "browser", "node"], "platform.storage": ["./storage", "browser"],
-    } },
-    "platform.auth": { folder: "auth", container: "mosaic_auth", exports: { "auth.client": ["./sdk", "browser", "node"] } },
-    "platform.content": { folder: "content", container: "mosaic_i18n", exports: {
-        "site.config": ["./site", "browser", "node"], "i18n.messages": ["./sdk", "browser", "node"],
-        "content.articles": ["./articles", "browser", "node"], "content.dynamic": ["./dynamic", "browser", "node"],
-        "content.entries": ["./entries", "browser", "node"],
-    } },
-    "platform.commerce": { folder: "commerce", container: "mosaic_commerce", exports: {
-        "commerce.buyer": ["./buyer", "browser"],
-    } },
-};
+export const OFFICIAL: Record<string, {
+    folder: string;
+    workspacePackage: string;
+    container: string;
+    generation: OfficialMfGeneration;
+    role: OfficialMfRole;
+    optional: boolean;
+    exports: Record<string, [string, ...Target[]]>;
+}> = Object.fromEntries(OFFICIAL_MF_GENERATIONS.flatMap(generation => OFFICIAL_MF_ROLES.map(role => {
+    const stock = OFFICIAL_MF_CATALOG[role];
+    return [officialMfProducer(generation, role), {
+        folder: stock.folder,
+        workspacePackage: stock.workspacePackage,
+        container: officialMfContainer(generation, role),
+        generation,
+        role,
+        optional: stock.optional,
+        exports: Object.fromEntries(stock.abilities.map(ability => [
+            officialMfCapabilityId(generation, ability), [ability.expose, ...ability.targets],
+        ])),
+    }];
+})));
+
+export function officialGeneration(selected: Record<string, string>): OfficialMfGeneration {
+    return Object.hasOwn(selected, officialMfProducer("mosaic", "shell")) ? "mosaic" : "legacy";
+}
 
 export const SLUG = /^[a-z][a-z0-9-]{0,49}$/;
 export const ID = /^[a-z][a-z0-9-]*(?:\.[a-z][a-z0-9-]*)+$/;

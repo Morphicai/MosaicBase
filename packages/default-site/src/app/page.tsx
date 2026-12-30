@@ -37,7 +37,7 @@ async function readHomeBlocks(language?: string) {
   }
   const preview = homeCopyPreviewApi();
   if (preview) return read(homeCopyPreviewClient(preview).dynamicContent.withLanguage(language, { strict: true }), true);
-  return withPublicSdk('content.dynamic', sdk => read(sdk.withLanguage(language, { strict: true })));
+  return withPublicSdk('mosaic.content.dynamic', sdk => read(sdk.withLanguage(language, { strict: true })));
 }
 
 async function readPromotion(language?: string): Promise<PublishedPromotion | null> {

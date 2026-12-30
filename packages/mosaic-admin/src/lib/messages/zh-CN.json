@@ -510,6 +510,10 @@
     "heading": "应用声明"
   },
   "mfRegistryPublishers": {
+    "platform.commerce": {
+      "name": "交易",
+      "description": "买家收银台和订单查询。"
+    },
     "platform.auth": {
       "name": "用户认证",
       "description": "登录、退出与会话读取。"

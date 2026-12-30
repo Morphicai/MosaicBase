@@ -3,7 +3,7 @@ import { dirname } from 'node:path';
 import { readFileSync } from 'node:fs';
 import { MosaicServerSdk } from '@mosaic-base/server-sdk';
 import { createNodeModuleLoader } from '@mosaic-base/shell/node';
-import { bindRegistryPair } from '@mosaic-base/shell/bootstrap';
+import { bindRegistryPair, officialModule } from '@mosaic-base/shell/bootstrap';
 import type { Bootstrap, RegistryPair } from '@mosaic-base/shell';
 import { createPortal } from './server.js';
 
@@ -16,7 +16,7 @@ async function main() {
   let configuration: Promise<Bootstrap> | undefined;
   const sdk = process.env.MOSAIC_SERVICE_KEY && identitySecret ? new MosaicServerSdk({ baseUrl: apiBaseUrl, serviceKey: process.env.MOSAIC_SERVICE_KEY, serviceIdentitySecret: identitySecret }) : undefined;
   function nodeConfig() {
-    configuration ??= sdk!.getRegistrySnapshot<RegistryPair>().then(value => bindRegistryPair(value, appId).node).catch(error => { configuration = undefined; throw error; });
+    configuration ??= sdk!.getRegistrySnapshot<RegistryPair>(undefined, { format: 3 }).then(value => bindRegistryPair(value, appId).node).catch(error => { configuration = undefined; throw error; });
     return configuration;
   }
   const port = Number(process.env.PORT || 8086), hostname = process.env.MOSAIC_LISTEN_HOST || '0.0.0.0';
@@ -36,7 +36,7 @@ async function main() {
     directoryHeaders: process.env.MOSAIC_INTERNAL_CALL_SECRET ? { 'X-Mosaic-Internal-Secret': process.env.MOSAIC_INTERNAL_CALL_SECRET } : undefined,
     ...(sdk ? { renew: async (requestHeaders: Headers) => {
       const config = await nodeConfig();
-      const selected = config.modules[config.bindings['auth.client']];
+      const selected = officialModule(config, 'mosaic.auth');
       if (!selected) return { requestHeaders, setCookies: [] };
       const module = await loader.load(selected) as { renewServerSession: (options: { apiBaseUrl: string; requestHeaders: Headers }) => Promise<{ requestHeaders: Headers; setCookies: string[] }> };
       return module.renewServerSession({ apiBaseUrl, requestHeaders });

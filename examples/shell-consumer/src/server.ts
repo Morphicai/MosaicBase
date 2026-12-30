@@ -1,5 +1,5 @@
 import 'server-only';
-import { bindRegistryPair, startShell } from '@mosaic-base/shell/bootstrap';
+import { bindRegistryPair, getOfficialSdk, officialCapability, officialModule, startShell } from '@mosaic-base/shell/bootstrap';
 import { createNodeModuleLoader } from '@mosaic-base/shell/node';
 import type { Bootstrap, RegistryPair } from '@mosaic-base/shell/contracts';
 import type {} from './contracts';
@@ -20,7 +20,7 @@ export function initializeShellHost() {
       throw new Error('Shell host API and service identity must be configured');
     const sdk = new MosaicServerSdk({ baseUrl: apiBaseUrl, serviceKey: process.env.MOSAIC_SHELL_SERVICE_KEY,
       serviceIdentitySecret: process.env.MOSAIC_SHELL_SERVICE_IDENTITY_SECRET });
-    return bindRegistryPair(await sdk.getRegistrySnapshot<RegistryPair>(), appId);
+    return bindRegistryPair(await sdk.getRegistrySnapshot<RegistryPair>(undefined, { format: 3 }), appId);
   })();
   return startup;
 }
@@ -28,9 +28,9 @@ export function initializeShellHost() {
 export async function readPage(locale: string) {
   const configuration = await initializeShellHost();
   const shell = await startShell({ bootstrap: configuration.node, loader,
-    host: { apiBaseUrl, capabilityOptions: { 'i18n.messages': { cacheTtlMs: 0 } } } });
+    host: { apiBaseUrl, capabilityOptions: { [officialCapability(configuration.node, 'mosaic.i18n')]: { cacheTtlMs: 0 } } } });
   try {
-    const sdk = await shell.getSdk('i18n.messages');
+    const sdk = await getOfficialSdk(shell, configuration.node, 'mosaic.i18n');
     return { messages: await sdk.load(namespace, locale), bootstrap: configuration.browser, namespace };
   } finally { await shell.dispose(); }
 }
@@ -41,22 +41,23 @@ export function apiTarget() {
 
 export async function authNodeModule() {
   const { node } = await initializeShellHost();
-  const key = node.bindings['auth.client'];
-  if (!key) throw new Error('The Auth capability is unavailable');
-  return loader.load(node.modules[key]) as Promise<{ renewServerSession: typeof renewServerSession }>;
+  const definition = officialModule(node, 'mosaic.auth');
+  if (!definition?.enabled) throw new Error('The Auth capability is unavailable');
+  return loader.load(definition) as Promise<{ renewServerSession: typeof renewServerSession }>;
 }
 
 /** Private SDKs and Cookie policies live for this request only. */
 export async function readAuthPage(requestHeaders: Headers) {
   const { node, browser } = await initializeShellHost();
   const realmKey = 'default-client';
+  const authCapability = officialCapability(node, 'mosaic.auth');
   const cookie = requestHeaders.get('cookie');
   const shell = await startShell({ bootstrap: node, loader, host: { apiBaseUrl,
-    httpPolicies: { 'auth.client': { headers: cookie ? { Cookie: cookie } : {} } },
-    capabilityOptions: { 'auth.client': { realmKey } },
+    httpPolicies: { [authCapability]: { headers: cookie ? { Cookie: cookie } : {} } },
+    capabilityOptions: { [authCapability]: { realmKey } },
   } });
   try {
-    const auth = await (shell.getSdk as (key: string) => Promise<ServerAuthClient>)('auth.client');
+    const auth = await (shell.getSdk as (key: string) => Promise<ServerAuthClient>)(authCapability);
     const [session, config] = await Promise.all([auth.getUser(), auth.getConfig()]);
     return { bootstrap: browser, realmKey, initialConfig: config.data ?? undefined,
       initialState: { status: session.error ? 'unavailable' as const : session.data.user ? 'authenticated' as const : 'anonymous' as const,

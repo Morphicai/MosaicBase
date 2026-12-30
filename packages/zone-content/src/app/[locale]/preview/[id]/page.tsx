@@ -28,7 +28,7 @@ export default async function PreviewPage({
   if (!site) notFound();
 
   const copy = await publicSiteText(locale);
-  const article = await withPublicSdk('content.articles', sdk => sdk.getPreview(id, token, locale)).catch(error => {
+  const article = await withPublicSdk('mosaic.content.articles', sdk => sdk.getPreview(id, token, locale)).catch(error => {
     if ((error as { status?: number }).status === 410) return 'removed' as const;
     throw error;
   });

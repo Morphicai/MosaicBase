@@ -1,17 +1,16 @@
 # @mosaic-base/auth-sdk
 
+Examples use the Mosaic generation. For a host that also runs against a legacy projection, use `officialCapability(bootstrap, id)` for host option keys and `getOfficialSdk(shell, bootstrap, id)` to request a capability.
+
 Framework-neutral client for the platform's Auth API. Construct one client for each browser application or server request. Its core imports no React, Next, React Native or Provider SDK.
 
 Use the current workspace/build artifacts described in the [SDK guide](../../docs/SDK.md); a public registry release is not assumed. Portal's `/docs/api/auth` contains current bilingual browser, server and React integration examples.
 
-The selected Auth MF exposes `createSdk` at `./sdk` in separate browser/Node manifests. Build with `pnpm --filter @mosaic-base/auth-sdk build:mf`; factories reuse AuthClient/ServerAuthClient and require injected `platform.http` plus `capabilityOptions['auth.client'].realmKey`. No Auth implementation is bundled into AuthUI. The independent default site uses the selected MF instances in SSR, browser AuthUI and the Portal writable response boundary.
+The selected Auth MF exposes `createSdk` at `./sdk` in separate browser/Node manifests. Build with `pnpm --filter @mosaic-base/auth-sdk build:mf`; factories reuse AuthClient/ServerAuthClient and require injected `mosaic.http` plus `capabilityOptions['mosaic.auth'].realmKey`. No Auth implementation is bundled into AuthUI. The independent default site uses the selected MF instances in SSR, browser AuthUI and the Portal writable response boundary.
 
 ```ts
 import type { AuthClient } from '@mosaic-base/auth-sdk';
-declare module '@mosaic-base/shell/contracts' {
-  interface SdkRegistry { 'auth.client': AuthClient }
-}
-const auth = await shell.getSdk('auth.client') as AuthClient;
+const auth = await shell.getSdk('mosaic.auth') as AuthClient;
 const result = await auth.signInWithPassword({
   connectionKey: selected.connectionKey,
   identifier: { kind: 'username', value: username },
@@ -20,7 +19,7 @@ const result = await auth.signInWithPassword({
 if (result.error) throw new Error(result.error.message);
 ```
 
-The host explicitly supplies `httpPolicies['auth.client']`: browser uses `credentials: 'same-origin'`; Node uses only this incoming request's Cookie header. Public capabilities retain their own policy and forward no credentials. The HTTP bridge unwraps platform envelopes, preserves failures and never retries a write. Node's selected SDK is read-only (`getConfig`, `getUser`, `dispose`). See the [real consumer](../../examples/shell-consumer/README.md).
+The host explicitly supplies `httpPolicies['mosaic.auth']`: browser uses `credentials: 'same-origin'`; Node uses only this incoming request's Cookie header. Public capabilities retain their own policy and forward no credentials. The HTTP bridge unwraps platform envelopes, preserves failures and never retries a write. Node's selected SDK is read-only (`getConfig`, `getUser`, `dispose`). See the [real consumer](../../examples/shell-consumer/README.md).
 
 Use `userId` as the stable identifier on a verified session. Profile fields such as `username`
 are optional and should only be used for display, with a fallback. Signing in with a username
@@ -36,7 +35,7 @@ Account settings can call `listIdentifiers()`, `beginIdentifierClaim({ kind, val
 
 Server rendering creates one Shell/Auth SDK per incoming request and disposes it after reading. Its Node MF also exports `renewServerSession({apiBaseUrl, requestHeaders, fetch?})` for a writable response boundary. The host forwards every returned `setCookies` header to the browser and passes returned `requestHeaders` to the same SSR request. A Server Component only reads; it cannot perform renewal without that response handoff. No user headers, cookies or completed SDKs enter shared configuration or public data.
 
-The browser MF exports `createAuthShellHost({realmKey, start, onReady, onPending, onError})`. `start(subject)` creates a Shell with that explicit realm/user storage subject; the adapter verifies the selected Auth SDK and subscribes to its real state. A confirmed identity change retires the old Shell, clears that application's old user cache and creates a fresh instance. `restart()` preserves same-user caches; `dispose()` ends ownership/subscriptions. Public preferences survive. `unavailable` hides private UI and reports failure without asserting sign-out or clearing that user's data. Focus/invalidation can recover through backend verification. The implementation remains an Auth adapter, not a Shell authentication policy.
+The browser MF exports `createAuthShellHost({realmKey, authCapability, start, onReady, onPending, onError})`. `authCapability` is the native ID from the pinned projection. `start(subject)` creates a Shell with that explicit realm/user storage subject; the adapter verifies the selected Auth SDK and subscribes to its real state. A confirmed identity change retires the old Shell, clears that application's old user cache and creates a fresh instance. `restart()` preserves same-user caches; `dispose()` ends ownership/subscriptions. Public preferences survive. `unavailable` hides private UI and reports failure without asserting sign-out or clearing that user's data. Focus/invalidation can recover through backend verification. The implementation remains an Auth adapter, not a Shell authentication policy.
 
 Retired clients reject requests and ignore late results. Their state/config accessors reject after disposal. Cross-tab messages carry only invalidation, never user identity or credentials.
 

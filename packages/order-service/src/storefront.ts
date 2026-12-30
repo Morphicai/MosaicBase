@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { readFile } from "node:fs/promises";
 import { MOSAIC_PAGE_MOUNT_HEADER, parseMosaicPageMount } from "@mosaic-base/common/dist/utils/mosaic-link";
 import { joinPortalPath } from "@mosaic-base/common/dist/utils/portal-origin";
-import { readBrowserRegistry, readRequestLocale } from "@mosaic-base/shell/bootstrap";
+import { readSelectedBrowserRegistry, readRequestLocale } from "@mosaic-base/shell/bootstrap";
 import type { CommerceAccess } from "./business/commerce/commerce.access";
 
 function shopMount(req: Request, fallback: string): string {
@@ -54,7 +54,7 @@ export function mountBuyerStorefront(app: NestExpressApplication, access: Commer
         const [html, preference, browserRegistry] = await Promise.all([
             readFile(join(directory, page + ".html"), "utf8"),
             readRequestLocale({ apiBaseUrl, headers: { get: name => req.get(name) || null } }),
-            readBrowserRegistry(apiBaseUrl).catch(() => null),
+            readSelectedBrowserRegistry(apiBaseUrl).catch(() => null),
         ]);
         const localeMetadata = JSON.stringify(preference).replace(/</g, "\\u003c");
         const navigationMount = page === "index" ? parseMosaicPageMount(req.get(MOSAIC_PAGE_MOUNT_HEADER)) : undefined;

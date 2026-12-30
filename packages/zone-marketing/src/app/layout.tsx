@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { headers } from "next/headers";
+import { officialModule } from "@mosaic-base/shell/bootstrap";
 import { initializeSiteHost, readRequestAuth } from '@mosaic-base/site-kit/server';
 import type { AuthState } from "@mosaic-base/auth-sdk";
 import "./globals.css";
@@ -33,7 +34,7 @@ export default async function RootLayout({
   const requiresSession = Boolean(requestHeaders.get('cookie')?.includes('clientAccessToken='));
   const realmKey = process.env.MOSAIC_AUTH_REALM || 'default-client';
   const { browser: bootstrap, node } = await initializeSiteHost();
-  const authResult = node.bindings['auth.client'] && requiresSession
+  const authResult = officialModule(node, 'mosaic.auth') && requiresSession
     ? await readRequestAuth(new Headers(requestHeaders), false) : null;
   const session = authResult?.session;
   const initialState: AuthState = !session

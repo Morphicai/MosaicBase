@@ -2,10 +2,18 @@ import { PUBLIC_SITE_NAMESPACE, parsePublicSiteMenu, parseResolvedSiteConfig, re
 import { parseMosaicPageMount } from "@mosaic-base/common/dist/utils/mosaic-link";
 import { joinPortalPath } from "@mosaic-base/common/dist/utils/portal-origin";
 import { createCheckoutStorage } from "@mosaic-base/commerce-web-sdk";
-import { bindRegistry, createBrowserLocaleHost, createModuleLoader, startShell } from "@mosaic-base/shell/bootstrap";
+import { bindRegistry, createBrowserLocaleHost, createModuleLoader, officialCapability, officialModule, startShell } from "@mosaic-base/shell/bootstrap";
 
 const apiBaseUrl = new URL("/api", location.origin).href;
 const loader = createModuleLoader({ target: "browser" });
+
+function refreshRequired(cause) {
+  return Object.assign(new Error("Refresh to load the store configuration", { cause }), { code: "registry_refresh" });
+}
+
+const documentLoader = {
+  load: definition => loader.load(definition).catch(error => { throw refreshRequired(error); }),
+};
 const mountedPath = document.querySelector('meta[name="mosaic-shop-path"]')?.content;
 export const shopPath = mountedPath === "/__MOSAIC_SHOP_MOUNT__" ? "/" : mountedPath || "/";
 export const shopRoute = suffix => joinPortalPath(shopPath, suffix);
@@ -18,8 +26,8 @@ function documentBootstrap(appId) {
   try {
     const json = document.getElementById("mosaic-browser-registry")?.textContent;
     return bindRegistry(JSON.parse(json), appId, "browser");
-  } catch {
-    throw Object.assign(new Error("Refresh to load the store configuration"), { code: "registry_refresh" });
+  } catch (error) {
+    throw refreshRequired(error);
   }
 }
 
@@ -61,21 +69,24 @@ export async function startStorefront() {
   const query = app ? "?" + new URLSearchParams({ app }) : "";
   const bootstrap = documentBootstrap("commerce-storefront");
   const config = await read(shopRoute("/config.json") + query, false);
-  const navigationMajor = bootstrap.modules[bootstrap.bindings["platform.navigation"]]?.contractMajor;
-  const shell = await startShell({ bootstrap, loader, host: {
+  const authKey = officialCapability(bootstrap, "mosaic.auth");
+  const navigationKey = officialCapability(bootstrap, "mosaic.navigation");
+  const localeKey = officialCapability(bootstrap, "mosaic.locale");
+  const navigationMajor = officialModule(bootstrap, "mosaic.navigation")?.contractMajor;
+  const shell = await startShell({ bootstrap, loader: documentLoader, host: {
     apiBaseUrl,
     storageArea: localStorage,
-    contractMajors: { "auth.client": 1, "platform.navigation": navigationMajor === 2 ? 2 : 1 },
-    httpPolicies: { "auth.client": { credentials: "same-origin" } },
-    capabilityOptions: { "auth.client": { realmKey: config.realmKey, applicationKey: config.applicationKey }, "platform.locale": shopLocale,
-      "platform.navigation": navigationMajor === 2 ? { version: 2, mount: navigationMount } : config.navigation },
+    contractMajors: { [authKey]: 1, [navigationKey]: navigationMajor === 2 ? 2 : 1 },
+    httpPolicies: { [authKey]: { credentials: "same-origin" } },
+    capabilityOptions: { [authKey]: { realmKey: config.realmKey, applicationKey: config.applicationKey }, [localeKey]: shopLocale,
+      [navigationKey]: navigationMajor === 2 ? { version: 2, mount: navigationMount } : config.navigation },
   } });
   try {
-    const auth = config.publicOnly ? null : await shell.getSdk("auth.client");
+    const auth = config.publicOnly ? null : await shell.getSdk(authKey);
     if (config.siteLogin && typeof auth?.restoreSession === "function") await auth.restoreSession();
     else await auth?.getUser();
     const localHref = async path => {
-      const navigation = await shell.getSdk("platform.navigation");
+      const navigation = await shell.getSdk(navigationKey);
       return navigationMajor === 2 ? navigation.href(path) : navigation.href(path, { local: true });
     };
     return { config, bootstrap, loader, auth, shell, localHref };
@@ -86,37 +97,48 @@ export async function startStorefront() {
 }
 
 export async function openBuyerSdk(runtime, userId) {
-  const shell = await startShell({ bootstrap: runtime.bootstrap, loader, host: {
+  const buyerKey = requireBuyerCapability(runtime.bootstrap);
+  const shell = await startShell({ bootstrap: runtime.bootstrap, loader: documentLoader, host: {
     apiBaseUrl, storageArea: localStorage, subject: { realmKey: runtime.config.realmKey, userId },
-    contractMajors: { "commerce.buyer": 1 },
-    httpPolicies: { "commerce.buyer": { credentials: "same-origin" } },
-    capabilityOptions: { "commerce.buyer": { appKey: runtime.config.appKey } },
+    contractMajors: { [buyerKey]: 1 },
+    httpPolicies: { [buyerKey]: { credentials: "same-origin" } },
+    capabilityOptions: { [buyerKey]: { appKey: runtime.config.appKey } },
   } });
   try {
-    return { sdk: await shell.getSdk("commerce.buyer"), close: () => shell.dispose() };
+    return { sdk: await shell.getSdk(buyerKey), close: () => shell.dispose() };
   } catch (error) {
     await shell.dispose();
     throw error;
   }
 }
 
+function requireBuyerCapability(bootstrap) {
+  const definition = officialModule(bootstrap, "mosaic.commerce.buyer");
+  if (!definition?.enabled || definition.contractMajor !== 1) {
+    throw refreshRequired(new Error("Compatible buyer capability unavailable in the document projection"));
+  }
+  return officialCapability(bootstrap, "mosaic.commerce.buyer");
+}
+
 export async function openCheckoutSdk(appKey, authOptions) {
   const bootstrap = documentBootstrap("commerce-checkout");
-  const hasAuth = Boolean(authOptions?.realmKey && bootstrap?.modules?.["auth.client"]?.enabled);
-  const shell = await startShell({ bootstrap, loader, host: {
+  const authKey = officialCapability(bootstrap, "mosaic.auth");
+  const buyerKey = requireBuyerCapability(bootstrap);
+  const hasAuth = Boolean(authOptions?.realmKey && officialModule(bootstrap, "mosaic.auth")?.enabled);
+  const shell = await startShell({ bootstrap, loader: documentLoader, host: {
     apiBaseUrl, storageArea: localStorage,
     contractMajors: {
-      "commerce.buyer": 1,
-      ...(hasAuth ? { "auth.client": 1 } : {}),
+      [buyerKey]: 1,
+      ...(hasAuth ? { [authKey]: 1 } : {}),
     },
     httpPolicies: {
-      "commerce.buyer": { credentials: "same-origin" },
-      ...(hasAuth ? { "auth.client": { credentials: "same-origin" } } : {}),
+      [buyerKey]: { credentials: "same-origin" },
+      ...(hasAuth ? { [authKey]: { credentials: "same-origin" } } : {}),
     },
     capabilityOptions: {
-      "commerce.buyer": { appKey },
+      [buyerKey]: { appKey },
       ...(hasAuth ? {
-        "auth.client": {
+        [authKey]: {
           realmKey: authOptions.realmKey,
           ...(authOptions.applicationKey ? { applicationKey: authOptions.applicationKey } : {}),
         },
@@ -125,8 +147,8 @@ export async function openCheckoutSdk(appKey, authOptions) {
   } });
   try {
     const [sdk, auth] = await Promise.all([
-      shell.getSdk("commerce.buyer"),
-      hasAuth ? shell.getSdk("auth.client").catch(() => null) : Promise.resolve(null),
+      shell.getSdk(buyerKey),
+      hasAuth ? shell.getSdk(authKey).catch(() => null) : Promise.resolve(null),
     ]);
     if (auth && typeof auth.getUser === "function") {
       await auth.getUser().catch(() => null);

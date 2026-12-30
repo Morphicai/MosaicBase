@@ -53,7 +53,7 @@ export function DynamicImage({
         setIsLoading(true);
         setHasError(false);
         
-        const imageSrc = await (await getSdk('content.dynamic')).getImage(contentKey, defaultSrc);
+        const imageSrc = await (await getSdk('mosaic.content.dynamic')).getImage(contentKey, defaultSrc);
         
         if (isMounted) {
           setSrc(imageSrc);

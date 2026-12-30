@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { OFFICIAL_MF_CATALOG } from "@mosaic-base/common/dist/utils/official-mf-catalog";
 import { matches } from "@mosaic-base/permission";
 import { Blocks, Monitor, Server } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
@@ -17,6 +18,9 @@ import { ServiceFieldTip } from "./service-directory-details";
 
 import type { MfRegistry, Producer, Release, Target } from "@/lib/service-workspace-contract";
 type Action = { producer: Producer; release: Release; disable: boolean; expectedRevision: number };
+
+const legacyOfficialIds = new Map<string, string>(Object.values(OFFICIAL_MF_CATALOG)
+    .flatMap(({ abilities }) => abilities.map(({ mosaicId, legacyId }) => [mosaicId, legacyId])));
 
 const shortVersion = (version: string) => version.replace(/\+([a-f0-9]{8})[a-f0-9]+$/, "+$1");
 
@@ -119,7 +123,7 @@ export function FederationManager({ permissions, locale, ownerId, snapshot, onCh
                     </div>
                     {!producers.length && <EmptyState icon={<Blocks aria-hidden className="size-5" />} title={t.noMatches} />}
                 {producers.map(producer => {
-                    const official = producer.official ? publishers[producer.key] : undefined;
+                    const official = producer.official ? publishers[producer.key.replace(/^mosaic\./, "platform.")] : undefined;
                     const name = official?.name ?? producer.application?.name ?? producer.key;
                     const description = official?.description ?? producer.application?.description;
                     const releases = producer.releases.filter(release => release.declaration.targets[target]);
@@ -128,6 +132,7 @@ export function FederationManager({ permissions, locale, ownerId, snapshot, onCh
                         <summary className="cursor-pointer break-words text-sm font-medium">
                             <span className="ml-1 inline-flex max-w-full flex-wrap items-center gap-x-2 gap-y-1 align-middle">
                                 <span>{name}</span>
+                                {producer.official && <code className="text-xs text-muted-foreground">{producer.key}</code>}
                                 {!producer.official && <Badge variant="secondary"><code>{producer.key.split(".").slice(0, 2).join(".")}</code></Badge>}
                                 {name !== producer.key && <code className="break-all text-xs text-muted-foreground">{producer.key}</code>}
                                 <Badge variant="outline">{t.capabilityCount.replace("{count}", String(count))}</Badge>
@@ -153,7 +158,7 @@ export function FederationManager({ permissions, locale, ownerId, snapshot, onCh
                                 </div>
                                 {release.declaration.capabilities.filter(cap => cap.exposes[target]).map(cap => <div key={cap.id} className="rounded bg-muted/40 p-2 text-sm">
                                     <MfCapabilitySummary id={cap.id} major={cap.major} targets={Object.keys(cap.exposes)}
-                                        description={(producer.official ? descriptions[cap.id] : undefined) ?? cap.description} />
+                                        description={(producer.official ? descriptions[legacyOfficialIds.get(cap.id) ?? cap.id] : undefined) ?? cap.description} />
                                     <p className="mt-1 break-words text-xs text-muted-foreground">{t.usage}: <code>{cap.usage}</code></p>
                                 </div>)}
                             </div>;

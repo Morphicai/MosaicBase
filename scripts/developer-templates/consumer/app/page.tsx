@@ -1,3 +1,4 @@
+import { getOfficialSdk } from '@mosaic-base/shell/bootstrap';
 import { headers } from 'next/headers';
 import type {} from '__MOSAIC_SDK_PACKAGE__';
 import { openShell, realmKey, businessScope, scope, capability } from '../runtime.mjs';
@@ -8,7 +9,7 @@ export default async function Page(){
   let opened:Awaited<ReturnType<typeof openShell>>|undefined;
   try{
     opened=await openShell((await headers()).get('cookie')||'');
-    const auth=await opened.shell.getSdk('auth.client');const session=await auth.getUser();
+    const auth=await getOfficialSdk(opened.shell,opened.node,'mosaic.auth');const session=await auth.getUser();
     if(session.error)throw new Error('Session verification failed');
     const user=session.data.user;
     if(!user)return <section className="card"><h1>Independent SDK consumer</h1><p>A user session is required.</p><a href={'/auth?redirect='+encodeURIComponent('/'+scope)}>Sign in</a></section>;

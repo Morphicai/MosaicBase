@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { verifyGatewayContext, MosaicServerSdk } from '@mosaic-base/server-sdk';
 import { matches } from '@mosaic-base/permission';
-import { bindRegistryPair, fallbackLocale, readRequestLocale, startShell } from '@mosaic-base/shell/bootstrap';
+import { bindRegistryPair, fallbackLocale, officialCapability, officialModule, readRequestLocale, startShell } from '@mosaic-base/shell/bootstrap';
 import { createNodeModuleLoader } from '@mosaic-base/shell/node';
 import { createPublicNavigationV2 } from '@mosaic-base/shell/navigation';
 import sanitizeHtml from 'sanitize-html';
@@ -49,26 +49,28 @@ const blogAuthJs = readFileSync(new URL('./public/blog-auth.js', import.meta.url
 const loader = createNodeModuleLoader({ timeoutMs: 5000 });
 let bootstrap;
 function getBootstrap() {
-  bootstrap ??= platform.getRegistrySnapshot().then(snapshot => bindRegistryPair(snapshot, appId))
+  bootstrap ??= platform.getRegistrySnapshot(undefined, { format: 3 }).then(snapshot => bindRegistryPair(snapshot, appId))
     .catch(error => { bootstrap = undefined; throw error; });
   return bootstrap;
 }
 
-async function withShell(read, host = {}) {
-  const shell = await startShell({ bootstrap: (await getBootstrap()).node, loader, host: { apiBaseUrl, ...host } });
-  try { return await read(shell); }
+async function withShell(read, host) {
+  const { node } = await getBootstrap();
+  const key = id => officialCapability(node, id);
+  const shell = await startShell({ bootstrap: node, loader, host: { apiBaseUrl, ...host?.(key) } });
+  try { return await read(shell, key); }
   finally { await shell.dispose(); }
 }
-const withSdk = (key, read, host) => withShell(async shell => read(await shell.getSdk(key)), host);
-const readArticles = read => withSdk('content.articles',read);
+const withSdk = (key, read, host) => withShell(async (shell, native) => read(await shell.getSdk(native(key))), host);
+const readArticles = read => withSdk('mosaic.content.articles',read);
 async function reader(req) {
   const cookie = String(req.headers.cookie ?? '').split(';').map(value => value.trim())
     .find(value => value.startsWith('clientAccessToken='));
   if (!cookie) return null;
-  const auth = await withSdk('auth.client', sdk => sdk.getUser(), {
-    httpPolicies: { 'auth.client': { headers: { Cookie: cookie } } },
-    capabilityOptions: { 'auth.client': { realmKey: BLOG_AUTH_REALM } },
-  });
+  const auth = await withSdk('mosaic.auth', sdk => sdk.getUser(), key => ({
+    httpPolicies: { [key('mosaic.auth')]: { headers: { Cookie: cookie } } },
+    capabilityOptions: { [key('mosaic.auth')]: { realmKey: BLOG_AUTH_REALM } },
+  }));
   if (auth.error) {
     if (auth.error.status === 401) return null;
     throw new CommentError(503,'IDENTITY_UNAVAILABLE');
@@ -176,21 +178,21 @@ async function readPresentation(req, fixedLanguage) {
   if (fixedLanguage) fallback.locale = fixedLanguage;
   try {
     const { node, browser } = await getBootstrap();
-    if (!node.bindings['platform.locale']) return presentation(fallback, fixedLanguage);
+    if (!officialModule(node, 'mosaic.locale')?.enabled) return presentation(fallback, fixedLanguage);
     const initial = await readRequestLocale({ apiBaseUrl, headers: { get(name) {
       const value = req.headers[name];
       return Array.isArray(value) ? value.join(', ') : value ?? null;
     } } });
     return await withShell(async shell => {
-      const locale = await shell.getSdk('platform.locale');
+      const locale = await shell.getSdk(officialCapability(node, 'mosaic.locale'));
       const preference = { ...initial, locale: locale.getLocale(), supportedLocales: locale.getSupportedLocales() };
-      const canSetLocale = !fixedLanguage && browser?.modules?.[browser.bindings?.['platform.locale']]?.enabled === true;
+      const canSetLocale = !fixedLanguage && officialModule(browser, 'mosaic.locale')?.enabled === true;
       let messages = {};
       try {
-        if (node.bindings['i18n.messages']) messages = await (await shell.getSdk('i18n.messages')).load('mosaic-blog', preference.locale);
+        if (officialModule(node, 'mosaic.i18n')?.enabled) messages = await (await shell.getSdk(officialCapability(node, 'mosaic.i18n'))).load('mosaic-blog', preference.locale);
       } catch { /* Keep the bundled interface when translations are unavailable. */ }
       return presentation(preference, fixedLanguage, messages, canSetLocale);
-    }, { capabilityOptions: { 'platform.locale': initial, 'i18n.messages': { cacheTtlMs: 0 } } });
+    }, key => ({ capabilityOptions: { [key('mosaic.locale')]: initial, [key('mosaic.i18n')]: { cacheTtlMs: 0 } } }));
   } catch {
     return presentation(fallback, fixedLanguage);
   }

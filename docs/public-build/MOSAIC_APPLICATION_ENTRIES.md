@@ -1,6 +1,6 @@
 # Mosaic 应用入口与导航
 
-本文描述应用入口和导航 major 2 的契约。共享 Dev 已启用导航 major 2。开发者按目标环境选中的 major 使用对应的 SDK 写法。导航升级期间能力名为 `platform.navigation`。官方 MF 改名单独发布。 [SDK 导航接口](../SDK.md#unified-page-navigation) · [MF 注册表](../MF_REGISTRY.md)
+本文描述应用入口和导航 major 2 的契约。共享 Dev 已启用导航 major 2。开发者按目标环境选中的 major 使用对应的 SDK 写法。导航 major 2 与官方命名独立切换。旧投影使用 `platform.navigation`，新版投影使用 `mosaic.navigation`。 [SDK 导航接口](../SDK.md#unified-page-navigation) · [MF 注册表](../MF_REGISTRY.md)
 
 应用只表达要去的页面。管理员决定入口在哪里公开，基座负责把目标解析为真实地址。一个服务可以提供多个页面入口，每个页面入口保留稳定的逻辑路径。只提供 API 的应用无需申请页面。
 
@@ -23,8 +23,8 @@
 ```
 
 ```ts
-// 导航 major 2，仍沿用当前 MF 能力名
-const nav = await shell.getSdk("platform.navigation")
+// bootstrap 是当前文档已固定的投影，跨命名回滚仍可解析
+const nav = await getOfficialSdk(shell, bootstrap, "mosaic.navigation")
 const [orders, home] = await nav.hrefs(["/orders", "mosaic://"])
 await nav.go("/orders") // 仅浏览器执行跳转
 ```
@@ -114,7 +114,7 @@ sequenceDiagram
 
 下表按发布方列出全部目标能力。官方身份来自可信发行记录。第三方沿用 `app.{appKey}.{capability}`。包名 `@mosaic-base/*`、服务名、权限码和 API scope 不跟随 MF 改名。
 
-| 目标发布方 | 现行 ID | 目标 ID | 运行端 |
+| Mosaic 发布方 | 旧 ID | Mosaic ID | 运行端 |
 | --- | --- | --- | --- |
 | mosaic.shell | platform.shell | mosaic.shell | Browser + Node，启动项 |
 | mosaic.shell | platform.http | mosaic.http | Browser + Node |
@@ -129,7 +129,7 @@ sequenceDiagram
 | mosaic.content | content.entries | mosaic.content.entries | Browser + Node |
 | mosaic.commerce | commerce.buyer | mosaic.commerce.buyer | Browser |
 
-现行发布方分别为 `platform.shell`、`platform.auth`、`platform.content` 和 `platform.commerce`。发布方与能力 ID 是独立字段。目录按运行时 MF、服务端 SDK、UI 包和开发工具分组。ESMApp 表示管理端加载方式。字典和内容模型分开。一次性购买优先 CheckoutFlow V2，订阅和在途恢复保留所需 V1。
+旧发布方分别为 `platform.shell`、`platform.auth`、`platform.content` 和 `platform.commerce`。发布方与能力 ID 是独立字段。目录按运行时 MF、服务端 SDK、UI 包和开发工具分组。ESMApp 表示管理端加载方式。字典和内容模型分开。一次性购买优先 CheckoutFlow V2，订阅和在途恢复保留所需 V1。
 
 ## 统一接入与生命周期
 

@@ -14,7 +14,7 @@ export const readSections = cache(async (locale: string) => {
   const group = process.env.MOSAIC_CONTENT_SECTIONS_GROUP?.trim();
   if (!group) return {};
   // Optional presentation settings must not block published articles if unavailable.
-  return (await withPublicSdk('content.entries', sdk => sdk.getMetadata(group, { locale })).catch(() => null))?.data ?? {};
+  return (await withPublicSdk('mosaic.content.entries', sdk => sdk.getMetadata(group, { locale })).catch(() => null))?.data ?? {};
 });
 
 export function sectionDisplay(root: ContentRoot, copy: PublicSiteCopy, data: Record<string, unknown>) {

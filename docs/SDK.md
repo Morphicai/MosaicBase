@@ -131,24 +131,26 @@ Public SSR uses an absolute API URL and never puts user cookies or `Authorizatio
 
 | Producer | Capability ID | Target | Purpose |
 | --- | --- | --- | --- |
-| Shell | `platform.shell` | Browser + Node | Shell startup and scoped SDK loading |
-| Shell | `platform.http` | Browser + Node | Request-scoped HTTP passed to SDK factories |
-| Shell | `platform.navigation` | Browser + Node | [Resolve global and local page links](#unified-page-navigation) |
-| Shell | `platform.locale` | Browser + Node | Read locale on Node; read, set and subscribe in Browser |
-| Shell | `platform.storage` | Browser | Host-supplied key/value cache; not object storage |
-| Auth SDK | `auth.client` | Browser + Node | Customer auth, session reads and Portal renewal |
-| Client SDK | `site.config` | Browser + Node | Public site configuration |
-| Client SDK | `i18n.messages` | Browser + Node | Translation entries by namespace and language |
-| Client SDK | `content.articles` | Browser + Node | Published article lists and details |
-| Client SDK | `content.dynamic` | Browser + Node | Published keyed text, images and links |
-| Client SDK | `content.entries` | Browser + Node | Public model entries and metadata groups |
-| Commerce Web SDK | `commerce.buyer` | Browser | [Buyer checkout, orders and subscriptions](../packages/commerce-web-sdk/README.md) |
+| `mosaic.shell` | `mosaic.shell` | Browser + Node | Shell startup and scoped SDK loading |
+| `mosaic.shell` | `mosaic.http` | Browser + Node | Request-scoped HTTP for SDK factories |
+| `mosaic.shell` | `mosaic.navigation` | Browser + Node | [Resolve page links](#unified-page-navigation) |
+| `mosaic.shell` | `mosaic.locale` | Browser + Node | Read locale on Node. Read, set and subscribe in Browser |
+| `mosaic.shell` | `mosaic.storage` | Browser | Host-supplied key/value cache |
+| `mosaic.auth` | `mosaic.auth` | Browser + Node | Sign-in, session reads and Portal renewal |
+| `mosaic.content` | `mosaic.site.config` | Browser + Node | Public site configuration |
+| `mosaic.content` | `mosaic.i18n` | Browser + Node | Translation entries by namespace and language |
+| `mosaic.content` | `mosaic.content.articles` | Browser + Node | Published article lists and details |
+| `mosaic.content` | `mosaic.content.dynamic` | Browser + Node | Published keyed text, images and links |
+| `mosaic.content` | `mosaic.content.entries` | Browser + Node | Public model entries and metadata groups |
+| `mosaic.commerce` | `mosaic.commerce.buyer` | Browser | [Buyer checkout, orders and subscriptions](../packages/commerce-web-sdk/README.md) |
+
+These IDs are used when the Mosaic generation is selected. The [entry guide](public-build/MOSAIC_APPLICATION_ENTRIES.md#官方-sdk-迁移表) gives the legacy equivalents. Use `getOfficialSdk(shell, bootstrap, id)` when a host must handle either generation.
 
 Shared capabilities are selected together with their producer's package and all declared targets. Admin shows the version and installation state separately from whether a consumer actually loaded it. The [Notes example](../examples/mosaic-notes/README.md#select-the-shell-and-mf-capabilities) publishes `app.mosaic-notes.personal` as a business extension enabled from the global registry. Its capability never substitutes for a platform capability, and access to its Node files does not grant access to note data.
 
 ### Unified page navigation
 
-Navigation major 2 is published under `platform.navigation`. The Shell startup contract remains major 1. Existing major 1 SDK consumers interpret bare paths as global logical paths and pass `{ local: true }` for the current mount.
+Navigation major 2 uses `mosaic.navigation` in the Mosaic generation and `platform.navigation` in the legacy generation. The Shell startup contract remains major 1. Existing major 1 SDK consumers interpret bare paths as global logical paths and pass `{ local: true }` for the current mount.
 
 1. In **Service management**, approve a stable name for the page entry. Use **Mapped domains only** when the application should be available exclusively on its published domains.
 2. In **Domain mappings**, mount the complete entry at a domain root or a prefix such as `https://store.example.com/mall`. Choose **Preferred link** on one enabled mount. Enable `site` for browser navigation requests and `assets` for the Shell projection.
@@ -156,28 +158,28 @@ Navigation major 2 is published under `platform.navigation`. The Shell startup c
 
 #### Browser MF host
 
-For a browser-only document, fetch the selected projection once with `readPublicBootstrap(appId, { format: 2 })`. A server-rendered document uses the Browser projection its server pinned. See [registry bootstrap choices](MF_REGISTRY.md#consume-a-capability).
+For a browser-only document, fetch the selected projection once with `readPublicBootstrap(appId, { format: 3 })`. A server-rendered document uses the Browser projection its server pinned. See [registry bootstrap choices](MF_REGISTRY.md#consume-a-capability).
 
 Pass the Gateway page mount from the document host when starting Shell. A request without a mount can still resolve named targets and the primary home. Current-app paths require the mount.
 
 ```ts
-import { createModuleLoader, startShell } from '@mosaic-base/shell/bootstrap'
+import { createModuleLoader, getOfficialSdk, officialCapability, officialModule, startShell } from '@mosaic-base/shell/bootstrap'
 import type { Bootstrap } from '@mosaic-base/shell'
 import type { MosaicPageMount } from '@mosaic-base/common'
 
 export async function startBrowserNavigation(bootstrap: Bootstrap, mount?: MosaicPageMount) {
-  const id = 'platform.navigation'
-  const capability = bootstrap.modules[bootstrap.bindings[id]]
+  const id = 'mosaic.navigation'
+  const capability = officialModule(bootstrap, id)
   if (!capability?.enabled || capability.contractMajor !== 2) {
     throw new Error('This page requires navigation major 2')
   }
   const shell = await startShell({
     bootstrap,
     loader: createModuleLoader({ target: 'browser' }),
-    host: { apiBaseUrl: '/api', capabilityOptions: { [id]: { version: 2, mount } } },
+    host: { apiBaseUrl: '/api', capabilityOptions: { [officialCapability(bootstrap, id)]: { version: 2, mount } } },
   })
   try {
-    return { shell, navigation: await shell.getSdk(id) }
+    return { shell, navigation: await getOfficialSdk(shell, bootstrap, id) }
   } catch (error) {
     await shell.dispose()
     throw error

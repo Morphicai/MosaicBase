@@ -1,9 +1,11 @@
 import { createRoot } from 'react-dom/client';
 import { AuthProvider, AuthPanel } from '@mosaic-base/auth-ui';
-import { createBrowserLocaleHost, createModuleLoader, startShell } from '@mosaic-base/shell/bootstrap';
+import { createBrowserLocaleHost, createModuleLoader, officialCapability, startShell } from '@mosaic-base/shell/bootstrap';
 
 const appId = document.body.dataset.app;
 const bootstrap = JSON.parse(document.body.dataset.mfBootstrap || 'null');
+const authKey = bootstrap && officialCapability(bootstrap, 'mosaic.auth');
+const localeKey = bootstrap && officialCapability(bootstrap, 'mosaic.locale');
 const header = document.querySelector('body > header');
 const main = document.querySelector('body > main');
 const initialPicker = header.querySelector('[data-blog-locale]');
@@ -19,13 +21,13 @@ async function openShell(realmKey) {
   if (bootstrap?.appId !== appId || bootstrap.target !== 'browser') throw new Error('Blog Browser registry is unavailable');
   return startShell({ bootstrap, loader, host:{
     apiBaseUrl:new URL('/api', location.origin).href,
-    httpPolicies:{'auth.client':{credentials:'same-origin'}},
-    capabilityOptions:{'auth.client':{realmKey}, 'platform.locale':localeHost},
+    httpPolicies:{[authKey]:{credentials:'same-origin'}},
+    capabilityOptions:{[authKey]:{realmKey}, [localeKey]:localeHost},
   } });
 }
 async function session(realmKey) {
   const shell = await openShell(realmKey);
-  try { return { shell, auth:await shell.getSdk('auth.client') }; }
+  try { return { shell, auth:await shell.getSdk(authKey) }; }
   catch (error) { await shell.dispose(); throw error; }
 }
 
@@ -86,7 +88,7 @@ function bindPicker() {
     try {
       if (next !== localeHost.getLocale() || next === renderedLocale) {
         shell = await openShell();
-        await (await shell.getSdk('platform.locale')).setLocale(next);
+        await (await shell.getSdk(localeKey)).setLocale(next);
       }
       saved = true;
       if (next !== renderedLocale) await updateView(next);

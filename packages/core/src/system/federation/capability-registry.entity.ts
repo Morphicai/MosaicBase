@@ -27,7 +27,15 @@ export class MfHead {
 export class MfSnapshot {
     @PrimaryColumn({ type: "int" }) revision: number;
     @Column({ type: "simple-json" }) selected: Record<string, string>;
-    @Column({ type: "simple-json" }) event: { actor: string; producer: string; from: string | null; to: string | null; at: string };
+    @Column({ type: "simple-json" }) event: {
+        actor: string;
+        producer: string;
+        from: string | null;
+        to: string | null;
+        at: string;
+        /** Immutable legacy view for consumers which have not opted into the current official generation. */
+        legacyRevision?: number;
+    };
 }
 
 @Entity("op_sys_mf_published_asset")

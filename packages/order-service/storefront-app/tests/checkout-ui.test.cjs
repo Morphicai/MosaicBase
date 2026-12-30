@@ -6,6 +6,7 @@ const path = require("node:path");
 const { randomUUID } = require("node:crypto");
 const esbuild = require(require.resolve("esbuild", { paths: [path.resolve(__dirname, "../.."), path.resolve(__dirname, "../../../..")] }));
 const { chromium } = require("playwright");
+const { OFFICIAL_MF_CATALOG } = require("@mosaic-base/common/dist/utils/official-mf-catalog");
 
 const REPO_ROOT = path.resolve(__dirname, "../../../..");
 const STOREFRONT_SRC = path.resolve(__dirname, "../src");
@@ -201,12 +202,25 @@ function createCheckoutHarnessServer() {
             "platform.shell": { key: "platform.shell", target: "browser", entry: `${origin}/mf/shell/mf-manifest.json`, expose: "./runtime", enabled: true, contractMajor: 1, producer: "platform.shell", version: "1.0.0" },
             "platform.http": { key: "platform.http", target: "browser", entry: `${origin}/mf/shell/mf-manifest.json`, expose: "./http", enabled: true, contractMajor: 1, producer: "platform.shell", version: "1.0.0" },
             "platform.locale": { key: "platform.locale", target: "browser", entry: `${origin}/mf/shell/mf-manifest.json`, expose: "./locale", enabled: true, contractMajor: 1, producer: "platform.shell", version: "1.0.0" },
-            "platform.navigation": { key: "platform.navigation", target: "browser", entry: `${origin}/mf/shell/mf-manifest.json`, expose: "./navigation", enabled: true, contractMajor: state.registryRevision === 2 ? 2 : 1, producer: "platform.shell", version: "1.0.0" },
+            "platform.navigation": { key: "platform.navigation", target: "browser", entry: `${origin}/mf/shell/mf-manifest.json`, expose: "./navigation", enabled: true, contractMajor: state.registryRevision >= 2 ? 2 : 1, producer: "platform.shell", version: "1.0.0" },
             "platform.storage": { key: "platform.storage", target: "browser", entry: `${origin}/mf/shell/mf-manifest.json`, expose: "./storage", enabled: true, contractMajor: 1, producer: "platform.shell", version: "1.0.0" },
             "auth.client": { key: "auth.client", target: "browser", entry: `${origin}/mf/auth/mf-manifest.json`, expose: "./sdk", enabled: true, contractMajor: 1, producer: "platform.auth", version: "1.0.0" },
             "commerce.buyer": { key: "commerce.buyer", target: "browser", entry: `${origin}/mf/commerce/mf-manifest.json`, expose: "./buyer", enabled: true, contractMajor: 1, producer: "platform.commerce", version: "1.0.0" },
         };
-        return { revision: state.registryRevision, target: "browser", capabilities };
+        if (state.registryRevision < 3) return { revision: state.registryRevision, target: "browser", capabilities };
+        const selected = {};
+        for (const role of ["shell", "auth", "commerce"]) {
+            for (const { legacyId, mosaicId } of OFFICIAL_MF_CATALOG[role].abilities) {
+                const legacy = capabilities[legacyId];
+                selected[mosaicId] = {
+                    ...legacy, key: mosaicId, producer: "mosaic." + role,
+                    entry: legacy.entry.replace("/mf/", "/mf/mosaic/"),
+                };
+            }
+        }
+        // A mixed projection deliberately simulates a mismatched document and release.
+        if (state.registryRevision === 4) selected["platform.http"] = capabilities["platform.http"];
+        return { revision: state.registryRevision, generation: "mosaic", target: "browser", capabilities: selected };
     };
     const pinRegistry = html => html.replace('{"browserRegistry":null}', () =>
         JSON.stringify(state.registryRevision ? registry() : null));
@@ -216,9 +230,11 @@ function createCheckoutHarnessServer() {
         const pathname = url.pathname;
 
         // MF static assets
-        const mfMatch = /^\/mf\/(shell|auth|commerce)\/(.+)$/.exec(pathname);
+        const mfMatch = /^\/mf\/(mosaic\/)?(shell|auth|commerce)\/(.+)$/.exec(pathname);
         if (mfMatch) {
-            return serveFile(res, path.join(mfDirs[mfMatch[1]], mfMatch[2]));
+            const base = mfDirs[mfMatch[2]];
+            const directory = mfMatch[1] ? path.join(path.dirname(base), "mosaic", "browser") : base;
+            return serveFile(res, path.join(directory, mfMatch[3]));
         }
         if (pathname === "/api/public/mf/registry") {
             state.registryRequests += 1;
@@ -968,7 +984,11 @@ test("Shop and Checkout pin their HTML projection across activation and rollback
     const browser = await chromium.launch({ channel: "msedge", headless: true });
     try {
         const checkoutId = harness.seedCheckout();
-        for (const [before, after, path] of [[1, 2, "/shop"], [2, 1, "/shop"], [2, 1, "/checkout/" + checkoutId]]) {
+        const checkoutPath = "/checkout/" + checkoutId;
+        for (const [before, after, path] of [
+            [1, 2, "/shop"], [2, 1, "/shop"],
+            [2, 3, "/shop"], [2, 3, checkoutPath], [3, 2, "/shop"], [3, 2, checkoutPath],
+        ]) {
             harness.state.registryRevision = before;
             const page = await browser.newPage();
             try {
@@ -990,17 +1010,20 @@ test("Shop and Checkout pin their HTML projection across activation and rollback
                 await page.close();
             }
         }
-        harness.state.registryRevision = 0;
         const page = await browser.newPage();
-        await page.goto(origin + "/checkout/" + checkoutId);
-        await page.getByRole("button", { name: "Refresh page" }).waitFor({ timeout: 10_000 });
-        assert.equal(harness.state.registryRequests, 0);
+        for (const revision of [0, 4]) {
+            harness.state.registryRevision = revision;
+            await page.goto(origin + checkoutPath);
+            await page.getByRole("button", { name: "Refresh page" }).waitFor({ timeout: 10_000 });
+            assert.equal(harness.state.registryRequests, 0);
+            assert.equal(harness.state.createCalls, 0);
+            assert.equal(harness.state.confirmCalls, 0);
+            assert.equal(harness.state.payCalls, 0);
+            harness.state.registryRevision = 3;
+            await page.getByRole("button", { name: "Refresh page" }).click();
+            await page.getByLabel(/Payment option/i).waitFor({ timeout: 10_000 });
+        }
         assert.equal(harness.state.createCalls, 0);
-        assert.equal(harness.state.confirmCalls, 0);
-        assert.equal(harness.state.payCalls, 0);
-        harness.state.registryRevision = 2;
-        await page.getByRole("button", { name: "Refresh page" }).click();
-        await page.getByLabel(/Payment option/i).waitFor({ timeout: 10_000 });
         assert.equal(harness.state.confirmCalls, 0);
         assert.equal(harness.state.payCalls, 0);
     } finally {

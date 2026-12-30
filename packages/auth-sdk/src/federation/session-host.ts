@@ -4,6 +4,7 @@ import type { AuthState } from '../types';
 
 export interface AuthShellHostOptions {
   realmKey: string;
+  authCapability?: 'auth.client' | 'mosaic.auth';
   /** The host's server-verified subject, used only as the initial scope. The browser still verifies it. */
   initialUserId?: string;
   restoreSiteSession?: boolean;
@@ -51,7 +52,7 @@ export function createAuthShellHost(options: AuthShellHostOptions) {
       const shell = await options.start(subject);
       if (closed || attempt !== revision) { await shell.dispose(); return; }
       try {
-        const auth = await (shell.getSdk as (key: string) => Promise<AuthClient>)('auth.client');
+        const auth = await (shell.getSdk as (key: string) => Promise<AuthClient>)(options.authCapability ?? 'auth.client');
         if (closed || attempt !== revision) { await shell.dispose(); return; }
         current = { shell, auth, subject };
         const result = await (options.restoreSiteSession && !subject.userId ? auth.restoreSession() : auth.getUser());

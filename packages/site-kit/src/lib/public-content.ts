@@ -42,7 +42,7 @@ function normalizeSlug(slug: string): string {
  */
 export const getSite = cache(
     (language?: string): Promise<ResolvedSiteConfig> =>
-        read(() => withPublicSdk('site.config', sdk => sdk.getConfig(language))),
+        read(() => withPublicSdk('mosaic.site.config', sdk => sdk.getConfig(language))),
 );
 
 /**
@@ -71,7 +71,7 @@ export async function getArticles({
     language,
 }: ArticleListOptions = {}): Promise<ArticleListResponse> {
     return read(() =>
-        withPublicSdk('content.articles', sdk => sdk.list({
+        withPublicSdk('mosaic.content.articles', sdk => sdk.list({
             page,
             pageSize,
             categoryCode: categoryCode || undefined,
@@ -90,7 +90,7 @@ export async function getArticles({
 export const getArticle = cache(
     (slug: string, language?: string): Promise<Article | null> =>
         read(() =>
-            withPublicSdk('content.articles', sdk => sdk.getBySlug(normalizeSlug(slug), language)),
+            withPublicSdk('mosaic.content.articles', sdk => sdk.getBySlug(normalizeSlug(slug), language)),
         ),
 );
 

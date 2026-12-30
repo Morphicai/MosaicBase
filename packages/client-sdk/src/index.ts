@@ -1,11 +1,22 @@
 import type { HttpClient } from "@mosaic-base/shell";
 import { ArticleSDK } from "./business/ArticleSDK";
 import { CollectionSDK } from "./business/CollectionSDK";
-import { DynamicContentSDK } from "./business/DynamicContentSDK";
+import { DynamicContentSDK, type DynamicContentReader } from "./business/DynamicContentSDK";
 import { I18nSDK, type I18nOptions } from "./business/I18nSDK";
+import type { ContentEntriesSDK } from "./business/ContentEntriesSDK";
 import { SiteSDK } from "./business/SiteSDK";
 import { BaseHttpService } from "./http/BaseHttpService";
 import { StorageService } from "./storage/StorageService";
+
+declare module "@mosaic-base/shell/contracts" {
+    interface SdkRegistry {
+        "mosaic.site.config": Pick<SiteSDK, "getConfig" | "getExtensions">;
+        "mosaic.i18n": Pick<I18nSDK, "load" | "loadResolved" | "loadExact" | "refresh" | "refreshExact" | "resolveText" | "t" | "clearCache">;
+        "mosaic.content.articles": Pick<ArticleSDK, "list" | "getById" | "getBySlug" | "getPreview" | "search">;
+        "mosaic.content.dynamic": DynamicContentReader;
+        "mosaic.content.entries": Pick<ContentEntriesSDK, "getSingleton" | "getRecord" | "list" | "getMetadata">;
+    }
+}
 
 export interface MosaicClientOptions {
     apiBaseUrl?: string;

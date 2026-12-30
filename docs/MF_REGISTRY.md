@@ -4,7 +4,7 @@ Core registers capabilities and publishes a single versioned snapshot. Portal se
 
 Each capability has a stable ID. An MF package (identified by its `producer` key) activates, stops and rolls back as one release across all its capabilities and declared runtime targets. Use a separate package for capabilities that need independent releases. The platform reserves its own capability namespaces and container names. See the [application and capability model](APPLICATION_CAPABILITY_MODEL.md) for the objects and [what the registry checks](APPLICATION_CAPABILITY_MODEL.md#what-operators-manage).
 
-Browser and Node are build targets, not application categories. Browser artifacts execute in a visitor's browser and are served by Portal. Node artifacts execute in a server-side consumer, for example during SSR, and are served by Core on the private network. Publish both targets only when both are needed. `auth.client` supports both under one ID; `platform.storage` is Browser only.
+Browser and Node are build targets, not application categories. Browser artifacts execute in a visitor's browser and are served by Portal. Node artifacts execute in a server-side consumer, for example during SSR, and are served by Core on the private network. Publish both targets only when both are needed. `mosaic.auth` supports both targets under one ID. `mosaic.storage` and the optional `mosaic.commerce.buyer` are Browser only.
 
 Register HTTP services, page routes and management entries in the [service directory](APPLICATIONS.md#application-relationships-and-mf). An application that only consumes published capabilities does not submit an MF release. A service that offers reusable runtime code separately publishes it in the MF registry. It can do both jobs; publishing code does not add a Gateway route or grant access to a business API.
 
@@ -14,27 +14,29 @@ Choose the Browser projection when the document starts, then keep that projectio
 
 | Host | Bootstrap |
 | --- | --- |
-| New browser-only document | Call `readPublicBootstrap(appId, { format: 2 })` at startup and reuse its result. |
-| Server-rendered document with Browser MF only | Call `readBrowserRegistry(apiBaseUrl)` on the server. Serialize the Browser snapshot with the document and call `bindRegistry(snapshot, appId, "browser")` in the client. |
-| Server-rendered document with Node and Browser MF | Use `bindRegistryPair` with the server SDK and serialize only the Browser bootstrap. |
+| New browser-only document | Call `readPublicBootstrap(appId, { format: 3 })` at startup and reuse its result. |
+| Server-rendered document with Browser MF only | Call `readSelectedBrowserRegistry(apiBaseUrl)` on the server. Serialize the Browser snapshot with the document and call `bindRegistry(snapshot, appId, "browser")` in the client. |
+| Server-rendered document with Node and Browser MF | Use `bindRegistryPair` with `getRegistrySnapshot(credential, { format: 3 })` and serialize only the Browser bootstrap. |
 | Existing navigation major 1 client | `readPublicBootstrap(appId)` preserves the legacy navigation contract. |
 
-Projection format 2 exposes the selected capability versions. Check
-`platform.navigation.contractMajor` in the projection before using the
-[major 2 navigation SDK](SDK.md#unified-page-navigation). The Shell startup contract is still major 1.
+Format 3 reads the selected official generation, identified by `generation` in both projections.
+Format 2 provides legacy names and the legacy release's navigation major. The unversioned
+Browser route uses legacy names and navigation major 1. When the Mosaic generation is active,
+legacy requests keep the previous official releases and the current extension selection.
+The Shell startup contract remains major 1.
 
 A Node app reads the matching pair using its service identity with the `shell-config:read` grant.
 
 ```ts
-import { bindRegistryPair, startShell } from '@mosaic-base/shell/bootstrap';
+import { bindRegistryPair, getOfficialSdk, startShell } from '@mosaic-base/shell/bootstrap';
 import type { RegistryPair } from '@mosaic-base/shell';
 import { createNodeModuleLoader } from '@mosaic-base/shell/node';
 
-const pair = bindRegistryPair(await serverSdk.getRegistrySnapshot<RegistryPair>(), appId);
+const pair = bindRegistryPair(await serverSdk.getRegistrySnapshot<RegistryPair>(undefined, { format: 3 }), appId);
 const loader = createNodeModuleLoader();
 const shell = await startShell({ bootstrap: pair.node, loader, host: { apiBaseUrl } });
 try {
-  const articles = await shell.getSdk('content.articles');
+  const articles = await getOfficialSdk(shell, pair.node, 'mosaic.content.articles');
   // Use articles for this request and serialize pair.browser to the page.
 } finally { await shell.dispose(); }
 ```
@@ -43,7 +45,7 @@ Cache the pair and loader per Node process; instantiate SDKs per request. Use th
 
 ## Existing Next.js host and the optional Blog
 
-Use Shell to load `content.articles` and `content.entries` when the existing application renders
+Use Shell to load `mosaic.content.articles` and `mosaic.content.entries` when the existing application renders
 its own pages. The content implementation comes from the registry; the Next.js application does
 not need to install `@mosaic-base/client-sdk`. For SSR, obtain the paired registry snapshot through
 an authorized server bootstrap and keep Core's Node asset origin reachable on the private network.
@@ -80,7 +82,7 @@ production network or existing sessions.
 
 ## Official releases
 
-These commands use the deployed producer names. The [planned MF migration](public-build/MOSAIC_APPLICATION_ENTRIES.md#官方-sdk-迁移表) (Chinese) includes the Shell bootstrap ID and requires matching consumers and registry projections. Renaming an individual release will not migrate a host.
+The [official catalog](public-build/MOSAIC_APPLICATION_ENTRIES.md#官方-sdk-迁移表) lists both naming generations. Deploy hosts that understand format 3 before the naming switch. Keep the previous official releases and HTML's static assets through the transition.
 
 Start from an empty installation on this registry baseline. Setup creates the site account and data; Core installs the official artifacts at startup. Keep Core's SQLite and artifact storage persistent. A repeat install preserves the selected versions, including a rollback. There is no old MF table import or per-app configuration.
 
@@ -90,16 +92,37 @@ In the Core container, use its trusted local command (run with the same database
 cd /app/packages/core
 node dist/src/tools/mf-registry.js list
 node dist/src/tools/mf-registry.js import /app/mf/official
-node dist/src/tools/mf-registry.js select platform.content <version> <expected-revision>
+node dist/src/tools/mf-registry.js select-set official-next.json <expected-revision>
 ```
 
-Place the official build output under `shell/{browser,node}`, `auth/{browser,node}`, `content/{browser,node}` and, if included, `commerce/browser` when importing a separate official build. Only use artifacts from the trusted platform build. Select a previous version using the same command to roll back; old published immutable assets remain available for pinned consumers. A stale expected revision always returns a conflict. Regular Admin controls cannot edit an official release.
+Import the trusted build with legacy folders `shell/{browser,node}`, `auth/{browser,node}`,
+`content/{browser,node}` and optional `commerce/browser`. The new generation uses those same
+folders under `mosaic/`. Import stages inactive releases. A fresh installation with both
+generations initially selects legacy.
+
+Before switching, use `list` to save the current revision and exact official producer versions,
+including Commerce when installed. Prepare `official-next.json` as an object that maps
+`mosaic.shell`, `mosaic.auth`, `mosaic.content` and optional `mosaic.commerce` to exact
+versions reported by `list`. Use the extension controls separately.
+
+1. Run `select-set` with the expected revision. Shell's navigation major must match across the naming switch.
+2. Restart SSR consumers to pin a matching Node and Browser pair. Verify format 3 and the legacy projections, then open a fresh Shop and Checkout alongside older pages.
+3. To roll back, run `select-set` with the saved official producer map and the current revision. Restart SSR consumers again. Existing documents keep their original assets. Refresh manually when a pinned release cannot start.
+
+Within an active generation, `select <producer> <version> <expected-revision>` still updates
+a single official producer. A stale revision returns a conflict. Regular Admin controls
+cannot change official selections.
+
+To repeat the isolated switch and rollback check, build the Core, Portal, Default Site and both MF
+artifact generations, then run `node scripts/mf-registry-acceptance.mjs --official-cutover`.
+Build the legacy Shell artifact with `MOSAIC_NAVIGATION_CONTRACT_MAJOR=2` so the test compares
+the naming generations at the same navigation contract.
 
 ### Navigation major 2
 
 Build the candidate with `MOSAIC_NAVIGATION_CONTRACT_MAJOR=2`. Core imports the Browser and Node contract markers together. On an existing installation, use `list`, `import` and `select platform.shell <version> <expected-revision>` to activate the verified candidate. Restart the SSR consumers so their new documents carry the selected revision.
 
-Shop and Checkout embed the Browser projection when the server renders the document. The unversioned `/api/public/mf/registry` preserves the legacy navigation contract. The `format=2` projection exposes the selected contract, including major 1 after a rollback. A failed Shop or Checkout bootstrap prompts the user to refresh before opening a buyer session.
+Shop and Checkout embed the Browser projection when the server renders the document. The unversioned `/api/public/mf/registry` preserves the legacy navigation contract. The `format=2` projection always uses legacy names. Format 3 follows the active official names and navigation contract. A failed Shop or Checkout bootstrap prompts the user to refresh before opening a buyer session.
 
 Record the previous Shell release, registry revision, and current `builtin.site.navigation/_singleton` revision and contents before the cutover. For an independent navigation rollback, select the previous Shell and restart the SSR consumers with transitional Core still running. If the target Core predates support for stable bindings of unnamed entries, restore the compatible menu and Core together in a maintenance window. Compare the live menu revision with the recorded migration revision and reconcile later edits before restoring. Use the deployment's datastore recovery procedure for the menu record. The current menu editor cannot reintroduce a legacy key-only binding. Retain the previous hashed storefront assets through the rollout window so a document can still load entry JavaScript after an image replacement.
 

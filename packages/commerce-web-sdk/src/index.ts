@@ -122,6 +122,7 @@ export function matchesPurchaseQuote(quote: BuyerQuote, displayed: DisplayedPurc
 
 declare module "@mosaic-base/shell" {
     interface SdkRegistry {
+        "mosaic.commerce.buyer": CommerceBuyerSdk;
         "commerce.buyer": CommerceBuyerSdk;
     }
 }

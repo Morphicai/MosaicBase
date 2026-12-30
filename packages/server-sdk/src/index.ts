@@ -246,13 +246,14 @@ export class MosaicServerSdk {
     }
 
     /** The service authorizes a read; all hosts select from the same global revision. */
-    async getRegistrySnapshot<T>(credential?: string): Promise<T> {
+    async getRegistrySnapshot<T>(credential?: string, options?: { format: 3 }): Promise<T> {
+        const path = options?.format === 3 ? "/internal/mf/registry?format=3" : "/internal/mf/registry";
         const requestOptions = {
             headers: { Authorization: `Bearer ${this.getServiceToken('mosaic-internal')}`, 'x-mosaic-audience': 'mosaic-internal',
                 ...(credential ? { 'x-mosaic-mf-credential': credential } : {}) },
             cache: 'no-store' as const, signal: AbortSignal.timeout(this.timeoutMs),
         };
-        const response = await fetch(`${this.baseUrl}/internal/mf/registry`, requestOptions);
+        const response = await fetch(this.baseUrl + path, requestOptions);
         const body = await response.json().catch(() => null) as { code?: number; data?: T } | null;
         if (!response.ok || body?.code !== 200 || !body.data) throw Object.assign(new Error('Shell bootstrap request rejected'), { status: response.status });
         return body.data;

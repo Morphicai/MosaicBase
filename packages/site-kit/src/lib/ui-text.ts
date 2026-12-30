@@ -37,6 +37,8 @@ export interface UiText {
   capabilitiesReconnecting: string;
   capabilitiesRetry: string;
   capabilitiesRetrying: string;
+  capabilitiesRefreshNeeded: string;
+  capabilitiesRefresh: string;
   openMenu: string;
   closeMenu: string;
   language: string;
@@ -88,6 +90,8 @@ const ZH: UiText = {
   capabilitiesReconnecting: '正在重新连接，页面内容仍可浏览。',
   capabilitiesRetry: '重新连接',
   capabilitiesRetrying: '正在连接…',
+  capabilitiesRefreshNeeded: '站点组件已更新。刷新页面可载入当前版本。',
+  capabilitiesRefresh: '刷新页面',
   openMenu: '打开菜单',
   closeMenu: '关闭菜单',
   language: '语言',
@@ -133,6 +137,8 @@ const EN: UiText = {
   capabilitiesReconnecting: 'Reconnecting. You can keep reading this page.',
   capabilitiesRetry: 'Reconnect',
   capabilitiesRetrying: 'Connecting…',
+  capabilitiesRefreshNeeded: 'Site components have been updated. Refresh the page to load the current version.',
+  capabilitiesRefresh: 'Refresh page',
   openMenu: 'Open menu',
   closeMenu: 'Close menu',
   language: 'Language',

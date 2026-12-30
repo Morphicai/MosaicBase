@@ -180,6 +180,31 @@ export function packageNotices(root, destination) {
     }
     packageDependencyNotices(root, destination);
 }
+/** Package each official release without replacing the other generation's artifacts. */
+export function packageOfficialMf(root, destination) {
+    const require = createRequire(import.meta.url);
+    const { OFFICIAL_MF_ROLES, OFFICIAL_MF_GENERATIONS, OFFICIAL_MF_CATALOG, officialMfTargets } =
+        require("../packages/common/dist/utils/official-mf-catalog");
+    const official = join(destination, "mf/official");
+    for (const generation of OFFICIAL_MF_GENERATIONS) {
+        for (const role of OFFICIAL_MF_ROLES) {
+            const { folder, workspacePackage, optional } = OFFICIAL_MF_CATALOG[role];
+            const source = join(root, "packages", workspacePackage, "dist/mf");
+            const sourceGeneration = generation === "legacy" ? source : join(source, generation);
+            const outputGeneration = generation === "legacy" ? official : join(official, generation);
+            const targets = officialMfTargets(role);
+            if (optional && targets.every(target => !existsSync(join(sourceGeneration, target)))) continue;
+            for (const target of targets) {
+                const bundle = join(sourceGeneration, target);
+                if (!existsSync(join(bundle, "mf-manifest.json"))) {
+                    throw new Error("Missing official MF bundle for " + generation + " " + role + " " + target);
+                }
+                cpSync(bundle, join(outputGeneration, folder, target), { recursive: true });
+            }
+        }
+    }
+}
+
 if (import.meta.url === pathToFileURL(process.argv[1] || "").href) {
     for (const [target, app] of [
         ["core", "packages/core"],
@@ -201,11 +226,7 @@ if (import.meta.url === pathToFileURL(process.argv[1] || "").href) {
         }
         if (target === 'core') {
             cpSync(join(process.cwd(), 'deploy/runtime'), join(destination, 'deploy/runtime'), { recursive: true });
-            for (const [producer, source] of [['shell','packages/shell'],['auth','packages/auth-sdk'],['content','packages/client-sdk']])
-                for (const runtime of ['browser', 'node'])
-                    cpSync(join(process.cwd(), source, 'dist/mf', runtime), join(destination, 'mf/official', producer, runtime), { recursive: true });
-            cpSync(join(process.cwd(), 'packages/commerce-web-sdk/dist/mf/browser'),
-                join(destination, 'mf/official/commerce/browser'), { recursive: true });
+            packageOfficialMf(process.cwd(), destination);
         }
         packageNotices(process.cwd(), destination);
     }

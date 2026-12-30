@@ -31,7 +31,7 @@ export default function LayoutClient({
   // the language or brand of the next route; read the current public SDK value.
   useEffect(() => {
     let active = true;
-    const read = getSdk('site.config').then(sites => sites.getConfig(requestedLanguage ?? undefined).catch((error: { status?: number }) => {
+    const read = getSdk('mosaic.site.config').then(sites => sites.getConfig(requestedLanguage ?? undefined).catch((error: { status?: number }) => {
       // An unsupported locale renders a 404, whose chrome still uses the default site.
       if (requestedLanguage && error.status === 400) return sites.getConfig();
       throw error;

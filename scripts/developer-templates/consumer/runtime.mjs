@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { MosaicServerSdk } from '@mosaic-base/server-sdk';
-import { bindRegistryPair, startShell } from '@mosaic-base/shell/bootstrap';
+import { bindRegistryPair, officialCapability, startShell } from '@mosaic-base/shell/bootstrap';
 import { createNodeModuleLoader } from '@mosaic-base/shell/node';
 export const scope='__MOSAIC_SCOPE__',capability='__MOSAIC_CAPABILITY__';
 export const appId=process.env.__MOSAIC_PREFIX___SERVICE_KEY||'__MOSAIC_KEY__';
@@ -11,9 +11,10 @@ export function serviceSecret(){const file=process.env.__MOSAIC_PREFIX___IDENTIT
 const mfCredential=process.env.__MOSAIC_PREFIX___MF_CREDENTIAL;
 const loader=createNodeModuleLoader({privateAssets:mfCredential?{origin:apiBaseUrl,credential:mfCredential}:undefined});
 let selected;
-export function configuration(){return selected??=Promise.resolve().then(()=>new MosaicServerSdk({baseUrl:apiBaseUrl,serviceKey:appId,serviceIdentitySecret:serviceSecret(),cacheTtlMs:0}).getRegistrySnapshot(mfCredential)).then(snapshot=>bindRegistryPair(snapshot,appId)).catch(error=>{selected=undefined;throw error;});}
+export function configuration(){return selected??=Promise.resolve().then(()=>new MosaicServerSdk({baseUrl:apiBaseUrl,serviceKey:appId,serviceIdentitySecret:serviceSecret(),cacheTtlMs:0}).getRegistrySnapshot(mfCredential, { format: 3 })).then(snapshot=>bindRegistryPair(snapshot,appId)).catch(error=>{selected=undefined;throw error;});}
 export async function openShell(cookie=''){
   const config=await configuration();
-  const shell=await startShell({bootstrap:config.node,loader,host:{apiBaseUrl,httpPolicies:{'auth.client':{headers:cookie?{Cookie:cookie}:{}},[capability]:{headers:cookie?{Cookie:cookie}:{}}},capabilityOptions:{'auth.client':{realmKey},[capability]:{scope:businessScope}}}});
-  return {shell,browser:config.browser};
+  const authKey=officialCapability(config.node, "mosaic.auth");
+  const shell=await startShell({bootstrap:config.node,loader,host:{apiBaseUrl,httpPolicies:{[authKey]:{headers:cookie?{Cookie:cookie}:{}},[capability]:{headers:cookie?{Cookie:cookie}:{}}},capabilityOptions:{[authKey]:{realmKey},[capability]:{scope:businessScope}}}});
+  return {shell,node:config.node,browser:config.browser};
 }

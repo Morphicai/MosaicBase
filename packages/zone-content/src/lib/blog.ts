@@ -53,7 +53,7 @@ export const readBlog = cache(async (entry?: string, keyword = '', page = 1, fix
   const { category, codes, title: baseLabel, description, layout } = display;
   if (root === 'blog' && !category) throw new Error('No blog category configured');
   const languages = [...new Set([preferred, ...supported])];
-  const target = await withPublicSdk('content.articles', async sdk => {
+  const target = await withPublicSdk('mosaic.content.articles', async sdk => {
     if (root === 'article' && !entry) {
       // The directory only uses category data already exposed on published articles.
       const sections = (await Promise.all(codes.map(async code => {

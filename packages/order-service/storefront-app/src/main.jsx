@@ -345,7 +345,9 @@ function Buyer({ runtime, userId, t, locale, onSignIn }) {
       acquired = value;
       if (!controller.signal.aborted) setSdk(value.sdk);
       else void value.close();
-    }).catch(() => { if (!controller.signal.aborted) setIssue("unavailable"); });
+    }).catch(error => {
+      if (!controller.signal.aborted) setIssue(error?.code === "registry_refresh" ? "registry_refresh" : "unavailable");
+    });
     const navigate = () => {
       activeOrder.current = routeOrder();
       setOrderNo(activeOrder.current); select(routeProduct()); setOrder(null); setOrderInDialog(false);
@@ -713,6 +715,11 @@ function Buyer({ runtime, userId, t, locale, onSignIn }) {
     transport: t("The shop couldn’t complete this request. Try again.", "本次请求未完成，请重试。"),
   };
   const details = { t, locale };
+  if (issue === "registry_refresh") return <main className="site-container shop-content" id="shop-main" tabIndex={-1}>
+    <Notice error action={() => location.reload()} label={t("Refresh page", "刷新页面")}>
+      {t("Refresh the page to load the shop.", "请刷新页面加载店铺。")}
+    </Notice>
+  </main>;
   const publicOnly = runtime.config.publicOnly;
   if (publicOnly && (viewingOrders || orderPage || location.pathname === shopRoute("/subscriptions"))) return <main
     className="site-container shop-content" id="shop-main" tabIndex={-1}>

@@ -1,3 +1,12 @@
+import type { AuthClient } from "./client";
+import type { ServerAuthClient } from "./server";
+
+declare module "@mosaic-base/shell/contracts" {
+  interface SdkRegistry {
+    "mosaic.auth": AuthClient | ServerAuthClient;
+  }
+}
+
 export { AuthClient, createAuthClient, createFetchTransport } from "./client";
 export { createBrowserAuthClient } from "./browser";
 export { createServerAuthClient } from "./server";

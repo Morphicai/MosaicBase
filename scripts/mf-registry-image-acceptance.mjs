@@ -64,9 +64,18 @@ try {
         "console.log(require('node:fs').readdirSync('/data/identities').sort().join(','))");
     for (const key of ['mosaic-default-site', 'mosaic-portal']) assert(identities.trim().split(',').includes(key));
     const active = await api('system/mf/registry');
-    assert.equal(active.producers.length, 3);
-    assert(active.producers.every(row => row.official && row.liveVersion));
-    console.log('PASS Production images on fresh volumes: Setup, official producers, separate Portal and Default Site identities');
+    const officialProducers = ['shell', 'auth', 'content', 'commerce'];
+    assert.deepEqual(active.producers.map(row => row.key).sort(),
+        ['platform', 'mosaic'].flatMap(namespace => officialProducers.map(role => namespace + '.' + role)).sort());
+    assert(active.producers.every(row => row.official && row.releases.length > 0));
+    assert.deepEqual(active.producers.filter(row => row.liveVersion).map(row => row.key).sort(),
+        officialProducers.map(role => 'platform.' + role).sort());
+    const selected = (await fetch(portalOrigin + '/api/public/mf/registry?format=3').then(r => r.json())).data;
+    assert.equal(selected.revision, active.revision);
+    assert.equal(Object.keys(selected.capabilities).length, 12);
+    assert(Object.hasOwn(selected.capabilities, 'platform.shell'));
+    assert(!Object.hasOwn(selected.capabilities, 'mosaic.shell'));
+    console.log('PASS Production images stage both trusted generations and start with only the legacy set selected');
 
     const source = await api('auth/onboarding/sources', 'POST', { providerKind: 'username-password', displayName: 'Registry image login',
         values: { allowUsername: true, allowEmail: false, allowPhone: false, registrationEnabled: true, minimumPasswordLength: 10, maximumPasswordLength: 128 } });

@@ -312,5 +312,8 @@ test('Registry snapshots use service identity, optional MF credentials and no ca
     assert.equal(requests[0].options.headers.Cookie, undefined);
     assert.equal(requests[0].options.headers['x-mosaic-mf-credential'], undefined);
     assert.equal(requests[1].options.headers['x-mosaic-mf-credential'], 'test-extension-token');
+    await sdk.getRegistrySnapshot('test-extension-token', { format: 3 });
+    assert.equal(requests[2].url, 'https://core.test/api/internal/mf/registry?format=3');
+    assert.equal(requests[2].options.headers['x-mosaic-mf-credential'], 'test-extension-token');
     denied = true; await assert.rejects(sdk.getRegistrySnapshot(), (error: any) => error.status === 403);
 });

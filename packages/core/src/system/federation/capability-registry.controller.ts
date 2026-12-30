@@ -59,8 +59,9 @@ export class BrowserCapabilityRegistryController {
     @Get("registry")
     @Header("Cache-Control", "no-store")
     async view(@Query("format") format?: string) {
-        if (format !== undefined && format !== "2") throw new BadRequestException("MF_UNKNOWN_BROWSER_FORMAT");
-        return ResultData.ok(await this.registry.browserProjection(format === "2"));
+        if (format === "2" || format === "3") return ResultData.ok(await this.registry.browserProjection(format));
+        if (format !== undefined) throw new BadRequestException("MF_UNKNOWN_BROWSER_FORMAT");
+        return ResultData.ok(await this.registry.browserProjection());
     }
 }
 
@@ -73,8 +74,9 @@ export class NodeCapabilityRegistryController {
     @ServiceAuth()
     @RequireGrant("shell-config:read")
     @Header("Cache-Control", "no-store")
-    async view(@Req() request: any) {
+    async view(@Req() request: any, @Query("format") format?: string) {
+        if (format !== undefined && format !== "3") throw new BadRequestException("MF_UNKNOWN_NODE_FORMAT");
         const allowed = new Set(await this.identities.consumer(request.headers[mfCredentialHeader], request.service.key));
-        return ResultData.ok(await this.registry.projections(false, (_producer, capability) => allowed.has(capability)));
+        return ResultData.ok(await this.registry.projections(false, (_producer, capability) => allowed.has(capability), format !== "3"));
     }
 }
