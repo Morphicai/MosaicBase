@@ -11,8 +11,8 @@ export class ApplicationDiscoveryController {
 
     @Post()
     @Perm("platform:service:write")
-    async register(@Body() body: { origin: string }, @Req() req: Request) {
-        return ResultData.ok(await this.discovery.register(body?.origin, String((req as any).user?.account ?? "")));
+    async register(@Body() body: { origin: string; expectedAppKey?: string }, @Req() req: Request) {
+        return ResultData.ok(await this.discovery.register(body?.origin, String((req as any).user?.account ?? ""), body?.expectedAppKey));
     }
 
     @Get(":key")
@@ -53,6 +53,12 @@ export class ApplicationDiscoveryController {
     @Perm("platform:service:write")
     async enabled(@Param("key") key: string, @Body() body: { expectedRevision: number; expectedServiceId: number; enabled: boolean }) {
         return ResultData.ok(await this.discovery.setEnabled(key, body, body?.enabled));
+    }
+
+    @Post(":key/pages/enabled")
+    @Perm("platform:service:write")
+    async pagesEnabled(@Param("key") key: string, @Body() body: { expectedRevision: number; expectedServiceId: number; enabled: boolean }) {
+        return ResultData.ok(await this.discovery.setPagesEnabled(key, body, body?.enabled));
     }
 
     @Post(":key/publication")

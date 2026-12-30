@@ -15,14 +15,16 @@ const { MosaicServerSdk, verifyGatewayContext } = require('../packages/server-sd
 const home = resolve(import.meta.dirname, '..');
 const root = mkdtempSync(join(tmpdir(), 'mosaic-site-login-'));
 const verifyCheckout = process.env.MOSAIC_SITE_LOGIN_CHECKOUT === 'true';
+const verifyBlog = process.env.MOSAIC_SITE_LOGIN_BLOG === 'true';
 const servers = [];
+const renderers = [];
 async function serve(server) {
   servers.push(server);
   server.listen(0, '127.0.0.1');
   await once(server, 'listening');
   return server.address().port;
 }
-let core, defaultSite, browser, log = '', token, port, secret, sdk, failures = [];
+let core, browser, log = '', token, port, secret, sdk, failures = [];
 const clean = Object.fromEntries(['PATH', 'HOME', 'TMPDIR', 'LANG'].filter(key => process.env[key]).map(key => [key, process.env[key]]));
 const random = () => randomBytes(24).toString('hex');
 try {
@@ -31,14 +33,14 @@ try {
   let pauseCallback = false, paused, holdRestore;
   const restorePath = '/api/auth/session/restore';
   const restoreHeader = 'x-mosaic-site-restore';
-  const edge = await serve(tls({ key: readFileSync(join(root,'key')), cert:readFileSync(join(root,'cert')) }, (req,res) => {
+  function forwardToPortal(req, res, host = req.headers.host) {
     if (pauseCallback && req.url.startsWith('/auth/site/callback?')) {
       paused = req.url;
       res.writeHead(200,{'content-type':'text/plain'}).end('Paused');
       return;
     }
     const proxy = request({ host:'127.0.0.1', port, path:req.url, method:req.method,
-      headers:{ ...req.headers, 'x-forwarded-proto':'https' } }, reply => {
+      headers:{ ...req.headers, host, 'x-forwarded-proto':'https' } }, reply => {
         const forward = () => {
           res.writeHead(reply.statusCode, reply.headers);
           reply.pipe(res);
@@ -51,7 +53,8 @@ try {
       });
     proxy.on('error', () => res.writeHead(502).end());
     req.pipe(proxy);
-  }));
+  }
+  const edge = await serve(tls({ key: readFileSync(join(root,'key')), cert:readFileSync(join(root,'cert')) }, forwardToPortal));
   const primary = 'https://portal.alpha.test:' + edge;
   const support = 'https://support.beta.test:' + edge;
   const other = 'https://support.alpha.test:' + edge;
@@ -128,39 +131,40 @@ try {
   await call('auth/control/realms',{realmKey:'separate',applicationKey:'client-app',identityDomainId:String(domain.identityDomainId),name:'Separate'});
   await call(dm+'publish',{expectedVersion:0,configuration:{origin:isolated,defaultApp:mount}});
   await call(dm+'identity',{origin:isolated,expectedVersion:1,identity:{...identity,realmKey:'separate'}});
-  const siteDirectory=resolve(home,'packages/default-site');
-  const siteRequire=createRequire(join(siteDirectory,'package.json'));
-  const siteSocket=createServer().listen(0,'127.0.0.1');
-  await once(siteSocket,'listening');
-  const sitePort=siteSocket.address().port;
-  await new Promise(resolve=>siteSocket.close(resolve));
-  const siteUrl='http://127.0.0.1:'+sitePort;
-  const serviceKey='mosaic-default-site';
-  const services=await call('system/services');
-  if (!services.some(row=>row.key===serviceKey)) {
-    await call('system/services',{key:serviceKey,name:'Default Site',baseUrl:siteUrl,healthPath:'/api/health',
-      entryType:'none',grants:['shell-config:read'],enabled:true});
-  }
-  const siteSecret=await new Promise(resolve=>{
-    const id=randomUUID();
-    function reply(m) {
-      if(m.id===id) { core.off('message',reply);resolve(m.data.secret); }
+  async function startRenderer(pkg, serviceKey, name, environment = {}) {
+    const directory = resolve(home, 'packages', pkg);
+    const resolveNext = createRequire(join(directory, 'package.json'));
+    const socket = createServer().listen(0, '127.0.0.1');
+    await once(socket, 'listening');
+    const rendererPort = socket.address().port;
+    await new Promise(done => socket.close(done));
+    const url = 'http://127.0.0.1:' + rendererPort;
+    if (!(await call('system/services')).some(row => row.key === serviceKey)) {
+      await call('system/services', { key: serviceKey, name, baseUrl: url, healthPath: '/api/health',
+        entryType: 'none', grants: ['shell-config:read'], enabled: true });
     }
-    core.on('message',reply);
-    core.send({id,action:'service-identity',serviceKey});
-  });
-  defaultSite=spawn(process.execPath,[siteRequire.resolve('next/dist/bin/next'),'start','-H','127.0.0.1','-p',String(sitePort)],{
-    cwd:siteDirectory,env:{...clean,NODE_ENV:'production',MOSAIC_API_URL:api,MOSAIC_SERVICE_KEY:serviceKey,MOSAIC_APP_ID:serviceKey,
-      MOSAIC_SERVICE_IDENTITY_SECRET:siteSecret,NEXT_TELEMETRY_DISABLED:'1'},stdio:['ignore','pipe','pipe'],
-  });
-  for (const stream of [defaultSite.stdout,defaultSite.stderr]) stream.on('data',chunk=>{log=(log+chunk).slice(-24000);});
-  let ready=false;
-  for (let i=0;i<80 && defaultSite.exitCode===null;i++) {
-    ready=await fetch(siteUrl+'/api/health',{signal:AbortSignal.timeout(1000)}).then(r=>r.ok,()=>false);
-    if(ready) break;
-    await new Promise(resolve=>setTimeout(resolve,200));
+    const serviceSecret = await new Promise(done => {
+      const id = randomUUID();
+      function reply(message) {
+        if (message.id === id) { core.off('message', reply); done(message.data.secret); }
+      }
+      core.on('message', reply);
+      core.send({ id, action: 'service-identity', serviceKey });
+    });
+    const renderer = spawn(process.execPath, [resolveNext.resolve('next/dist/bin/next'), 'start', '-H', '127.0.0.1', '-p', String(rendererPort)], {
+      cwd: directory, env: { ...clean, NODE_ENV: 'production', MOSAIC_API_URL: api, MOSAIC_SERVICE_KEY: serviceKey,
+        MOSAIC_APP_ID: serviceKey, MOSAIC_SERVICE_IDENTITY_SECRET: serviceSecret, NEXT_TELEMETRY_DISABLED: '1', ...environment },
+      stdio: ['ignore', 'pipe', 'pipe'],
+    });
+    renderers.push(renderer);
+    for (const stream of [renderer.stdout, renderer.stderr]) stream.on('data', chunk => { log = (log + chunk).slice(-24000); });
+    for (let attempt = 0; attempt < 80 && renderer.exitCode === null; attempt++) {
+      if (await fetch(url + '/api/health', { signal: AbortSignal.timeout(1000) }).then(response => response.ok, () => false)) return url;
+      await new Promise(done => setTimeout(done, 200));
+    }
+    throw new Error('Build ' + name + ' before running its browser acceptance');
   }
-  assert(ready,'Build Default Site before running its browser acceptance');
+  const siteUrl = await startRenderer('default-site', 'mosaic-default-site', 'Default Site');
   port=await serve(createPortal({apiBaseUrl:api,siteUrl,publicUrl:primary,multiDomain:true,routingSecret,trustProxy:true,
     // The optional fixture publishes its checkout zone after the initial login.
     ...(verifyCheckout && {zoneTtlMs: 1000})}));
@@ -202,6 +206,90 @@ try {
   await page.waitForURL(support+'/secure');
   await page.waitForFunction(()=>document.title==='Authenticated');
   assert.equal(page.url(),support+'/secure');
+  if (verifyBlog) {
+    const { configureContentBlog } = await import('../deploy/runtime/content-blog.mjs');
+    const category = 'site-login-blog';
+    const group = await call('category', { name: 'Blog site login acceptance', code: category });
+    const title = 'Published Blog article with a mapped sign-in';
+    const draft = await call('article', { title, slug: category, language: 'en-US', categoryId: Number(group.id),
+      content: '<p>Published through the isolated CMS.</p>', commandId: randomUUID() });
+    await call('article/' + draft.id + '/publish', {
+      commandId: randomUUID(), expectedRevision: draft.editRevision, versionId: draft.versionId,
+    });
+    await startRenderer('zone-content', 'zone-content', 'Blog', { MOSAIC_CONTENT_BLOG_CATEGORY: category });
+    // Use a private ingress listener for the installer. The browser still uses the TLS edge.
+    const primaryHost = new URL(primary).host;
+    const installerPort = await serve(createServer((req, res) => forwardToPortal(req, res, primaryHost)));
+    const configureBlog = pathMode => configureContentBlog({ origin: 'http://127.0.0.1:' + installerPort,
+      token, category, pathMode });
+    const installed = await configureBlog('internal');
+    assert.deepEqual(installed, { state: 'ready', entry: 'mapped-only' });
+    const blog = 'https://blog.alpha.test:' + edge;
+    const anonymousBlog = 'https://anonymous-blog.alpha.test:' + edge;
+    for (const origin of [blog, anonymousBlog]) {
+      await call(dm + 'publish', { expectedVersion: 0, configuration: { origin, capabilities: ['site', 'assets', 'locale'],
+        defaultApp: { kind: 'page', path: '/', entryName: 'mosaic-blog' },
+        mounts: [{ kind: 'asset', path: '/content-static', zoneKey: 'zone-content-blog-assets' }],
+      } });
+    }
+    await call(dm + 'identity', { origin: blog, expectedVersion: 1,
+      identity: { applicationKey: 'client-app', realmKey: 'default-client' } });
+    const visitor = await browser.newContext({ ignoreHTTPSErrors: true, locale: 'en-US' });
+    try {
+      const article = '/' + draft.id + '?page=2#article';
+      const blogPage = await visitor.newPage();
+      const heading = blogPage.getByRole('heading', { name: title, exact: true });
+      const signIn = blogPage.getByRole('banner').getByRole('button', { name: /^sign in$/i });
+      const hops = [];
+      blogPage.on('response', response => {
+        if (!response.request().isNavigationRequest()) return;
+        const url = new URL(response.url());
+        hops.push(response.status() + ' ' + url.hostname + url.pathname.replace(/[\w-]{24,}/g, '*'));
+      });
+      async function waitForBlogNavigation(url, stage) {
+        await blogPage.waitForURL(url).catch(() => {
+          throw new Error(stage + ' · navigations ' + hops.join(', '));
+        });
+      }
+      assert.equal((await blogPage.goto(anonymousBlog + article)).status(), 200);
+      await heading.waitFor();
+      await blogPage.getByTestId('site-language-trigger').click().catch(() => {
+        throw new Error('The unregistered Blog domain did not render the language control');
+      });
+      await blogPage.getByRole('menuitemradio').first().waitFor();
+      assert.equal(await signIn.count(), 0);
+      assert.equal(await get(blogPage, '/api/auth/session'), 404);
+
+      assert.equal((await blogPage.goto(blog + article)).status(), 200);
+      await heading.waitFor();
+      await signIn.click().catch(() => {
+        throw new Error('The identity-enabled Blog did not render its sign-in button');
+      });
+      await waitForBlogNavigation(primary + '/auth?**', 'Blog sign-in did not reach the primary sign-in page');
+      const form = blogPage.locator('.site-auth-page form');
+      await form.locator('input[autocomplete="username"]').fill('site_visitor');
+      await form.locator('input[type="password"]').fill(password);
+      await form.locator('button[type="submit"]').click();
+      await waitForBlogNavigation(blog + article, 'Blog sign-in did not return to the article URL');
+      await heading.waitFor();
+      await blogPage.getByRole('banner').getByRole('button', { name: 'site_visitor', exact: true }).waitFor();
+      assert.equal(await session(blogPage), true);
+      console.log('PASS V2 Blog sign-in returns from the primary origin to the mapped article and restores the account UI');
+
+      const before = await call('system/application-declarations/zone-content');
+      await assert.rejects(configureBlog('declared'), /application-declarations\/zone-content\/approve failed \(409\)/);
+      const after = await call('system/application-declarations/zone-content');
+      assert.deepEqual(after.activePageEntries, before.activePageEntries);
+      assert.equal((await blogPage.reload()).status(), 200);
+      assert.equal(blogPage.url(), blog + article);
+      await heading.waitFor();
+      await blogPage.getByRole('banner').getByRole('button', { name: 'site_visitor', exact: true }).waitFor();
+      assert.equal(await session(blogPage), true);
+      console.log('PASS Blog remount requires explicit approval and preserves the existing domain and login');
+    } finally {
+      await visitor.close();
+    }
+  }
   if (verifyCheckout) {
     const { verifyMappedCheckout } = await import('../packages/order-service/scripts/verify-mapped-checkout.mjs');
     await verifyMappedCheckout({ primary, origin: 'https://business.beta.test:' + edge, context, call, core, root, clean, api });
@@ -362,7 +450,7 @@ try {
   throw new Error(String(error.message).split('\n')[0].split('?')[0]);
 } finally {
   await browser?.close();
-  defaultSite?.kill();
+  for (const renderer of renderers) renderer.kill();
   core?.kill();
   for(const server of servers) {server.closeAllConnections();server.close();}
   rmSync(root,{recursive:true,force:true});

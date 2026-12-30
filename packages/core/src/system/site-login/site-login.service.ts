@@ -1,5 +1,6 @@
 import { Body, Controller, ForbiddenException, Injectable, Post, Req, UseGuards } from "@nestjs/common";
 import { createHash, randomBytes } from "node:crypto";
+import { rebasePortalPath } from "@mosaic-base/common";
 import { Request, Response } from "express";
 import { ServiceAuth } from "../../shared/decorators/auth-mode.decorator";
 import { RequireGrant } from "../../shared/decorators/require-grant.decorator";
@@ -7,7 +8,7 @@ import { ServiceGrantGuard } from "../../shared/guards/service-grant.guard";
 import { ResultData } from "../../shared/utils/result";
 import { AuthStateStoreService } from "../client-auth/auth-state-store.service";
 import { ClientSessionService } from "../client-auth/client-session.service";
-import { PortalDomainService } from "../service-ops/portal-domain.service";
+import { pageMountContract, PortalDomainService } from "../service-ops/portal-domain.service";
 import { portalRequestPath } from "../service-ops/portal-domain-routing";
 import { SiteIdentityRegistration, allowedSiteApi, matchesSiteApiRoute } from "../service-ops/portal-site-identity";
 import type { GatewayRouteMatch, GatewayService } from "../gateway/gateway.service";
@@ -259,8 +260,11 @@ export class SiteLoginService {
         const mounts = current.mounts.filter(m => m.zoneKey === flow.zoneKey);
         const mount = mounts.find(m => m.path === flow.prefix) ?? (mounts.length === 1 ? mounts[0] : null);
         if (!mount) return reject(res);
-        const [href] = await this.domains.links([{ href: flow.original, zoneKey: flow.zoneKey }],
-            { origin, prefix: mount.path, original: mount.targetPrefix ?? mount.path });
+        const localPath = rebasePortalPath(flow.original, mount.targetPrefix ?? mount.path, "/");
+        if (!localPath) return reject(res);
+        const [href] = await this.domains.pageLinks([{ kind: "current", path: localPath }], {
+            kind: "mount", origin, prefix: mount.path, zoneKey: mount.zoneKey, contract: pageMountContract(mount),
+        });
         if (!href) return reject(res);
         const dest = new URL(href);
         const again = await this.domains.route(origin, dest.pathname + flow.query, "GET");
@@ -354,6 +358,7 @@ export class SiteLoginService {
         if (!this.sessions.siteLoginEnabled() || !route.mappedPage || !route.portal) return;
         const site = await this.domains.siteIdentity(origin);
         if (!site) return;
+        route.portal.sessionRealm = site.realmKey;
         // Public documents do not require a live login store. API checks remain mandatory.
         const active = await this.currentSession(req, site).catch(() => null);
         if (active) this.renew(res, active.handle, active.session, active.name);

@@ -1,6 +1,6 @@
 import { Injectable } from "@nestjs/common";
 import { createHmac, randomUUID } from "node:crypto";
-import { isInternalAppPath, isPrivateApplicationDiscoveryPath, matchShellReservedRoute, type MosaicPageMount } from "@mosaic-base/common";
+import { isInternalAppPath, isPrivateApplicationDiscoveryPath, matchShellReservedRoute, portalPathSuffix, type MosaicPageMount } from "@mosaic-base/common";
 import { pageMountContract, PortalDomainService } from "../service-ops/portal-domain.service";
 import { ServiceRegistryService } from "../service-ops/service-registry.service";
 import { ServiceTokenService, deriveServiceSecret } from "../auth/service-token.service";
@@ -21,7 +21,7 @@ export interface GatewayRouteMatch {
     signature: string;
     /** pattern 匹配行的对外根(如 /blog);Location 回写用它替代 scope 前缀 */
     externalPrefix?: string;
-    portal?: { origin: string; prefix: string; originalPrefix: string; zoneKey?: string };
+    portal?: { origin: string; prefix: string; originalPrefix: string; zoneKey?: string; upstreamPrefix?: string; sessionRealm?: string };
     pageMount?: MosaicPageMount;
     mappedPage?: { zoneRoot: string; resolvePath: (url: string, method: string) => string | null };
     anonymous?: boolean;
@@ -181,7 +181,9 @@ export class GatewayService {
             const route = this.pageRoute(choice.route, choice.search, requestId, traceparent);
             const prefix = choice.mount.preservePath ? choice.route.mountRoot : choice.mount.path;
             route.externalPrefix = prefix === "/" ? "" : prefix;
-            route.portal = { origin, prefix, originalPrefix: choice.originalPrefix, zoneKey: choice.mount.zoneKey };
+            const suffix = portalPathSuffix(choice.originalPrefix || "/", choice.route.mountRoot || "/") || "/";
+            route.portal = { origin, prefix, originalPrefix: choice.originalPrefix, zoneKey: choice.mount.zoneKey,
+                upstreamPrefix: joinPath(choice.route.basePath, suffix, choice.route.entryType) };
             route.anonymous = true;
             route.allowLocaleCookie = choice.capabilities.includes("locale") && choice.mount.kind !== "asset";
             route.allowUpgrade = choice.capabilities.includes("upgrade") && choice.mount.kind !== "asset";

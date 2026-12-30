@@ -4,6 +4,7 @@ import { createHash, randomUUID } from "node:crypto";
 import { EntityManager, IsNull, Repository } from "typeorm";
 import { INTERNAL_APP_ROOT, isInternalAppPath, isPublicLinkQuery, findBestRouteMatch, matchPrimaryRendererAsset, rebasePortalPath, matchRoutePattern, normalizePortalOrigin, parseRoutePattern, portalPathSuffix, routePatternsOverlap, routeStaticRoot } from "@mosaic-base/common";
 import type { MosaicPageMount, MosaicPageTarget } from "@mosaic-base/common";
+import { ServiceRegistryEntity } from "./service-registry.entity";
 import { PortalDomainRequest, PortalDomainRevision } from "./portal-domain.entity";
 import {
     configuredPortalOrigin, isPortalIndexable, isPortalPathAllowed, parsePortalPublicApiPath, portalAlias, portalAliasFor, portalArray,
@@ -477,6 +478,47 @@ export class PortalDomainService {
         return result.flatMap(item => item ? [item] : []).sort((a, b) => a.sortOrder - b.sortOrder || a.publicHref.localeCompare(b.publicHref));
     }
 
+    /** Recompile approved mounts in the same transaction as an in-place directory migration. */
+    async rebindEntryMounts(previous: ReadonlyMap<string, { contract: string; root: string }>, actor: string, manager: EntityManager) {
+        const changed = new Map<string, { previous: { contract: string; root: string }; root: string; disabledId?: number }>();
+        for (const [key, old] of previous) {
+            const zone = await this.registry.portalZone(key, manager, true);
+            if (zone && zone.contract !== old.contract)
+                changed.set(key, { previous: old, root: routeStaticRoot(zone.pattern), ...(!zone.row.enabled && { disabledId: zone.row.id }) });
+        }
+        for (const revision of await this.latest(manager)) {
+            const config = revision.configuration;
+            const mounts = [config.defaultApp, ...config.mounts].filter((mount): mount is PortalMount => Boolean(mount));
+            const touchesMounts = mounts.some(item => changed.has(item.zoneKey));
+            // The directory approver cannot re-authorize a changed browser trust boundary.
+            if ((config.identity && mounts.some(item => previous.has(item.zoneKey))) ||
+                config.protocolDelegations?.some(item => changed.has(item.zoneKey)))
+                throw new ConflictException("PORTAL_MIGRATION_REQUIRES_EXPLICIT_APPROVAL: " + config.origin);
+            if (!touchesMounts) continue;
+            const rebase = (mount: PortalMount) => {
+                const next = changed.get(mount.zoneKey);
+                if (!next) return mount;
+                const suffix = portalPathSuffix(mount.targetPrefix ?? mount.path, next.previous.root);
+                if (mount.contract !== next.previous.contract || suffix === null)
+                    throw new ConflictException("PORTAL_ZONE_CONTRACT_CHANGED: " + mount.zoneKey);
+                if (mount.preservePath && next.previous.root === next.root) return mount;
+                const targetPrefix = (next.root === "/" ? "" : next.root) + (suffix === "/" ? "" : suffix);
+                return { ...mount, preservePath: false, targetPrefix: targetPrefix || "/" };
+            };
+            // Compile the saved mount against its future enabled state, inside this transaction only.
+            const rows = manager.getRepository(ServiceRegistryEntity);
+            const disabled = mounts.flatMap(mount => {
+                const id = changed.get(mount.zoneKey)?.disabledId;
+                return id === undefined ? [] : [id];
+            });
+            if (disabled.length) await rows.update(disabled, { enabled: true });
+            const updated = await this.configuration({ ...config, defaultApp: config.defaultApp && rebase(config.defaultApp),
+                mounts: config.mounts.map(rebase) }, manager);
+            if (disabled.length) await rows.update(disabled, { enabled: false });
+            await this.append(updated, revision, actor, "publish", manager);
+        }
+    }
+
     private async destination(mount: PortalMount | null, path: string) {
         if (!mount) return { kind: "site" as const };
         const zone = await this.liveZone(mount);
@@ -661,7 +703,7 @@ export class PortalDomainService {
         if (!entry) throw new BadRequestException("PORTAL_ZONE_UNAVAILABLE: " + mapping.zoneKey);
         if (entry.row.portalAsset && mapping.kind !== "asset")
             throw new BadRequestException("PORTAL_RESOURCE_MOUNT_REQUIRED");
-        const companion = !entry.row.portalAsset && entry.pattern.assetCompanion;
+        const companion = !entry.row.portalAsset && !entry.row.pageEntryName && entry.pattern.assetCompanion;
         const pattern = mapping.companion && companion
             ? parseRoutePattern(companion)
             : mapping.companion ? null : entry.pattern;

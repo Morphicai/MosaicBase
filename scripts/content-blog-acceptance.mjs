@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { createServer as createHttpServer } from 'node:http';
 import { fork, spawn } from 'node:child_process';
 import { createServer } from 'node:net';
 import { once } from 'node:events';
@@ -84,7 +85,7 @@ try {
   await api('site', 'PUT', { config: site.config, expectedRevision: site.revision });
   async function selection(serviceKey, baseUrl) {
     const entry = { key: serviceKey, name: serviceKey, baseUrl, healthPath: '/api/health',
-      entryType: 'none', grants: ['shell-config:read'], enabled: true };
+      entryType: 'none', trustLevel: 'first-party', grants: ['shell-config:read'], enabled: true };
     const row = (await api('system/services')).find(value => value.key === serviceKey);
     if (!row) await api('system/services', 'POST', entry);
     else if (!row.builtin) await api('system/services/' + serviceKey, 'PUT', {
@@ -130,7 +131,12 @@ try {
   assert.equal((await request('/blog')).status, 404);
   assert.equal((await request('/docs')).status, 404);
   assert.equal((await api('article/preview-route?language=en-US')).available, false);
-  const fake = route('mosaic-blog-fixture', '/blog/*', 'mosaic-blog-fixture', siteOrigin, '/blog');
+  const competingBlog = createHttpServer((_req, res) => res.end('Independent Blog'));
+  competingBlog.listen(0, '127.0.0.1');
+  await once(competingBlog, 'listening');
+  hosts.push(competingBlog);
+  const competingOrigin = 'http://127.0.0.1:' + competingBlog.address().port;
+  const fake = route('mosaic-blog-fixture', '/blog/*', 'mosaic-blog-fixture', competingOrigin, '/blog');
   const occupied = await register(fake);
   await assert.rejects(install('install'), /mosaic-blog-fixture/);
   await remove(fake.key, occupied);
@@ -146,8 +152,22 @@ try {
   await startSite('zone-content', 'blog', blogPort, process.env.MOSAIC_BLOG_ARTIFACT || '.next', {
     ...blogSelection.environment, MOSAIC_CONTENT_BLOG_CATEGORY: category, MOSAIC_INTERNAL_CALL_SECRET: portalSecret,
   });
+  const legacyBlog = await register({ ...route('zone-content-blog-plain', '/blog/*', 'zone-content', blogOrigin, '/blog'),
+    parentKey: 'zone-content', trustLevel: 'first-party', menuTitle: 'Blog' });
+  const legacyAssets = await register({ ...route('zone-content-blog-assets', '/content-static/:group/*', 'zone-content', blogOrigin, '/content-static'),
+    parentKey: 'zone-content', trustLevel: 'first-party' });
+  const mapped = 'http://blog.localhost:' + portalPort;
+  const publishedDomain = await api('system/portal-domains/publish', 'POST', { expectedVersion: 0, configuration: {
+    origin: mapped, enabled: true, capabilities: ['site', 'assets', 'locale'],
+    defaultApp: { kind: 'page', path: '/', zoneKey: 'zone-content-blog-plain', preferred: false },
+    mounts: [{ kind: 'asset', path: '/content-static', zoneKey: 'zone-content-blog-assets', preservePath: true }],
+  } });
   assert.equal((await install('install')).state, 'ready');
+  const installed = await api('system/application-declarations/zone-content');
+  assert.equal(installed.state, 'active');
+  assert.deepEqual(installed.activePageEntries.map(row => [row.entryId, row.id]), [['blog', legacyBlog.id], ['assets', legacyAssets.id]]);
   assert.equal((await install('install')).state, 'ready');
+  assert.equal((await api('system/application-declarations/zone-content')).serviceRevision, installed.serviceRevision);
   await until(async () => (await request('/blog')).ok, 'public Blog');
   assert.match(await request('/blog', { headers: { 'Accept-Language': 'en-US' } }).then(res => res.text()), /No published articles yet/);
   for (const path of ['/docs', '/products', '/use-cases', '/pricing', '/components', '/design-system-demo',
@@ -262,16 +282,17 @@ try {
     const pages = await Promise.all(['/', '/sitemap.xml'].map(path => request(path, { headers: english })));
     if (!pages.every(response => response.ok)) return false;
     const [page, xml] = await Promise.all(pages.map(res => res.text()));
-    return /<a[^>]*href="\/blog"/.test(page) === enabled && xml.includes(portalOrigin + '/blog') === enabled;
+    return /<a[^>]*href="\/blog"/.test(page) === enabled && xml.includes(portalOrigin + '/blog') === enabled && !xml.includes('/content-static');
   };
   await until(() => blogListed(true), 'enabled navigation and sitemap', 270);
 
-  const mapped = 'http://blog.localhost:' + portalPort;
-  const publishedDomain = await api('system/portal-domains/publish', 'POST', { expectedVersion: 0, configuration: {
-    origin: mapped, enabled: true, capabilities: ['site', 'assets', 'locale'],
-    defaultApp: { kind: 'page', path: '/', zoneKey: 'zone-content-blog-plain', preferred: true },
-    mounts: [{ kind: 'asset', path: '/content-static', zoneKey: 'zone-content-blog-assets', preservePath: true }],
-  } });
+  async function mappedRevision(origin) {
+    return (await api('system/portal-domains')).domains.find(row => row.configuration.origin === origin);
+  }
+  const migratedDomain = await mappedRevision(mapped);
+  assert.equal(migratedDomain.version, publishedDomain.version + 1);
+  await api('system/portal-domains/publish', 'POST', { expectedVersion: migratedDomain.version,
+    configuration: { ...migratedDomain.configuration, defaultApp: { ...migratedDomain.configuration.defaultApp, preferred: true } } });
   const mapping = await browser.newPage({ locale: 'en-US' });
   await mapping.goto(portalOrigin);
   await mapping.locator('header a[href="' + mapped + '/"]').first().click();
@@ -283,7 +304,33 @@ try {
   await mapping.waitForURL(portalOrigin + '/');
   await mapping.goto(portalOrigin + basePath);
   assert.equal(mapping.url(), portalOrigin + basePath);
-  await api('system/portal-domains/disable', 'POST', { origin: mapped, expectedVersion: publishedDomain.version });
+  assert.equal((await install('install', { pathMode: 'internal' })).state, 'ready');
+  const hidden = await api('system/application-declarations/zone-content');
+  assert.match(hidden.activePageEntries.find(row => row.entryId === 'blog').pathPattern, /^\/_apps\/zone-content\//);
+  const competitor = await register(fake);
+  await until(async () => (await request(basePath)).text().then(body => body === 'Independent Blog'), 'independent Blog owns primary route');
+  await mapping.goto(mapped + '/');
+  await mapping.locator('a[href="/' + withoutTranslation.id + '"]').or(mapping.locator('a[href="' + mapped + '/' + withoutTranslation.id + '"]')).first().waitFor();
+  const mappedArticle = await mapping.goto(mapped + '/' + base.id);
+  assert.equal(mappedArticle.status(), 200);
+  assert.match(await mapping.content(), /Needle Original/);
+  assert.equal(await mapping.locator('link[rel=canonical]').getAttribute('href'), mapped + '/' + base.id);
+  assert.equal((await mapping.request.get(mapped + assetPath)).status(), 200);
+  const publicRef = hidden.activePageEntries.find(row => row.entryId === 'blog').pathPattern.replace('*', String(base.id));
+  assert.equal((await request(publicRef)).status, 404);
+  await assert.rejects(api('system/portal-domains/rollback', 'POST', { origin: mapped,
+    expectedVersion: (await mappedRevision(mapped)).version, version: publishedDomain.version }), /PORTAL_ZONE_CONTRACT_CHANGED|PORTAL_ZONE_PATH_INVALID/);
+  await assert.rejects(install('install', { pathMode: 'declared' }), /mosaic-blog-fixture|400/);
+  assert.equal((await api('system/services')).find(row => row.key === fake.key).id, competitor.id);
+  assert.equal((await mapping.request.get(mapped + '/' + base.id)).status(), 200);
+  assert.equal(await request(basePath).then(response => response.text()), 'Independent Blog');
+  await remove(fake.key, competitor);
+  assert.equal((await install('install', { pathMode: 'declared' })).state, 'ready');
+  await until(async () => {
+    const [page, asset] = await Promise.all([request(basePath, { headers: english }), request(assetPath)]);
+    return page.ok && asset.ok && (await page.text()).includes('Needle Original');
+  }, 'restored primary Blog and refreshed asset routing');
+  await api('system/portal-domains/disable', 'POST', { origin: mapped, expectedVersion: (await mappedRevision(mapped)).version });
   await mapping.goto(portalOrigin);
   await mapping.locator('header a[href="/blog"]').first().waitFor();
   assert.equal((await mapping.goto(mapped + '/')).status(), 404);
@@ -319,9 +366,16 @@ try {
   await admin.getByRole('button',{ name:/^发布$|^Publish$/ }).click();
   assert((await updated).ok(), 'publish navigation');
   await admin.goto(adminOrigin + '/site/navigation');
-  const row = admin.getByTestId('site-menu-item').filter({ has:admin.locator('option[value="zone-content-blog-plain"]') }).first();
-  await row.getByRole('combobox').selectOption('zone-content-blog-plain');
-  await row.locator('input[id^="site-menu-link-"]').fill('/blog');
+  const rows = admin.getByTestId('site-menu-item');
+  let row = rows.filter({ has: admin.locator('input[id^="site-menu-link-"][value="/blog"]') }).first();
+  if (await row.count() === 0) {
+    await admin.getByRole('button', { name: /新增菜单项|Add item/ }).click();
+    row = rows.last();
+    await row.locator('input[id^="site-menu-name-"]').fill('Blog');
+  }
+  const linkInputId = await row.locator('input[id^="site-menu-link-"]').getAttribute('id');
+  await row.getByRole('combobox', { name: /链接目标|Link target/ }).selectOption('entry:' + legacyBlog.id);
+  assert.equal(await admin.locator('#' + linkInputId).inputValue(), '/');
   const saved = admin.waitForResponse(reply => reply.url().endsWith('/api/site/menu') && reply.request().method()==='PUT');
   await admin.getByRole('button',{name:/保存菜单|Save menu/}).click();
   assert((await saved).ok(), 'save menu');
@@ -351,13 +405,21 @@ try {
   assert.equal((await request(basePath, { headers: chinese })).status, 404);
   console.log('PASS HTTP: disable keeps assets, default sitemap converges, restore and anchor withdrawal');
 
+  const sections = await install('sections');
+  assert.equal(sections.state, 'ready');
+  assert.deepEqual(sections.routes, ['/blog/*', '/news/*', '/announcements/*', '/article/*', '/:locale/blog/*', '/:locale/preview/*']);
+  for (const path of ['/news', '/announcements', '/article'])
+    await until(async () => (await request(path)).ok, path + ' explicitly enabled');
+  console.log('PASS HTTP: optional sections are installed only when selected and preserve existing compatibility routes');
+
   console.log('PASS Content boundaries: no documents, marketing, demos or activity in the artifact or installed routes');
 } catch (error) {
-  process.stderr.write(logs + '\n');
-  throw error;
+  process.stderr.write(String(error.stack || error) + '\n' + logs + '\n');
+  process.exitCode = 1;
 } finally {
   await browser?.close();
   if (ingress) { ingress.closeAllConnections(); await new Promise(resolve => ingress.close(resolve)); }
+  for (const server of hosts) { server.closeAllConnections(); await new Promise(resolve => server.close(resolve)); }
   for (const child of processes) if (child.exitCode === null) child.kill();
   for (const child of processes) if (child.exitCode === null && child.signalCode === null) await Promise.race([once(child, 'exit'), delay(2500)]);
   await rm(stage, { recursive: true, force: true });

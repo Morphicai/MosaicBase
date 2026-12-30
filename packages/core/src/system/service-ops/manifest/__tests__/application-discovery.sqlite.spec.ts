@@ -66,6 +66,12 @@ describe("application declaration discovery over HTTP", () => {
         expect(await registry.getRawByKey("notes")).toMatchObject({ id: existing.id, name: "Manual Notes" });
     });
 
+    it("does not create a manual discovery record for an unexpected application", async () => {
+        await expect(read.register(origin, "admin", "zone-content")).rejects.toThrow("APPLICATION_KEY_CHANGED");
+        expect(await db.getRepository(ServiceRegistryEntity).count()).toBe(0);
+        expect(await db.getRepository(ApplicationDeclarationEntity).count()).toBe(0);
+    });
+
     it("reopens the same source without creating a second registration and refuses an identity change", async () => {
         const [first, retry] = await Promise.all([read.register(origin, "admin"), read.register(origin + "/", "admin")]);
         expect(first.key).toBe("notes");

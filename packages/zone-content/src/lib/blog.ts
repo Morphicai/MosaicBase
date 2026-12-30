@@ -42,7 +42,8 @@ export const readBlog = cache(async (entry?: string, keyword = '', page = 1, fix
     publicSiteText(preferred), readSections(preferred), getDefaultLanguage().catch(() => 'en-US'),
     mount && getChromeSite(preferred),
   ]);
-  const publicHref = (path: string) => mount?.href(path, site?.publicUrl ? new URL(path, site.publicUrl).href : path) ?? path;
+  const publicHref = (path: string) => (mount && rebasePortalPath(path, mount.upstream, mount.prefix)) ??
+    (mount && site?.publicUrl ? new URL(path, site.publicUrl).href : path);
   const base = publicHref(internalBase);
   const internalDetailBase = root === 'article' ? '/article/content' : internalBase;
   const detailBase = publicHref(internalDetailBase);
@@ -112,10 +113,10 @@ export const readBlog = cache(async (entry?: string, keyword = '', page = 1, fix
     if (context?.kind !== 'mount' && !mount) return rows;
     const targets = context?.kind === 'mount'
       ? await (await getNavigationV2()).hrefs(rows.map(row => {
-        const logicalRoot = mount?.original ?? context.prefix;
+        const logicalRoot = mount?.upstream ?? context.prefix;
         return rebasePortalPath(path(row), logicalRoot, '/') ?? '';
       }))
-      : await (await getNavigation()).hrefs(rows.map(row => mount?.localPath(path(row)) ?? ''), { local: true });
+      : await (await getNavigation()).hrefs(rows.map(row => mount ? rebasePortalPath(path(row), mount.upstream, '/') ?? '' : ''), { local: true });
     return rows.filter((_, index) => targets[index]);
   }
   const data = resource.kind === 'detail' ? { ...resource, article: localizeArticle(resource.article) }

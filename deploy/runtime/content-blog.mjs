@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs';
 import { setTimeout as delay } from 'node:timers/promises';
 import { parseRoutePattern, compareRouteSpecificity, matchRoutePattern } from '@mosaic-base/common';
 import { OFFICIAL_MF_GENERATIONS, officialMfIdForGeneration, officialMfProducer } from '@mosaic-base/common/dist/utils/official-mf-catalog.js';
-import { contentServiceKey as owner, contentAssets as assets, contentBlog as blog, contentPage } from './content-blog-routes.mjs';
+import { contentServiceKey as owner, contentAssets as assets, contentBlog as blog } from './content-blog-routes.mjs';
 const sections = [
   ['zone-content-news', '/news/*', '/news', 'News'],
   ['zone-content-announcements', '/announcements/*', '/announcements', 'Announcements'],
@@ -15,7 +15,9 @@ const compatibility = [
   ['zone-content-preview', '/:locale/preview/*', ''],
 ];
 const routedToContent = row => row.gatewayTargets?.page?.serviceKey === owner;
-const knownBlogRows = new Set([blog, ...sections, ...compatibility].map(row => row[0]));
+const pageIds = new Map([blog, ...sections, ...compatibility].map((row, index) =>
+  [row[0], ['blog', 'news', 'announcements', 'articles', 'locale', 'preview'][index]]));
+const knownBlogRows = new Set(pageIds.keys());
 
 function intersection(a, b) {
   const segments = [];
@@ -56,11 +58,13 @@ function preflight(rows, entry) {
   }
 }
 
-export async function configureContentBlog({ origin, token, category, sectionCategories = [], mode = 'install', request = fetch, wait = delay }) {
+export async function configureContentBlog({ origin, token, category, sectionCategories = [], mode = 'install', pathMode, entryName, request = fetch, wait = delay }) {
   const base = new URL(origin);
   if (!['http:', 'https:'].includes(base.protocol) || base.username || base.password || base.pathname !== '/' || base.search || base.hash || !token)
     throw new Error('Set MOSAIC_PORTAL_PUBLIC_URL and MOSAIC_CONTENT_ADMIN_TOKEN');
   if (!['install', 'sections', 'status', 'disable', 'enable', 'compat'].includes(mode)) throw new Error('Use install, sections, status, disable, enable or compat');
+  if (pathMode !== undefined && !['declared', 'internal'].includes(pathMode)) throw new Error('Invalid Blog path mode');
+  if (entryName !== undefined && !/^[a-z][a-z0-9-]{0,49}$/.test(entryName)) throw new Error('Invalid Blog entry name');
   const headers = { Authorization: token.startsWith('Bearer ') ? token : 'Bearer ' + token };
   async function api(path, method = 'GET', data) {
     const response = await request(new URL('/api/' + path, base), { method, headers: { ...headers, ...(data ? { 'Content-Type': 'application/json' } : {}) },
@@ -82,28 +86,49 @@ export async function configureContentBlog({ origin, token, category, sectionCat
   if (!identity || identity.entryType !== 'none' || identity.enabled === false || identity.pathPattern)
     throw new Error('Content identity is not prepared; start the Content-only Compose overlay first.');
   const registered = initial.filter(row => knownBlogRows.has(row.key) && routedToContent(row));
-  const selected = mode === 'compat' ? compatibility : [blog, ...(mode === 'sections' ? sections : mode === 'enable'
-    ? [...sections, ...compatibility].filter(route => registered.some(row => row.key === route[0])) : [])];
-  const existing = initial.find(row => row.key === blog[0]);
-  if (existing) preflight(initial, blog);
-  const pageFor = route => contentPage(identity.baseUrl, route);
-  function setEnabled(row, enabled) {
-    const fields = ['name', 'baseUrl', 'healthPath', 'metricsPath', 'toolsPath', 'entryType', 'pathPattern', 'parentKey'];
-    return api('system/services/' + row.key, 'PUT', { ...Object.fromEntries(fields.map(key => [key, row[key]])),
-      enabled, expectedServiceId: row.id, expectedRevision: row.configurationRevision });
-  }
+  const existing = registered.find(row => row.key === blog[0]);
+  const current = identity.declarationManaged ? await api('system/application-declarations/' + owner) : undefined;
+  const primary = current?.activePageEntries.find(row => row.entryId === 'blog');
   if (mode === 'disable') {
-    for (const row of registered.filter(row => row.enabled !== false)) {
-      await setEnabled(row, false);
+    if (primary) {
+      await api('system/application-declarations/' + owner + '/pages/enabled', 'POST', {
+        expectedServiceId: current.serviceId, expectedRevision: current.serviceRevision, enabled: false,
+      });
+    } else {
+      for (const route of [blog, ...sections, ...compatibility]) {
+        const row = registered.find(item => item.key === route[0] && item.enabled !== false);
+        if (!row) continue;
+        preflight(initial, route);
+        const fields = ['name', 'baseUrl', 'healthPath', 'metricsPath', 'toolsPath', 'entryType', 'pathPattern', 'parentKey'];
+        await api('system/services/' + row.key, 'PUT', { ...Object.fromEntries(fields.map(key => [key, row[key]])),
+          enabled: false, expectedServiceId: row.id, expectedRevision: row.configurationRevision });
+      }
     }
     return { state: 'disabled', routes: registered.map(row => row.pathPattern) };
   }
+  const resolvedMode = pathMode ?? (primary?.pathPattern.startsWith('/_apps/') ? 'internal' : 'declared');
+  const selected = [blog, ...[...sections, ...compatibility].filter(route =>
+    registered.some(row => row.key === route[0]) ||
+    (mode === 'sections' ? sections : mode === 'compat' ? compatibility : []).includes(route))];
+  const disabled = selected.filter(route => mode !== 'enable' &&
+    registered.find(row => row.key === route[0])?.enabled === false).map(route => pageIds.get(route[0]));
+  const entry = resolvedMode === 'internal' ? 'mapped-only' : blog[1];
   if (mode === 'enable' && !existing) throw new Error('Install Blog before restoring it.');
   if (mode === 'compat' && (!existing || existing.enabled === false)) throw new Error('Enable Blog before adding compatibility routes.');
-  if (mode === 'install' && existing?.enabled === false)
-    return { state: 'already-disabled', entry: blog[1] };
-  for (const route of [assets, ...selected]) preflight(initial, route);
+  const routes = selected.filter(route => route !== blog || resolvedMode === 'declared');
+  for (const route of [...(resolvedMode === 'declared' ? [assets] : []), ...routes]) {
+    const managed = current?.activePageEntries.find(item => item.key === route[0]);
+    if (!managed) preflight(initial, route);
+    const target = route === assets ? [route[0], '/content-static/*', route[2]] : route;
+    const otherRows = initial.filter(row => row.key !== route[0]);
+    preflight(otherRows, target);
+  }
 
+  if (current?.state === 'stopped') throw new Error('Restore the Blog application in Services before configuring its pages.');
+  if (current?.state === 'active' && !pathMode && !entryName &&
+      selected.every(route => current.activePageEntries.some(row => row.key === route[0] && row.enabled === !disabled.includes(pageIds.get(route[0]))))) {
+    return { state: disabled.includes('blog') ? 'already-disabled' : 'ready', entry };
+  }
   if (!category?.trim()) throw new Error('Set MOSAIC_CONTENT_BLOG_CATEGORY to an existing leaf category.');
   const source = await api('category/code/' + encodeURIComponent(category.trim()));
   if (source.code !== category.trim() || !Array.isArray(source.children) || (!existing && source.children.length))
@@ -134,9 +159,6 @@ export async function configureContentBlog({ origin, token, category, sectionCat
     if (attempt === 10) throw new Error('Content health check has not passed; inspect Services status and retry.');
     await wait(1800);
   }
-  const assetRow = initial.find(row => row.key === assets[0]);
-  if (assetRow?.enabled === false) throw new Error('The Content asset registration is disabled.');
-  if (!assetRow) await api('system/services', 'POST', pageFor(assets));
   const manifests = [...new Set([shell.entry, articles.entry])];
   for (let attempt = 0; ; attempt++) {
     const verified = await Promise.all(manifests.map(async path => {
@@ -154,23 +176,33 @@ export async function configureContentBlog({ origin, token, category, sectionCat
     if (attempt === 40) throw new Error('Content browser assets are unavailable through Portal; retry after fixing resource routing.');
     await wait(1800);
   }
-  // Recheck fresh rows after waiting for readiness. A concurrently-created row is never overwritten.
-  for (const entry of selected) {
-    const rows = await list();
-    preflight(rows, entry);
-    const row = rows.find(item => item.key === entry[0]);
-    if (!row) await api('system/services', 'POST', pageFor(entry));
-    else if (mode === 'enable' && row.enabled === false)
-      await setEnabled(row, true);
+  if (mode === 'enable' && primary && !pathMode && !entryName) {
+    await api('system/application-declarations/' + owner + '/pages/enabled', 'POST', {
+      expectedServiceId: current.serviceId, expectedRevision: current.serviceRevision, enabled: true,
+    });
+    return { state: 'ready', entry };
   }
-  return { state: 'ready', entry: blog[1], ...(mode === 'sections' ? { routes: selected.map(route => route[1]) } : {}) };
+  const candidate = await api('system/application-declarations', 'POST', { origin: identity.baseUrl, expectedAppKey: owner });
+  if (candidate.key !== owner || !candidate.candidate || candidate.error) throw new Error('The Blog V2 declaration is not available.');
+  await api('system/application-declarations/' + owner + '/approve', 'POST', {
+    expectedServiceId: candidate.serviceId, expectedRevision: candidate.serviceRevision,
+    expectedSourceRevision: candidate.sourceRevision, expectedDeploymentAttempt: candidate.deploymentAttempt,
+    expectedFingerprint: candidate.candidate.integrationFingerprint,
+    grants: ['shell-config:read'], selectedPages: selected.map(route => pageIds.get(route[0])),
+    disabledPages: disabled, primaryAssets: resolvedMode === 'declared' ? ['assets'] : [],
+    pageEntries: [{ id: 'blog', name: entryName ?? primary?.pageEntryName ?? (resolvedMode === 'internal' ? 'mosaic-blog' : 'blog'),
+      portalVisibility: resolvedMode === 'internal' ? 'mapped-only' : (pathMode ? 'primary' : primary?.portalVisibility ?? existing?.portalVisibility ?? 'primary'), pathMode: resolvedMode }],
+  });
+  return { state: disabled.includes('blog') ? 'already-disabled' : 'ready',
+    entry, ...(mode === 'sections' ? { routes: selected.map(route => route[1]) } : {}) };
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   try {
     const token = process.argv.includes('--token-stdin') ? readFileSync(0, 'utf8').trim() : process.env.MOSAIC_CONTENT_ADMIN_TOKEN;
     const result = await configureContentBlog({ origin: process.env.MOSAIC_CONTENT_PORTAL_URL || process.env.MOSAIC_PORTAL_PUBLIC_URL || 'http://localhost:8086',
-      token, category: process.env.MOSAIC_CONTENT_BLOG_CATEGORY, mode: process.argv[2], sectionCategories: [
+      token, category: process.env.MOSAIC_CONTENT_BLOG_CATEGORY, mode: process.argv[2],
+      pathMode: process.env.MOSAIC_CONTENT_BLOG_PATH_MODE, entryName: process.env.MOSAIC_CONTENT_BLOG_ENTRY_NAME, sectionCategories: [
         process.env.MOSAIC_CONTENT_NEWS_CATEGORY, process.env.MOSAIC_CONTENT_ANNOUNCEMENTS_CATEGORY,
         ...(process.env.MOSAIC_CONTENT_ARTICLE_CATEGORIES ?? '').split(','),
       ] });

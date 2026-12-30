@@ -27,7 +27,7 @@ export type { ParsedRoutePattern, RouteSegment, RouteSegmentKind, RouteEntryLike
 export { GATEWAY_SCOPE_RE, GATEWAY_RESERVED_SCOPES, isGatewayScope } from './utils/gateway-scope';
 export {
     isPublicLinkQuery, normalizePortalOrigin, portalPathSuffix, joinPortalPath, rebasePortalPath,
-    PORTAL_ROUTING_SECRET_HEADER, PORTAL_ORIGIN_HEADER, PORTAL_MOUNT_HEADER, PORTAL_ZONE_HEADER,
+    PORTAL_ROUTING_SECRET_HEADER, PORTAL_ORIGIN_HEADER, PORTAL_MOUNT_HEADER, PORTAL_ZONE_HEADER, PORTAL_UPSTREAM_HEADER, PORTAL_SESSION_REALM_HEADER,
 } from './utils/portal-origin';
 export { isMosaicPagePath, parseMosaicPageTarget, parseMosaicPageTargetInput, parseMosaicPageMount, MOSAIC_PAGE_MOUNT_HEADER } from './utils/mosaic-link';
 export type { MosaicPageTarget, MosaicPageMount } from './utils/mosaic-link';

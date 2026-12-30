@@ -29,13 +29,13 @@ export async function findDeclarationAtOrigin(manager: EntityManager, origin: st
     return null;
 }
 
-export async function assertOriginAvailableForDeclaration(manager: EntityManager, origin: string, serviceId: number) {
+export async function assertOriginAvailableForDeclaration(manager: EntityManager, origin: string, serviceId: number, adoptedIds: readonly number[] = []) {
     const source = await findDeclarationAtOrigin(manager, origin);
     if (source && source.serviceId !== serviceId) throw new ConflictException("APPLICATION_ORIGIN_IN_USE");
     const registered = await manager.getRepository(ServiceRegistryEntity).find({
         select: ["id", "baseUrl", "declarationOwnerId", "manifestVersion"],
     });
-    if (registered.some(row => row.id !== serviceId && row.declarationOwnerId == null &&
+    if (registered.some(row => row.id !== serviceId && !adoptedIds.includes(row.id) && row.declarationOwnerId == null &&
         row.manifestVersion !== 2 && rootOrigin(row.baseUrl) === origin))
         throw new ConflictException("APPLICATION_MANUAL_ENTRY_EXISTS");
 }

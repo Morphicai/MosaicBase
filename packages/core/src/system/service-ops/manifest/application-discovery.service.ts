@@ -13,6 +13,7 @@ import { DeploymentEntity } from "../../deploy/entities/deployment.entity";
 import { DeployableAppEntity } from "../../deploy/entities/deployable-app.entity";
 import { APPLICATION_OBSERVATION_INTERVAL_MS, applicationDeclarationWithProof, applicationRuntimeEvidence } from "../../deploy/orchestration/application-runtime-evidence";
 import { databaseTransaction } from "../../../shared/database/transaction";
+import { PortalDomainService } from "../portal-domain.service";
 import { ServiceEventEntity } from "../entities/service-event.entity";
 import { ServiceRegistryEntity } from "../service-registry.entity";
 import { ServiceEntry, ServiceRegistryService } from "../service-registry.service";
@@ -21,6 +22,7 @@ import { assertServiceBaseline, ServiceConfigurationBaseline } from "../service-
 import { GRANT_CODES } from "../service-trust.constants";
 import { assertOriginAvailableForDeclaration, findDeclarationAtOrigin, rootOrigin, serviceRegistrationTransaction } from "../service-registration";
 import { ApplicationCandidate, ApplicationDeclarationEntity } from "./application-declaration.entity";
+import { blogEntryKey, legacyBlogEntries } from "./bundled-blog";
 import { previewMf } from "./application-mf-preview";
 
 export const DEPLOYMENT_IDENTITY_HEADER = "x-mosaic-deployment-identity";
@@ -40,12 +42,19 @@ type Approval = ServiceConfigurationBaseline & {
         portalVisibility: "primary" | "mapped-only";
         pathMode: "declared" | "internal";
     }>;
+    selectedPages?: string[];
+    disabledPages?: string[];
+    primaryAssets?: string[];
     trustEsmAppCode?: true;
 };
 type Removal = ServiceConfigurationBaseline & { expectedSourceRevision: number };
 
 function declarationEntryKey(serviceId: number, identity: string) {
     return `decl-${serviceId}-${createHash("sha256").update(identity).digest("hex").slice(0, 24)}`;
+}
+
+function pageKey(service: ServiceRegistryEntity, identity: string) {
+    return blogEntryKey(service, identity) ?? declarationEntryKey(service.id, identity);
 }
 
 function discoveryError(cause: unknown): string {
@@ -83,15 +92,18 @@ export class ApplicationDiscoveryService {
     constructor(
         @InjectRepository(ApplicationDeclarationEntity) private readonly sources: Repository<ApplicationDeclarationEntity>,
         private readonly registry: ServiceRegistryService,
+        private readonly domains?: PortalDomainService,
     ) {}
 
-    async register(originInput: string, actor: string) {
+    async register(originInput: string, actor: string, expectedAppKey?: string) {
         const origin = normalizeDiscoveryOrigin(originInput);
         const checkedAt = new Date();
         let declaration: ApplicationDeclaration;
         try { declaration = await fetchDeclaration(origin); }
         catch (cause) { throw new BadRequestException(discoveryError(cause)); }
         const key = declaration.appKey;
+        if (expectedAppKey !== undefined && expectedAppKey !== key)
+            throw new ConflictException("APPLICATION_KEY_CHANGED");
         const fingerprints = applicationFingerprints(declaration);
         const mfPreview = await previewMf(origin, declaration);
         const registration = await serviceRegistrationTransaction(this.sources.manager, async manager => {
@@ -105,18 +117,20 @@ export class ApplicationDiscoveryService {
                 throw new ConflictException(claimed.deploymentAttempt === null ? "APPLICATION_KEY_CHANGED" : "APPLICATION_ORIGIN_IN_USE");
             }
             const existing = await this.registry.getRawByKey(key, manager);
-            if (existing) {
-                const source = await sources.findOne(existing.id);
-                throw new ConflictException(source ? "APPLICATION_KEY_IN_USE" : "APPLICATION_MANUAL_ENTRY_EXISTS");
-            }
+            if (existing && (await sources.findOne(existing.id)))
+                throw new ConflictException("APPLICATION_KEY_IN_USE");
             const managed = await sources.find({ where: { deploymentAttempt: Not(IsNull()) },
                 select: ["serviceId", "candidate", "activeDeclaration", "error"] });
             if (managed.some(source => source.activeDeclaration?.appKey === key ||
                 (!source.error && source.candidate?.declaration.appKey === key))) throw new ConflictException("APPLICATION_KEY_IN_USE");
-            const entry = await this.registry.upsert(key, {
+            const adopting = existing && key === "zone-content" && declaration.appKey === key && existing.trustLevel === "first-party" &&
+                existing.entryType === "none" && existing.enabled && rootOrigin(existing.baseUrl) === origin;
+            if (existing && !adopting) throw new ConflictException("APPLICATION_MANUAL_ENTRY_EXISTS");
+            const entry = existing ?? await this.registry.upsert(key, {
                 name: declaration.name, baseUrl: origin, enabled: true, entryType: "none", trustLevel: "third-party", grants: [],
             }, actor, { expectedRevision: 0 }, manager);
-            await this.configure(manager, entry.id, origin);
+            const legacy = existing ? await legacyBlogEntries(manager, existing, origin, declaration) : new Map();
+            await this.configure(manager, entry.id, origin, undefined, [...legacy.values()].map(row => row.id));
             await sources.update({ serviceId: entry.id }, { checkedAt, candidate: {
                 declaration, integrationFingerprint: fingerprints.integration, discoveryFingerprint: fingerprints.discovery,
                 serviceRevision: entry.configurationRevision, sourceRevision: 1, deploymentAttempt: null, mfPreview,
@@ -130,7 +144,7 @@ export class ApplicationDiscoveryService {
     }
 
     async configure(manager: EntityManager, serviceId: number, originInput: string,
-        managed?: { deploymentAttempt: string; runtimeProof: string | null },
+        managed?: { deploymentAttempt: string; runtimeProof: string | null }, adoptedIds?: number[],
     ): Promise<void> {
         const origin = normalizeDiscoveryOrigin(originInput);
         const sources = manager.getRepository(ApplicationDeclarationEntity);
@@ -140,7 +154,7 @@ export class ApplicationDiscoveryService {
         if (existing?.deploymentAttempt != null &&
             (deploymentAttempt == null || BigInt(existing.deploymentAttempt) >= BigInt(deploymentAttempt)))
             throw new ConflictException("APPLICATION_DISCOVERY_SOURCE_CONFLICT");
-        await assertOriginAvailableForDeclaration(manager, origin, serviceId);
+        await assertOriginAvailableForDeclaration(manager, origin, serviceId, adoptedIds);
         const fields = { origin, deploymentAttempt, runtimeProof: managed?.runtimeProof ?? null, candidate: null,
             checkedAt: null, runtimeVerifiedAt: null, error: deploymentAttempt === null ? null : UNVERIFIED };
         try {
@@ -192,7 +206,7 @@ export class ApplicationDiscoveryService {
         const pageEntries = source.activeDeclaration?.entries.some(entry => entry.type === "page" || entry.type === "asset")
             ? (await this.sources.manager.getRepository(ServiceRegistryEntity).find({
                 where: { declarationOwnerId: service.id, entryType: "zone" },
-                select: ["key", "id", "pageEntryName", "pathPattern", "portalVisibility", "portalAsset"],
+                select: ["key", "id", "pageEntryName", "pathPattern", "portalVisibility", "portalAsset", "enabled"],
             }))
             : [];
         const esmAppReleaseChanged = declaredAdmin.length > 0 && source.activeDeploymentAttempt !== source.deploymentAttempt;
@@ -209,7 +223,7 @@ export class ApplicationDiscoveryService {
             activeDeclaration: source.activeDeclaration,
             activePageEntries: source.activeDeclaration?.entries.flatMap(entry => {
                 if (entry.type !== "page" && entry.type !== "asset") return [];
-                const row = pageEntries.find(item => item.key === declarationEntryKey(service.id, `${entry.type}:${entry.id}`));
+                const row = pageEntries.find(item => item.key === pageKey(service, `${entry.type}:${entry.id}`));
                 return row ? [{ ...row, entryId: entry.id, declaredPath: entry.pathPattern }] : [];
             }) ?? [],
             activeGrants: service.grants ?? [],
@@ -307,7 +321,7 @@ export class ApplicationDiscoveryService {
             throw new ForbiddenException("APPLICATION_ESMAPP_APPROVAL_REQUIRED");
         if (modes?.length && approval.trustEsmAppCode !== true)
             throw new ForbiddenException("APPLICATION_ESMAPP_CODE_TRUST_REQUIRED");
-        await databaseTransaction(this.sources.manager, async manager => {
+        await serviceRegistrationTransaction(this.sources.manager, async manager => {
             const services = manager.getRepository(ServiceRegistryEntity);
             const sources = manager.getRepository(ApplicationDeclarationEntity);
             // Serialize new release reservations with approval. Keep the same app → directory lock order as deployment.
@@ -344,21 +358,38 @@ export class ApplicationDiscoveryService {
                 new Set(pages.map(page => page.name)).size !== pages.length)) {
                 throw new BadRequestException("APPLICATION_PAGE_APPROVAL_INVALID");
             }
+            const bundledBlog = Boolean(blogEntryKey(service, "page:blog"));
+            const selectionValid = (ids: string[] | undefined, type: "page" | "asset") => ids === undefined ||
+                Array.isArray(ids) && ids.length <= 32 && new Set(ids).size === ids.length &&
+                ids.every(id => app.entries.some(entry => entry.type === type && entry.id === id));
+            if ((!bundledBlog && approval.selectedPages !== undefined) ||
+                !selectionValid(approval.selectedPages, "page") || !selectionValid(approval.disabledPages, "page") ||
+                !selectionValid(approval.primaryAssets, "asset"))
+                throw new BadRequestException("APPLICATION_PAGE_APPROVAL_INVALID");
+            const legacy = await legacyBlogEntries(manager, service, source.origin, app);
+            if (bundledBlog)
+                await assertOriginAvailableForDeclaration(manager, source.origin, service.id, [...legacy.values()].map(row => row.id));
             const { mfReleases, ...activeDeclaration } = app;
+            const activePages = new Set(source.activeDeclaration?.entries.filter(entry => entry.type === "page").map(entry => entry.id));
+            if (approval.selectedPages !== undefined || bundledBlog) {
+                const legacyPages = app.entries.filter(entry => legacy.has(pageKey(service, `${entry.type}:${entry.id}`))).map(entry => entry.id);
+                const selection = new Set(approval.selectedPages ?? (source.activeDeclaration ? activePages : ["blog", ...legacyPages]));
+                activeDeclaration.entries = app.entries.filter(entry => entry.type !== "page" || selection.has(entry.id));
+            }
             await reserveMfNamespace(manager, service.id, app.appKey);
             const requested = new Set(app.requests?.map(request => request.code));
             if (!Array.isArray(approval.grants) || approval.grants.some(code => !requested.has(code)))
                 throw new BadRequestException("APPLICATION_GRANT_NOT_REQUESTED");
             const grants = [...new Set(approval.grants)].sort();
             const projected = new Map<string, ServiceEntry>();
-            const pageApprovals = new Map<string, { name: string; internalRoot?: string } | { asset: true; internalRoot: string }>();
+            const pageApprovals = new Map<string, { name: string; internalRoot?: string } | { asset: true; internalRoot?: string }>();
             const base = { name: app.name, baseUrl: source.origin, enabled: true, trustLevel: service.trustLevel, grants: [] };
             const previouslyOwned = await services.find({ where: { declarationOwnerId: service.id } });
-            const owned = new Map(previouslyOwned.map(entry => [entry.key, entry]));
+            const owned = new Map([...legacy, ...previouslyOwned.map(entry => [entry.key, entry] as const)]);
             const entryKey = (identity: string) => declarationEntryKey(service.id, identity);
-            for (const entry of app.entries) {
+            for (const entry of activeDeclaration.entries) {
                 if (entry.type === "page") {
-                    const page = entryKey(`page:${entry.id}`);
+                    const page = pageKey(service, `page:${entry.id}`);
                     const pattern = parseRoutePattern(entry.pathPattern);
                     if (!pattern || isReservedRootedPattern(entry.pathPattern))
                         throw new BadRequestException("APPLICATION_PAGE_PATTERN_INVALID");
@@ -377,18 +408,29 @@ export class ApplicationDiscoveryService {
                     const pathPattern = root ? root + suffix : entry.pathPattern;
                     if (pageName) pageApprovals.set(page, { name: pageName, internalRoot: root });
                     projected.set(page, { ...base, entryType: "zone", pathPattern,
+                        enabled: approval.disabledPages ? !approval.disabledPages.includes(entry.id) : previous?.enabled ?? true,
+                        ...(blogEntryKey(service, `page:${entry.id}`) && {
+                            scope: previous?.scope ?? page, parentKey: key, healthPath: "/api/health",
+                            ...(entry.id === "blog" && !previous && { menuTitle: "Blog" }),
+                        }),
                         portalVisibility: selection?.portalVisibility ?? previous?.portalVisibility ?? "primary",
                         gatewayTargets: { page: { serviceKey: key, basePath: entry.basePath ?? (prefix === "/" ? "" : prefix) } } });
                     continue;
                 }
                 if (entry.type === "asset") {
-                    const asset = entryKey(`asset:${entry.id}`);
+                    const asset = pageKey(service, `asset:${entry.id}`);
                     const pattern = parseRoutePattern(entry.pathPattern);
                     if (!pattern || isReservedRootedPattern(entry.pathPattern))
                         throw new BadRequestException("APPLICATION_ASSET_PATTERN_INVALID");
-                    const internalRoot = `${INTERNAL_APP_ROOT}/${app.appKey}/${asset}`;
-                    const pathPattern = internalRoot + entry.pathPattern.slice(routeStaticRoot(pattern).length);
-                    projected.set(asset, { ...base, entryType: "zone", pathPattern, portalVisibility: "mapped-only",
+                    const previous = owned.get(asset);
+                    const primary = approval.primaryAssets ? approval.primaryAssets.includes(entry.id) :
+                        previous ? previous.portalVisibility === "primary" :
+                            bundledBlog && pages?.some(page => page.id === "blog" && page.portalVisibility === "primary");
+                    const internalRoot = primary ? undefined : `${INTERNAL_APP_ROOT}/${app.appKey}/${asset}`;
+                    const pathPattern = internalRoot ? internalRoot + entry.pathPattern.slice(routeStaticRoot(pattern).length) : entry.pathPattern;
+                    projected.set(asset, { ...base, entryType: "zone", pathPattern, portalVisibility: primary ? "primary" : "mapped-only",
+                        enabled: previous?.enabled ?? true,
+                        ...(blogEntryKey(service, `asset:${entry.id}`) && { scope: previous?.scope ?? asset, parentKey: key, healthPath: "/api/health" }),
                         gatewayTargets: { page: { serviceKey: key, basePath: entry.basePath } } });
                     pageApprovals.set(asset, { asset: true, internalRoot });
                     continue;
@@ -419,8 +461,22 @@ export class ApplicationDiscoveryService {
                 current.gatewayTargets![plane] = { serviceKey: key, basePath: entry.type === "admin" ? entry.embedPath : entry.basePath };
                 projected.set(partition, current);
             }
+            const mounted = new Map<string, { contract: string; root: string }>();
+            for (const rowKey of owned.keys()) {
+                if (!bundledBlog || !projected.has(rowKey)) continue;
+                const zone = await this.registry.portalZone(rowKey, manager, true);
+                if (zone) mounted.set(rowKey, { contract: zone.contract, root: routeStaticRoot(zone.pattern) });
+            }
             // Clear only this app's prior route claims inside the transaction, so approved entries can swap patterns.
-            await services.update({ declarationOwnerId: service.id }, { scope: null, pathPattern: null });
+            if (bundledBlog) {
+                for (const previous of previouslyOwned) {
+                    const next = projected.get(previous.key);
+                    if (!next || previous.scope !== (next.scope ?? null) || previous.pathPattern !== (next.pathPattern ?? null))
+                        await services.update({ id: previous.id }, { scope: null, pathPattern: null });
+                }
+            } else {
+                await services.update({ declarationOwnerId: service.id }, { scope: null, pathPattern: null });
+            }
             for (const [rowKey, entry] of projected) {
                 const previous = owned.get(rowKey);
                 const result = await this.registry.upsert(rowKey, entry, actor, previous
@@ -441,6 +497,7 @@ export class ApplicationDiscoveryService {
                 configurationRevision: service.configurationRevision + 1,
             });
             if (applied.affected !== 1) throw new ConflictException("APPLICATION_CANDIDATE_CHANGED");
+            if (mounted.size) await this.domains?.rebindEntryMounts(mounted, actor, manager);
             const activated = await sources.update({ serviceId: service.id, revision: source.revision }, {
                 activeFingerprint: candidate.integrationFingerprint,
                 activeDeploymentAttempt: candidate.deploymentAttempt,
@@ -485,6 +542,31 @@ export class ApplicationDiscoveryService {
                 source: "mosaic-core", type: "service.admin-render-mode.approved", by: actor,
                 payload: { key, previousEntries: entries.map(entry => entry.key), entries: [] },
             });
+        });
+        return this.status(key);
+    }
+
+    async setPagesEnabled(key: string, baseline: ServiceConfigurationBaseline, enabled: boolean) {
+        if (typeof enabled !== "boolean") throw new BadRequestException("APPLICATION_ENABLED_REQUIRED");
+        await serviceRegistrationTransaction(this.sources.manager, async manager => {
+            const services = manager.getRepository(ServiceRegistryEntity);
+            const service = await services.findOne({ where: { key }, ...deploymentWriteLock(manager) });
+            assertServiceBaseline(service ?? null, baseline);
+            const sources = manager.getRepository(ApplicationDeclarationEntity);
+            const source = service?.manifestVersion === 2 && await sources.findOne(service.id);
+            if (!service?.enabled || !source || !source.activeDeclaration)
+                throw new ConflictException("APPLICATION_NOT_INTEGRATED");
+            const result = await services.createQueryBuilder().update()
+                .set({ enabled, configurationRevision: () => "configuration_revision + 1" })
+                .where("declaration_owner_id = :id AND entry_type = :zone AND portal_asset = :asset AND enabled != :enabled",
+                    { id: service.id, zone: "zone", asset: false, enabled }).execute();
+            if (!result.affected) return;
+            const configurationRevision = service.configurationRevision + 1;
+            const updated = await services.update({ id: service.id, configurationRevision: service.configurationRevision }, { configurationRevision });
+            if (updated.affected !== 1) throw new ConflictException("SERVICE_CONFIGURATION_CONFLICT");
+            if (source.candidate?.serviceRevision === service.configurationRevision)
+                await sources.update({ serviceId: service.id, revision: source.revision },
+                    { candidate: { ...source.candidate, serviceRevision: configurationRevision } });
         });
         return this.status(key);
     }

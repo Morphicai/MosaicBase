@@ -1,16 +1,16 @@
 {
-  "$comment": [
-    "声明博客的主路由；实际生效的路由由博客安装器登记。",
-    "历史语言路由和授权预览需要显式启用兼容项。"
-  ],
-
-  "manifestVersion": 1,
-  "revision": 2,
-
+  "manifestVersion": 2,
+  "appKey": "zone-content",
   "name": "Mosaic Blog",
-
-  "entryType": "zone",
-  "pathPattern": "/blog/*",
-
-  "permissions": {}
+  "healthPath": "/api/health",
+  "requests": [{ "code": "shell-config:read", "reason": "Read the site's shared configuration and language." }],
+  "entries": [
+    { "id": "blog", "type": "page", "entryName": "blog", "pathPattern": "/blog/*", "basePath": "/blog" },
+    { "id": "locale", "type": "page", "pathPattern": "/:locale/blog/*", "basePath": "/" },
+    { "id": "preview", "type": "page", "pathPattern": "/:locale/preview/*", "basePath": "/" },
+    { "id": "news", "type": "page", "pathPattern": "/news/*", "basePath": "/news" },
+    { "id": "announcements", "type": "page", "pathPattern": "/announcements/*", "basePath": "/announcements" },
+    { "id": "articles", "type": "page", "pathPattern": "/article/*", "basePath": "/article" },
+    { "id": "assets", "type": "asset", "pathPattern": "/content-static/*", "basePath": "/content-static" }
+  ]
 }

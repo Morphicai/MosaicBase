@@ -723,7 +723,7 @@ try {
         const origin = 'http://127.0.0.1:' + listen;
         const existing = (await api('system/services')).find(row => row.key === 'mosaic-blog-public-pages');
         await api('system/services/' + existing.key, 'DELETE', { expectedServiceId: existing.id, expectedRevision: existing.configurationRevision });
-        await service(owner, { baseUrl: origin, healthPath: '/api/health' });
+        await service(owner, { baseUrl: origin, healthPath: '/api/health', trustLevel: 'first-party' });
         const next = createRequire(join(runtime, 'package.json')).resolve('next/dist/bin/next');
         const child = launch([next, 'start', '-H', '127.0.0.1', '-p', String(listen)], runtime, {
             ...serverEnv(owner), MOSAIC_ZONE_CONTENT_OUTPUT_DIR: contentOutput, MOSAIC_CONTENT_BLOG_CATEGORY: 'mf-acceptance',

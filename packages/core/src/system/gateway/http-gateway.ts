@@ -7,7 +7,7 @@ import { timingSafeEqual } from "node:crypto";
 import type { Duplex } from "node:stream";
 import {
     joinPortalPath, MOSAIC_PAGE_MOUNT_HEADER, normalizePortalOrigin, portalPathSuffix, PORTAL_MOUNT_HEADER, PORTAL_ORIGIN_HEADER,
-    PORTAL_ROUTING_SECRET_HEADER, PORTAL_ZONE_HEADER,
+    PORTAL_ROUTING_SECRET_HEADER, PORTAL_ZONE_HEADER, PORTAL_UPSTREAM_HEADER, PORTAL_SESSION_REALM_HEADER,
 } from "@mosaic-base/common";
 import { GatewayService, type GatewayRouteMatch } from "./gateway.service";
 import { mappedPageLocation, pageRedirectStatuses } from "./portal-page-redirect";
@@ -24,7 +24,7 @@ function takePortalOrigin(req: IncomingMessage): string | null | false {
     const secret = process.env.MOSAIC_PORTAL_ROUTING_SECRET;
     const token = req.headers[PORTAL_ROUTING_SECRET_HEADER];
     const origin = req.headers[PORTAL_ORIGIN_HEADER];
-    for (const header of [PORTAL_ROUTING_SECRET_HEADER, PORTAL_ORIGIN_HEADER, PORTAL_MOUNT_HEADER, PORTAL_ZONE_HEADER, MOSAIC_PAGE_MOUNT_HEADER])
+    for (const header of [PORTAL_ROUTING_SECRET_HEADER, PORTAL_ORIGIN_HEADER, PORTAL_MOUNT_HEADER, PORTAL_ZONE_HEADER, PORTAL_UPSTREAM_HEADER, PORTAL_SESSION_REALM_HEADER, MOSAIC_PAGE_MOUNT_HEADER])
         delete req.headers[header];
     if (token === undefined && origin === undefined) return null;
     if (!secret || typeof token !== "string" || Buffer.byteLength(secret) !== Buffer.byteLength(token) ||
@@ -40,6 +40,8 @@ function portalHeaders(route?: GatewayRouteMatch["portal"]): Record<string, stri
         [PORTAL_ORIGIN_HEADER]: route.origin,
         [PORTAL_MOUNT_HEADER]: route.prefix || "/",
         [PORTAL_ZONE_HEADER]: route.originalPrefix || "/",
+        ...(route.upstreamPrefix && { [PORTAL_UPSTREAM_HEADER]: route.upstreamPrefix }),
+        ...(route.sessionRealm && { [PORTAL_SESSION_REALM_HEADER]: route.sessionRealm }),
         "x-forwarded-host": url.host,
         "x-forwarded-proto": url.protocol.slice(0, -1),
     };

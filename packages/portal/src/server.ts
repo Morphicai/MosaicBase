@@ -4,7 +4,7 @@ import { pipeline, type Duplex } from 'node:stream';
 import {
   findBestRouteMatch, isInternalAppPath, isPrivateApplicationDiscoveryPath, matchPrimaryRendererAsset, matchShellReservedRoute, normalizePortalOrigin,
   parseRoutePattern, PORTAL_MOUNT_HEADER, PORTAL_ORIGIN_HEADER, PORTAL_ROUTING_SECRET_HEADER,
-  PORTAL_ZONE_HEADER, MOSAIC_PAGE_MOUNT_HEADER, type MosaicPageMount, type RouteEntryLike,
+  PORTAL_ZONE_HEADER, PORTAL_UPSTREAM_HEADER, PORTAL_SESSION_REALM_HEADER, MOSAIC_PAGE_MOUNT_HEADER, type MosaicPageMount, type RouteEntryLike,
 } from '@mosaic-base/common';
 
 type Handler = (req: IncomingMessage, res: ServerResponse) => void | Promise<void>;
@@ -24,7 +24,7 @@ export interface PortalOptions {
   upgrade?: (req: IncomingMessage, socket: Duplex, head: Buffer) => void;
 }
 const HOP_HEADERS = ['connection', 'keep-alive', 'proxy-authenticate', 'proxy-authorization', 'te', 'trailer', 'transfer-encoding', 'upgrade'];
-const ROUTING_HEADERS = [PORTAL_ROUTING_SECRET_HEADER, PORTAL_ORIGIN_HEADER, PORTAL_MOUNT_HEADER, PORTAL_ZONE_HEADER, MOSAIC_PAGE_MOUNT_HEADER];
+const ROUTING_HEADERS = [PORTAL_ROUTING_SECRET_HEADER, PORTAL_ORIGIN_HEADER, PORTAL_MOUNT_HEADER, PORTAL_ZONE_HEADER, PORTAL_UPSTREAM_HEADER, PORTAL_SESSION_REALM_HEADER, MOSAIC_PAGE_MOUNT_HEADER];
 const CACHEABLE_STATUSES = new Set([200, 301, 304, 308]);
 const CACHE_DIRECTIVE_TOKEN = /^[!#$%&'*+\-.^_`|~0-9a-z]+$/;
 type TrustedRouting = { origin: string; secret: string };
@@ -252,7 +252,9 @@ export function createPortal(options: PortalOptions) {
       // 只收合法 pattern 行;匹配与优先级走共享引擎(与注册校验、管理台试配同一实现)
       zones = body.data
         .filter((row: any) => typeof row?.pathPattern === 'string' && parseRoutePattern(row.pathPattern) !== null)
-        .map((row: any) => ({ key: String(row.key), pathPattern: String(row.pathPattern) }));
+        .map((row: any) => ({ key: String(row.key), pathPattern: String(row.pathPattern),
+          ...(row.explicitAssets === true && { explicitAssets: true as const }),
+        }));
       checkedAt = Date.now();
     })().catch(() => {}).finally(() => { pending = undefined; });
     await pending; return zones;

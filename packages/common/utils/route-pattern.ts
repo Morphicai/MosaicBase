@@ -196,6 +196,7 @@ export function compareRouteSpecificity(a: ParsedRoutePattern, b: ParsedRoutePat
 export interface RouteEntryLike {
     key: string;
     pathPattern: string;
+    explicitAssets?: true;
 }
 
 export interface RouteMatch {
@@ -216,7 +217,7 @@ function candidatesFor(entries: ReadonlyArray<RouteEntryLike>): Candidate[] {
         const parsed = parseRoutePattern(entry.pathPattern);
         if (!parsed) continue;
         candidates.push({ entry, parsed, viaAsset: false });
-        if (parsed.assetCompanion) {
+        if (parsed.assetCompanion && !entry.explicitAssets) {
             const companion = parseRoutePattern(parsed.assetCompanion);
             if (companion) candidates.push({ entry, parsed: companion, viaAsset: true });
         }

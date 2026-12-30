@@ -37,7 +37,7 @@ export default async function RootLayout({
   const locale = fixedLanguage || preference.locale;
   const language = locale;
   const requiresSession = Boolean(requestHeaders.get('cookie')?.includes('clientAccessToken='));
-  const realmKey = process.env.MOSAIC_AUTH_REALM || 'default-client';
+  const realmKey = mount?.sessionRealm || process.env.MOSAIC_AUTH_REALM || 'default-client';
   const host = preview ? null : await initializeSiteHost().catch(() => null);
   const bootstrap = host?.browser;
   const [chrome, authResult] = await Promise.all([
@@ -57,10 +57,10 @@ export default async function RootLayout({
         <ThemeProvider defaultTheme="auto" storageKey="mosaic-theme">
           <AppRootsProvider roots={mount ? null : []}>
             {bootstrap && chrome ? <SiteRuntime navigationMount={readMosaicPageMount(requestHeaders)} navigation={mount ? { origin: mount.origin, prefix: mount.prefix, original: mount.original } : undefined} bootstrap={bootstrap} realmKey={realmKey} initialState={initialState}
-              defaultLanguage={language} initialLocale={preference} languageFromUrl={Boolean(fixedLanguage)}>
+              restoreSiteSession={Boolean(mount?.sessionRealm)} defaultLanguage={language} initialLocale={preference} languageFromUrl={Boolean(fixedLanguage)}>
               <ContentLayout chrome={chrome}
                 canSetLocale={!fixedLanguage && officialModule(bootstrap, 'mosaic.locale')?.enabled === true}
-                canSignIn={!mount && officialModule(bootstrap, 'mosaic.auth')?.enabled === true}>
+                canSignIn={(!mount || Boolean(mount.sessionRealm)) && officialModule(bootstrap, 'mosaic.auth')?.enabled === true}>
                 {children}
               </ContentLayout>
             </SiteRuntime> : preview ? children : <main className="flex-1">{children}</main>}

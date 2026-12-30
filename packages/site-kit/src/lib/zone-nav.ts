@@ -65,5 +65,5 @@ export const fetchSiteMenu = cache(async (language: string) => {
 
 /** Sitemap lists concrete registered entry paths, without inventing locale or article URLs. */
 export const fetchZoneEntryPaths = cache(async (origin?: string): Promise<string[]> =>
-    [...new Set((await readZoneRoutes(origin)).flatMap(row => row.publicHref ?? concreteZoneEntryPath(row.pathPattern) ?? []))],
+    [...new Set((await readZoneRoutes(origin)).flatMap(row => row.portalAsset ? [] : row.publicHref ?? concreteZoneEntryPath(row.pathPattern) ?? []))],
 );

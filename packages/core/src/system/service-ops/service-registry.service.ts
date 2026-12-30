@@ -499,7 +499,7 @@ export class ServiceRegistryService implements OnApplicationBootstrap {
     }
 
     /** zone 路由表(主 zone 的分发与全局导航按 TTL 拉取;匿名接口消费,只出这四个字段,不出 target 地址) */
-    async listZoneRoutes(): Promise<Array<{ key: string; pathPattern: string; menuTitle: string | null; menuTitleReference?: TextReference; sortOrder: number | null }>> {
+    async listZoneRoutes(): Promise<Array<{ key: string; pathPattern: string; explicitAssets?: true; portalAsset?: true; menuTitle: string | null; menuTitleReference?: TextReference; sortOrder: number | null }>> {
         return this.zoneRoutes(await this.rows());
     }
 
@@ -509,6 +509,8 @@ export class ServiceRegistryService implements OnApplicationBootstrap {
             .map((row) => ({
                 key: row.key,
                 pathPattern: row.pathPattern!,
+                ...(row.pageEntryName || row.portalAsset ? { explicitAssets: true as const } : {}),
+                ...(row.portalAsset && { portalAsset: true as const }),
                 menuTitle: row.menuTitle || (row.menuTitleReference ? row.name : null),
                 ...(row.menuTitleReference && { menuTitleReference: row.menuTitleReference }),
                 sortOrder: row.sortOrder ?? null,
@@ -518,7 +520,9 @@ export class ServiceRegistryService implements OnApplicationBootstrap {
     async matchZonePage(pathname: string) {
         if (isInternalAppPath(pathname)) return null;
         const rows = (await this.rows()).filter(row => row.entryType === "zone" && row.pathPattern && row.portalVisibility !== "mapped-only");
-        const entries = rows.map(row => ({ key: row.key, pathPattern: row.pathPattern!, enabled: row.enabled }));
+        const entries = rows.map(row => ({ key: row.key, pathPattern: row.pathPattern!, enabled: row.enabled,
+            ...(row.pageEntryName || row.portalAsset ? { explicitAssets: true as const } : {}),
+        }));
         const active = entries.filter(entry => entry.enabled);
         const match = findBestRouteMatch(pathname, active);
         if (!match) return findBestRouteMatch(pathname, entries) ? "disabled" as const : null;
@@ -542,7 +546,8 @@ export class ServiceRegistryService implements OnApplicationBootstrap {
         const namedEntries = new Map(rows.flatMap(row => row.pageEntryName ? [[row.pageEntryName, row.key] as const] : []));
         const disabledPrimaryEntries = rows.flatMap(row =>
             row.enabled === false && row.entryType === "zone" && row.pathPattern && row.portalVisibility !== "mapped-only"
-                ? [{ key: row.key, pathPattern: row.pathPattern }] : []);
+                ? [{ key: row.key, pathPattern: row.pathPattern,
+                    ...(row.pageEntryName || row.portalAsset ? { explicitAssets: true as const } : {}) }] : []);
         const pageScopes = new Set(rows.flatMap(row => {
             if (!row.scope || row.entryType === "zone" && row.portalVisibility === "mapped-only") return [];
             const page = row.gatewayTargets?.page;
@@ -560,9 +565,9 @@ export class ServiceRegistryService implements OnApplicationBootstrap {
     }
 
     /** Read the approved contract and upstream together. Management and dispatch use the same view. */
-    async portalZone(key: string, manager?: EntityManager) {
+    async portalZone(key: string, manager?: EntityManager, includeDisabled = false) {
         const row = await this.getRawByKey(key, manager);
-        if (!row?.enabled || row.entryType !== "zone" || !row.pathPattern) return null;
+        if (!row || !includeDisabled && !row.enabled || row.entryType !== "zone" || !row.pathPattern) return null;
         const keyOfTarget = row.gatewayTargets?.page?.serviceKey;
         const target = keyOfTarget && keyOfTarget !== row.key ? await this.getRawByKey(keyOfTarget, manager) : row;
         const owner = row.declarationOwnerId && row.declarationOwnerId !== target?.id
@@ -583,7 +588,7 @@ export class ServiceRegistryService implements OnApplicationBootstrap {
     }
 
     resolvePortalZone(entry: NonNullable<Awaited<ReturnType<ServiceRegistryService["portalZone"]>>>, pathname: string, companion = false) {
-        const legacyCompanion = !entry.row.portalAsset && entry.pattern.assetCompanion;
+        const legacyCompanion = !entry.row.portalAsset && !entry.row.pageEntryName && entry.pattern.assetCompanion;
         const pattern = companion && legacyCompanion
             ? parseRoutePattern(legacyCompanion)
             : companion ? null : entry.pattern;
@@ -649,7 +654,7 @@ export class ServiceRegistryService implements OnApplicationBootstrap {
     }
 
     async upsert(key: string, entry: ServiceEntry, by: string, baseline: ServiceConfigurationBaseline, manager?: EntityManager,
-        pageApproval?: { name: string; internalRoot?: string } | { asset: true; internalRoot: string },
+        pageApproval?: { name: string; internalRoot?: string } | { asset: true; internalRoot?: string },
     ): Promise<{ key: string; id: number; configurationRevision: number }> {
         const repo = manager?.getRepository(ServiceRegistryEntity) ?? this.repo;
         if (isBuiltinCoreServiceKey(key)) {

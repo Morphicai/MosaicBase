@@ -49,3 +49,6 @@ export function rebasePortalPath(reference: string, from: string, to: string): s
     if (suffix === null) return null;
     return joinPortalPath(to || "/", suffix) + (separator === -1 ? "" : reference.slice(separator));
 }
+
+export const PORTAL_UPSTREAM_HEADER = "x-mosaic-portal-upstream-prefix";
+export const PORTAL_SESSION_REALM_HEADER = "x-mosaic-portal-session-realm";

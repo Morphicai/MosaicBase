@@ -19,6 +19,7 @@ import type { ResolvedText, TextReference } from '@mosaic-base/site-contract';
 export interface ZoneRouteRow {
     key: string;
     pathPattern: string;
+    portalAsset?: true;
     menuTitle?: string | null;
     menuTitleReference?: TextReference;
     resolvedMenuTitle?: ResolvedText;
@@ -68,6 +69,7 @@ function selectZoneNav(rows: ReadonlyArray<ZoneRouteRow>, text: UiText, concrete
     const seen = new Set<string>();
     const items: Array<{ item: NavItem; order: number; root: string; labelReference?: TextReference; labelKey?: PublicSiteCopyKey }> = [];
     for (const row of rows) {
+        if (row.portalAsset) continue;
         const root = namespaceRoot(row.pathPattern);
         const href = row.publicHref ?? (concrete ? concreteZoneEntryPath(row.pathPattern) : root && `/${root}`);
         if (!root || !href || seen.has(href)) continue;

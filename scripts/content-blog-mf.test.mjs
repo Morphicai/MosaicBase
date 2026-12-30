@@ -1,13 +1,13 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { configureContentBlog } from '../deploy/runtime/content-blog.mjs';
-import { contentAssets, contentBlog, contentServiceKey } from '../deploy/runtime/content-blog-routes.mjs';
+import { contentServiceKey } from '../deploy/runtime/content-blog-routes.mjs';
 
 const shellManifest = '/mf/' + 'a'.repeat(64) + '/mf-manifest.json';
 const articleManifest = '/mf/' + 'b'.repeat(64) + '/mf-manifest.json';
 const contentOrigin = 'http://zone-content:8184';
 
-function fixture(generation, capabilities) {
+function fixture(generation, capabilities, services = []) {
   const saved = [];
   const registryFormats = [];
   const scriptChecks = [];
@@ -15,11 +15,14 @@ function fixture(generation, capabilities) {
     const reply = data => Response.json({ code: 200, data });
     switch (url.pathname) {
       case '/api/system/services':
-        if (options.method === 'POST') {
-          saved.push(JSON.parse(options.body).key);
-          return reply({});
-        }
-        return reply([{ key: contentServiceKey, entryType: 'none', enabled: true, baseUrl: contentOrigin }]);
+        return reply([{ key: contentServiceKey, entryType: 'none', enabled: true, baseUrl: contentOrigin }, ...services]);
+      case '/api/system/application-declarations':
+        assert.deepEqual(JSON.parse(options.body), { origin: contentOrigin, expectedAppKey: contentServiceKey });
+        return reply({ key: contentServiceKey, serviceId: 1, serviceRevision: 2, sourceRevision: 1, deploymentAttempt: null,
+          candidate: { integrationFingerprint: 'fixture' } });
+      case '/api/system/application-declarations/' + contentServiceKey + '/approve':
+        saved.push(JSON.parse(options.body));
+        return reply({});
       case '/api/category/code/blog':
         return reply({ code: 'blog', children: [] });
       case '/api/public/mf/registry':
@@ -37,8 +40,8 @@ function fixture(generation, capabilities) {
     }
     throw new Error('Unexpected request ' + url.pathname);
   }
-  const configure = () => configureContentBlog({
-    origin: 'https://portal.example.test', token: 'fixture', category: 'blog', request,
+  const configure = options => configureContentBlog({
+    origin: 'https://portal.example.test', token: 'fixture', category: 'blog', request, ...options,
   });
   return { configure, saved, registryFormats, scriptChecks };
 }
@@ -54,7 +57,11 @@ for (const generation of ['legacy', 'mosaic']) {
     });
     assert.deepEqual(await f.configure(), { state: 'ready', entry: '/blog/*' });
     assert.deepEqual(f.registryFormats, ['3']);
-    assert.deepEqual(f.saved, [contentAssets[0], contentBlog[0]]);
+    assert.deepEqual(f.saved, [{
+      expectedServiceId: 1, expectedRevision: 2, expectedSourceRevision: 1, expectedDeploymentAttempt: null,
+      expectedFingerprint: 'fixture', grants: ['shell-config:read'], selectedPages: ['blog'], disabledPages: [],
+      primaryAssets: ['assets'], pageEntries: [{ id: 'blog', name: 'blog', portalVisibility: 'primary', pathMode: 'declared' }],
+    }]);
     assert.deepEqual(f.scriptChecks, [shellManifest, articleManifest].map(path => path.replace('mf-manifest.json', 'remoteEntry.js')));
   });
 }
@@ -67,4 +74,18 @@ test('Blog installation refuses an incomplete selected generation before registr
   });
   await assert.rejects(f.configure(), /requires the official Shell, locale and article capabilities/);
   assert.deepEqual(f.saved, []);
+});
+
+test('an independent domain can approve Blog without claiming an occupied primary path', async () => {
+  const f = fixture('mosaic', {
+    'mosaic.shell': { entry: shellManifest, producer: 'mosaic.shell' },
+    'mosaic.locale': { entry: shellManifest, producer: 'mosaic.shell' },
+    'mosaic.content.articles': { entry: articleManifest, producer: 'mosaic.content' },
+  }, [{ key: 'customer-blog', entryType: 'zone', pathPattern: '/blog/*', enabled: true }]);
+  await assert.rejects(f.configure(), /customer-blog/);
+  assert.deepEqual(f.saved, []);
+  assert.deepEqual(await f.configure({ pathMode: 'internal', entryName: 'official-blog' }), { state: 'ready', entry: 'mapped-only' });
+  assert.deepEqual(f.saved[0].primaryAssets, []);
+  assert.deepEqual(f.saved[0].pageEntries,
+    [{ id: 'blog', name: 'official-blog', portalVisibility: 'mapped-only', pathMode: 'internal' }]);
 });
