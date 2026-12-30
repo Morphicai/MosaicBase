@@ -88,6 +88,7 @@ export class ApplicationLifecycleMcpService {
                     ...approvalScope(params), deploymentId: String(params.deploymentId), serviceId: String(params.serviceId),
                     expectedServiceRevision: Number(params.expectedServiceRevision), expectedSourceRevision: Number(params.expectedSourceRevision),
                     expectedFingerprint: String(params.expectedFingerprint), grants: params.grants as string[],
+                    pageEntries: params.pageEntries as Parameters<ApplicationDeliveryApprovalService["approveApplication"]>[1]["pageEntries"],
                 });
             case "deploy_get_origin_preview":
                 return this.orchestration.previewOrigins(actor, {

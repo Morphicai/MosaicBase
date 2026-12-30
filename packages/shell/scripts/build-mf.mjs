@@ -2,6 +2,7 @@ import webpack from 'webpack';
 import { createRequire } from 'node:module';
 import { resolve, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { writeFile } from 'node:fs/promises';
 const require = createRequire(import.meta.url);
 const { ModuleFederationPlugin } = require('@module-federation/enhanced/webpack');
 
@@ -28,6 +29,13 @@ export async function buildFederation({ root, name, exposes, targets = ['browser
 }
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
+  const navigationMajor = Number(process.env.MOSAIC_NAVIGATION_CONTRACT_MAJOR ?? 1);
+  if (navigationMajor !== 1 && navigationMajor !== 2) throw new Error('Unsupported navigation contract');
   await buildFederation({ root, name: 'mosaic_shell', exposes: { './runtime': './dist/runtime.js', './http': './dist/providers/http.js', './navigation': './dist/providers/navigation.js', './storage': './dist/providers/storage.js', './locale': './dist/providers/locale.js' } });
+  if (navigationMajor === 2) {
+    await Promise.all(['browser', 'node'].map(target => writeFile(
+      resolve(root, 'dist/mf', target, 'mosaic-navigation-contract.json'), JSON.stringify({ major: navigationMajor }),
+    )));
+  }
   console.log('Built Mosaic Shell browser/Node MF');
 }

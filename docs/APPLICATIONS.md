@@ -65,6 +65,8 @@ with the local `mosaic-services-check-<service>:local` images (or the image over
 
 ## Public site navigation
 
+For the deployed behavior, see [current link resolution](SDK.md#unified-page-navigation). The [application entry plan](public-build/MOSAIC_APPLICATION_ENTRIES.md) (Chinese) covers the proposed `mosaic://` syntax, stable entry bindings and migration of existing menu items. Keep literal links unchanged until they have been reviewed.
+
 Open **Sites → Navigation menu** to edit the shared header links and their order. The first draft includes existing public links such as Blog. To add an approved application, enter its public path, for example `/marketing`. External links use HTTPS. Removing a menu item leaves the approved route accessible.
 
 Mosaic MCP editors can read `builtin.site.navigation` with `cms_get_record` using record key `_singleton`, then save the full ordered list with `cms_update_record` and `input: { expectedRevision, items }`. Authorize site read and write access to use those operations.

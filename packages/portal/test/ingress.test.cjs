@@ -429,3 +429,59 @@ test('Upgrade tunnel strips the external Origin (Next dev HMR rejects non-localh
     await close(portal); await close(upstream);
   }
 });
+
+test('Primary domain routes /_next and /favicon.ico to renderer and blocks private discovery and /_mosaic', async () => {
+  const upstreamCalls = [];
+  const siteCalls = [];
+  const upstream = createServer((req, res) => {
+    upstreamCalls.push(req.url);
+    if (req.url === '/api/public/zone-routes') {
+      return res.end(JSON.stringify({ code: 200, data: [{ key: 'wild', pathPattern: '/*' }] }));
+    }
+    res.end('zone:' + req.url);
+  });
+  const base = await listen(upstream);
+  const portal = createPortal({
+    apiBaseUrl: base + '/api',
+    render(req, res) {
+      siteCalls.push(req.url);
+      res.end('renderer:' + req.url);
+    },
+  });
+  const origin = await listen(portal);
+  try {
+    for (const target of ['/_next/static/app.js', '/_next', '/favicon.ico']) {
+      const response = await raw(origin + target);
+      assert.equal(response.status, 200);
+      assert.equal(response.body.toString(), 'renderer:' + target);
+    }
+    for (const blocked of ['/.well-known/mosaic-manifest', '/_mosaic/mf/asset/browser/abc']) {
+      assert.equal((await raw(origin + blocked)).status, 404, blocked);
+    }
+    assert.deepEqual(siteCalls, ['/_next/static/app.js', '/_next', '/favicon.ico']);
+    assert.deepEqual(upstreamCalls, []);
+  } finally {
+    await close(portal);
+    await close(upstream);
+  }
+});
+
+test('the default renderer sees its published root on document and RSC requests', async () => {
+  const app = createServer((req, res) => res.end(JSON.stringify(req.headers['x-mosaic-page-mount'] ?? null)));
+  const base = await listen(app);
+  const publicUrl = 'http://primary.test';
+  const portal = createPortal({
+    apiBaseUrl: base + '/api', publicUrl, siteUrl: base,
+    fetch: async () => Response.json({ code: 200, data: [] }),
+  });
+  const origin = await listen(portal);
+  try {
+    const calls = await Promise.all(['document', 'empty'].map(destination => raw(origin + '/read', {
+      headers: { 'sec-fetch-dest': destination, 'x-mosaic-page-mount': '{"kind":"site","origin":"http://other.test"}' },
+    })));
+    for (const { status, body } of calls) {
+      assert.equal(status, 200);
+      assert.deepEqual(JSON.parse(JSON.parse(body)), { kind: 'site', origin: publicUrl });
+    }
+  } finally { await close(portal); await close(app); }
+});

@@ -56,7 +56,7 @@ import { PublicTextInput } from "@/components/content-reference-field";
 import zhMessages from "@/lib/messages/zh-CN.json";
 import enMessages from "@/lib/messages/en-US.json";
 import type { ServiceEntry, ServiceStatus, ServiceWorkspace } from "@/lib/service-management";
-import { parseRoutePattern, isReservedRootedPattern, routePatternsOverlap, simulateRouteMatch } from "@mosaic-base/common";
+import { parseRoutePattern, isPrimaryRendererAssetRootedPattern, isReservedRootedPattern, routePatternsOverlap, simulateRouteMatch } from "@mosaic-base/common";
 const lines = (text: string) =>
     text
         .split(/[\n,]/)
@@ -728,14 +728,14 @@ export function ServicesManager({
                             key={`${selectedDeclaration.serviceId}:${selectedDeclaration.serviceRevision}:${selectedDeclaration.sourceRevision}:${selectedDeclaration.deploymentAttempt}:${selectedDeclaration.candidate?.integrationFingerprint}`}
                             row={selectedDeclaration} locale={locale} registry={data.mfRegistry} canWrite={canEdit(selected)}
                             canApproveEsmApp={canApproveEsmApp} editing={editingDeclaration} busy={busy}
-                            onApply={(grants, esmAppEntries) => void run(async () => {
+                            onApply={(grants, esmAppEntries, pageEntries) => void run(async () => {
                                 const candidate = selectedDeclaration.candidate;
                                 if (!candidate) return;
                                 await request(`application-declarations/${selected.key}/approve`, "POST", {
                                     expectedServiceId: selectedDeclaration.serviceId, expectedRevision: selectedDeclaration.serviceRevision,
                                     expectedSourceRevision: selectedDeclaration.sourceRevision,
                                     expectedDeploymentAttempt: selectedDeclaration.deploymentAttempt,
-                                    expectedFingerprint: candidate.integrationFingerprint, grants, esmAppEntries,
+                                    expectedFingerprint: candidate.integrationFingerprint, grants, esmAppEntries, pageEntries,
                                     ...(esmAppEntries?.length && { trustEsmAppCode: true }),
                                 });
                                 setEditingDeclaration(false);
@@ -1139,7 +1139,10 @@ export function ServicesManager({
                                         const reservedRoot =
                                             isReservedRootedPattern(
                                                 pattern,
-                                            );
+                                            ) ??
+                                            (draft.data.portalVisibility !== "mapped-only"
+                                                ? isPrimaryRendererAssetRootedPattern(pattern)
+                                                : null);
                                         const overlaps = data.entries.filter(row =>
                                             row.key !== draft.data.key && row.pathPattern &&
                                             routePatternsOverlap(pattern, row.pathPattern));
@@ -1217,7 +1220,7 @@ export function ServicesManager({
                                                                             draft
                                                                                 .data
                                                                                 .key &&
-                                                                            row.portalVisibility !== "mapped-only",
+                                                                            row.portalVisibility !== "mapped-only" && row.enabled !== false,
                                                                     )
                                                                     .map(
                                                                         (
@@ -1230,7 +1233,7 @@ export function ServicesManager({
                                                                                     "",
                                                                             }),
                                                                     ),
-                                                                ...(draft.data.portalVisibility === "mapped-only" ? [] : [{
+                                                                ...(draft.data.portalVisibility === "mapped-only" || draft.data.enabled === false ? [] : [{
                                                                     key:
                                                                         draft
                                                                             .data

@@ -39,10 +39,10 @@ const readNavigation = cache(async (origin?: string) => {
     const body = await response.json();
     if (!response.ok || body?.code !== 200 || !Array.isArray(body.data?.rows))
         throw new Error('Portal navigation unavailable');
-    return body.data as { rows: ZoneRouteRow[]; homeHref: string };
+    return body.data as { rows: ZoneRouteRow[]; homeHref: string | null };
 });
 
-export const fetchSiteHome = async (origin?: string) => origin ? (await readNavigation(origin)).homeHref : '/';
+export const fetchSiteHome = async (origin?: string) => (await readNavigation(origin)).homeHref ?? '/';
 
 /** 取当前注册的全局导航项;目录不可用时抛错由调用方决定降级。 */
 export const fetchZoneNav = cache(async (text: Parameters<typeof navItemsFromZoneRoutes>[1], copy?: Parameters<typeof navItemsFromZoneRoutes>[3], locale?: string, origin?: string): Promise<NavItem[]> => {

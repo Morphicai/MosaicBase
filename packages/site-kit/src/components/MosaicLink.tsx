@@ -3,7 +3,7 @@
 import { createContext, useContext, useEffect, useState, type ComponentProps } from 'react';
 import type { NavigationSdk } from '@mosaic-base/shell';
 
-type Load = () => Promise<NavigationSdk>;
+type Load = () => Promise<Pick<NavigationSdk, 'href'>>;
 const Navigation = createContext<Load | null>(null);
 export const NavigationProvider = Navigation.Provider;
 
@@ -21,8 +21,8 @@ export function usePortalHref(to: string, local = false) {
   return result && result.load === load && result.to === to && result.local === local ? result.href : null;
 }
 
-export type MosaicLinkProps = Omit<ComponentProps<'a'>, 'href'> & { to: string; local?: boolean };
-export function MosaicLink({ to, local, ...props }: MosaicLinkProps) {
-  const href = usePortalHref(to, local);
+export type MosaicLinkProps = Omit<ComponentProps<'a'>, 'href'> & { to: string };
+export function MosaicLink({ to, ...props }: MosaicLinkProps) {
+  const href = usePortalHref(to);
   return href ? <a {...props} href={href} /> : null;
 }

@@ -1,7 +1,11 @@
 import { createModuleLoader, startShell } from "@mosaic-base/shell/bootstrap";
+import { createPublicNavigationV2 } from "@mosaic-base/shell/navigation";
 
 const config = JSON.parse(document.getElementById("notes-bootstrap").textContent);
-const { scope, locale, realmKey, bootstrap, detailId } = config;
+const { scope, locale, realmKey, bootstrap, detailId, navigation = { mine: `/${scope}/mine` } } = config;
+const noteHref = href => href ? href + "?locale=" + locale : null;
+const mineHref = noteHref(navigation.mine);
+const pageNavigation = createPublicNavigationV2("/api", navigation.mount);
 const $ = id => document.getElementById(id), zh = locale === "zh-CN";
 const text = zh ? { ready: "会话已验证", pending: "正在验证会话…", empty: "暂无私有笔记。", edit: "编辑", remove: "删除", confirm: "确认删除", detail: "打开详情", failed: "操作失败，请重试。", unavailable: "能力或会话暂不可用，请重新连接。", missing: "笔记不存在或无权访问。" }
     : { ready: "Session verified", pending: "Verifying session…", empty: "No private notes yet.", edit: "Edit", remove: "Delete", confirm: "Confirm delete", detail: "Open detail", failed: "Operation failed. Try again.", unavailable: "Capability or session unavailable. Reconnect to retry.", missing: "Note not found or access denied." };
@@ -19,21 +23,24 @@ function pending() {
     generation++; notes = null; auth = null;
     $("private").hidden = true; $("records").replaceChildren(); controls(); $("status").textContent = text.pending;
 }
-function render(rows) {
-    $("records").replaceChildren(...rows.map(row => {
+function render(rows, hrefs) {
+    $("records").replaceChildren(...rows.map((row, index) => {
         const article = document.createElement("article"); article.dataset.noteId = row.id;
         const title = document.createElement("h2"); title.textContent = row.title;
         const body = document.createElement("p"); body.textContent = row.body;
         const actions = document.createElement("div"); actions.className = "actions";
-        const link = document.createElement("a"); link.href = `/${scope}/mine/${row.id}?locale=${locale}`; link.textContent = text.detail;
+        if (hrefs[index]) {
+            const link = document.createElement("a"); link.href = noteHref(hrefs[index]); link.textContent = text.detail;
+            actions.append(link);
+        }
         const edit = document.createElement("button"); edit.textContent = text.edit; edit.disabled = busy;
         edit.onclick = () => { editing = row.id; $("title").value = row.title; $("body").value = row.body; $("title").focus(); };
         const remove = document.createElement("button"); remove.textContent = text.remove; remove.disabled = busy; let armed = false;
         remove.onclick = () => {
             if (!armed) { armed = true; remove.textContent = text.confirm; return; }
-            void run(async (sdk, active) => { await sdk.remove(row.id); if (!active()) return; if (detailId) { location.assign(`/${scope}/mine?locale=${locale}`); return; } if (editing === row.id) reset(); await load(sdk, active); });
+            void run(async (sdk, active) => { await sdk.remove(row.id); if (!active()) return; if (detailId && mineHref) { location.assign(mineHref); return; } if (editing === row.id) reset(); await load(sdk, active); });
         };
-        actions.append(link, edit, remove); article.append(title, body, actions); return article;
+        actions.append(edit, remove); article.append(title, body, actions); return article;
     }));
     if (!rows.length) $("records").textContent = text.empty;
 }
@@ -41,7 +48,11 @@ function reset() { editing = detailId; $("editor").reset(); }
 async function load(sdk, active) {
     const rows = detailId ? [await sdk.get(detailId)] : await sdk.list();
     if (!active()) return;
-    render(rows);
+    const paths = rows.map(row => "/mine/" + encodeURIComponent(row.id));
+    const hrefs = navigation.mount ? await pageNavigation.hrefs(paths).catch(() => paths.map(() => null)) :
+        paths.map(path => `/${scope}${path}`);
+    if (!active()) return;
+    render(rows, hrefs);
     if (editing === detailId && detailId && rows[0]) { $("title").value = rows[0].title; $("body").value = rows[0].body; }
 }
 async function run(action) {
@@ -59,7 +70,7 @@ $("editor").onsubmit = event => {
         if (!active()) return; reset(); await load(sdk, active);
     });
 };
-$("new").onclick = () => { if (detailId) location.assign(`/${scope}/mine?locale=${locale}`); else reset(); };
+$("new").onclick = () => { if (detailId && mineHref) location.assign(mineHref); else reset(); };
 $("reload").onclick = () => void run(load);
 $("signout").onclick = () => void run(async () => { const result = await auth.signOut(); if (result.error) throw new Error(result.error.message); });
 const loader = createModuleLoader({ target: "browser" });

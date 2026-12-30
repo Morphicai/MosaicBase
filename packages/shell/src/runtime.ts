@@ -12,7 +12,7 @@ export async function createShell(options: ShellOptions): Promise<Shell> {
       const common = { appId: bootstrap.appId, target: bootstrap.target, signal };
       if (key === 'platform.http') return { ...common, fetch: host.fetch, apiBaseUrl: host.apiBaseUrl };
       if (key === 'platform.storage') return { ...common, storageArea: host.storageArea, subject: host.subject };
-      return { ...common,
+      return { ...common, contractMajor: bootstrap.modules[bootstrap.bindings[key]]?.contractMajor,
         http: http?.forContext({ ...(key === 'platform.navigation' ? {} : host.httpPolicies?.[key]), signal }),
         storage: storage?.scope(key, { signal }), options: host.capabilityOptions?.[key],
       } satisfies FactoryContext;

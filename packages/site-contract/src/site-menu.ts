@@ -14,6 +14,8 @@ export interface SiteMenuLink {
 export interface SiteMenuItem {
     /** Explicitly bind this logical path to a registered page. Omit for literal links. */
     zoneKey?: string;
+    /** Stable reference to a particular installation's approved page. href is relative to its root. */
+    entry?: { zoneKey: string; id: number };
     href: string;
     label: string;
     labelReference?: TextReference;
@@ -40,25 +42,39 @@ function object(value: unknown, keys: string[]): Record<string, unknown> {
     return value as Record<string, unknown>;
 }
 
-function itemList<T extends { href: string }>(value: unknown, parse: (item: unknown) => T): T[] {
+function itemList<T extends { href: string }>(value: unknown, parse: (item: unknown) => T, key = (item: T) => item.href): T[] {
     if (!Array.isArray(value) || value.length > SITE_MENU_LIMIT) throw new Error("Invalid site menu");
     const items = value.map(parse);
-    if (new Set(items.map(item => item.href)).size !== items.length) throw new Error("Duplicate site menu link");
+    if (new Set(items.map(key)).size !== items.length) throw new Error("Duplicate site menu link");
     return items;
 }
 
 export function parseSiteMenuItems(value: unknown): SiteMenuItem[] {
     return itemList(value, input => {
-        const { href, label, labelReference, zoneKey } = object(input, ["href", "label", "labelReference", "zoneKey"]);
-        if (zoneKey !== undefined && (typeof zoneKey !== "string" || !/^[a-z][a-z0-9-]{0,49}$/.test(zoneKey) ||
-            typeof href !== "string" || !href.startsWith("/"))) throw new Error("Invalid site menu entry");
+        const { href, label, labelReference, zoneKey, entry } = object(input, ["href", "label", "labelReference", "zoneKey", "entry"]);
+        const slug = /^[a-z][a-z0-9-]{0,49}$/;
+        const bound = entry === undefined ? undefined : object(entry, ["zoneKey", "id"]);
+        let binding: SiteMenuItem["entry"];
+        if (bound) {
+            if (zoneKey !== undefined || typeof bound.zoneKey !== "string" || !slug.test(bound.zoneKey) ||
+                typeof bound.id !== "number" || !Number.isSafeInteger(bound.id) || bound.id < 1)
+                throw new Error("Invalid site menu entry");
+            binding = { zoneKey: bound.zoneKey, id: bound.id };
+        }
+        if (zoneKey !== undefined && (typeof zoneKey !== "string" || !slug.test(zoneKey)) ||
+            (zoneKey !== undefined || binding) && (typeof href !== "string" || !href.startsWith("/")))
+            throw new Error("Invalid site menu entry");
         if (typeof label !== "string" || label.length > SITE_MENU_LABEL_LIMIT ||
             (!label.trim() && !labelReference) ||
             (labelReference !== undefined && !isPublicTextReference(labelReference, SITE_MENU_LABEL_LIMIT))) {
             throw new Error("Invalid site menu label");
         }
-        return { href: parseSiteMenuHref(href), label: label.trim(), ...(typeof zoneKey === "string" && { zoneKey }), ...(labelReference && { labelReference }) };
-    });
+        const protocol = typeof href === "string" && href.startsWith("mosaic://") && href.length <= SITE_MENU_LINK_LIMIT;
+        return {
+            href: protocol ? href : parseSiteMenuHref(href), label: label.trim(),
+            ...(typeof zoneKey === "string" && { zoneKey }), ...(binding && { entry: binding }), ...(labelReference && { labelReference }),
+        };
+    }, item => item.entry ? JSON.stringify([item.entry.zoneKey, item.entry.id, item.href]) : item.href);
 }
 
 export function parsePublicSiteMenu(value: unknown): SiteMenuLink[] | null {

@@ -15,7 +15,7 @@ export function assertServiceBaseline(row: ServiceRegistryEntity | null, baselin
         throw new ConflictException("SERVICE_CONFIGURATION_CONFLICT");
     if (row?.configurationRevision >= 2147483646) throw new ServiceUnavailableException("SERVICE_CONFIGURATION_REVISION_EXHAUSTED");
 }
-const CONFIGURATION_FIELDS = ["name", "baseUrl", "healthPath", "metricsPath", "toolsPath", "enabled", "entryType", "embedUrl", "adminEsmApp", "menuTitle", "menuTitleReference", "menuIcon", "scope", "permCode", "permCodes", "pathPattern", "portalVisibility", "gatewayTargets", "trustLevel", "grants", "parentKey", "manifest"];
+const CONFIGURATION_FIELDS = ["name", "baseUrl", "healthPath", "metricsPath", "toolsPath", "enabled", "entryType", "embedUrl", "adminEsmApp", "menuTitle", "menuTitleReference", "menuIcon", "scope", "permCode", "permCodes", "pathPattern", "pageEntryName", "portalAsset", "portalVisibility", "gatewayTargets", "trustLevel", "grants", "parentKey", "manifest"];
 export function changesServiceConfiguration(row: ServiceRegistryEntity, patch: Record<string, unknown>): boolean {
     return CONFIGURATION_FIELDS.some(field => Object.hasOwn(patch, field) && !isDeepStrictEqual(row[field], patch[field]));
 }

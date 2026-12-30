@@ -1,3 +1,5 @@
+import type { MosaicPageMount } from "@mosaic-base/common/dist/utils/mosaic-link";
+
 /** Structural contracts only; importing types never loads a provider implementation. */
 export interface HttpRequestOptions {
   params?: object;
@@ -79,6 +81,7 @@ export interface HostContext {
 }
 export interface FactoryContext {
   appId: string;
+  contractMajor?: number;
   target: Target;
   signal: AbortSignal;
   http?: HttpClient;
@@ -103,6 +106,7 @@ export interface BrowserLocale extends LocaleReader {
   subscribe(listener: (locale: string) => void): () => void;
 }
 export interface PortalMountAddress { origin: string; prefix: string; original: string }
+export type NavigationHostV2 = { version: 2; mount?: MosaicPageMount };
 export type NavigationContext = PortalMountAddress | { primaryRoot: string };
 export interface NavigationOptions { local?: boolean }
 export interface NavigationSdk {

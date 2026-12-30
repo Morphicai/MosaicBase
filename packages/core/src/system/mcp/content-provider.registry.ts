@@ -79,7 +79,10 @@ const siteMenuInput = object({
     items: {
         type: "array", maxItems: SITE_MENU_LIMIT, description: "完整的有序菜单。空数组隐藏菜单链接。",
         items: object({
-            href: { type: "string", minLength: 1, maxLength: SITE_MENU_LINK_LIMIT, description: "站内路径或 HTTPS 链接" },
+            href: { type: "string", minLength: 1, maxLength: SITE_MENU_LINK_LIMIT, description: "站内路径、Mosaic 入口地址或 HTTPS 链接" },
+            zoneKey: { type: "string", pattern: "^[a-z][a-z0-9-]{0,49}$" },
+            entry: object({ zoneKey: { type: "string", pattern: "^[a-z][a-z0-9-]{0,49}$" },
+                id: { type: "integer", minimum: 1 } }, ["zoneKey", "id"]),
             label: { type: "string", maxLength: SITE_MENU_LABEL_LIMIT },
             labelReference: { type: "object", description: "可选的公开文本引用。从已有菜单复制可保留翻译。" },
         }, ["href", "label"]),

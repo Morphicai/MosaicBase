@@ -6,7 +6,7 @@ import { request as httpsRequest } from "node:https";
 import { timingSafeEqual } from "node:crypto";
 import type { Duplex } from "node:stream";
 import {
-    joinPortalPath, normalizePortalOrigin, portalPathSuffix, PORTAL_MOUNT_HEADER, PORTAL_ORIGIN_HEADER,
+    joinPortalPath, MOSAIC_PAGE_MOUNT_HEADER, normalizePortalOrigin, portalPathSuffix, PORTAL_MOUNT_HEADER, PORTAL_ORIGIN_HEADER,
     PORTAL_ROUTING_SECRET_HEADER, PORTAL_ZONE_HEADER,
 } from "@mosaic-base/common";
 import { GatewayService, type GatewayRouteMatch } from "./gateway.service";
@@ -24,7 +24,7 @@ function takePortalOrigin(req: IncomingMessage): string | null | false {
     const secret = process.env.MOSAIC_PORTAL_ROUTING_SECRET;
     const token = req.headers[PORTAL_ROUTING_SECRET_HEADER];
     const origin = req.headers[PORTAL_ORIGIN_HEADER];
-    for (const header of [PORTAL_ROUTING_SECRET_HEADER, PORTAL_ORIGIN_HEADER, PORTAL_MOUNT_HEADER, PORTAL_ZONE_HEADER])
+    for (const header of [PORTAL_ROUTING_SECRET_HEADER, PORTAL_ORIGIN_HEADER, PORTAL_MOUNT_HEADER, PORTAL_ZONE_HEADER, MOSAIC_PAGE_MOUNT_HEADER])
         delete req.headers[header];
     if (token === undefined && origin === undefined) return null;
     if (!secret || typeof token !== "string" || Buffer.byteLength(secret) !== Buffer.byteLength(token) ||
@@ -424,6 +424,7 @@ export function mountGateway(expressApp: Express, gatewayService: GatewayService
             proxyReq.setHeader("X-Mosaic-Gateway-Context", route.context);
             proxyReq.setHeader("X-Mosaic-Gateway-Signature", route.signature);
             for (const [key, value] of Object.entries(portalHeaders(route.portal))) proxyReq.setHeader(key, value);
+            if (route.pageMount) proxyReq.setHeader(MOSAIC_PAGE_MOUNT_HEADER, JSON.stringify(route.pageMount));
         },
         onProxyRes: (proxyRes, req, res) => {
             const route: GatewayRouteMatch | undefined = (req as any).__mosaicGatewayRoute;

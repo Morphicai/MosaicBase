@@ -611,8 +611,7 @@ export function App({ hostContext = null, route, request = requestIframe } = {})
     return format.format(amountMinor / (10 ** format.resolvedOptions().maximumFractionDigits));
   };
   const can = permission => (context?.perms || []).some(held =>
-    matches(held, permission) || matches(held, `order-service:${permission}`) ||
-    (typeof held === "string" && held.endsWith(`:${permission}`)));
+    matches(held, permission) || matches(held, `order-service:${permission}`));
   useEffect(() => {
     if (hostContext) return;
     document.documentElement.lang = locale;

@@ -215,7 +215,7 @@ function Checkout() {
         onManualMockClear={() => setManualMock(null)}
         signInHref={signIn}
         switchAccountHref={login?.realmKey ? signIn : undefined}
-        onRetryInit={() => setAttempt(count => count + 1)}
+        onRetryInit={() => initError === "registry_refresh" ? location.reload() : setAttempt(count => count + 1)}
         onOrderCreated={snap => {
           setHasOrder(Boolean(snap?.order));
           setReturnHref(safeReturnLink(snap?.returnUrl, currentPath));

@@ -1,3 +1,4 @@
+import { commerceReservationKey } from "@mosaic-base/common/dist/utils/commerce-reservation";
 import { createHash } from "node:crypto";
 import { findBestRouteMatch, joinPortalPath, matchShellReservedRoute, normalizePortalOrigin } from "@mosaic-base/common";
 import { PortalDomainService } from "../service-ops/portal-domain.service";
@@ -15,6 +16,7 @@ import { ResultData } from "../../shared/utils/result";
 import { AuthService } from "./auth.service";
 import { UserService } from "../user/user.service";
 import { ClientUserService } from "../../business/client-user/client-user.service";
+import type { ServiceRegistryEntity } from "../service-ops/service-registry.entity";
 import { ServiceRegistryService } from "../service-ops/service-registry.service";
 import { DEFAULT_TRUST_LEVEL } from "../service-ops/service-trust.constants";
 import { ServiceTokenService } from "./service-token.service";
@@ -179,16 +181,39 @@ export class AuthIntrospectController {
         return !!application && application.sessionIssuerRef === "client-session" && !!realm;
     }
 
-    private async commercePage(path: string, basePath: string, scope: string, suffix: string) {
-        const { entries, zones } = await this.serviceRegistry.portalDirectory();
+    private async commercePage(path: string, basePath: string, scope: string, suffix: string, reservationAppKey?: string): Promise<boolean | ServiceRegistryEntity> {
+        const { entries, zones, byId } = await this.serviceRegistry.portalDirectory();
         const root = findBestRouteMatch(path, entries);
         const child = findBestRouteMatch(path + suffix, entries);
-        if (!root || root.viaAsset || !child || child.viaAsset || root.key !== child.key) return false;
-        const zone = zones.get(root.key);
-        if (!zone || zone.row.trustLevel !== "first-party" || zone.target.trustLevel !== "first-party" ||
-            zone.target.key !== "order-service" || zone.basePath !== basePath) return false;
-        const route = this.serviceRegistry.resolvePortalZone(zone, path);
-        return route?.mountRoot === path && (route.scope || path.slice(1)) === scope;
+        if (root && !root.viaAsset && child && !child.viaAsset && root.key === child.key) {
+            const zone = zones.get(root.key);
+            if (!zone || zone.row.trustLevel !== "first-party" || zone.target.trustLevel !== "first-party" ||
+                zone.target.key !== "order-service" || zone.basePath !== basePath) return false;
+            const route = this.serviceRegistry.resolvePortalZone(zone, path);
+            return route?.mountRoot === path && (route.scope || path.slice(1)) === scope;
+        }
+        if (!reservationAppKey) return false;
+        const rows = [...byId.values()];
+        const order = rows.find(row => row.key === "order-service");
+        if (!order || order.enabled === false || order.trustLevel !== "first-party") return false;
+        const key = commerceReservationKey(reservationAppKey, basePath === "/checkout");
+        const reserved = rows.find(row =>
+            row.entryType === "zone" &&
+            row.enabled === false &&
+            row.portalVisibility !== "mapped-only" &&
+            row.pathPattern === path + "/*" &&
+            row.key === key &&
+            row.trustLevel === "first-party" &&
+            row.gatewayTargets?.page?.serviceKey === "order-service" &&
+            row.gatewayTargets?.page?.basePath === basePath &&
+            (row.scope || path.slice(1)) === scope,
+        );
+        if (!reserved?.pathPattern) return false;
+        const withReserved = [...entries, { key: reserved.key, pathPattern: reserved.pathPattern }];
+        const reservedRoot = findBestRouteMatch(path, withReserved);
+        const reservedChild = findBestRouteMatch(path + suffix, withReserved);
+        return reservedRoot && !reservedRoot.viaAsset && reservedRoot.key === reserved.key &&
+            reservedChild && !reservedChild.viaAsset && reservedChild.key === reserved.key ? reserved : false;
     }
 
     /** Bind the approved primary-site destination, not merely its pathname. */
@@ -222,24 +247,29 @@ export class AuthIntrospectController {
     @RequireGrant("auth:introspect")
     @UseGuards(ServiceGrantGuard)
     async commerceAppBinding(
-        @Body() input: CommerceBinding & { serviceKeys: string[] },
+        @Body() input: CommerceBinding & { serviceKeys: string[]; appKey?: string },
         @Req() req: Request & { service?: { key: string } },
     ): Promise<ResultData> {
         if (req.service?.key !== "order-service") throw new ForbiddenException("Commerce service required");
-        if (!validBinding(input) || !Array.isArray(input.serviceKeys) || input.serviceKeys.length > 100 ||
+        if (!validBinding(input) || input.appKey !== undefined && (typeof input.appKey !== "string" || !namespaceKey.test(input.appKey)) ||
+            !Array.isArray(input.serviceKeys) || input.serviceKeys.length > 100 ||
             !input.serviceKeys.every(value => typeof value === "string" && namespaceKey.test(value))) {
             throw new HttpException("Invalid Commerce binding", HttpStatus.BAD_REQUEST);
         }
         const [valid, shop, checkout, services, checkoutReturnBinding] = await Promise.all([
             this.commerceIdentity(input),
-            !input.shopPath || this.commercePage(input.shopPath, "/storefront", input.shopScope!, "/orders/" + checkoutProbe),
-            !input.checkoutPath || this.commercePage(input.checkoutPath, "/checkout", input.checkoutPath.slice(1), "/" + checkoutProbe),
+            !input.shopPath || this.commercePage(input.shopPath, "/storefront", input.shopScope!, "/orders/" + checkoutProbe, input.appKey),
+            !input.checkoutPath || this.commercePage(input.checkoutPath, "/checkout", input.checkoutPath.slice(1), "/" + checkoutProbe, input.appKey),
             Promise.all(input.serviceKeys.map(key => this.serviceRegistry.getByKey(key))),
             input.checkoutReturnPath && this.primaryReturnBinding(input.publicOrigin, input.checkoutReturnPath),
         ]);
         const authorized = valid && shop && checkout && (!input.checkoutReturnPath || !!checkoutReturnBinding) &&
             services.every(service => !!service && service.enabled !== false);
-        return ResultData.ok({ authorized, ...(authorized && checkoutReturnBinding && { checkoutReturnBinding }) });
+        if (authorized) {
+            const reservations = [shop, checkout].filter((result): result is ServiceRegistryEntity => typeof result === "object");
+            if (reservations.length) await this.serviceRegistry.beginCommerceBindings(reservations);
+        }
+        return ResultData.ok({ authorized: Boolean(authorized), ...(authorized && checkoutReturnBinding && { checkoutReturnBinding }) });
     }
 
     @Post("internal-commerce-checkout-authorization")

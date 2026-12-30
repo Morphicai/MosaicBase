@@ -80,11 +80,47 @@ function assetCompanionOf(segments: RouteSegment[]): string | null {
  * 外部约定的回调(/auth/callback 之类)因此不可被任何业务 pattern 抢占,包括 `/*`。
  * 清单须随壳新增固定路由同步(spec: c-end-page-namespace)。
  */
+export const INTERNAL_APP_ROOT = "/_apps";
+
+export function isInternalAppPath(path: string): boolean {
+    try {
+        return splitPath(decodeURIComponent(path).replace(/\\/g, "/"))[0] === INTERNAL_APP_ROOT.slice(1);
+    } catch {
+        return splitPath(path)[0] === INTERNAL_APP_ROOT.slice(1);
+    }
+}
+
 export const SHELL_RESERVED_ROUTES: ReadonlyArray<string> = [
     "/api", "/auth", "/embed", "/profile", "/mf", "/admin", "/internal", "/_mosaic",
-    "/oauth", "/mcp", "/socket.io", "/.well-known/mosaic/apps",
+    "/oauth", "/mcp", "/socket.io", INTERNAL_APP_ROOT, "/.well-known/mosaic/apps",
     "/.well-known/oauth-authorization-server", "/.well-known/oauth-protected-resource",
 ];
+
+export const PRIMARY_RENDERER_ASSET_ROUTES: ReadonlyArray<string> = [
+    "/_next", "/favicon.ico",
+];
+
+function matchRoutePrefixList(path: string, routes: ReadonlyArray<string>): string | null {
+    const pathSegments = splitPath(path);
+    for (const reserved of routes) {
+        const reservedSegments = reserved.slice(1).split("/");
+        if (pathSegments.length >= reservedSegments.length && reservedSegments.every((segment, i) => pathSegments[i] === segment)) {
+            return reserved;
+        }
+    }
+    return null;
+}
+
+export function routeStaticRoot(pattern: ParsedRoutePattern): string {
+    const firstDynamic = pattern.segments.findIndex(segment => segment.kind !== "static");
+    return "/" + pattern.segments.slice(0, firstDynamic < 0 ? undefined : firstDynamic)
+        .map(segment => segment.value).join("/");
+}
+
+function matchPatternStaticRoot(raw: string, matcher: (path: string) => string | null): string | null {
+    const parsed = parseRoutePattern(raw);
+    return parsed ? matcher(routeStaticRoot(parsed)) : null;
+}
 
 /** Raw application discovery files are only read directly from registered origins. */
 export function isPrivateApplicationDiscoveryPath(pathname: string): boolean {
@@ -98,23 +134,28 @@ export function isPrivateApplicationDiscoveryPath(pathname: string): boolean {
 /** 命中壳保留路由时返回其清单项(段边界前缀语义:/auth 覆盖 /auth/**,但不覆盖 /authx) */
 export function matchShellReservedRoute(path: string): string | null {
     if (isPrivateApplicationDiscoveryPath(path)) return "/.well-known";
-    const pathSegments = splitPath(path);
-    for (const reserved of SHELL_RESERVED_ROUTES) {
-        const reservedSegments = reserved.slice(1).split("/");
-        if (pathSegments.length >= reservedSegments.length && reservedSegments.every((segment, i) => pathSegments[i] === segment)) {
-            return reserved;
-        }
-    }
+    if (isInternalAppPath(path)) return INTERNAL_APP_ROOT;
+    return matchRoutePrefixList(path, SHELL_RESERVED_ROUTES);
+}
+
+export function matchPrimaryRendererAsset(path: string): string | null {
+    const segments = splitPath(path);
+    if (segments[0] === "_next") return "/_next";
+    if (segments.length === 1 && segments[0] === "favicon.ico") return "/favicon.ico";
     return null;
+}
+
+export function matchPrimaryReservedRoute(path: string): string | null {
+    return matchShellReservedRoute(path) ?? matchPrimaryRendererAsset(path);
 }
 
 /** 注册侧拒绝依据:pattern 是否以保留路由为静态根(如 /profile、/auth/*、/api/foo) */
 export function isReservedRootedPattern(raw: string): string | null {
-    const parsed = parseRoutePattern(raw);
-    if (!parsed) return null;
-    const root = parsed.segments.findIndex(segment => segment.kind !== "static");
-    const staticSegments = root === -1 ? parsed.segments : parsed.segments.slice(0, root);
-    return matchShellReservedRoute("/" + staticSegments.map(segment => segment.value).join("/"));
+    return matchPatternStaticRoot(raw, matchShellReservedRoute);
+}
+
+export function isPrimaryRendererAssetRootedPattern(raw: string): string | null {
+    return matchPatternStaticRoot(raw, matchPrimaryRendererAsset);
 }
 
 /** 路径切段:根为 [],尾斜杠与重复斜杠不参与语义 */
@@ -187,8 +228,15 @@ function candidatesFor(entries: ReadonlyArray<RouteEntryLike>): Candidate[] {
  * 分发裁决:壳保留路由 > 注册 pattern(具体度)> 未命中(null,由壳兜底)。
  * `/*` 不设特殊类别——它只是排序垫底的普通通配条目。
  */
-export function findBestRouteMatch(path: string, entries: ReadonlyArray<RouteEntryLike>): RouteMatch | null {
-    if (matchShellReservedRoute(path)) return null;
+export function findBestRouteMatch(
+    path: string,
+    entries: ReadonlyArray<RouteEntryLike>,
+    options?: { includePrimaryRendererAssets?: boolean },
+): RouteMatch | null {
+    const reserved = options?.includePrimaryRendererAssets
+        ? matchShellReservedRoute(path)
+        : matchPrimaryReservedRoute(path);
+    if (reserved) return null;
     let best: Candidate | null = null;
     for (const candidate of candidatesFor(entries)) {
         if (!matchRoutePattern(candidate.parsed, path)) continue;
@@ -216,8 +264,14 @@ export interface RouteSimulation {
 }
 
 /** 试配工具:与 findBestRouteMatch 同一判定,额外输出命中链 */
-export function simulateRouteMatch(path: string, entries: ReadonlyArray<RouteEntryLike>): RouteSimulation {
-    const reserved = matchShellReservedRoute(path);
+export function simulateRouteMatch(
+    path: string,
+    entries: ReadonlyArray<RouteEntryLike>,
+    options?: { includePrimaryRendererAssets?: boolean },
+): RouteSimulation {
+    const reserved = options?.includePrimaryRendererAssets
+        ? matchShellReservedRoute(path)
+        : matchPrimaryReservedRoute(path);
     const matched: Candidate[] = candidatesFor(entries).filter((candidate) => matchRoutePattern(candidate.parsed, path));
     matched.sort((a, b) => compareRouteSpecificity(b.parsed, a.parsed));
     const winner = reserved ? null : matched[0] ?? null;

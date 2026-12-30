@@ -6,6 +6,9 @@ import { Connection, createConnection } from "typeorm";
 import { createPortal } from "../../../../portal/src/server";
 import { PortalDomainRequest, PortalDomainRevision } from "../service-ops/portal-domain.entity";
 import { PortalDomainService } from "../service-ops/portal-domain.service";
+import { SiteMenuEntity } from "../site/site-menu.entity";
+import { SiteMenuService } from "../site/site-menu.module";
+import { PublicZoneRoutesController } from "../service-ops/public-zone-routes.controller";
 import { ServiceRegistryEntity } from "../service-ops/service-registry.entity";
 import { ServiceRegistryService } from "../service-ops/service-registry.service";
 import { GatewayService } from "./gateway.service";
@@ -105,7 +108,8 @@ describe("Portal domain dispatch through real HTTP and persisted policy", () => 
             });
             response.end(JSON.stringify({ name, path: request.url, origin: request.headers["x-mosaic-portal-origin"],
                 mount: request.headers["x-mosaic-portal-mount"], secret: request.headers["x-mosaic-portal-routing-secret"],
-                cookie: request.headers.cookie, acceptLanguage: request.headers["accept-language"] }));
+                cookie: request.headers.cookie, acceptLanguage: request.headers["accept-language"],
+                pageMount: request.headers["x-mosaic-page-mount"] && JSON.parse(String(request.headers["x-mosaic-page-mount"])) }));
         });
         server.on("upgrade", (request, socket) => socket.end(
             "HTTP/1.1 101 Switching Protocols\r\nConnection: Upgrade\r\nUpgrade: fixture\r\n" +
@@ -127,7 +131,7 @@ describe("Portal domain dispatch through real HTTP and persisted policy", () => 
         process.env.GATEWAY_CONTEXT_SECRET = "fixture-context-secret";
         db = await createConnection({
             name: randomUUID(), type: "better-sqlite3", database: ":memory:", synchronize: true,
-            entities: [PortalDomainRevision, PortalDomainRequest, ServiceRegistryEntity],
+            entities: [PortalDomainRevision, PortalDomainRequest, ServiceRegistryEntity, SiteMenuEntity],
         });
         registry = new ServiceRegistryService(db.getRepository(ServiceRegistryEntity), {} as any);
         domains = new PortalDomainService(db.getRepository(PortalDomainRevision), registry);
@@ -145,6 +149,13 @@ describe("Portal domain dispatch through real HTTP and persisted policy", () => 
         const server = createServer(app);
         mountGateway(app, new GatewayService(registry, undefined, domains), server);
         app.get("/api/public/locale", (request, response) => response.json({ verifiedOrigin: request.get("x-mosaic-portal-origin") }));
+        const publicRoutes = new PublicZoneRoutesController(registry, domains);
+        app.get("/api/public/site-links", async ({ query }, response) => {
+            try {
+                response.json(await publicRoutes.links(query.paths, query.origin, query.prefix, query.original,
+                    query.primaryRoot, query.version, query.targets, query.mount));
+            } catch (error) { response.status(error.getStatus()).end(); }
+        });
         app.get("/api/i18n/portal", (_request, response) => response.json({ namespace: "portal" }));
         app.get("/oauth/consent", (_request, response) => response.json({ handler: "core-oauth-consent" }));
         app.get("/api/proxy/file/:key", (request, response) => {
@@ -261,6 +272,111 @@ describe("Portal domain dispatch through real HTTP and persisted policy", () => 
         expect(await domains.links([{ href }], current)).toEqual([null]);
     });
 
+    it("routes named hidden entries without exposing their logical paths or confusing two mounts", async () => {
+        const origin = "http://named-shop.mosaic.test";
+        const secondOrigin = "http://second-shop.mosaic.test";
+        const service = await listen(upstream("named-shop"));
+        const hiddenRoot = "/_apps/shops/store-a";
+        const secondRoot = "/_apps/shops/store-b";
+        const entries = db.getRepository(ServiceRegistryEntity);
+        const first = await zone("named-shop", hiddenRoot + "/*", service, "/storefront", "mapped-only");
+        const second = await zone("named-shop-b", secondRoot + "/*", service, "/store-b", "mapped-only");
+        await entries.update(first.id, { pageEntryName: "named-shop" });
+        await entries.update(second.id, { pageEntryName: "named-shop-b" });
+        const asset = await zone("named-assets", "/_apps/shops/store-a-assets/*", service, "/assets", "mapped-only");
+        await entries.update(asset.id, { portalAsset: true });
+        await expect(domains.preview({ origin, defaultApp: null, mounts: [mount("page", "/assets", asset.key)] }))
+            .rejects.toThrow("PORTAL_RESOURCE_MOUNT_REQUIRED");
+        await domains.publish({ expectedVersion: 0, configuration: { origin, capabilities: ["site"],
+            defaultApp: { kind: "page", path: "/", entryName: "named-shop", preferred: true },
+            mounts: [mount("page", "/shadowed", "docs"), mount("asset", "/assets", asset.key)] } }, "admin");
+        await domains.publish({ expectedVersion: 0, configuration: { origin: secondOrigin,
+            defaultApp: { ...mount("page", "/", second.key), preferred: true } } }, "admin");
+
+        const a = { kind: "entry", name: "named-shop", path: "/orders?page=2#details" } as const;
+        const b = { kind: "entry", name: "named-shop-b", path: "/orders" } as const;
+        const local = { kind: "current", path: "/orders" } as const;
+        const aMount = { kind: "mount", origin, prefix: "/", zoneKey: first.key,
+            contract: (await registry.portalZone(first.key))!.contract } as const;
+        const bMount = { kind: "mount", origin: secondOrigin, prefix: "/", zoneKey: second.key,
+            contract: (await registry.portalZone(second.key))!.contract } as const;
+        await expect(Promise.all([
+            domains.pageLinks([a, local, a, b, { kind: "current", path: "/shadowed" }, { kind: "home" }], aMount),
+            domains.pageLinks([local, b], bMount),
+        ])).resolves.toEqual([
+            [origin + "/orders?page=2#details", origin + "/orders", origin + "/orders?page=2#details", secondOrigin + "/orders", null, main + "/"],
+            [secondOrigin + "/orders", secondOrigin + "/orders"],
+        ]);
+        const rendered = await through(origin, "/orders").set("X-Mosaic-Page-Mount", '{"kind":"site","origin":"http://foreign.test"}').expect(200);
+        expect(JSON.parse(rendered.text)).toMatchObject({ name: "named-shop", path: "/storefront/orders", pageMount: aMount });
+        expect(JSON.parse((await through(origin, "/assets/client.js").expect(200)).text)).toMatchObject({
+            path: "/assets/client.js",
+        });
+        const apiQuery = new URLSearchParams({ version: "2", mount: JSON.stringify(aMount),
+            targets: JSON.stringify([local, a, { kind: "entry", name: "named-shop", path: "/api/private" }, { kind: "home" }]) });
+        const v2 = await through(origin, "/api/public/site-links?" + apiQuery).expect(200);
+        expect(v2.body.data).toEqual([origin + "/orders", origin + "/orders?page=2#details", null, main + "/"]);
+        apiQuery.set("version", "3");
+        await through(origin, "/api/public/site-links?" + apiQuery).expect(400);
+        await through(main, "/api/public/site-links?" + new URLSearchParams({ paths: '["/","/shop/orders"]' }))
+            .expect(200).expect(response => expect(response.body.data[0]).toBe(main + "/"));
+        await through(main, hiddenRoot + "/orders").expect(404);
+        await through(origin, hiddenRoot + "/orders").expect(404);
+        expect(JSON.parse((await through(main, "/shop/orders").expect(200)).text))
+            .toMatchObject({ name: "shop", path: "/storefront/orders", pageMount: { kind: "mount", origin: main, prefix: "/shop" } });
+        expect(await domains.pageLinks([{ ...a, path: "/shadowed" }])).toEqual([null]);
+        expect(await domains.links([{ href: hiddenRoot + "/orders" }])).toEqual([null]);
+        await expect(domains.preview({ origin, defaultApp: null,
+            mounts: [mount("page", hiddenRoot, first.key)] })).rejects.toThrow("PORTAL_PATH_INVALID");
+        await domains.disable({ origin, expectedVersion: 1 }, "admin");
+        expect(await domains.pageLinks([a, local, b], aMount)).toEqual([null, null, secondOrigin + "/orders"]);
+        const relocatedOrigin = "http://relocated-shop.mosaic.test";
+        await domains.publish({ expectedVersion: 0, configuration: { origin: relocatedOrigin,
+            defaultApp: null, mounts: [{ kind: "page", path: "/store", entryName: "named-shop", preferred: true }] } }, "admin");
+        expect(await domains.pageLinks([a, local, b], aMount)).toEqual([
+            relocatedOrigin + "/store/orders?page=2#details", null, secondOrigin + "/orders",
+        ]);
+        await domains.disable({ origin: relocatedOrigin, expectedVersion: 1 }, "admin");
+        await domains.disable({ origin: secondOrigin, expectedVersion: 1 }, "admin");
+    });
+
+    it("stores verified menu bindings, preserves literal links and keeps unavailable bindings editable", async () => {
+        const repo = db.getRepository(ServiceRegistryEntity);
+        const saved = await zone("menu-target", "/menu-target/*", (await registry.getByKey("docs"))!.baseUrl, "/docs");
+        await repo.update(saved.id, { pageEntryName: "menu-target" });
+        const menu = new SiteMenuService(db.getRepository(SiteMenuEntity), registry,
+            { resolve: async labels => labels.map(() => null) } as any, domains);
+        const legacy = { label: "Legacy", href: "/menu-target/legacy", zoneKey: saved.key };
+        const literal = { label: "Literal", href: "/menu-target/literal" };
+        const protocol = { label: "Orders", href: "mosaic://menu-target/orders" };
+        const configured = await menu.update({ expectedRevision: 0, items: [legacy, literal, protocol] });
+        expect(configured.items).toEqual([
+            { label: "Legacy", href: "/legacy", entry: { zoneKey: saved.key, id: saved.id } },
+            literal, { label: "Orders", href: "/orders", entry: { zoneKey: saved.key, id: saved.id } },
+        ]);
+        expect(await menu.getPublic()).toEqual([
+            { label: "Legacy", href: "/menu-target/legacy" }, literal, { label: "Orders", href: "/menu-target/orders" },
+        ]);
+
+        await repo.update(saved.id, { enabled: false });
+        expect(await menu.getPublic()).toEqual([literal]);
+        const kept = configured.items[0];
+        await expect(menu.update({ expectedRevision: 1, items: [kept, { ...kept, label: "Copied" }] }))
+            .rejects.toThrow("INVALID_SITE_MENU");
+        await expect(menu.update({ expectedRevision: 1, items: [{ ...kept, href: "/another" }] }))
+            .rejects.toThrow("INVALID_SITE_MENU_TARGET");
+        const updated = await menu.update({ expectedRevision: 1, items: [kept, { ...literal, label: "Still literal" }] });
+        expect(updated.revision).toBe(2);
+
+        await repo.delete(saved.id);
+        const replacement = await zone(saved.key, "/menu-target/*", saved.baseUrl, "/docs");
+        await repo.update(replacement.id, { pageEntryName: "menu-target" });
+        expect(await menu.getPublic()).toEqual([{ ...literal, label: "Still literal" }]);
+        await menu.update({ expectedRevision: 2, items: [] });
+        expect(await menu.getPublic()).toEqual([]);
+        await repo.delete(replacement.id);
+    });
+
     it("uses an underscored name solely for addressing while dispatching signed requests on a public host", async () => {
         const origin = "http://logical-shop.mosaic.test";
         const service = await listen(upstream("logical-shop"));
@@ -374,7 +490,8 @@ describe("Portal domain dispatch through real HTTP and persisted policy", () => 
     it("trusts the Portal boundary, preserves callback-shaped requests and separates failures", async () => {
         const response = await through(blog, "/42").set("X-Forwarded-Host", "shop.other.test")
             .set("X-Mosaic-Portal-Origin", shop).set("Cookie", "clientAccessToken=old; mosaic_locale=zh-CN").expect(200);
-        expect(JSON.parse(response.text)).toEqual({ name: "blog", path: "/blog/42", origin: blog, mount: "/", cookie: "mosaic_locale=zh-CN" });
+        expect(JSON.parse(response.text)).toEqual({ name: "blog", path: "/blog/42", origin: blog, mount: "/", cookie: "mosaic_locale=zh-CN",
+            pageMount: { kind: "mount", origin: blog, prefix: "/", zoneKey: "blog", contract: (await registry.portalZone("blog"))!.contract } });
         await require("supertest")(core).get("/42").set("X-Mosaic-Portal-Origin", blog).expect(403);
         await through(blog, "/api/public/locale").expect(200, { verifiedOrigin: blog });
         await through(shop, "/api/public/locale").expect(404);

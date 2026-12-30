@@ -52,7 +52,7 @@ The React provider only handles preloading, errors and retries — it does not o
 
 ## Registry and lifecycle
 
-`readPublicBootstrap(appId)` reads `/api/public/mf/registry` and adds the host's application ID locally. On Node, use Server SDK's `getRegistrySnapshot()` with a service identity holding `shell-config:read`, then `bindRegistryPair(snapshot, appId)`. The Node process pins that pair; pass only its Browser result to the page. The same document uses it for hydration, locale and late Auth. Pure Browser documents read the current revision at startup.
+`readPublicBootstrap(appId)` reads `/api/public/mf/registry` and adds the host's application ID locally. On Node, use Server SDK's `getRegistrySnapshot()` with a service identity holding `shell-config:read`, then `bindRegistryPair(snapshot, appId)`. The Node process pins that pair; pass only its Browser result to the page. The same document uses it for hydration, locale and late Auth. Legacy browser documents use that endpoint. New server-rendered Shop and Checkout documents use `readBrowserRegistry(apiBaseUrl)` and embed its result in the HTML for delayed browser startup.
 
 The registry groups activation and rollback by producer package. Existing Node processes stay on their pinned revision; restarting the process picks up the active release. See [the registry guide](../../docs/MF_REGISTRY.md) for publishing, approved private Node transports, and protected built-ins.
 

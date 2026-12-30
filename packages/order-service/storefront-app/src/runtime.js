@@ -1,7 +1,8 @@
 import { PUBLIC_SITE_NAMESPACE, parsePublicSiteMenu, parseResolvedSiteConfig, resolvePublicSiteCopy } from "@mosaic-base/site-contract";
+import { parseMosaicPageMount } from "@mosaic-base/common/dist/utils/mosaic-link";
 import { joinPortalPath } from "@mosaic-base/common/dist/utils/portal-origin";
 import { createCheckoutStorage } from "@mosaic-base/commerce-web-sdk";
-import { createBrowserLocaleHost, createModuleLoader, readPublicBootstrap, startShell } from "@mosaic-base/shell/bootstrap";
+import { bindRegistry, createBrowserLocaleHost, createModuleLoader, startShell } from "@mosaic-base/shell/bootstrap";
 
 const apiBaseUrl = new URL("/api", location.origin).href;
 const loader = createModuleLoader({ target: "browser" });
@@ -9,8 +10,18 @@ const mountedPath = document.querySelector('meta[name="mosaic-shop-path"]')?.con
 export const shopPath = mountedPath === "/__MOSAIC_SHOP_MOUNT__" ? "/" : mountedPath || "/";
 export const shopRoute = suffix => joinPortalPath(shopPath, suffix);
 
+const navigationMount = parseMosaicPageMount(document.getElementById("mosaic-shop-navigation")?.textContent);
 const initialLocale = JSON.parse(document.getElementById("mosaic-shop-locale")?.textContent || "null");
 export const shopLocale = createBrowserLocaleHost(initialLocale?.supportedLocales?.length ? initialLocale : undefined);
+
+function documentBootstrap(appId) {
+  try {
+    const json = document.getElementById("mosaic-browser-registry")?.textContent;
+    return bindRegistry(JSON.parse(json), appId, "browser");
+  } catch {
+    throw Object.assign(new Error("Refresh to load the store configuration"), { code: "registry_refresh" });
+  }
+}
 
 async function read(path, envelope = true) {
   const response = await fetch(path, { cache: "no-store", signal: AbortSignal.timeout(10_000) });
@@ -48,20 +59,26 @@ export async function readStorefrontChrome(locale) {
 export async function startStorefront() {
   const app = new URLSearchParams(location.search).get("app");
   const query = app ? "?" + new URLSearchParams({ app }) : "";
-  const [config, bootstrap] = await Promise.all([read(shopRoute("/config.json") + query, false), readPublicBootstrap("commerce-storefront")]);
+  const bootstrap = documentBootstrap("commerce-storefront");
+  const config = await read(shopRoute("/config.json") + query, false);
+  const navigationMajor = bootstrap.modules[bootstrap.bindings["platform.navigation"]]?.contractMajor;
   const shell = await startShell({ bootstrap, loader, host: {
     apiBaseUrl,
     storageArea: localStorage,
-    contractMajors: { "auth.client": 1, "platform.navigation": 1 },
+    contractMajors: { "auth.client": 1, "platform.navigation": navigationMajor === 2 ? 2 : 1 },
     httpPolicies: { "auth.client": { credentials: "same-origin" } },
     capabilityOptions: { "auth.client": { realmKey: config.realmKey, applicationKey: config.applicationKey }, "platform.locale": shopLocale,
-      "platform.navigation": config.navigation },
+      "platform.navigation": navigationMajor === 2 ? { version: 2, mount: navigationMount } : config.navigation },
   } });
   try {
     const auth = config.publicOnly ? null : await shell.getSdk("auth.client");
     if (config.siteLogin && typeof auth?.restoreSession === "function") await auth.restoreSession();
     else await auth?.getUser();
-    return { config, bootstrap, loader, auth, shell };
+    const localHref = async path => {
+      const navigation = await shell.getSdk("platform.navigation");
+      return navigationMajor === 2 ? navigation.href(path) : navigation.href(path, { local: true });
+    };
+    return { config, bootstrap, loader, auth, shell, localHref };
   } catch (error) {
     await shell.dispose();
     throw error;
@@ -84,7 +101,7 @@ export async function openBuyerSdk(runtime, userId) {
 }
 
 export async function openCheckoutSdk(appKey, authOptions) {
-  const bootstrap = await readPublicBootstrap("commerce-checkout");
+  const bootstrap = documentBootstrap("commerce-checkout");
   const hasAuth = Boolean(authOptions?.realmKey && bootstrap?.modules?.["auth.client"]?.enabled);
   const shell = await startShell({ bootstrap, loader, host: {
     apiBaseUrl, storageArea: localStorage,

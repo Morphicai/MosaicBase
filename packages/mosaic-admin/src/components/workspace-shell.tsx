@@ -14,7 +14,7 @@ import { matches } from "@mosaic-base/permission";
 import { Brand } from "./brand";
 import { Controls } from "./controls";
 import { commerceBase, CommerceRouteContext, type CommerceRouteApp } from "./commerce-navigation";
-import { commerceSections } from "@/lib/commerce-sections";
+import { allowedCommerceSections } from "@/lib/commerce-sections";
 import { DEMO_GROUPS, demoEntry } from "@/lib/demo-catalog";
 import type { AdminSelf } from "@/lib/contracts";
 import type { Dictionary } from "@/lib/dictionary";
@@ -143,7 +143,7 @@ export function WorkspaceShell({ applications = [], contentMenus = [], systemIco
           : <p className="px-3 text-xs text-muted-foreground">{entry.menuTitle}</p>}
       </div>
       {commerceEnabled && entry.key === "order-service" && entry.embedUrl && <div className="ml-3 space-y-0.5 border-l pl-3">
-        {commerceSections.filter(({ permission }) => user.perms.some(held => matches(held, `order-service:${permission}`)))
+        {allowedCommerceSections(user)
           .map(({ key, label }) => renderItem(`/commerce/${key}`, label, ShoppingCart, pathname === `/commerce/${key}`))}
       </div>}
       {renderApplications(entry.children || [], depth + 1)}

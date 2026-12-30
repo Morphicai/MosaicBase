@@ -108,7 +108,7 @@ test("typed fields and identities reject malformed, oversized and SQL-like input
 test("public HTML escapes application and SDK strings and keeps its own locale links", () => {
     const html = renderPublic({
         locale: "en-US",
-        scope: "notes",
+        navigation: { home: "https://main.example.test/", root: "/team/notes", mine: "/team/notes/mine" },
         rows: [
             {
                 id: 1,
@@ -122,6 +122,8 @@ test("public HTML escapes application and SDK strings and keeps its own locale l
     assert(!html.includes("<script>"));
     assert(!html.includes("<img"));
     assert(html.includes("&lt;script&gt;"));
-    assert(html.includes("/notes?locale=zh-CN"));
+    assert(html.includes('href="https://main.example.test/"'));
+    assert(html.includes('href="/team/notes?locale=zh-CN"'));
+    assert(html.includes('href="/team/notes/mine?locale=en-US"'));
     assert(html.includes('lang="en-US"'));
 });

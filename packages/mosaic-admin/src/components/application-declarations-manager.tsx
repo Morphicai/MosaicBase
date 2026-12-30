@@ -6,13 +6,14 @@ import enMessages from "@/lib/messages/en-US.json";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
-import { declarationError, declarationLabel, type ApplicationDeclaration, type MfRegistry } from "@/lib/service-workspace-contract";
+import { Input } from "@/components/ui/input";
+import { declarationError, declarationLabel, type ApplicationDeclaration, type MfRegistry, type PageEntryApproval } from "@/lib/service-workspace-contract";
 import { MfCapabilitySummary } from "./mf-capability-summary";
 
 export function ApplicationDeclarationDetails({ row, locale, registry, canWrite, canApproveEsmApp, editing, busy, onApply, onPublication, onRevokeEsmApp }: {
     row: ApplicationDeclaration; locale: string; registry: MfRegistry | null; canWrite: boolean; editing: boolean; busy: boolean;
     canApproveEsmApp: boolean;
-    onApply: (grants: string[], esmAppEntries?: string[]) => void; onPublication: () => void;
+    onApply: (grants: string[], esmAppEntries?: string[], pageEntries?: PageEntryApproval[]) => void; onPublication: () => void;
     onRevokeEsmApp: () => void;
 }) {
     const zh = locale === "zh-CN";
@@ -28,6 +29,22 @@ export function ApplicationDeclarationDetails({ row, locale, registry, canWrite,
     const [esmAppChoices, setEsmAppChoices] = useState<string[]>();
     const esmApps = esmAppChoices ?? row.activeEsmAppEntries ?? [];
     const canApply = canWrite && !!candidate && (row.state === "pending" || (row.state === "active" && editing));
+    const [pageChoices, setPageChoices] = useState<Record<string, PageEntryApproval>>({});
+    const pages = candidate?.declaration.entries.filter(entry => entry.type === "page") ?? [];
+    const pageRecords = new Map((row.activePageEntries ?? []).map(entry => [entry.entryId, entry]));
+    const pageSettings = pages.map(page => {
+        const active = pageRecords.get(page.id);
+        const defaults: PageEntryApproval = {
+            id: page.id, name: active?.pageEntryName ?? page.entryName ?? "",
+            portalVisibility: active?.portalVisibility ?? "primary",
+            pathMode: active?.pathPattern?.startsWith("/_apps/") ? "internal" : "declared",
+        };
+        return { page, active, selection: pageChoices[page.id] ?? defaults };
+    });
+    const hasPageChanges = Object.keys(pageChoices).length > 0;
+    const invalidPage = pageSettings.some(({ page, selection }) =>
+        selection.name ? !/^[a-z][a-z0-9-]{0,49}$/.test(selection.name) : !!page.entryName || !!pageChoices[page.id]);
+    const pageApprovals = pageSettings.map(({ selection }) => selection).filter(selection => selection.name);
     const published = registry?.producers.filter(producer => producer.owner === String(row.serviceId)) ?? [];
     const previews = candidate?.mfPreview?.packages.filter(pkg => !published.some(producer => producer.key === pkg.producer
         && producer.releases.some(release => release.version === pkg.version))) ?? [];
@@ -50,12 +67,38 @@ export function ApplicationDeclarationDetails({ row, locale, registry, canWrite,
                 <ul className="space-y-1 text-sm">
                     {candidate.declaration.entries.map(entry => <li key={entry.id} className="flex flex-wrap gap-2">
                         <span className="text-muted-foreground">{entry.type === "page" ? t.page
-                            : entry.type === "admin" ? t.adminEntry : entry.type === "internalApi" ? t.internalApi : "API"}</span>
-                        <code className="break-all">{entry.type === "page" ? entry.pathPattern : entry.type === "admin" ? entry.embedPath
+                            : entry.type === "asset" ? (zh ? "静态资源" : "Static asset") : entry.type === "admin" ? t.adminEntry : entry.type === "internalApi" ? t.internalApi : "API"}</span>
+                        <code className="break-all">{entry.type === "page" || entry.type === "asset" ? entry.pathPattern : entry.type === "admin" ? entry.embedPath
                             : (entry.type === "internalApi" ? "/internal/" : "/api/") + entry.scope + "/*"}</code>
                     </li>)}
                 </ul>
             </>}
+            {canApply && pageSettings.length > 0 && <fieldset className="space-y-3">
+                <legend className="text-sm font-medium">{zh ? "页面入口" : "Page entries"}</legend>
+                {pageSettings.map(({ page, active, selection }) => <div className="grid gap-2 sm:grid-cols-2" key={page.id}>
+                    <label className="space-y-1 text-sm">
+                        <span>{zh ? "入口名" : "Entry name"} <code>{page.pathPattern}</code></span>
+                        <Input value={selection.name} maxLength={50} disabled={busy} readOnly={!!active?.pageEntryName}
+                            onChange={event => setPageChoices({ ...pageChoices, [page.id]: { ...selection, name: event.target.value } })} />
+                    </label>
+                    <label className="space-y-1 text-sm">
+                        <span>{zh ? "逻辑路径与主站访问" : "Logical path and primary site access"}</span>
+                        <select className="h-9 w-full rounded-md border border-input bg-background px-2"
+                            disabled={busy || !selection.name}
+                            value={selection.pathMode === "internal" ? "internal" : selection.portalVisibility}
+                            onChange={event => {
+                                const mode = event.target.value;
+                                setPageChoices({ ...pageChoices, [page.id]: { ...selection,
+                                    pathMode: mode === "internal" ? "internal" : "declared",
+                                    portalVisibility: mode === "primary" ? "primary" : "mapped-only" } });
+                            }}>
+                            <option value="primary">{zh ? "使用声明路径，主站可访问" : "Declared path with primary site access"}</option>
+                            <option value="mapped-only">{zh ? "使用声明路径，仅映射域访问" : "Declared path with mapped domains only"}</option>
+                            <option value="internal">{zh ? "分配内部路径，仅映射域访问" : "Internal path with mapped domains only"}</option>
+                        </select>
+                    </label>
+                </div>)}
+            </fieldset>}
             {canApply && requested.length > 0 && <fieldset className="space-y-2">
                 <legend className="mb-2 text-sm font-medium">{t.allowedGrants}</legend>
                 {requested.map(({ code, reason }) => <label key={code} className="flex items-start gap-2 text-sm">
@@ -75,9 +118,9 @@ export function ApplicationDeclarationDetails({ row, locale, registry, canWrite,
                 {!row.canApproveEsmApp && <p className="text-sm text-muted-foreground">{t.verifyEsmAppDeployment}</p>}
             </fieldset>}
             <div className="flex flex-wrap items-center gap-2">
-                {canApply && <Button size="sm" disabled={busy || (row.state === "active" && choices == null && esmAppChoices == null)}
-                    onClick={() => onApply(grants, esmAppChoices)}>
-                    {row.state === "active" ? (esmAppChoices ? t.applyChanges : t.saveGrants) : row.activeFingerprint
+                {canApply && <Button size="sm" disabled={busy || invalidPage || (row.state === "active" && choices == null && esmAppChoices == null && !hasPageChanges)}
+                    onClick={() => onApply(grants, esmAppChoices, pageApprovals.length ? pageApprovals : undefined)}>
+                    {row.state === "active" ? (esmAppChoices || hasPageChanges ? t.applyChanges : t.saveGrants) : row.activeFingerprint
                         ? t.applyChanges : t.approve}
                 </Button>}
                 {canWrite && canApproveEsmApp && (row.hasEsmAppApproval || !!row.activeEsmAppEntries?.length) && <Button size="sm" variant="outline"

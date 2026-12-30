@@ -78,6 +78,9 @@ export class ServiceGovernanceMcpService {
                         : (params.expectedDeploymentAttempt as string | null),
                     expectedFingerprint: String(params.expectedFingerprint),
                     grants: params.grants as string[],
+                    ...(params.pageEntries !== undefined ? {
+                        pageEntries: params.pageEntries as Parameters<ApplicationDiscoveryService["approve"]>[1]["pageEntries"],
+                    } : {}),
                     ...(params.esmAppEntries !== undefined ? { esmAppEntries: params.esmAppEntries as string[] } : {}),
                     ...(params.trustEsmAppCode === true ? { trustEsmAppCode: true as const } : {}),
                 }, actor, { approveEsmApp: Boolean(elevated && user.type === UserType.SUPER_ADMIN) });

@@ -61,12 +61,18 @@ const approvalReleaseFields = Object.keys(approvalRelease);
 const [authRead, authWrite] = AUTH_SETUP_SCOPES;
 const [serviceRead, serviceWrite] = SERVICE_SCOPES;
 const serviceKey = { type: "string", pattern: "^[a-z][a-z0-9-]{0,49}$" } as const;
+const pageEntriesSchema = { type: "array", maxItems: 32, items: schema({
+    id: serviceKey, name: serviceKey,
+    portalVisibility: { type: "string", enum: ["primary", "mapped-only"] },
+    pathMode: { type: "string", enum: ["declared", "internal"] },
+}, ["id", "name", "portalVisibility", "pathMode"]) };
 const serviceId = { type: "integer", minimum: 1, maximum: 2147483646 } as const;
 const serviceRevision = { type: "integer", minimum: 0, maximum: 2147483646 } as const;
 const portalVersion = { type: "integer", minimum: 0, maximum: 2147483646 } as const;
 const portalOrigin = { type: "string", minLength: 8, maxLength: 260, pattern: "^https?://[^\\s/?#@]+/?$" } as const;
-const portalMountSchema = schema({
+const portalMountSchema = { ...schema({
     kind: { type: "string", enum: ["page", "asset"] },
+    entryName: serviceKey,
     path: { type: "string", minLength: 1, maxLength: 200 },
     zoneKey: serviceKey,
     targetPrefix: { type: "string", minLength: 1, maxLength: 200 },
@@ -77,7 +83,7 @@ const portalMountSchema = schema({
     enabled: { type: "boolean" },
     pattern: { type: "string", minLength: 1, maxLength: 220 },
     contract: { type: "string", minLength: 1, maxLength: 128 },
-}, ["kind", "path", "zoneKey"]);
+}, ["kind", "path"]), oneOf: [{ required: ["zoneKey"] }, { required: ["entryName"] }] };
 const portalAliasSchema = schema({
     path: { type: "string", minLength: 1, maxLength: 200 },
     exact: { type: "boolean" },
@@ -270,7 +276,7 @@ export class McpToolsRegistry {
         }, [...approvalReleaseFields, "expectedManifestDigest"]) },
         { name: "deploy_approve_application", domain: "deployment", requiredScope: DEPLOY_APPROVAL_SCOPE, description: "显式批准当前运行声明、Portal 路由及指定服务授权。", inputSchema: schema({
             ...approvalRelease, serviceId: resourceId, expectedServiceRevision: approvalRevision, expectedSourceRevision: approvalRevision,
-            expectedFingerprint: manifestDigest, grants: { type: "array", uniqueItems: true, maxItems: GRANT_CODES.length, items: { enum: GRANT_CODES } },
+            expectedFingerprint: manifestDigest, pageEntries: pageEntriesSchema, grants: { type: "array", uniqueItems: true, maxItems: GRANT_CODES.length, items: { enum: GRANT_CODES } },
         }, [...approvalReleaseFields, "serviceId", "expectedServiceRevision", "expectedSourceRevision", "expectedFingerprint", "grants"]) },
         { name: "deploy_preview_application", domain: "deployment", requiredScope: deployWrite, description: "读取并校验仓库分支上的应用声明安全摘要。", inputSchema: schema({ repositoryId, branch }, ["repositoryId", "branch"]) },
         { name: "deploy_register_application", domain: "deployment", requiredScope: deployWrite, description: "按预览确认的完整提交 SHA 注册应用。", inputSchema: schema({ repositoryId, branch, expectedCommitSha: commitSha }, ["repositoryId", "branch", "expectedCommitSha"]) },
@@ -328,6 +334,7 @@ export class McpToolsRegistry {
             expectedDeploymentAttempt: { oneOf: [{ type: "string", minLength: 1, maxLength: 128 }, { type: "null" }] },
             expectedFingerprint: manifestDigest,
             grants: { type: "array", uniqueItems: true, maxItems: GRANT_CODES.length, items: { enum: [...GRANT_CODES] } },
+            pageEntries: pageEntriesSchema,
             esmAppEntries: { type: "array", uniqueItems: true, maxItems: 32, items: { type: "string", minLength: 1, maxLength: 80 } },
             trustEsmAppCode: { type: "boolean", const: true },
         }, ["key", "expectedServiceId", "expectedRevision", "expectedSourceRevision", "expectedFingerprint", "grants"]) },

@@ -4,7 +4,18 @@ import { EntityManager, Repository } from "typeorm";
 import { createHash } from "node:crypto";
 import { isPublicTextReference, type TextReference } from "@mosaic-base/site-contract";
 import { validate as validatePermissionCode } from "@mosaic-base/permission";
-import { parseRoutePattern, isReservedRootedPattern, matchRoutePattern, findBestRouteMatch, ROUTE_PATTERN_MAX_LENGTH } from "@mosaic-base/common";
+import {
+    parseRoutePattern,
+    isGatewayScope,
+    INTERNAL_APP_ROOT,
+    isInternalAppPath,
+    isPrimaryRendererAssetRootedPattern,
+    isReservedRootedPattern,
+    matchRoutePattern,
+    findBestRouteMatch,
+    ROUTE_PATTERN_MAX_LENGTH,
+} from "@mosaic-base/common";
+import { COMMERCE_CHECKOUT_RESERVATION_PREFIX, COMMERCE_SHOP_RESERVATION_PREFIX } from "@mosaic-base/common/dist/utils/commerce-reservation";
 import { ServiceRegistryEntity } from "./service-registry.entity";
 import { ServiceEventService } from "./service-event.service";
 import {
@@ -97,45 +108,6 @@ export interface EmbedMenuNode {
 }
 
 const KEY_RE = /^[a-z][a-z0-9-]{0,49}$/;
-// 页面命名空间 pattern(见 @mosaic-base/common 的 route-pattern):静态段/:param/结尾 *。
-// 语法、形状唯一性与保留路由拒绝都收口到共享引擎——注册侧校验与 Portal 分发、管理台试配
-// 必须是同一套判定。保留路由清单(/api /auth /embed /profile)是单一来源,注册永不抢占。
-const SCOPE_RE = /^[a-z][a-z0-9-]{0,49}$/;
-const RESERVED_SCOPES = new Set([
-    "api",
-    "admin",
-    "internal",
-    "auth",
-    "system",
-    "health",
-    "docs",
-    "public",
-    "dictionary",
-    "i18n",
-    "user-data",
-    "client-user",
-    "category",
-    "form",
-    "document",
-    "site",
-    "article",
-    "article-version",
-    "environment",
-    "perm",
-    "role",
-    "user",
-    "service",
-    "backups",
-    "hooks",
-    "proxy",
-    "files",
-    "ai",
-    "operation-log",
-    "setup",
-    // 与 Gateway 的平台保留 scope 清单同步:内容模型管理面,子应用不得占用。
-    "manage",
-    "messaging",
-]);
 const GATEWAY_PLANES = new Set(["page", "publicApi", "admin", "internal"]);
 const LOCAL_PATH_RE = /^\/[A-Za-z0-9._~!$&'()*+,;=:@%/-]*$/;
 
@@ -192,6 +164,9 @@ function toGovernanceEntry(row: ServiceRegistryEntity): { key: string; sortOrder
         declarationManaged: boolean;
         declarationOwnerId: number | null;
         pageTargetServiceKey?: string;
+        pageEntryName?: string;
+        portalAsset?: true;
+        commerceBindingStarted?: true;
         gatewayRollbackAvailable: boolean;
         installStatus: ServiceRegistryEntity["installStatus"];
         installFingerprint: string | null;
@@ -207,6 +182,9 @@ function toGovernanceEntry(row: ServiceRegistryEntity): { key: string; sortOrder
         declarationManaged: row.manifestVersion === 2 || row.declarationOwnerId != null,
         declarationOwnerId: row.declarationOwnerId ?? null,
         pageTargetServiceKey: pageOnlyTarget(row),
+        pageEntryName: row.pageEntryName ?? undefined,
+        ...(row.portalAsset && { portalAsset: true as const }),
+        ...(row.commerceBindingStarted && { commerceBindingStarted: true as const }),
         gatewayRollbackAvailable: row.gatewayConfigPrevious != null,
         installStatus: row.installStatus,
         installFingerprint: row.installFingerprint ?? null,
@@ -538,6 +516,7 @@ export class ServiceRegistryService implements OnApplicationBootstrap {
     }
 
     async matchZonePage(pathname: string) {
+        if (isInternalAppPath(pathname)) return null;
         const rows = (await this.rows()).filter(row => row.entryType === "zone" && row.pathPattern && row.portalVisibility !== "mapped-only");
         const entries = rows.map(row => ({ key: row.key, pathPattern: row.pathPattern!, enabled: row.enabled }));
         const active = entries.filter(entry => entry.enabled);
@@ -560,7 +539,24 @@ export class ServiceRegistryService implements OnApplicationBootstrap {
             zones.set(row.key, this.zoneContract(row, target, owner));
         }
         // Logical targets are never used to dispatch requests on the primary host.
-        return { entries: this.zoneRoutes(rows), logicalEntries: this.zoneRoutes(rows, true), zones, byId };
+        const namedEntries = new Map(rows.flatMap(row => row.pageEntryName ? [[row.pageEntryName, row.key] as const] : []));
+        const disabledPrimaryEntries = rows.flatMap(row =>
+            row.enabled === false && row.entryType === "zone" && row.pathPattern && row.portalVisibility !== "mapped-only"
+                ? [{ key: row.key, pathPattern: row.pathPattern }] : []);
+        const pageScopes = new Set(rows.flatMap(row => {
+            if (!row.scope || row.entryType === "zone" && row.portalVisibility === "mapped-only") return [];
+            const page = row.gatewayTargets?.page;
+            if (page && byKey.get(page.serviceKey)?.portalVisibility === "mapped-only") return [];
+            return [row.scope];
+        }));
+        return { entries: this.zoneRoutes(rows), logicalEntries: this.zoneRoutes(rows, true), zones, byId,
+            namedEntries, disabledPrimaryEntries, pageScopes };
+    }
+
+    async namedPageKey(pageEntryName: string, manager?: EntityManager): Promise<string | undefined> {
+        const entry = await (manager?.getRepository(ServiceRegistryEntity) ?? this.repo)
+            .findOne({ where: { pageEntryName, entryType: "zone" }, select: ["key"] });
+        return entry?.key;
     }
 
     /** Read the approved contract and upstream together. Management and dispatch use the same view. */
@@ -581,13 +577,15 @@ export class ServiceRegistryService implements OnApplicationBootstrap {
         const contract = createHash("sha256").update(JSON.stringify([
             row.id, row.declarationOwnerId, row.pathPattern, row.scope, basePath,
             target.id, target.key, target.trustLevel,
+            ...(row.portalAsset ? ["asset"] : []),
         ])).digest("hex");
         return { row, target, basePath, pattern, contract };
     }
 
     resolvePortalZone(entry: NonNullable<Awaited<ReturnType<ServiceRegistryService["portalZone"]>>>, pathname: string, companion = false) {
-        const pattern = companion && entry.pattern.assetCompanion
-            ? parseRoutePattern(entry.pattern.assetCompanion)
+        const legacyCompanion = !entry.row.portalAsset && entry.pattern.assetCompanion;
+        const pattern = companion && legacyCompanion
+            ? parseRoutePattern(legacyCompanion)
             : companion ? null : entry.pattern;
         if (!pattern || !matchRoutePattern(pattern, pathname)) return null;
         const head: string[] = [];
@@ -601,6 +599,8 @@ export class ServiceRegistryService implements OnApplicationBootstrap {
         return {
             key: entry.row.key,
             scope: entry.row.scope,
+            contract: entry.contract,
+            viaAsset: companion,
             entryType: entry.row.entryType,
             serviceKey: entry.target.key,
             baseUrl: entry.target.baseUrl,
@@ -648,7 +648,9 @@ export class ServiceRegistryService implements OnApplicationBootstrap {
         return { key, configurationRevision };
     }
 
-    async upsert(key: string, entry: ServiceEntry, by: string, baseline: ServiceConfigurationBaseline, manager?: EntityManager): Promise<{ key: string; id: number; configurationRevision: number }> {
+    async upsert(key: string, entry: ServiceEntry, by: string, baseline: ServiceConfigurationBaseline, manager?: EntityManager,
+        pageApproval?: { name: string; internalRoot?: string } | { asset: true; internalRoot: string },
+    ): Promise<{ key: string; id: number; configurationRevision: number }> {
         const repo = manager?.getRepository(ServiceRegistryEntity) ?? this.repo;
         if (isBuiltinCoreServiceKey(key)) {
             throw new BadRequestException(`${key} 是平台内置核心服务，由配置声明管理，不支持通过接口修改/删除`);
@@ -656,6 +658,15 @@ export class ServiceRegistryService implements OnApplicationBootstrap {
         if (!KEY_RE.test(key)) throw new BadRequestException("key 需为小写 slug(≤50字)");
         if (Object.prototype.hasOwnProperty.call(entry, "apiPathPrefixes")) {
             throw new BadRequestException("apiPathPrefixes 已废弃，请使用 scope + Gateway Plane target");
+        }
+        const namedApproval = pageApproval && "name" in pageApproval ? pageApproval : undefined;
+        const portalAsset = pageApproval && "asset" in pageApproval;
+        if (Object.hasOwn(entry, "pageEntryName") || Object.hasOwn(entry, "portalAsset") ||
+            pageApproval && (!manager || entry.entryType !== "zone") ||
+            namedApproval && !KEY_RE.test(namedApproval.name) ||
+            pageApproval?.internalRoot && (entry.portalVisibility !== "mapped-only" ||
+                !entry.pathPattern?.startsWith(pageApproval.internalRoot + "/") && entry.pathPattern !== pageApproval.internalRoot)) {
+            throw new BadRequestException("APPLICATION_PAGE_APPROVAL_REQUIRED");
         }
         this.validate(entry);
         const existing = await repo.findOne({ where: { key } });
@@ -673,10 +684,27 @@ export class ServiceRegistryService implements OnApplicationBootstrap {
             resolvedEntryType === "zone"
                 ? entry.portalVisibility ?? existing?.portalVisibility ?? "primary"
                 : "primary";
+        const pageEntryName = resolvedEntryType === "zone" ? namedApproval?.name ?? existing?.pageEntryName ?? null : null;
+        if (pageEntryName) {
+            const owner = await repo.findOne({ where: { pageEntryName } });
+            if (owner && owner.key !== key) throw new ConflictException("APPLICATION_PAGE_NAME_IN_USE");
+        }
         // pattern 全域唯一:两个 zone 抢同一命名空间,路由只会命中一个,另一个静默失效。
         // 应用层先查是为了报出占用者;DB 唯一索引兜底并发窗口。同形状(参数仅按位置计)
         // 也是同一请求集合,同样拒绝——/a/:x 与 /a/:y 不能各挂一个 target。
         if (resolvedEntryType === "zone" && resolvedPathPattern) {
+            const reservedRoot = isReservedRootedPattern(resolvedPathPattern);
+            if (reservedRoot && (reservedRoot !== INTERNAL_APP_ROOT || !pageApproval?.internalRoot)) {
+                throw new BadRequestException(`pathPattern ${resolvedPathPattern} 以壳保留路由 ${reservedRoot} 为根,注册被拒绝`);
+            }
+            if (resolvedPortalVisibility !== "mapped-only") {
+                const rendererAssetRoot = isPrimaryRendererAssetRootedPattern(resolvedPathPattern);
+                if (rendererAssetRoot) {
+                    throw new BadRequestException(
+                        `pathPattern ${resolvedPathPattern} 以主域渲染器保留资源 ${rendererAssetRoot} 为根，主域注册被拒绝；映射域显式资源请使用 portalVisibility: "mapped-only"`,
+                    );
+                }
+            }
             const clash = await repo.findOne({ where: { pathPattern: resolvedPathPattern } });
             if (clash && clash.key !== key) {
                 throw new BadRequestException(`pathPattern ${resolvedPathPattern} 已被 ${clash.key} 占用`);
@@ -760,6 +788,9 @@ export class ServiceRegistryService implements OnApplicationBootstrap {
             // 非 zone 条目 pattern 强制置空,否则残留值会一直占着唯一索引
             pathPattern: entryType === "zone" ? resolvedPathPattern! : null,
             portalVisibility: resolvedPortalVisibility,
+            pageEntryName,
+            portalAsset: Boolean(portalAsset),
+            ...(entry.enabled !== false && existing?.commerceBindingStarted && { commerceBindingStarted: false }),
             gatewayTargets,
             gatewayConfigVersion,
             gatewayConfigRevision,
@@ -781,7 +812,14 @@ export class ServiceRegistryService implements OnApplicationBootstrap {
         const configurationRevision = existing ? existing.configurationRevision + 1 : 1;
         let id: number;
         if (existing) {
-            const result = await repo.update({ id: existing.id, key, configurationRevision: baseline.expectedRevision }, { ...fields, configurationRevision });
+            let result;
+            try {
+                result = await repo.update({ id: existing.id, key, configurationRevision: baseline.expectedRevision }, { ...fields, configurationRevision });
+            } catch (error) {
+                if (["SQLITE_CONSTRAINT_UNIQUE", "ER_DUP_ENTRY", "23505"].includes(error?.driverError?.code || error?.code))
+                    throw new ConflictException("SERVICE_CONFIGURATION_CONFLICT");
+                throw error;
+            }
             if (result.affected !== 1) throw new ConflictException("SERVICE_CONFIGURATION_CONFLICT");
             id = existing.id;
         } else {
@@ -846,6 +884,19 @@ export class ServiceRegistryService implements OnApplicationBootstrap {
         return { key, rolledBack: true, version };
     }
 
+    async beginCommerceBindings(rows: readonly ServiceRegistryEntity[]): Promise<void> {
+        if (!rows.length) return;
+        await serviceRegistrationTransaction(this.repo.manager, async manager => {
+            const repository = manager.getRepository(ServiceRegistryEntity);
+            for (const row of [...rows].sort((a, b) => a.id - b.id)) {
+                const result = await repository.update({
+                    id: row.id, key: row.key, configurationRevision: row.configurationRevision, enabled: false,
+                }, { commerceBindingStarted: true });
+                if (result.affected !== 1) throw new ConflictException("COMMERCE_RESERVATION_CHANGED");
+            }
+        });
+    }
+
     async remove(key: string, by: string, baseline: ServiceConfigurationBaseline): Promise<void> {
         if (isBuiltinCoreServiceKey(key)) {
             throw new BadRequestException(`${key} 是平台内置核心服务，由配置声明管理，不支持通过接口修改/删除`);
@@ -863,7 +914,13 @@ export class ServiceRegistryService implements OnApplicationBootstrap {
                 `该服务下还有子菜单(${children.map((c) => c.key).join(", ")}),请先移除它们的 parentKey 或先删除它们`,
             );
         }
-        const result = await this.repo.delete({ key, id: existing.id, configurationRevision: baseline.expectedRevision });
+        const reservation = existing.enabled === false &&
+            (key.startsWith(COMMERCE_SHOP_RESERVATION_PREFIX) || key.startsWith(COMMERCE_CHECKOUT_RESERVATION_PREFIX));
+        if (reservation && existing.commerceBindingStarted) throw new ConflictException("COMMERCE_BINDING_STARTED");
+        const result = await this.repo.delete({
+            key, id: existing.id, configurationRevision: baseline.expectedRevision,
+            ...(reservation && { commerceBindingStarted: false }),
+        });
         if (result.affected !== 1) throw new ConflictException("SERVICE_CONFIGURATION_CONFLICT");
         await this.emitSafe("service.removed", key, toEntry(existing), by);
     }
@@ -906,8 +963,8 @@ export class ServiceRegistryService implements OnApplicationBootstrap {
         }
         if (entry.scope !== undefined) {
             const scope = entry.scope.trim();
-            if (scope && (!SCOPE_RE.test(scope) || RESERVED_SCOPES.has(scope))) {
-                throw new BadRequestException("scope 需为未占用的单段小写业务域 slug");
+            if (scope && !isGatewayScope(scope)) {
+                throw new BadRequestException(`scope ${scope} 不可用：需为未占用的单段小写业务域 slug`);
             }
         }
         if (entry.grants !== undefined) {
@@ -938,10 +995,6 @@ export class ServiceRegistryService implements OnApplicationBootstrap {
                 throw new BadRequestException(
                     `pathPattern 需为 / 开头的命名空间 pattern(静态段 / :param / 结尾 *,≤${ROUTE_PATTERN_MAX_LENGTH} 字),如 /blog/* 或 /products/:id`,
                 );
-            }
-            const reservedRoot = isReservedRootedPattern(entry.pathPattern);
-            if (reservedRoot) {
-                throw new BadRequestException(`pathPattern ${entry.pathPattern} 以壳保留路由 ${reservedRoot} 为根,注册被拒绝`);
             }
         }
         for (const f of ["healthPath", "metricsPath", "toolsPath"] as const) {

@@ -2,6 +2,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import type { ReactNode } from 'react';
 import { createBrowserLocaleHost, createModuleLoader, startShell } from '@mosaic-base/shell/bootstrap';
+import type { MosaicPageMount } from '@mosaic-base/common/dist/utils/mosaic-link';
 import { NavigationProvider } from '../components/MosaicLink';
 import type { NavigationContext, Bootstrap, LocaleSnapshot, Shell, Subject } from '@mosaic-base/shell';
 import { AuthProvider } from '@mosaic-base/auth-ui';
@@ -30,8 +31,8 @@ function deferred() {
 }
 
 /** App UI stays mounted while an optional browser capability loads or fails. */
-export function SiteRuntime({ navigation, bootstrap, realmKey, initialState, initialConfig, initialLocale, defaultLanguage, languageFromUrl = true, restoreSiteSession = false, children }: {
-  navigation?: NavigationContext; bootstrap: Bootstrap; realmKey: string; initialState: AuthState; initialConfig?: AuthPublicConfig; initialLocale?: LocaleSnapshot; defaultLanguage?: string; languageFromUrl?: boolean; restoreSiteSession?: boolean; children: ReactNode;
+export function SiteRuntime({ navigation, navigationMount, bootstrap, realmKey, initialState, initialConfig, initialLocale, defaultLanguage, languageFromUrl = true, restoreSiteSession = false, children }: {
+  navigation?: NavigationContext; navigationMount?: MosaicPageMount; bootstrap: Bootstrap; realmKey: string; initialState: AuthState; initialConfig?: AuthPublicConfig; initialLocale?: LocaleSnapshot; defaultLanguage?: string; languageFromUrl?: boolean; restoreSiteSession?: boolean; children: ReactNode;
 }) {
   const pathname = usePathname() || '';
   const query = useSearchParams();
@@ -41,7 +42,8 @@ export function SiteRuntime({ navigation, bootstrap, realmKey, initialState, ini
   const language = (languageFromUrl ? pageLanguage(pathname, query) : undefined) || (hasLocale && (initialLocale || !defaultLanguage) ? locale : defaultLanguage);
   const text = uiText(language);
   // RSC refresh can deserialize an identical mapping as a new object. Keep the current Auth/Shell until the mapping changes.
-  const navMapping = JSON.stringify(navigation);
+  const navigationMajor = bootstrap.modules[bootstrap.bindings['platform.navigation']]?.contractMajor;
+  const navMapping = JSON.stringify(navigationMajor === 2 ? { version: 2, mount: navigationMount } : navigation);
   const mapping = useMemo(() => JSON.stringify(bootstrap), [bootstrap]);
   const [authEnabled, enable] = useState(restoreSiteSession || initialState.status === 'authenticated' || pathname.startsWith('/auth') || pathname === '/profile');
   const [initialVerification, setInitialVerification] = useState(() => initialState.status === 'authenticated');

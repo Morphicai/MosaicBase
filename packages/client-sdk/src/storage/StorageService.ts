@@ -8,7 +8,11 @@ export type StorageType = 'local' | 'session';
 export interface StorageOptions {
   prefix?: string;
   encrypt?: boolean;
+  defaultType?: StorageType;
 }
+
+const SERIALIZE_FAILED = Symbol('serialize_failed');
+const DESERIALIZE_FAILED = Symbol('deserialize_failed');
 
 /**
  * 存储服务类
@@ -17,10 +21,12 @@ export interface StorageOptions {
 export class StorageService {
   private prefix: string;
   private encrypt: boolean;
+  private defaultType: StorageType;
 
   constructor(options: StorageOptions = {}) {
     this.prefix = options.prefix || 'mosaic_';
     this.encrypt = options.encrypt || false;
+    this.defaultType = options.defaultType ?? 'local';
   }
 
   /**
@@ -29,6 +35,18 @@ export class StorageService {
   private getStorage(type: StorageType): Storage | null {
     if (typeof window === 'undefined') return null;
     return type === 'local' ? window.localStorage : window.sessionStorage;
+  }
+
+  private listStorageKeys(storage: Storage): string[] {
+    if (typeof storage.key === 'function' && typeof storage.length === 'number') {
+      const keys: string[] = [];
+      for (let index = 0; index < storage.length; index += 1) {
+        const key = storage.key(index);
+        if (key !== null) keys.push(key);
+      }
+      return keys;
+    }
+    return Object.keys(storage);
   }
 
   /**
@@ -41,26 +59,27 @@ export class StorageService {
   /**
    * 序列化数据
    */
-  private serialize(value: any): string {
+  private serialize(value: any): string | typeof SERIALIZE_FAILED {
     try {
       const serialized = JSON.stringify(value);
+      if (serialized === undefined) return SERIALIZE_FAILED;
       return this.encrypt ? this.simpleEncrypt(serialized) : serialized;
     } catch (error) {
       console.error('Failed to serialize value:', error);
-      return '';
+      return SERIALIZE_FAILED;
     }
   }
 
   /**
    * 反序列化数据
    */
-  private deserialize<T>(value: string): T | null {
+  private deserialize<T>(value: string): T | typeof DESERIALIZE_FAILED {
     try {
       const decrypted = this.encrypt ? this.simpleDecrypt(value) : value;
       return JSON.parse(decrypted) as T;
     } catch (error) {
       console.error('Failed to deserialize value:', error);
-      return null;
+      return DESERIALIZE_FAILED;
     }
   }
 
@@ -82,13 +101,14 @@ export class StorageService {
   /**
    * 设置存储项
    */
-  set<T = any>(key: string, value: T, type: StorageType = 'local'): boolean {
+  set<T = any>(key: string, value: T, type: StorageType = this.defaultType): boolean {
     try {
       const storage = this.getStorage(type);
       if (!storage) return false;
 
       const fullKey = this.getFullKey(key);
       const serialized = this.serialize(value);
+      if (serialized === SERIALIZE_FAILED) return false;
       storage.setItem(fullKey, serialized);
       return true;
     } catch (error) {
@@ -100,29 +120,34 @@ export class StorageService {
   /**
    * 获取存储项
    */
-  get<T = any>(key: string, type: StorageType = 'local', defaultValue?: T): T | null {
+  get<T = any>(key: string, type: StorageType = this.defaultType, defaultValue?: T): T | null {
+    const fallback = (): T | null => (defaultValue !== undefined ? defaultValue : null);
     try {
       const storage = this.getStorage(type);
-      if (!storage) return defaultValue || null;
+      if (!storage) return fallback();
 
       const fullKey = this.getFullKey(key);
       const item = storage.getItem(fullKey);
       
       if (item === null) {
-        return defaultValue || null;
+        return fallback();
       }
 
-      return this.deserialize<T>(item) || defaultValue || null;
+      const parsed = this.deserialize<T>(item);
+      if (parsed === DESERIALIZE_FAILED) {
+        return fallback();
+      }
+      return parsed;
     } catch (error) {
       console.error(`Failed to get ${type}Storage item:`, error);
-      return defaultValue || null;
+      return fallback();
     }
   }
 
   /**
    * 移除存储项
    */
-  remove(key: string, type: StorageType = 'local'): boolean {
+  remove(key: string, type: StorageType = this.defaultType): boolean {
     try {
       const storage = this.getStorage(type);
       if (!storage) return false;
@@ -139,13 +164,13 @@ export class StorageService {
   /**
    * 清空指定类型的所有存储
    */
-  clear(type: StorageType = 'local'): boolean {
+  clear(type: StorageType = this.defaultType): boolean {
     try {
       const storage = this.getStorage(type);
       if (!storage) return false;
 
       // 只清空带有前缀的项
-      const keys = Object.keys(storage);
+      const keys = this.listStorageKeys(storage);
       keys.forEach(key => {
         if (key.startsWith(this.prefix)) {
           storage.removeItem(key);
@@ -162,7 +187,7 @@ export class StorageService {
   /**
    * 检查存储项是否存在
    */
-  has(key: string, type: StorageType = 'local'): boolean {
+  has(key: string, type: StorageType = this.defaultType): boolean {
     const storage = this.getStorage(type);
     if (!storage) return false;
 
@@ -173,11 +198,11 @@ export class StorageService {
   /**
    * 获取所有存储的 keys（只返回带前缀的）
    */
-  keys(type: StorageType = 'local'): string[] {
+  keys(type: StorageType = this.defaultType): string[] {
     const storage = this.getStorage(type);
     if (!storage) return [];
 
-    const allKeys = Object.keys(storage);
+    const allKeys = this.listStorageKeys(storage);
     return allKeys
       .filter(key => key.startsWith(this.prefix))
       .map(key => key.substring(this.prefix.length));
@@ -186,7 +211,7 @@ export class StorageService {
   /**
    * 获取存储项数量（只计算带前缀的）
    */
-  size(type: StorageType = 'local'): number {
+  size(type: StorageType = this.defaultType): number {
     return this.keys(type).length;
   }
 
@@ -197,7 +222,7 @@ export class StorageService {
     key: string,
     value: T,
     expiryMs: number,
-    type: StorageType = 'local'
+    type: StorageType = this.defaultType
   ): boolean {
     const item = {
       value,
@@ -209,20 +234,28 @@ export class StorageService {
   /**
    * 获取带过期时间的存储项
    */
-  getWithExpiry<T = any>(key: string, type: StorageType = 'local', defaultValue?: T): T | null {
-    const item = this.get<{ value: T; expiry: number }>(key, type);
+  getWithExpiry<T = any>(key: string, type: StorageType = this.defaultType, defaultValue?: T): T | null {
+    const fallback = (): T | null => (defaultValue !== undefined ? defaultValue : null);
+    const item = this.get<unknown>(key, type);
     
-    if (!item) {
-      return defaultValue || null;
+    if (
+      item === null ||
+      typeof item !== 'object' ||
+      Array.isArray(item) ||
+      typeof (item as { expiry?: unknown }).expiry !== 'number' ||
+      !('value' in item)
+    ) {
+      return fallback();
     }
 
+    const envelope = item as { value: T; expiry: number };
     // 检查是否过期
-    if (Date.now() > item.expiry) {
+    if (Date.now() > envelope.expiry) {
       this.remove(key, type);
-      return defaultValue || null;
+      return fallback();
     }
 
-    return item.value;
+    return envelope.value;
   }
 }
 

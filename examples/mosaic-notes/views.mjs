@@ -19,14 +19,14 @@ const head = (locale, title) =>
 export function browserPolicy() {
     return "default-src 'self'; script-src 'self'; style-src 'unsafe-inline'; connect-src 'self'; base-uri 'none'; frame-ancestors 'self'";
 }
-export function renderPublic({ locale, scope, rows, site, labels }) {
+const link = (href, label) => href ? `<a href="${escape(href)}">${escape(label)}</a>` : "";
+const localizedHref = (href, locale) => href ? href + "?locale=" + locale : null;
+export function renderPublic({ locale, navigation, rows, site, labels }) {
     const zh = locale === "zh-CN";
     const title = labels.heading || (zh ? "应用笔记" : "Application notes");
-    return `${head(locale, title)}<body><main><nav><a href="/">${escape(
-        site?.name || "Mosaic Base",
-    )}</a><a href="/${scope}?locale=en-US">English</a><a href="/${scope}?locale=zh-CN">中文</a><a href="/docs">${
-        zh ? "文档" : "Documentation"
-    }</a><a href="/${scope}/mine?locale=${locale}">${zh ? "我的笔记" : "My notes"}</a></nav><h1>${escape(title)}</h1>${
+    return `${head(locale, title)}<body><main><nav>${link(navigation.home, site?.name || "Mosaic Base")}
+    ${link(localizedHref(navigation.root, "en-US"), "English")}${link(localizedHref(navigation.root, "zh-CN"), "中文")}
+    ${link(navigation.docs, zh ? "文档" : "Documentation")}${link(localizedHref(navigation.mine, locale), zh ? "我的笔记" : "My notes")}</nav><h1>${escape(title)}</h1>${
         !site
             ? `<p role="alert">${
                   zh
@@ -51,16 +51,19 @@ export function renderPublic({ locale, scope, rows, site, labels }) {
             : `<p>${zh ? "尚无已发布笔记。" : "No published notes yet."}</p>`
     }</main></body></html>`;
 }
-export function renderPersonal({ locale, scope, realmKey, bootstrap, rows, detailId }) {
+export function renderPersonal({ locale, scope, realmKey, bootstrap, navigation, pagePrefix, rows, detailId }) {
     const zh = locale === "zh-CN";
-    const state = JSON.stringify({ locale, scope, realmKey, bootstrap, detailId }).replace(/</g, "\\u003c");
+    const state = JSON.stringify({ locale, scope, realmKey, bootstrap, detailId, navigation }).replace(/</g, "\\u003c");
     return `${head(locale, zh ? "我的笔记" : "My notes")}<body><main>
-<nav><a href="/${locale}">${zh ? "返回主站" : "Back to site"}</a><a href="/${scope}?locale=${locale}">${zh ? "公开笔记" : "Published notes"}</a><a href="/${scope}/mine?locale=${locale}">${zh ? "我的笔记" : "My notes"}</a><a href="?locale=${zh ? "en-US" : "zh-CN"}">${zh ? "English" : "中文"}</a></nav>
+<nav>${link(navigation.home, zh ? "返回主站" : "Back to site")}
+${link(localizedHref(navigation.root, locale), zh ? "公开笔记" : "Published notes")}
+${link(localizedHref(navigation.mine, locale), zh ? "我的笔记" : "My notes")}
+<a href="?locale=${zh ? "en-US" : "zh-CN"}">${zh ? "English" : "中文"}</a></nav>
 <h1>${zh ? "我的笔记" : "My notes"}</h1><p class="muted">${zh ? "私有笔记仅对你可见，由独立应用保存。" : "Private notes belong to you and are stored by this application."}</p>
 <p id="status" role="status">${zh ? "正在验证会话…" : "Verifying session…"}</p><p id="error" role="alert" hidden></p><button id="retry" hidden>${zh ? "重新连接" : "Reconnect"}</button>
 <section id="private"><form id="editor"><label for="title">${zh ? "标题" : "Title"}</label><input id="title" maxlength="160" required><label for="body">${zh ? "正文" : "Body"}</label><textarea id="body" maxlength="50000"></textarea><div class="actions"><button id="save" type="submit" disabled>${zh ? "保存笔记" : "Save note"}</button><button id="new" type="button" disabled>${zh ? "新建笔记" : "New note"}</button><button id="reload" type="button" disabled>${zh ? "重新读取" : "Reload"}</button><button id="signout" type="button" disabled>${zh ? "退出登录" : "Sign out"}</button></div></form>
 <div id="records">${rows.map(row => `<article data-note-id="${row.id}"><h2>${escape(row.title)}</h2><p>${escape(row.body)}</p></article>`).join("")}</div></section>
-<script id="notes-bootstrap" type="application/json">${state}</script><script defer src="/${scope}/assets/notes.js"></script></main></body></html>`;
+<script id="notes-bootstrap" type="application/json">${state}</script><script defer src="${escape(pagePrefix)}/assets/notes.js"></script></main></body></html>`;
 }
 export function renderAdminContent({ locale, rows = [], account, prefix = "" }) {
     const t = adminLabels(locale);

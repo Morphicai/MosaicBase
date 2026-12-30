@@ -98,6 +98,54 @@ describe("ServiceRegistryService 校验", () => {
         await expect(s.upsert("a", { ...ok, permCode: "partner-service:partner:read" }, "u", { expectedRevision: 0 })).resolves.toHaveProperty("configurationRevision");
     });
 
+    it("拒绝统一后的 8 项平台保留 scope", async () => {
+        const s = svc(mkRepo([]));
+        for (const scope of ["site-oidc", "metrics-lite", "login", "register", "captcha", "update", "m", "oss"]) {
+            await expect(s.upsert("svc-" + scope, { ...ok, scope }, "admin", { expectedRevision: 0 })).rejects.toThrow(BadRequestException);
+        }
+    });
+
+    it("主域渲染器保留资源仅允许 mapped-only zone,且禁止省略 pathPattern 升级为 primary", async () => {
+        const repo = mkRepo([]);
+        const s = svc(repo);
+        await expect(
+            s.upsert("primary-next", { ...ok, entryType: "zone", pathPattern: "/_next/static/*" }, "admin", { expectedRevision: 0 }),
+        ).rejects.toThrow(/mapped-only/);
+        await expect(
+            s.upsert("primary-icon", { ...ok, entryType: "zone", pathPattern: "/favicon.ico" }, "admin", { expectedRevision: 0 }),
+        ).rejects.toThrow(/mapped-only/);
+
+        const created = await s.upsert(
+            "mapped-next",
+            { ...ok, entryType: "zone", pathPattern: "/_next/static/*", portalVisibility: "mapped-only" },
+            "admin",
+            { expectedRevision: 0 },
+        );
+        await s.upsert(
+            "mapped-icon",
+            { ...ok, entryType: "zone", pathPattern: "/favicon.ico", portalVisibility: "mapped-only" },
+            "admin",
+            { expectedRevision: 0 },
+        );
+
+        const partial = await s.upsert(
+            "mapped-next",
+            { ...ok, name: "Updated Mapped Assets", entryType: "zone", pathPattern: "/_next/static/*" },
+            "admin",
+            { expectedServiceId: created.id, expectedRevision: created.configurationRevision },
+        );
+        expect(partial.configurationRevision).toBe(created.configurationRevision + 1);
+
+        await expect(
+            s.upsert(
+                "mapped-next",
+                { ...ok, portalVisibility: "primary" },
+                "admin",
+                { expectedServiceId: partial.id, expectedRevision: partial.configurationRevision },
+            ),
+        ).rejects.toThrow(/mapped-only/);
+    });
+
     it("permCodes 支持入口权限并集,并把首项同步为旧字段", async () => {
         const data: any[] = [];
         const repo = mkRepo(data);

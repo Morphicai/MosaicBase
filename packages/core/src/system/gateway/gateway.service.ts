@@ -1,6 +1,6 @@
 import { Injectable } from "@nestjs/common";
 import { createHmac, randomUUID } from "node:crypto";
-import { isPrivateApplicationDiscoveryPath, matchShellReservedRoute } from "@mosaic-base/common";
+import { isInternalAppPath, isPrivateApplicationDiscoveryPath, matchShellReservedRoute, type MosaicPageMount } from "@mosaic-base/common";
 import { PortalDomainService } from "../service-ops/portal-domain.service";
 import { ServiceRegistryService } from "../service-ops/service-registry.service";
 import { ServiceTokenService, deriveServiceSecret } from "../auth/service-token.service";
@@ -22,6 +22,7 @@ export interface GatewayRouteMatch {
     /** pattern 匹配行的对外根(如 /blog);Location 回写用它替代 scope 前缀 */
     externalPrefix?: string;
     portal?: { origin: string; prefix: string; originalPrefix: string; zoneKey?: string };
+    pageMount?: MosaicPageMount;
     mappedPage?: { zoneRoot: string; resolvePath: (url: string, method: string) => string | null };
     anonymous?: boolean;
     allowLocaleCookie?: boolean;
@@ -78,6 +79,9 @@ export class GatewayService {
         const queryIndex = pathname.indexOf("?");
         const pathOnly = queryIndex === -1 ? pathname : pathname.slice(0, queryIndex);
         const query = queryIndex === -1 ? "" : pathname.slice(queryIndex);
+        if (isInternalAppPath(pathOnly)) return {
+            kind: "unavailable", plane: "page", scope: "zone", requestId: randomUUID(), reason: "unknown-scope",
+        };
         // Legacy platform-owned v1 reads can still use the authenticated internal plane.
         // V2 discovery goes directly to its registered origin: it never needs this exception.
         const isInternalManifestRead = parsed?.plane === "internal" && parsed.localPath === "/.well-known/mosaic-manifest" &&
@@ -100,7 +104,14 @@ export class GatewayService {
                     reason: "disabled",
                 };
             }
-            if (zone) return this.pageRoute(zone, query, requestId, traceparent);
+            if (zone) {
+                const route = this.pageRoute(zone, query, requestId, traceparent);
+                const origin = this.portalDomains?.primaryOrigin();
+                if (origin && !zone.viaAsset) route.pageMount = {
+                    kind: "mount", origin, prefix: zone.mountRoot || "/", zoneKey: zone.key, contract: zone.contract,
+                };
+                return route;
+            }
         }
         if (!parsed || (parsed.plane === "page" && reservedEntrypoint)) return null;
 
@@ -177,6 +188,8 @@ export class GatewayService {
             route.publicCache = choice.capabilities.includes("cache") && readable &&
                 (!choice.hasIdentity || choice.mount.kind === "asset");
             if (choice.mount.kind === "page") {
+                route.pageMount = { kind: "mount", origin, prefix: choice.mount.path,
+                    zoneKey: choice.mount.zoneKey, contract: choice.mount.contract };
                 route.mappedPage = {
                     zoneRoot: choice.route.mountRoot,
                     resolvePath: (url, method) => {
@@ -196,6 +209,7 @@ export class GatewayService {
             }, "", requestId, traceparent);
             route.portal = { origin, prefix: "", originalPrefix: "" };
             route.anonymous = true;
+            route.pageMount = { kind: "site", origin };
             route.allowLocaleCookie = choice.capabilities.includes("locale");
             route.allowUpgrade = choice.capabilities.includes("upgrade");
             route.publicCache = choice.capabilities.includes("cache") && readable && !choice.hasIdentity;

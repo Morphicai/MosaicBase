@@ -7,7 +7,7 @@ inferred from old completion percentages in earlier documents.
 
 ## In-flight changes
 
-[Next-round requirements and acceptance](docs/public-build/COMMERCE_AND_MULTI_DOMAIN_REQUIREMENTS.md#下一轮交付与验收) covers Admin ESMApp, the Phase 2 shared Dev exercise, and Paddle fixed-monthly billing.
+[Completed acceptance and deferred follow-up](docs/public-build/COMMERCE_AND_MULTI_DOMAIN_REQUIREMENTS.md#下一轮交付与验收) records Admin ESMApp, the Phase 2 shared Dev exercise, and Paddle fixed-monthly billing.
 
 To resume deployment control plane work, start at its [task list](openspec/changes/deployment-control-plane/tasks.md).
 For the public release, see the [main requirements status table](docs/PUBLIC_BUILD_REQUIREMENTS.md#9-整体任务进度)
@@ -16,7 +16,7 @@ app on a developer host does not satisfy the public demo or release candidate cr
 
 | Change | Genuinely remaining scope |
 | --- | --- |
-| [Portal domain mapping Phase 2 shared Dev acceptance](openspec/changes/archive/2026-12-29-extend-portal-domain-mappings/tasks.md) | Deployed. Migration, current public routes, cross-domain navigation and anonymous boundaries passed. In a temporary HTTPS mapping, publish and withdraw a test application to verify exact mounts, mapped-only visibility, shared asset overrides, explicit public API methods and approved OAuth consent delegation end to end. |
+| [Application entries and navigation](docs/public-build/MOSAIC_APPLICATION_ENTRIES.md) · [Implementation tasks](openspec/changes/unify-mosaic-application-entries/tasks.md) | Entry approval, mount-relative paths and `mosaic://` have a locally verified candidate. Shared Dev navigation cutover and rollback, official MF IDs, and Blog and Commerce V2 delivery remain open. |
 | [Application lifecycle usage acceptance](openspec/changes/archive/2026-12-09-add-application-lifecycle-mcp/ROADMAP.md) | The 14-tool MCP code is complete and archived (21/21). Build the same candidate, then verify Morphix dev, a non-homepage promotional page through MCP + GitHub Provider, lifecycle controls and public blog usage. Full Public Build remains deferred |
 | [Deployment control plane](openspec/changes/deployment-control-plane/tasks.md) | Native GitLab onboarding, private-network fallback guidance and minimum sidecar host sizing remain. GitHub Provider 8.1 is complete: a real organization private repository, read-only Deploy Key, Coolify deployment, matching SHA and healthy service were verified, and the test application/project were deleted and read back as absent. See the [GitHub acceptance](openspec/changes/deployment-control-plane/verification.md#2026-12-09-github-私有仓真实部署). Push auto-deploy and Dokploy are phase two |
 | [Register deployment app from repository](openspec/changes/register-deployment-app-from-repository/tasks.md) | **9/10.** GitLab.com registration API passed; live Gitea + GitLab.com repository registration and Coolify deployment acceptance (4.1) remain blocked on external Gitea/Coolify credentials |

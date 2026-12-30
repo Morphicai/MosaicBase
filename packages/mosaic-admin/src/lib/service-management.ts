@@ -5,6 +5,7 @@ import type { MetadataReference, MetadataTextValue } from "@mosaic-base/site-con
 export type ServiceEntry = {
     id?: number;
     configurationRevision?: number;
+    commerceBindingStarted?: true;
     builtin?: boolean;
     declarationManaged?: boolean;
     declarationOwnerId?: number | null;

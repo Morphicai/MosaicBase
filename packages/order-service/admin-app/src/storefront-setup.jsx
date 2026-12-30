@@ -11,7 +11,10 @@ const messages = {
   routeConflict: ["公开路径已占用或停用，请在服务管理中检查入口。", "The path is occupied or disabled. Check the entry in Service management."],
   orderServiceUnavailable: ["订单服务入口未就绪，请检查服务管理。", "The order service is unavailable. Check Service management."],
   serviceBindingUnavailable: ["应用绑定的业务服务不可用，请检查服务管理。", "A business service bound to the App is unavailable. Check Service management."],
-  bindingFailed: ["入口已登记，应用绑定未确认。请检查应用配置后重试。", "The entry is registered. App binding is unconfirmed. Check the App settings and retry."],
+  bindingFailed: ["入口已预留但尚未启用，应用绑定未确认。可重试或撤销预留。", "The entry is reserved but not enabled yet. App binding is unconfirmed; retry or release the reservation."],
+  activationFailed: ["应用已绑定，但入口启用失败。入口仍处于停用状态，请重试。", "The App is bound, but enabling the entry failed. It remains disabled; retry."],
+  activationConflict: ["入口归属或目标已变更，未执行启用或删除。请在服务管理中核查。", "The entry ownership or target changed. Activation and deletion were skipped; inspect it in Service management."],
+  releaseConflict: ["预留入口状态已变化或仍被应用绑定，无法撤销。", "The reservation changed or is still bound to an App and cannot be released."],
   forbidden: ["当前账号无权批准该入口。", "Your account cannot approve this entry."],
   unavailable: ["暂时无法配置入口，请稍后重试。", "Setup is temporarily unavailable. Retry later."],
 };
@@ -29,6 +32,14 @@ export function StorefrontSetup({ item, checkout, tradingOnly, options, request,
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [url, setUrl] = useState("");
+  const [reportedPending, setPending] = useState(null);
+  const [releasedKey, setReleasedKey] = useState(null);
+  const role = checkout ? "checkout" : "shop";
+  const ownerPrefix = (checkout ? "commerce-pay-" : "commerce-shop-") + appKey.slice(0, 23) + "-";
+  const matchingPending = (options.pendingReservations ?? []).filter(entry => entry.role === role &&
+    entry.key !== releasedKey && (entry.boundAppKey ? entry.boundAppKey === appKey : entry.key.startsWith(ownerPrefix)));
+  const pending = !tradingOnly && (reportedPending?.key.startsWith(ownerPrefix)
+    ? reportedPending : (matchingPending.length === 1 ? matchingPending[0] : null));
   const choices = options.applications.filter(value => !item || value.realms.some(candidate => candidate.realmKey === item.realmKey));
   const realms = choices.find(value => value.applicationKey === app)?.realms ?? [];
 
@@ -42,7 +53,28 @@ export function StorefrontSetup({ item, checkout, tradingOnly, options, request,
         ...(tradingOnly ? { tradingOnly: true }
           : checkout ? { checkoutPath: path, checkoutReturnPath: returnPath.trim() || null } : { shopPath: path }),
       });
+      setPending(null);
       setUrl(result.url);
+      onSaved();
+    } catch (reason) {
+      if (reason.details?.pendingReservation) setPending(reason.details.pendingReservation);
+      setError(t(...(messages[reason.message] ?? messages.unavailable)));
+    } finally { setBusy(false); }
+  }
+
+  async function releaseReservation() {
+    if (!pending || pending.boundAppKey || pending.bindingStarted) return;
+    setBusy(true);
+    setError("");
+    try {
+      await request("storefront-setup", token, "DELETE", {
+        appKey,
+        key: pending.key,
+        expectedRevision: pending.configurationRevision,
+        expectedServiceId: pending.id,
+      });
+      setReleasedKey(pending.key);
+      setPending(null);
       onSaved();
     } catch (reason) {
       setError(t(...(messages[reason.message] ?? messages.unavailable)));
@@ -97,7 +129,22 @@ export function StorefrontSetup({ item, checkout, tradingOnly, options, request,
         {!item && <p className="text-sm text-muted-foreground">
           {t("新应用默认暂停交易，可售币种为 USD。", "New sales start paused, with USD configured as the sales currency.")}
         </p>}
+        {!tradingOnly && pending && <p className="break-all text-sm text-muted-foreground">
+          {pending.boundAppKey
+            ? t(`检测到待启用入口 ${pending.path}（已绑定 ${pending.boundAppKey}），重新批准即可完成启用。`,
+                `Pending entry ${pending.path} is bound to ${pending.boundAppKey}; approve again to enable it.`)
+            : pending.bindingStarted
+              ? t(`预留入口 ${pending.path} 已开始绑定，可重试开通。`, `Binding started for ${pending.path}. Retry setup.`)
+              : t(`检测到未绑定的预留入口 ${pending.path}（尚未启用），可重试或撤销预留。`,
+                  `Unbound reservation ${pending.path} is disabled; retry or release it.`)}
+          {path !== pending.path && !configuredPath && <Button type="button" variant="link" disabled={busy}
+            onClick={() => setPath(pending.path)}>{t("使用预留路径", "Use reserved path")}</Button>}
+        </p>}
         <DialogFooter>
+          {!tradingOnly && pending && !pending.boundAppKey && !pending.bindingStarted &&
+            <Button type="button" variant="outline" disabled={busy} onClick={releaseReservation}>
+              {t("撤销预留", "Release reservation")}
+            </Button>}
           <Button type="button" variant="outline" disabled={busy} onClick={close}>{t("取消", "Cancel")}</Button>
           <Button disabled={busy || !app || !realms.some(value => value.realmKey === realm)}>{t("批准并开通", "Approve and enable")}</Button>
         </DialogFooter>

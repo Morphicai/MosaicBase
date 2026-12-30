@@ -415,3 +415,28 @@ describe("Property 2: Desired_Install_State 判等只看 required，不看 versi
         expect(installFingerprint({ install: { required: true } })).toMatch(/^[0-9a-f]{64}$/);
     });
 });
+
+describe("permCodes 与入口权限归属校验", () => {
+    it("接受合法 permCodes 并拒绝空数组/非法权限码/跨命名空间权限码", () => {
+        const parsed = parseManifest({
+            manifestVersion: 1,
+            name: "Commerce",
+            permCode: "order-service:order:read",
+            permCodes: ["order-service:order:read", "order-service:product:read"],
+        });
+        expect(parsed.ok).toBe(true);
+        expect((parsed as Extract<typeof parsed, { ok: true }>).manifest.declared.permCodes).toEqual([
+            "order-service:order:read",
+            "order-service:product:read",
+        ]);
+        expect(parseManifest({ manifestVersion: 1, permCodes: [] }).ok).toBe(false);
+        expect(parseManifest({ manifestVersion: 1, permCodes: ["order-service:order:*"] }).ok).toBe(false);
+        expect(validateOwnership("order-service", undefined, {
+            permCode: "order-service:order:read",
+            permCodes: ["other-service:order:read"],
+        }).ok).toBe(false);
+        expect(validateOwnership("order-service", undefined, {
+            permCode: "other-service:order:read",
+        }).ok).toBe(false);
+    });
+});

@@ -181,7 +181,7 @@ export class CommerceAccess {
         if (current && (current.realmKey !== input.realmKey || (current.applicationKey && current.applicationKey !== input.applicationKey))) {
             throw new ConflictException("App identity binding is fixed");
         }
-        const { authorized, checkoutReturnBinding } = await this.checkAuthorization("internal-commerce-app-binding", configuration);
+        const { authorized, checkoutReturnBinding } = await this.checkAuthorization("internal-commerce-app-binding", { ...configuration, appKey });
         if (!authorized || (configuration.checkoutReturnPath && !/^[a-f0-9]{64}$/.test(checkoutReturnBinding ?? ""))) {
             throw new BadRequestException("App, Realm, shop route, or service binding is not approved");
         }

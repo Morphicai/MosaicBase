@@ -67,6 +67,8 @@ production network or existing sessions.
 
 ## Official releases
 
+These commands use the deployed producer names. The [planned MF migration](public-build/MOSAIC_APPLICATION_ENTRIES.md#官方-sdk-迁移表) (Chinese) includes the Shell bootstrap ID and requires matching consumers and registry projections. Renaming an individual release will not migrate a host.
+
 Start from an empty installation on this registry baseline. Setup creates the site account and data; Core installs the official artifacts at startup. Keep Core's SQLite and artifact storage persistent. A repeat install preserves the selected versions, including a rollback. There is no old MF table import or per-app configuration.
 
 In the Core container, use its trusted local command (run with the same database and artifact environment as Core):
@@ -78,7 +80,15 @@ node dist/src/tools/mf-registry.js import /app/mf/official
 node dist/src/tools/mf-registry.js select platform.content <version> <expected-revision>
 ```
 
-Place the official build output under `shell/{browser,node}`, `auth/{browser,node}` and `content/{browser,node}` when importing a separate official build. Only use artifacts from the trusted platform build. Select a previous version using the same command to roll back; old published immutable assets remain available for pinned consumers. A stale expected revision always returns a conflict. Regular Admin controls cannot edit an official release.
+Place the official build output under `shell/{browser,node}`, `auth/{browser,node}`, `content/{browser,node}` and, if included, `commerce/browser` when importing a separate official build. Only use artifacts from the trusted platform build. Select a previous version using the same command to roll back; old published immutable assets remain available for pinned consumers. A stale expected revision always returns a conflict. Regular Admin controls cannot edit an official release.
+
+### Navigation major 2
+
+Build the candidate with `MOSAIC_NAVIGATION_CONTRACT_MAJOR=2`. Core imports the Browser and Node contract markers together. On an existing installation, use `list`, `import` and `select platform.shell <version> <expected-revision>` to activate the verified candidate. Restart the SSR consumers so their new documents carry the selected revision.
+
+Shop and Checkout embed the Browser projection when the server renders the document. Older hosts that still read `/api/public/mf/registry` receive the legacy navigation contract. Document-rendering hosts use `/api/public/mf/registry?format=2` to read the selected contract. A failed document bootstrap offers a manual refresh before opening a buyer session.
+
+Record the previous Shell release, registry revision, and current `builtin.site.navigation/_singleton` revision and contents before the cutover. For an independent navigation rollback, select the previous Shell and restart the SSR consumers with transitional Core still running. Before rolling back to a Core image that predates stable menu entries, restore the compatible menu backup using the current revision to detect intervening edits. Retain the previous hashed storefront assets through the rollout window so a document can still load entry JavaScript after an image replacement.
 
 ## Discover and enable a business extension
 

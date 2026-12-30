@@ -6,7 +6,7 @@ import { InjectRepository } from "@nestjs/typeorm";
 import { createHash } from "node:crypto";
 import { EntityManager, IsNull, Not, Repository } from "typeorm";
 import { ApplicationDeclaration, applicationFingerprints, MANIFEST_PATH, parseApplicationDeclaration } from "@mosaic-base/app-runtime/protocol";
-import { parseRoutePattern } from "@mosaic-base/common";
+import { INTERNAL_APP_ROOT, isReservedRootedPattern, parseRoutePattern, routeStaticRoot } from "@mosaic-base/common";
 import { deploymentWriteLock, lockDeployableApp } from "../../deploy/apps/deployable-app-lock";
 import { DeployIntegrationEntity } from "../../deploy/entities/deploy-integration.entity";
 import { DeploymentEntity } from "../../deploy/entities/deployment.entity";
@@ -34,6 +34,12 @@ type Approval = ServiceConfigurationBaseline & {
     expectedFingerprint: string;
     grants: string[];
     esmAppEntries?: string[];
+    pageEntries?: Array<{
+        id: string;
+        name: string;
+        portalVisibility: "primary" | "mapped-only";
+        pathMode: "declared" | "internal";
+    }>;
     trustEsmAppCode?: true;
 };
 type Removal = ServiceConfigurationBaseline & { expectedSourceRevision: number };
@@ -183,6 +189,12 @@ export class ApplicationDiscoveryService {
         const activeEsmAppEntries = declaredAdmin.filter(entry => entry.type === "admin" &&
             projected.some(row => row.key === declarationEntryKey(service.id, `scope:${entry.scope ?? key}`) && row.adminEsmApp?.codeTrust === "first-party"))
             .map(entry => entry.id);
+        const pageEntries = source.activeDeclaration?.entries.some(entry => entry.type === "page" || entry.type === "asset")
+            ? (await this.sources.manager.getRepository(ServiceRegistryEntity).find({
+                where: { declarationOwnerId: service.id, entryType: "zone" },
+                select: ["key", "id", "pageEntryName", "pathPattern", "portalVisibility", "portalAsset"],
+            }))
+            : [];
         const esmAppReleaseChanged = declaredAdmin.length > 0 && source.activeDeploymentAttempt !== source.deploymentAttempt;
         const state = !service.enabled ? "stopped"
             : source.error === UNVERIFIED || (evidence?.requiresVerification && !evidence.verified) ? "unverified"
@@ -195,6 +207,11 @@ export class ApplicationDiscoveryService {
             sourceRevision: source.revision, deploymentAttempt: source.deploymentAttempt, checkedAt: source.checkedAt,
             state, error: source.error, candidate, activeFingerprint: source.activeFingerprint,
             activeDeclaration: source.activeDeclaration,
+            activePageEntries: source.activeDeclaration?.entries.flatMap(entry => {
+                if (entry.type !== "page" && entry.type !== "asset") return [];
+                const row = pageEntries.find(item => item.key === declarationEntryKey(service.id, `${entry.type}:${entry.id}`));
+                return row ? [{ ...row, entryId: entry.id, declaredPath: entry.pathPattern }] : [];
+            }) ?? [],
             activeGrants: service.grants ?? [],
             canApproveEsmApp, activeEsmAppEntries: esmAppReleaseChanged ? [] : activeEsmAppEntries,
             hasEsmAppApproval: activeEsmAppEntries.length > 0,
@@ -315,6 +332,18 @@ export class ApplicationDiscoveryService {
             const app = candidate.declaration;
             if (modes?.some(id => !app.entries.some(entry => entry.id === id && entry.type === "admin" && entry.esmApp)))
                 throw new BadRequestException("APPLICATION_ESMAPP_ENTRIES_INVALID");
+            const pages = approval.pageEntries;
+            if (pages !== undefined && (!Array.isArray(pages) || pages.length > 32 ||
+                pages.some(page => !page || Object.keys(page).some(key => !["id", "name", "portalVisibility", "pathMode"].includes(key)) ||
+                    !app.entries.some(entry => entry.id === page.id && entry.type === "page") ||
+                    typeof page.name !== "string" || !/^[a-z][a-z0-9-]{0,49}$/.test(page.name) ||
+                    !["primary", "mapped-only"].includes(page.portalVisibility) ||
+                    !["declared", "internal"].includes(page.pathMode) ||
+                    page.pathMode === "internal" && page.portalVisibility !== "mapped-only") ||
+                new Set(pages.map(page => page.id)).size !== pages.length ||
+                new Set(pages.map(page => page.name)).size !== pages.length)) {
+                throw new BadRequestException("APPLICATION_PAGE_APPROVAL_INVALID");
+            }
             const { mfReleases, ...activeDeclaration } = app;
             await reserveMfNamespace(manager, service.id, app.appKey);
             const requested = new Set(app.requests?.map(request => request.code));
@@ -322,6 +351,7 @@ export class ApplicationDiscoveryService {
                 throw new BadRequestException("APPLICATION_GRANT_NOT_REQUESTED");
             const grants = [...new Set(approval.grants)].sort();
             const projected = new Map<string, ServiceEntry>();
+            const pageApprovals = new Map<string, { name: string; internalRoot?: string } | { asset: true; internalRoot: string }>();
             const base = { name: app.name, baseUrl: source.origin, enabled: true, trustLevel: service.trustLevel, grants: [] };
             const previouslyOwned = await services.find({ where: { declarationOwnerId: service.id } });
             const owned = new Map(previouslyOwned.map(entry => [entry.key, entry]));
@@ -329,13 +359,38 @@ export class ApplicationDiscoveryService {
             for (const entry of app.entries) {
                 if (entry.type === "page") {
                     const page = entryKey(`page:${entry.id}`);
-                    const prefix: string[] = [];
-                    for (const segment of parseRoutePattern(entry.pathPattern)?.segments ?? []) {
-                        if (segment.kind !== "static") break;
-                        prefix.push(segment.value!);
-                    }
-                    projected.set(page, { ...base, entryType: "zone", pathPattern: entry.pathPattern,
-                        gatewayTargets: { page: { serviceKey: key, basePath: entry.basePath ?? (prefix.length ? "/" + prefix.join("/") : "") } } });
+                    const pattern = parseRoutePattern(entry.pathPattern);
+                    if (!pattern || isReservedRootedPattern(entry.pathPattern))
+                        throw new BadRequestException("APPLICATION_PAGE_PATTERN_INVALID");
+                    const previous = owned.get(page);
+                    const selection = pages?.find(item => item.id === entry.id);
+                    const pageName = selection?.name ?? previous?.pageEntryName;
+                    if (entry.entryName && !pageName) throw new BadRequestException("APPLICATION_PAGE_APPROVAL_REQUIRED");
+                    if (selection && previous?.pageEntryName && selection.name !== previous.pageEntryName)
+                        throw new ConflictException("APPLICATION_PAGE_NAME_IMMUTABLE");
+                    const prefix = routeStaticRoot(pattern);
+                    const internal = selection
+                        ? selection.pathMode === "internal"
+                        : previous?.pathPattern?.startsWith(INTERNAL_APP_ROOT + "/");
+                    const root = internal ? `${INTERNAL_APP_ROOT}/${app.appKey}/${page}` : undefined;
+                    const suffix = prefix === "/" && entry.pathPattern !== "/" ? entry.pathPattern : entry.pathPattern.slice(prefix.length);
+                    const pathPattern = root ? root + suffix : entry.pathPattern;
+                    if (pageName) pageApprovals.set(page, { name: pageName, internalRoot: root });
+                    projected.set(page, { ...base, entryType: "zone", pathPattern,
+                        portalVisibility: selection?.portalVisibility ?? previous?.portalVisibility ?? "primary",
+                        gatewayTargets: { page: { serviceKey: key, basePath: entry.basePath ?? (prefix === "/" ? "" : prefix) } } });
+                    continue;
+                }
+                if (entry.type === "asset") {
+                    const asset = entryKey(`asset:${entry.id}`);
+                    const pattern = parseRoutePattern(entry.pathPattern);
+                    if (!pattern || isReservedRootedPattern(entry.pathPattern))
+                        throw new BadRequestException("APPLICATION_ASSET_PATTERN_INVALID");
+                    const internalRoot = `${INTERNAL_APP_ROOT}/${app.appKey}/${asset}`;
+                    const pathPattern = internalRoot + entry.pathPattern.slice(routeStaticRoot(pattern).length);
+                    projected.set(asset, { ...base, entryType: "zone", pathPattern, portalVisibility: "mapped-only",
+                        gatewayTargets: { page: { serviceKey: key, basePath: entry.basePath } } });
+                    pageApprovals.set(asset, { asset: true, internalRoot });
                     continue;
                 }
                 const scope = entry.scope ?? key;
@@ -370,7 +425,7 @@ export class ApplicationDiscoveryService {
                 const previous = owned.get(rowKey);
                 const result = await this.registry.upsert(rowKey, entry, actor, previous
                     ? { expectedRevision: previous.configurationRevision, expectedServiceId: previous.id }
-                    : { expectedRevision: 0 }, manager);
+                    : { expectedRevision: 0 }, manager, pageApprovals.get(rowKey));
                 await services.update({ id: result.id }, { declarationOwnerId: service.id });
             }
             for (const row of previouslyOwned) {

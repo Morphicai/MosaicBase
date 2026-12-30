@@ -330,6 +330,54 @@ describe("application declaration discovery over HTTP", () => {
         expect(await registry.matchZonePage("/notes/1")).toBe("disabled");
     });
 
+    it("approves an API-only application without any site entry", async () => {
+        manifest = { ...declaration, entries: [{ id: "read", type: "publicApi", scope: "notes", basePath: "/data" }] };
+        const pending = await read.register(origin, "admin");
+        const active = await read.approve(pending.key, {
+            expectedRevision: pending.serviceRevision, expectedServiceId: pending.serviceId,
+            expectedSourceRevision: pending.sourceRevision, expectedDeploymentAttempt: pending.deploymentAttempt,
+            expectedFingerprint: pending.candidate!.integrationFingerprint, grants: [],
+        }, "admin");
+        expect(active.activePageEntries).toEqual([]);
+        expect(await registry.resolveGatewayTarget("notes", "publicApi")).toMatchObject({ serviceKey: "notes", basePath: "/data" });
+    });
+
+    it("binds an operator-approved page name and hidden path to a specific installation", async () => {
+        manifest = { ...declaration, entries: [
+            { id: "page", type: "page", pathPattern: "/notes/*", entryName: "notes" },
+            { id: "second", type: "page", pathPattern: "/second/*" },
+            { id: "asset", type: "asset", pathPattern: "/_next/*", basePath: "/_next" },
+        ] };
+        const approve = (status: Awaited<ReturnType<ApplicationDiscoveryService["status"]>>, pageEntries?: Parameters<ApplicationDiscoveryService["approve"]>[1]["pageEntries"]) =>
+            read.approve(status.key, {
+                expectedRevision: status.serviceRevision, expectedServiceId: status.serviceId, expectedSourceRevision: status.sourceRevision,
+                expectedDeploymentAttempt: status.deploymentAttempt, expectedFingerprint: status.candidate!.integrationFingerprint,
+                grants: [], pageEntries,
+            }, "admin");
+        const site = await read.register(origin, "admin");
+        const selected = [{ id: "page", name: "notes", portalVisibility: "mapped-only", pathMode: "internal" }] as const;
+        await expect(approve(site)).rejects.toThrow("APPLICATION_PAGE_APPROVAL_REQUIRED");
+        await expect(approve(site, [...selected, { ...selected[0], id: "second" }]))
+            .rejects.toThrow("APPLICATION_PAGE_APPROVAL_INVALID");
+        const activated = await approve(site, [...selected]);
+        const entry = activated.activePageEntries.find(row => row.entryId === "page")!;
+        expect(entry).toMatchObject({ pageEntryName: "notes", portalVisibility: "mapped-only" });
+        expect(entry.pathPattern).toBe(`/_apps/notes/${entry.key}/*`);
+        const asset = activated.activePageEntries.find(row => row.entryId === "asset")!;
+        expect(asset).toMatchObject({ declaredPath: "/_next/*", portalAsset: true, portalVisibility: "mapped-only" });
+        expect(asset.pathPattern).toBe(`/_apps/notes/${asset.key}/*`);
+        expect(await registry.matchZonePage(entry.pathPattern!.replace("*", "42"))).toBeNull();
+        await expect(approve(activated, [{ ...selected[0], name: "another" }])).rejects.toThrow("APPLICATION_PAGE_NAME_IMMUTABLE");
+        expect((await approve(activated)).activePageEntries).toContainEqual(entry);
+
+        const active = await read.status(site.key);
+        const stopped = await read.setEnabled(site.key, { expectedServiceId: active.serviceId, expectedRevision: active.serviceRevision }, false);
+        await read.remove(site.key, { expectedServiceId: stopped.serviceId, expectedRevision: stopped.serviceRevision,
+            expectedSourceRevision: stopped.sourceRevision }, "admin");
+        const replacement = await approve(await read.register(origin, "admin"), [...selected]);
+        expect(replacement.activePageEntries.find(row => row.entryId === "page")?.key).not.toBe(entry.key);
+    });
+
     it("rolls back every entry if one conflicts with an existing manual registration", async () => {
         await registry.upsert("manual", { name: "Manual", baseUrl: "http://manual.test", scope: "taken" }, "admin", { expectedRevision: 0 });
         manifest = { ...declaration, entries: [...declaration.entries, { id: "conflict", type: "publicApi", scope: "taken", basePath: "/" }] };
@@ -341,6 +389,19 @@ describe("application declaration discovery over HTTP", () => {
         }, "admin")).rejects.toThrow("taken");
         expect(await registry.listZoneRoutes()).toEqual([]);
         expect(await registry.resolveGatewayTarget("taken", "publicApi")).toMatchObject({ serviceKey: "manual" });
+        expect((await read.status("notes")).state).toBe("pending");
+    });
+
+    it("rejects newly unified reserved scopes during declaration approval and rolls back cleanly", async () => {
+        manifest = { ...declaration, entries: [...declaration.entries, { id: "bad-scope", type: "publicApi", scope: "site-oidc", basePath: "/" }] };
+        const pending = await read.register(origin, "admin");
+        await expect(read.approve("notes", {
+            expectedRevision: pending.serviceRevision, expectedServiceId: pending.serviceId,
+            expectedSourceRevision: pending.sourceRevision, expectedDeploymentAttempt: null,
+            expectedFingerprint: pending.candidate!.integrationFingerprint, grants: [],
+        }, "admin")).rejects.toThrow(/site-oidc/);
+        expect(await registry.listZoneRoutes()).toEqual([]);
+        expect(await registry.resolveGatewayTarget("site-oidc", "publicApi")).toBeNull();
         expect((await read.status("notes")).state).toBe("pending");
     });
 

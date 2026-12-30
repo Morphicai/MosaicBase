@@ -142,39 +142,36 @@ Public SSR uses an absolute API URL and never puts user cookies or `Authorizatio
 | Client SDK | `content.articles` | Browser + Node | Published article lists and details |
 | Client SDK | `content.dynamic` | Browser + Node | Published keyed text, images and links |
 | Client SDK | `content.entries` | Browser + Node | Public model entries and metadata groups |
+| Commerce Web SDK | `commerce.buyer` | Browser | [Buyer checkout, orders and subscriptions](../packages/commerce-web-sdk/README.md) |
 
 Shared capabilities are selected together with their producer's package and all declared targets. Admin shows the version and installation state separately from whether a consumer actually loaded it. The [Notes example](../examples/mosaic-notes/README.md#select-the-shell-and-mf-capabilities) publishes `app.mosaic-notes.personal` as a business extension enabled from the global registry. Its capability never substitutes for a platform capability, and access to its Node files does not grant access to note data.
 
 ### Unified page navigation
 
-Register one stable logical path per Page Zone, such as `/shop/*`. Two installations of the same service can register distinct paths. A developer links to `/shop/orders` even when no page exists at that address on the primary domain. The administrator owns its public location.
+The navigation major, service entry approval and public domain mapping are separate settings. Major 1 treats bare paths as global logical paths and uses `{ local: true }` for the current mount. In a deployment that has selected navigation major 2, use the following contract. The MF capability remains `platform.navigation` until the separate official registry migration.
 
-1. In **Service management**, approve the page entry. Choose **Mapped domains only** to exclude it from primary dispatch and automatic primary navigation.
-2. Under **Domain mappings**, mount the complete entry at `https://shop.example.com/` or `https://store.example.com/mall`. Choose **Preferred link** on one enabled mount. Enable `site` for browser navigation requests and `assets` for the Shell registry.
-3. In **Site navigation**, explicitly bind the menu item to the approved entry and enter its logical path. Literal links retain browser semantics. A preferred mount does not redirect old URLs or grant identity or API access.
-4. Test a concrete detail link. If another application owns the detail path, global links may use the same application's valid primary path. Mapped-only entries and local links have no such fallback. Moving a preference between domains requires withdrawing it on the old domain before publishing the new one. During that gap a mapped-only target is unavailable.
-
-Use the same MF capability from Browser and Node. Configure `host.apiBaseUrl` and supply `host.capabilityOptions['platform.navigation']` for local links. For a primary Shop use `{ primaryRoot: '/shop' }`. For a mapped Shop pass the Gateway's trusted origin, public mount and logical prefix, for example `{ origin: 'https://store.example.com', prefix: '/mall', original: '/shop' }`. Create a separate host for each request or document. Never infer the logical prefix from an arbitrary browser URL.
+1. In **Service management**, approve a stable name for the page entry. Use **Mapped domains only** when the application should be available exclusively on its published domains.
+2. In **Domain mappings**, mount the complete entry at a domain root or a prefix such as `https://store.example.com/mall`. Choose **Preferred link** on one enabled mount. Enable `site` for browser navigation requests and `assets` for the Shell projection.
+3. In **Site navigation**, enter a target such as `mosaic://shop/orders`. The editor stores the approved entry binding and the application-relative suffix. Literal links keep their normal browser behavior.
 
 ```ts
 const navigation = await shell.getSdk('platform.navigation')
-const [home, orders] = await navigation.hrefs(['/', '/shop/orders'])
-const here = await navigation.href('/orders', { local: true })
-// From a browser event handler
-await navigation.go('/blog/42')
+const [home, preferred, here] = await navigation.hrefs(['mosaic://', 'mosaic://shop/orders', '/orders'])
+// In a browser event handler
+await navigation.go('/orders')
 ```
 
-The first two links target the primary home and the preferred Shop. The local link stays on the current mount. A missing target returns `null`. Transport and invalid-response errors reject. Browser `go` returns a boolean and Node returns `false`. Render resolved URLs as real anchors. Public links can carry validated `page`, `lang` and a simple fragment. Keep credentials, checkout state, login and payment callbacks out of public links.
-
-For Next.js server components import `MosaicLink` or `getNavigation` from `@mosaic-base/site-kit/server`. For client components under `SiteRuntime` import `MosaicLink` from `@mosaic-base/site-kit/ui`. The host supplies the navigation context once. Use `primaryRoot` on server-side local links on the primary host.
+At `https://store.example.com/mall/products/42`, `/orders` resolves to `https://store.example.com/mall/orders`. The named target follows the preferred mount. `mosaic://` returns to the primary site, as does `mosaic:///`. Links fail closed when the page is missing or another application owns the destination. Transport errors reject, uncaught by the SDK. Browser `go` returns whether it navigated and Node returns `false`. The public path accepts validated `page`, `lang` and simple fragments.
 
 ```tsx
-<MosaicLink to="/">Home</MosaicLink>
-<MosaicLink to="/shop/orders">Orders</MosaicLink>
-<MosaicLink local to="/orders">This store's orders</MosaicLink>
+<MosaicLink to="mosaic://">Home</MosaicLink>
+<MosaicLink to="mosaic://shop/orders">Preferred shop's orders</MosaicLink>
+<MosaicLink to="/orders">This shop's orders</MosaicLink>
 ```
 
-On existing installations, import the trusted Shell release and explicitly select it with the [registry operator command](MF_REGISTRY.md). Verify that both projections include `platform.navigation` and `platform.http`, then restart SSR consumers to refresh their snapshots and release the new UI. Roll back consumers before reselecting the previous Shell. Existing pages must reload to receive a new Shell snapshot.
+Next.js Server Components import `MosaicLink` from `@mosaic-base/site-kit/server`. Client components under `SiteRuntime` import it from `@mosaic-base/site-kit/ui`. Other hosts can use `createPublicNavigationV2` from `@mosaic-base/shell/navigation`. The host passes the Gateway's page context once per request or document. For Shell major 2, use `host.capabilityOptions['platform.navigation'] = { version: 2, mount }` and check the module's major in the document's pinned projection. Keep login callbacks, payment returns and native links on their own contracts.
+
+See the [entry and navigation design](public-build/MOSAIC_APPLICATION_ENTRIES.md) for worked examples and the [registry operator guide](MF_REGISTRY.md#official-releases) for activation and rollback.
 
 ### Site-defined content
 

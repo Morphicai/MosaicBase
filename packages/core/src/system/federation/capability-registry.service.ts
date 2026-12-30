@@ -53,10 +53,19 @@ export class CapabilityRegistry implements OnApplicationBootstrap {
             if (!artifacts.browser) continue;
             const build = JSON.parse(artifacts.browser.files.get("mf-manifest.json").toString("utf8")).metaData.buildInfo.buildVersion;
             if (typeof build !== "string" || !/^\d+\.\d+\.\d+$/.test(build)) throw new Error("Invalid Mosaic official MF build version");
+            let navigationMajor = 1;
+            if (key === "platform.shell") {
+                const contract = (target: Target) => artifacts[target]?.files.get("mosaic-navigation-contract.json")?.toString("utf8");
+                const browser = contract("browser");
+                const node = contract("node");
+                if (browser !== node || browser !== undefined && browser !== '{"major":2}')
+                    throw new Error("Invalid Mosaic navigation contract marker");
+                if (browser !== undefined) navigationMajor = 2;
+            }
             const declaration = {
                 version: `${build}+${sha256(canonical(targets))}`, targets,
                 capabilities: Object.entries(producer.exports).map(([id, [path, ...supported]]) => ({
-                    id, major: 1, description: `Official Mosaic capability: ${id}`,
+                    id, major: id === "platform.navigation" ? navigationMajor : 1, description: `Official Mosaic capability: ${id}`,
                     usage: id === "platform.shell" ? "startShell({ bootstrap, loader, host })" : `await shell.getSdk('${id}')`,
                     exposes: Object.fromEntries(supported.map(target => [target, path])),
                 })),
@@ -182,6 +191,16 @@ export class CapabilityRegistry implements OnApplicationBootstrap {
 
     published(target: Target, digest: string) {
         return this.db.getRepository(MfPublishedAsset).findOne({ target, digest });
+    }
+
+    async browserProjection(versioned: boolean) {
+        const { browser } = await this.projections(true);
+        // The navigation build supports both majors. Unversioned documents do not
+        // supply a v2 mount and must keep the legacy factory contract.
+        const navigation = browser.capabilities["platform.navigation"] as { contractMajor: number } | undefined;
+        if (!versioned && navigation?.contractMajor === 2)
+            browser.capabilities["platform.navigation"] = { ...navigation, contractMajor: 1 };
+        return browser;
     }
 
     async projections(browserOnly: boolean, seePrivate: (producer: string, capabilityId: string) => boolean = () => false) {

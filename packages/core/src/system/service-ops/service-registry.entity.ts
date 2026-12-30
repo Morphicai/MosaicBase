@@ -82,6 +82,18 @@ export class ServiceRegistryEntity {
     @Column({ name: "path_pattern", length: 200, nullable: true })
     pathPattern: string | null;
 
+    /** Operator-approved name. Disabled rows continue to reserve their name. */
+    @Index("uq_service_registry_page_entry_name", { unique: true })
+    @Column({ name: "page_entry_name", type: "varchar", length: 50, nullable: true })
+    pageEntryName: string | null;
+
+    @Column({ name: "portal_asset", type: "boolean", default: false })
+    portalAsset: boolean;
+
+    /** Fence an in-progress Commerce bind against release of its disabled registry entry. */
+    @Column({ name: "commerce_binding_started", type: "boolean", default: false })
+    commerceBindingStarted: boolean;
+
     /** zone 的主域可见性: primary=参与主域分发与导航; mapped-only=仅允许由已批准映射域挂载 */
     @Column({ name: "portal_visibility", type: "varchar", length: 16, default: "primary" })
     portalVisibility: "primary" | "mapped-only";

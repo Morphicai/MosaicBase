@@ -80,6 +80,18 @@ export function bindRegistryPair(pair: RegistryPair, appId: string) {
   return { node: bindRegistry(pair.node, appId, 'node'), browser: bindRegistry(pair.browser, appId, 'browser') };
 }
 
+/** Fetch the current Browser projection for serialization with a new document. */
+export async function readBrowserRegistry(apiBaseUrl: string): Promise<RegistrySnapshot> {
+  const response = await fetch(apiBaseUrl.replace(/\/$/, '') + '/public/mf/registry?format=2', {
+    credentials: 'omit', cache: 'no-store', redirect: 'error', signal: AbortSignal.timeout(5000),
+  });
+  if (!response.ok) throw new Error(`Bootstrap HTTP ${response.status}`);
+  const envelope = await response.json();
+  if (envelope.code !== 200 || !envelope.data) throw new Error('Invalid browser bootstrap');
+  bindRegistry(envelope.data, 'browser-document', 'browser');
+  return envelope.data;
+}
+
 export async function readPublicBootstrap(appId: string, request: typeof fetch = fetch): Promise<Bootstrap> {
   const response = await request('/api/public/mf/registry', { credentials: 'omit', cache: 'no-store' });
   if (!response.ok) throw new Error(`Bootstrap HTTP ${response.status}`);

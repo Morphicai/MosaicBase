@@ -1,7 +1,7 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const { createShell } = require('../dist/runtime');
-const { createNavigation } = require('../dist/navigation');
+const { createNavigation, createNavigationV2 } = require('../dist/navigation');
 
 test('Shell isolates local and global links, batches identical requests and reloads after a publication', async () => {
   const calls = [];
@@ -69,4 +69,60 @@ test('rejects private inputs before transport and refuses a changed destination 
   assert.equal(calls, 0);
   await assert.rejects(sdk.href('/orders', { local: true }), /Invalid portal link/);
   await assert.rejects(createNavigation(read, { primaryRoot: '/shop' }).href('/orders', { local: true }), /Invalid portal link/);
+});
+
+test('versioned navigation keeps the primary homepage, current mount and named target distinct', async () => {
+  const requests = [];
+  const mount = { kind: 'mount', origin: 'https://store.test', prefix: '/mall', zoneKey: 'shop-test',
+    contract: 'a'.repeat(64) };
+  const navigation = createNavigationV2(async query => {
+    assert.equal(query.get('version'), '2');
+    assert.deepEqual(JSON.parse(query.get('mount')), mount);
+    const targets = JSON.parse(query.get('targets'));
+    requests.push(targets);
+    return { code: 200, data: targets.map(target => target.kind === 'home' ? 'https://main.test/' :
+      target.kind === 'current' ? 'https://store.test/mall' + target.path :
+        target.name === 'shop' ? 'https://shop.test' + target.path : null) };
+  }, mount);
+  const targets = ['mosaic://', 'mosaic:///', '/orders', 'mosaic://shop/orders?page=2#info',
+    '/orders', 'mosaic://unknown/', 'https://docs.test/support'];
+  assert.deepEqual(await navigation.hrefs(targets), [
+    'https://main.test/', 'https://main.test/', 'https://store.test/mall/orders', 'https://shop.test/orders?page=2#info',
+    'https://store.test/mall/orders', null, 'https://docs.test/support',
+  ]);
+  assert.equal(requests.length, 1);
+  assert.equal(requests[0].length, 4);
+  assert.equal(await navigation.go('/orders'), false);
+  const invalid = ['mosaic:///orders', 'mosaic://user@shop/orders', 'mosaic://shop:8080/orders',
+    'mosaic://shop/%GG', 'mosaic://shop/../../other', '/%2e%2e', '/a%2fb',
+    '/_apps/shop/secret', 'mosaic://shop/orders?token=example', '//other.test', 'javascript:void(0)'];
+  assert.deepEqual(await navigation.hrefs(invalid), invalid.map(() => null));
+  assert.equal(requests.length, 1);
+});
+
+test('the navigation response cannot replace the current origin or echo private paths', async () => {
+  const mount = { kind: 'site', origin: 'https://primary.test' };
+  const navigation = createNavigationV2(async () => ({ code: 200, data: ['https://other.test/orders'] }), mount);
+  await assert.rejects(navigation.href('/orders'), /Invalid Mosaic page link/);
+  const privateLink = createNavigationV2(async () => ({ code: 200, data: ['https://primary.test/_apps/shop/orders'] }), mount);
+  await assert.rejects(privateLink.href('mosaic://shop/orders'), /Invalid Mosaic page link/);
+  const noContext = createNavigationV2(async () => { throw new Error('unexpected call'); });
+  assert.equal(await noContext.href('/orders'), null);
+});
+
+test('the module uses the registry major and fails closed on unknown versions', async () => {
+  const { createSdk } = require('../dist/providers/navigation');
+  const requested = [];
+  const host = {
+    target: 'node', signal: new AbortController().signal,
+    http: { async get(path) {
+      const query = new URL(path, 'https://core.test').searchParams;
+      requested.push(query.get('version') ?? '1');
+      return { code: 200, data: ['https://main.test/'] };
+    } },
+  };
+  assert.equal(await createSdk(host).href('/'), 'https://main.test/');
+  assert.equal(await createSdk({ ...host, contractMajor: 2, options: { version: 2 } }).href('mosaic://'), 'https://main.test/');
+  assert.throws(() => createSdk({ ...host, contractMajor: 3 }), /Unsupported navigation contract/);
+  assert.deepEqual(requested, ['1', '2']);
 });

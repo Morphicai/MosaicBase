@@ -35,9 +35,13 @@ export class MosaicClient {
                 withCredentials: true,
             });
         const prefix = `mosaic:${options.appId || "default"}:`;
-        this.localStorage = new StorageService({ prefix: `${prefix}local:` });
+        this.localStorage = new StorageService({
+            prefix: `${prefix}local:`,
+            defaultType: "local",
+        });
         this.sessionStorage = new StorageService({
             prefix: `${prefix}session:`,
+            defaultType: "session",
         });
         this.article = new ArticleSDK(this.http);
         this.dynamicContent = new DynamicContentSDK(this.http);

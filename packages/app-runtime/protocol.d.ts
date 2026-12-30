@@ -1,5 +1,6 @@
 export type ApplicationEntry =
-  | { id: string; type: "page"; pathPattern: string; basePath?: string }
+  | { id: string; type: "page"; pathPattern: string; basePath?: string; entryName?: string }
+  | { id: string; type: "asset"; pathPattern: string; basePath: string }
   | { id: string; type: "publicApi" | "internalApi"; scope: string; basePath: string }
   | { id: string; type: "admin"; scope?: string; embedPath: string; esmApp?: true; permission: string; menuTitle?: string; menuIcon?: string };
 

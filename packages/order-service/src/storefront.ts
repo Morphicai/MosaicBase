@@ -3,8 +3,9 @@ import type { NestExpressApplication } from "@nestjs/platform-express";
 import type { Request, Response } from "express";
 import { join } from "node:path";
 import { readFile } from "node:fs/promises";
+import { MOSAIC_PAGE_MOUNT_HEADER, parseMosaicPageMount } from "@mosaic-base/common/dist/utils/mosaic-link";
 import { joinPortalPath } from "@mosaic-base/common/dist/utils/portal-origin";
-import { readRequestLocale } from "@mosaic-base/shell/bootstrap";
+import { readBrowserRegistry, readRequestLocale } from "@mosaic-base/shell/bootstrap";
 import type { CommerceAccess } from "./business/commerce/commerce.access";
 
 function shopMount(req: Request, fallback: string): string {
@@ -50,18 +51,22 @@ export function mountBuyerStorefront(app: NestExpressApplication, access: Commer
     });
     const render = async (req: Request, res: Response, page: "index" | "checkout", mount: string,
         login?: { realmKey?: string; applicationKey?: string; appKey?: string }) => {
-        const [html, preference] = await Promise.all([
+        const [html, preference, browserRegistry] = await Promise.all([
             readFile(join(directory, page + ".html"), "utf8"),
             readRequestLocale({ apiBaseUrl, headers: { get: name => req.get(name) || null } }),
+            readBrowserRegistry(apiBaseUrl).catch(() => null),
         ]);
         const localeMetadata = JSON.stringify(preference).replace(/</g, "\\u003c");
+        const navigationMount = page === "index" ? parseMosaicPageMount(req.get(MOSAIC_PAGE_MOUNT_HEADER)) : undefined;
         const marker = page === "index" ? "/__MOSAIC_SHOP_MOUNT__" : "/__MOSAIC_CHECKOUT_MOUNT__";
         return res.set("Cache-Control", "no-store").type("html").send(html
             .replace('<html lang="en">', `<html lang="${preference.locale}">`)
-            .replace('{"shopLocale":null}', () => localeMetadata)
-            .replace('{"checkoutLogin":null}', () => JSON.stringify({ checkoutLogin: login }).replace(/</g, "\\u003c"))
             .replaceAll(marker + "/", joinPortalPath(mount, "/"))
-            .replace(`content="${marker}"`, `content="${mount}"`));
+            .replace(`content="${marker}"`, `content="${mount}"`)
+            .replace('{"browserRegistry":null}', () => JSON.stringify(browserRegistry).replace(/</g, "\\u003c"))
+            .replace('{"shopLocale":null}', () => localeMetadata)
+            .replace('{"shopNavigation":null}', () => JSON.stringify(navigationMount ?? null).replace(/</g, "\\u003c"))
+            .replace('{"checkoutLogin":null}', () => JSON.stringify({ checkoutLogin: login }).replace(/</g, "\\u003c")));
     };
     const index = async (req: Request, res: Response, next: (error: unknown) => void) => {
         try {

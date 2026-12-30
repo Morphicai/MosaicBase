@@ -1,7 +1,7 @@
 import type { SiteIdentityRegistration } from "./portal-site-identity";
 import { BadRequestException } from "@nestjs/common";
 import {
-    compareRouteSpecificity, joinPortalPath, matchRoutePattern, matchShellReservedRoute,
+    compareRouteSpecificity, INTERNAL_APP_ROOT, joinPortalPath, matchRoutePattern, matchShellReservedRoute,
     normalizePortalOrigin, parseRoutePattern, portalPathSuffix, rebasePortalPath,
 } from "@mosaic-base/common";
 import { isGatewayScope } from "../gateway/gateway-scope";
@@ -101,10 +101,10 @@ export function configuredPortalOrigin(value: unknown): string {
     return origin;
 }
 
-export function portalStaticPath(value: unknown): string {
+export function portalStaticPath(value: unknown, logical = false): string {
     const pattern = typeof value === "string" && parseRoutePattern(value);
     if (!pattern || pattern.segments.some(segment => segment.kind !== "static") ||
-        matchShellReservedRoute(pattern.raw)) throw new BadRequestException("PORTAL_PATH_INVALID");
+        !isPortalPathAllowed(pattern.raw, logical)) throw new BadRequestException("PORTAL_PATH_INVALID");
     return pattern.raw;
 }
 
@@ -138,7 +138,7 @@ export function portalMapping(value: unknown): PortalMappingInput {
         kind: item.kind,
         path: portalStaticPath(item.path),
         zoneKey: item.zoneKey,
-        targetPrefix: item.targetPrefix === undefined ? undefined : portalStaticPath(item.targetPrefix),
+        targetPrefix: item.targetPrefix === undefined ? undefined : portalStaticPath(item.targetPrefix, true),
         preservePath: item.preservePath === true,
         companion: item.companion === true,
         ...(item.exact === true && { exact: true }),
@@ -291,8 +291,13 @@ export function portalPrefixPattern(path: string) {
     return (path === "/" ? "" : path) + "/*";
 }
 
-export function isPortalIndexable(path: string) {
-    return !matchShellReservedRoute(path) &&
+export function isPortalPathAllowed(path: string, logical = false) {
+    const reserved = matchShellReservedRoute(path);
+    return !reserved || logical && reserved === INTERNAL_APP_ROOT;
+}
+
+export function isPortalIndexable(path: string, logical = false) {
+    return isPortalPathAllowed(path, logical) &&
         !/(?:^|\/)(?:preview|draft|debug-login|api-test|api-examples|business-demo|auth-modal-demo|design-system-demo|examples)(?:\/|$)/.test(path);
 }
 

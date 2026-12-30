@@ -54,6 +54,12 @@ describe("central MF registry on fresh SQLite", () => {
         expect(Object.keys(node.capabilities)).toHaveLength(10);
         for (const snapshot of [browser, node])
             expect(snapshot.capabilities["platform.navigation"]).toMatchObject({ producer: "platform.shell", expose: "./navigation" });
+        const pinned = await registry.browserProjection(true);
+        const legacy = await registry.browserProjection(false);
+        expect(pinned).toEqual(browser);
+        expect(legacy).toEqual({ ...pinned, capabilities: { ...pinned.capabilities,
+            "platform.navigation": { ...(pinned.capabilities["platform.navigation"] as object), contractMajor: 1 },
+        } });
         expect(browser.capabilities["content.articles"]).toMatchObject({ producer, target: "browser" });
         expect(node.capabilities["content.articles"]).toMatchObject({ producer, target: "node" });
         expect(browser.capabilities["content.entries"]).toMatchObject({ producer, target: "browser", expose: "./entries" });

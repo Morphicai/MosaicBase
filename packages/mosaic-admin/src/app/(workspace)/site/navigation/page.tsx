@@ -22,7 +22,7 @@ export default async function SiteNavigationPage() {
     try {
         const token = (await sessionToken())!;
         const [menu, languages, site] = await Promise.all([
-            core<{ revision: number; items: SiteMenuItem[] | null; defaults?: ZoneRouteRow[]; entries?: ZoneRouteRow[]; primaryOrigin?: string }>("site/menu", token),
+            core<{ revision: number; items: SiteMenuItem[] | null; defaults?: ZoneRouteRow[]; entries?: ZoneRouteRow[]; namedEntries?: { key: string; id: number; name: string }[]; primaryOrigin?: string }>("site/menu", token),
             siteLanguages(), siteGet(token).catch(() => null),
         ]);
         const items = menu.items ?? siteMenuDraftFromZoneRoutes(menu.defaults ?? [], uiText(locale), locale);
@@ -33,7 +33,7 @@ export default async function SiteNavigationPage() {
                 {zh ? "站点资料的公开地址与部署主站不同。品牌链接返回" : "Site URL differs from the deployed Portal. Brand links go to"} {menu.primaryOrigin}
             </p>}
             <SiteMenuEditor initial={items} revision={menu.revision} canWrite={canWrite} entries={menu.entries ?? []}
-                locale={locale} languages={languages.enabledLanguages} />
+                namedEntries={menu.namedEntries} locale={locale} languages={languages.enabledLanguages} />
         </div>;
     } catch (error) {
         if (error instanceof CoreError && error.kind === "unauthenticated") redirect("/login");

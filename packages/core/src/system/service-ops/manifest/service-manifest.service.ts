@@ -2,6 +2,7 @@ import { BadRequestException, ConflictException, Injectable, Logger, OnApplicati
 import { Interval } from "@nestjs/schedule";
 import { InjectRepository } from "@nestjs/typeorm";
 import { Brackets, In, IsNull, Not, Repository } from "typeorm";
+import { isPrimaryRendererAssetRootedPattern, isReservedRootedPattern, parseRoutePattern, ROUTE_PATTERN_MAX_LENGTH } from "@mosaic-base/common";
 import { ServiceRegistryEntity } from "../service-registry.entity";
 import { ServiceManifestHistoryEntity } from "../service-manifest-history.entity";
 import { ServiceInstallReconcilerService } from "../service-install-reconciler.service";
@@ -56,7 +57,7 @@ interface DeclaredManifest {
     permissions?: Record<string, { purpose?: string; actions?: Record<string, unknown> }>;
 }
 
-type ReviewField = "entryType" | "pathPattern" | "permCode" | "permissions";
+type ReviewField = "entryType" | "pathPattern" | "permCode" | "permCodes" | "permissions";
 type PendingField = { field: ReviewField; from: unknown; to: unknown; reason: string };
 
 /** 一个服务的 manifest 状态，服务状态页消费 */
@@ -92,6 +93,7 @@ const REVIEW_FIELDS: Array<{ field: ReviewField; reason: string }> = [
     { field: "entryType", reason: "入口形态变化会改变服务是否出现在管理端或 C 端" },
     { field: "pathPattern", reason: "页面命名空间 pattern 影响线上分流且必须全局唯一" },
     { field: "permCode", reason: "入口权限码变化可能改变既有角色的可达性" },
+    { field: "permCodes", reason: "入口权限码集合变化可能改变既有角色的可达性" },
 ];
 
 function sameValue(a: unknown, b: unknown): boolean {
@@ -326,6 +328,30 @@ export class ServiceManifestService implements OnApplicationBootstrap {
         for (const { field } of REVIEW_FIELDS) {
             if (pending[field] !== undefined) patch[field] = pending[field];
         }
+        if (patch.pathPattern !== undefined && patch.pathPattern !== null) {
+            if (typeof patch.pathPattern !== "string" || !parseRoutePattern(patch.pathPattern)) {
+                throw new BadRequestException(
+                    `pathPattern 需为 / 开头的命名空间 pattern(静态段 / :param / 结尾 *,≤${ROUTE_PATTERN_MAX_LENGTH} 字),如 /blog/* 或 /products/:id`,
+                );
+            }
+            const reservedRoot = isReservedRootedPattern(patch.pathPattern);
+            if (reservedRoot) {
+                throw new BadRequestException(`pathPattern ${patch.pathPattern} 以壳保留路由 ${reservedRoot} 为根,注册被拒绝`);
+            }
+            if (row.portalVisibility !== "mapped-only") {
+                const rendererAssetRoot = isPrimaryRendererAssetRootedPattern(patch.pathPattern);
+                if (rendererAssetRoot) {
+                    throw new BadRequestException(
+                        `pathPattern ${patch.pathPattern} 以主域渲染器保留资源 ${rendererAssetRoot} 为根，主域注册被拒绝；映射域显式资源请使用 portalVisibility: "mapped-only"`,
+                    );
+                }
+            }
+        }
+        if (patch.permCodes !== undefined && patch.permCode === undefined) {
+            patch.permCode = Array.isArray(patch.permCodes) ? patch.permCodes[0] ?? null : null;
+        } else if (patch.permCode !== undefined && patch.permCodes === undefined) {
+            patch.permCodes = typeof patch.permCode === "string" && patch.permCode ? [patch.permCode] : null;
+        }
         if (!await this.updateObservation(row, patch, { manifestPendingFingerprint: baseline.expectedFingerprint })) throw new ConflictException("SERVICE_CONFIGURATION_CONFLICT");
         await this.history.update(
             { serviceKey: key, fingerprint: row.manifestPendingFingerprint, applied: false },
@@ -374,7 +400,7 @@ export class ServiceManifestService implements OnApplicationBootstrap {
             const parsed = parseManifest(response.data);
             if (!parsed.ok) return { state: "rejected", code: "SERVICE_MANIFEST_INVALID", checkedAt };
             const manifest = (parsed as Extract<ParseResult, { ok: true }>).manifest;
-            if (!validateOwnership(row.key, manifest.declared.permissions as ManifestPermissions).ok)
+            if (!validateOwnership(row.key, manifest.declared.permissions as ManifestPermissions, manifest.declared).ok)
                 return { state: "rejected", code: "SERVICE_MANIFEST_OWNERSHIP_INVALID", checkedAt };
             return { state: "ok", fingerprint: fingerprint(manifest.declared), checkedAt };
         } catch (error) {
@@ -419,7 +445,7 @@ export class ServiceManifestService implements OnApplicationBootstrap {
         }
         const good = parsed as Extract<ParseResult, { ok: true }>;
 
-        const owned = validateOwnership(row.key, good.manifest.declared.permissions as ManifestPermissions);
+        const owned = validateOwnership(row.key, good.manifest.declared.permissions as ManifestPermissions, good.manifest.declared);
         if (!owned.ok) {
             const { reason } = owned as { ok: false; reason: string; offending: string[] };
             return await this.reject(row, source, reason, {

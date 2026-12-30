@@ -8,8 +8,11 @@ import {
     simulateRouteMatch,
     routePatternsOverlap,
     matchShellReservedRoute,
+    matchPrimaryRendererAsset,
     isReservedRootedPattern,
+    isPrimaryRendererAssetRootedPattern,
 } from "../utils/route-pattern";
+import { isGatewayScope } from "../utils/gateway-scope";
 
 const parse = (raw: string) => {
     const parsed = parseRoutePattern(raw);
@@ -148,4 +151,50 @@ test("遮蔽判定:结构化重叠", () => {
     assert.ok(!routePatternsOverlap("/blog", "/blog/:slug"));
     assert.ok(!routePatternsOverlap("/blog/a", "/blog/b"));
     assert.ok(!routePatternsOverlap("/blog/:x", "/blog/a/b"));
+});
+
+test("统一 scope 保留词拒绝 8 项历史差异并接受合法业务 slug", () => {
+    for (const reserved of ["site-oidc", "metrics-lite", "login", "register", "captcha", "update", "m", "oss"]) {
+        assert.equal(isGatewayScope(reserved), false, `${reserved} should be reserved`);
+    }
+    for (const valid of ["commerce", "notes", "shop-demo"]) {
+        assert.equal(isGatewayScope(valid), true, `${valid} should be allowed`);
+    }
+});
+
+test("主域渲染器保留资源精确匹配并允许逻辑/映射域显式匹配", () => {
+    assert.equal(matchPrimaryRendererAsset("/_next"), "/_next");
+    assert.equal(matchPrimaryRendererAsset("/_next/static/chunk.js"), "/_next");
+    assert.equal(matchPrimaryRendererAsset("/favicon.ico"), "/favicon.ico");
+    assert.equal(matchPrimaryRendererAsset("/_nextfoo"), null);
+    assert.equal(matchPrimaryRendererAsset("/favicon.ico/extra"), null);
+
+    assert.equal(isPrimaryRendererAssetRootedPattern("/_next/*"), "/_next");
+    assert.equal(isPrimaryRendererAssetRootedPattern("/_next/static/*"), "/_next");
+    assert.equal(isPrimaryRendererAssetRootedPattern("/favicon.ico"), "/favicon.ico");
+    assert.equal(isPrimaryRendererAssetRootedPattern("/favicon.ico/*"), "/favicon.ico");
+    assert.equal(isPrimaryRendererAssetRootedPattern("/shop/*"), null);
+
+    const entries = [
+        { key: "fallback", pathPattern: "/*" },
+        { key: "mapped-assets", pathPattern: "/_next/static/*" },
+        { key: "mapped-icon", pathPattern: "/favicon.ico" },
+    ];
+    assert.equal(findBestRouteMatch("/_next/static/a.js", entries), null);
+    assert.equal(findBestRouteMatch("/favicon.ico", entries), null);
+    assert.equal(simulateRouteMatch("/_next/static/a.js", entries).reserved, "/_next");
+    assert.equal(simulateRouteMatch("/favicon.ico", entries).reserved, "/favicon.ico");
+    assert.equal(findBestRouteMatch("/_next/static/a.js", entries, { includePrimaryRendererAssets: true })?.key, "mapped-assets");
+    assert.equal(findBestRouteMatch("/favicon.ico", entries, { includePrimaryRendererAssets: true })?.key, "mapped-icon");
+    assert.equal(findBestRouteMatch("/favicon.ico/extra", entries)?.key, "fallback");
+
+    for (const secretPath of [
+        "/.well-known/mosaic-manifest",
+        "/.well-known/mosaic-mf/sdk/1.0.0/node/remoteEntry.js",
+        "/.well-known/mosaic-install",
+        "/.well-known/%6dosaic-manifest",
+    ]) {
+        assert.equal(matchShellReservedRoute(secretPath), "/.well-known", secretPath);
+        assert.equal(findBestRouteMatch(secretPath, entries, { includePrimaryRendererAssets: true }), null, secretPath);
+    }
 });

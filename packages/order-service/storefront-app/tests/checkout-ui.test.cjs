@@ -82,6 +82,8 @@ function createCheckoutHarnessServer() {
         cancelCalls: 0,
         refreshCalls: 0,
         getCheckoutIds: [],
+        registryRevision: 1,
+        registryRequests: 0,
         lastRetryOf: null,
         checkouts: new Map(),
         byRequestKey: new Map(),
@@ -194,6 +196,21 @@ function createCheckoutHarnessServer() {
         commerce: path.join(REPO_ROOT, "packages/commerce-web-sdk/dist/mf/browser"),
     };
 
+    const registry = () => {
+        const capabilities = {
+            "platform.shell": { key: "platform.shell", target: "browser", entry: `${origin}/mf/shell/mf-manifest.json`, expose: "./runtime", enabled: true, contractMajor: 1, producer: "platform.shell", version: "1.0.0" },
+            "platform.http": { key: "platform.http", target: "browser", entry: `${origin}/mf/shell/mf-manifest.json`, expose: "./http", enabled: true, contractMajor: 1, producer: "platform.shell", version: "1.0.0" },
+            "platform.locale": { key: "platform.locale", target: "browser", entry: `${origin}/mf/shell/mf-manifest.json`, expose: "./locale", enabled: true, contractMajor: 1, producer: "platform.shell", version: "1.0.0" },
+            "platform.navigation": { key: "platform.navigation", target: "browser", entry: `${origin}/mf/shell/mf-manifest.json`, expose: "./navigation", enabled: true, contractMajor: state.registryRevision === 2 ? 2 : 1, producer: "platform.shell", version: "1.0.0" },
+            "platform.storage": { key: "platform.storage", target: "browser", entry: `${origin}/mf/shell/mf-manifest.json`, expose: "./storage", enabled: true, contractMajor: 1, producer: "platform.shell", version: "1.0.0" },
+            "auth.client": { key: "auth.client", target: "browser", entry: `${origin}/mf/auth/mf-manifest.json`, expose: "./sdk", enabled: true, contractMajor: 1, producer: "platform.auth", version: "1.0.0" },
+            "commerce.buyer": { key: "commerce.buyer", target: "browser", entry: `${origin}/mf/commerce/mf-manifest.json`, expose: "./buyer", enabled: true, contractMajor: 1, producer: "platform.commerce", version: "1.0.0" },
+        };
+        return { revision: state.registryRevision, target: "browser", capabilities };
+    };
+    const pinRegistry = html => html.replace('{"browserRegistry":null}', () =>
+        JSON.stringify(state.registryRevision ? registry() : null));
+
     const server = http.createServer(async (req, res) => {
         const url = new URL(req.url, origin || "http://127.0.0.1");
         const pathname = url.pathname;
@@ -204,20 +221,20 @@ function createCheckoutHarnessServer() {
             return serveFile(res, path.join(mfDirs[mfMatch[1]], mfMatch[2]));
         }
         if (pathname === "/api/public/mf/registry") {
-            const capabilities = {
-                "platform.shell": { key: "platform.shell", target: "browser", entry: `${origin}/mf/shell/mf-manifest.json`, expose: "./runtime", enabled: true, contractMajor: 1, producer: "platform.shell", version: "1.0.0" },
-                "platform.http": { key: "platform.http", target: "browser", entry: `${origin}/mf/shell/mf-manifest.json`, expose: "./http", enabled: true, contractMajor: 1, producer: "platform.shell", version: "1.0.0" },
-                "platform.locale": { key: "platform.locale", target: "browser", entry: `${origin}/mf/shell/mf-manifest.json`, expose: "./locale", enabled: true, contractMajor: 1, producer: "platform.shell", version: "1.0.0" },
-                "platform.navigation": { key: "platform.navigation", target: "browser", entry: `${origin}/mf/shell/mf-manifest.json`, expose: "./navigation", enabled: true, contractMajor: 1, producer: "platform.shell", version: "1.0.0" },
-                "platform.storage": { key: "platform.storage", target: "browser", entry: `${origin}/mf/shell/mf-manifest.json`, expose: "./storage", enabled: true, contractMajor: 1, producer: "platform.shell", version: "1.0.0" },
-                "auth.client": { key: "auth.client", target: "browser", entry: `${origin}/mf/auth/mf-manifest.json`, expose: "./sdk", enabled: true, contractMajor: 1, producer: "platform.auth", version: "1.0.0" },
-                "commerce.buyer": { key: "commerce.buyer", target: "browser", entry: `${origin}/mf/commerce/mf-manifest.json`, expose: "./buyer", enabled: true, contractMajor: 1, producer: "platform.commerce", version: "1.0.0" },
-            };
+            state.registryRequests += 1;
             res.writeHead(200, { "Content-Type": "application/json" });
-            return res.end(JSON.stringify({ code: 200, data: { revision: 1, target: "browser", capabilities } }));
+            return res.end(JSON.stringify({ code: 200, data: registry() }));
         }
 
         if (pathname === "/api/public/site-links") {
+            if (url.searchParams.get("version") === "2") {
+                const mount = JSON.parse(url.searchParams.get("mount"));
+                const targets = JSON.parse(url.searchParams.get("targets"));
+                const data = targets.map(target => target.kind === "current" && mount?.prefix === "/shop"
+                    ? origin + (target.path === "/" ? "/shop" : "/shop" + target.path) : null);
+                res.writeHead(200, { "Content-Type": "application/json" });
+                return res.end(JSON.stringify({ code: 200, data }));
+            }
             const paths = JSON.parse(url.searchParams.get("paths"));
             const primary = url.searchParams.get("primaryRoot");
             res.writeHead(200, { "Content-Type": "application/json" });
@@ -259,14 +276,17 @@ function createCheckoutHarnessServer() {
             return serveFile(res, path.join(DIST_SHOP, "assets", rel));
         }
         if (pathname === "/shop" || pathname.startsWith("/shop/orders")) {
-            return serveFile(res, path.join(DIST_SHOP, "index.html"), html => html
+            return serveFile(res, path.join(DIST_SHOP, "index.html"), html => pinRegistry(html)
+                .replace('{"shopNavigation":null}', JSON.stringify({
+                    kind: "mount", origin, prefix: "/shop", zoneKey: "shop", contract: "a".repeat(64),
+                }))
                 .replace('{"shopLocale":null}', JSON.stringify({ locale: "en-US", fallbackLocale: "en-US", supportedLocales: ["en-US", "zh-CN"], source: "fallback" }))
                 .replaceAll("/__MOSAIC_SHOP_MOUNT__/", "/shop/")
                 .replace('content="/__MOSAIC_SHOP_MOUNT__"', 'content="/shop"'));
         }
         const checkoutPageMatch = /^\/checkout\/([a-f0-9-]{36})$/i.exec(pathname);
         if (checkoutPageMatch) {
-            return serveFile(res, path.join(DIST_SHOP, "checkout.html"), html => html
+            return serveFile(res, path.join(DIST_SHOP, "checkout.html"), html => pinRegistry(html)
                 .replace('{"shopLocale":null}', JSON.stringify({ locale: "en-US", fallbackLocale: "en-US", supportedLocales: ["en-US", "zh-CN"], source: "fallback" }))
                 .replace('{"checkoutLogin":null}', JSON.stringify({ checkoutLogin: { realmKey: "users", applicationKey: "demo-app", appKey: "demo" } }))
                 .replaceAll("/__MOSAIC_CHECKOUT_MOUNT__/", "/checkout/")
@@ -900,6 +920,12 @@ test("Shell resolves only approved Shop links on a mapped path and keeps busines
     try {
         const page = await browser.newPage();
         const seen = [];
+        await page.route("**/api/public/site/menu?*", route => route.fulfill({ json: {
+            code: 200, data: { items: [{ label: "Literal shop URL", href: "/shop" }] },
+        } }));
+        await page.route("**/api/public/site-navigation?*", route => route.fulfill({ json: {
+            code: 200, data: { homeHref: "https://main.example.test/", items: [] },
+        } }));
         await page.route("**/shop/config.json*", async route => {
             const response = await route.fetch();
             const config = await response.json();
@@ -916,10 +942,59 @@ test("Shell resolves only approved Shop links on a mapped path and keeps busines
         });
         await page.goto(origin + "/shop?app=demo");
         await page.locator('a[href="/shop/orders?app=demo"]').waitFor({ timeout: 10_000 });
+        assert.equal(await page.getByRole("link", { name: "Literal shop URL" }).getAttribute("href"), "/shop");
+        assert.equal(await page.locator("[data-site-brand]").getAttribute("href"), "https://main.example.test/");
         assert.ok(seen.some(batch => batch.original === "/_shop" && batch.prefix === "/shop" &&
             batch.paths.includes("/_shop/orders")));
         assert.ok(seen.every(batch => batch.paths.every(path => !path.includes("?"))));
         assert.equal(await page.locator('a[href*="/subscriptions"]').count(), 0);
+    } finally {
+        await browser.close();
+        harness.close();
+    }
+});
+
+test("Shop and Checkout pin their HTML projection across activation and rollback", async () => {
+    const harness = createCheckoutHarnessServer();
+    const origin = await harness.start();
+    const browser = await chromium.launch({ channel: "msedge", headless: true });
+    try {
+        const checkoutId = harness.seedCheckout();
+        for (const [before, after, path] of [[1, 2, "/shop"], [2, 1, "/shop"], [2, 1, "/checkout/" + checkoutId]]) {
+            harness.state.registryRevision = before;
+            const page = await browser.newPage();
+            try {
+                await page.route("**/api/public/mf/registry*", route => route.abort());
+                await page.route("**/assets/*.js", route => {
+                    harness.state.registryRevision = after;
+                    return route.continue();
+                });
+                await page.goto(origin + path);
+                const revision = await page.locator("#mosaic-browser-registry").textContent();
+                assert.equal(JSON.parse(revision).revision, before);
+                assert.equal(harness.state.registryRevision, after);
+                if (path === "/shop") {
+                    await page.locator('a[href="/shop/orders"]').waitFor({ timeout: 10_000 });
+                } else {
+                    await page.getByLabel(/Payment option/i).waitFor({ timeout: 10_000 });
+                }
+            } finally {
+                await page.close();
+            }
+        }
+        harness.state.registryRevision = 0;
+        const page = await browser.newPage();
+        await page.goto(origin + "/checkout/" + checkoutId);
+        await page.getByRole("button", { name: "Refresh page" }).waitFor({ timeout: 10_000 });
+        assert.equal(harness.state.registryRequests, 0);
+        assert.equal(harness.state.createCalls, 0);
+        assert.equal(harness.state.confirmCalls, 0);
+        assert.equal(harness.state.payCalls, 0);
+        harness.state.registryRevision = 2;
+        await page.getByRole("button", { name: "Refresh page" }).click();
+        await page.getByLabel(/Payment option/i).waitFor({ timeout: 10_000 });
+        assert.equal(harness.state.confirmCalls, 0);
+        assert.equal(harness.state.payCalls, 0);
     } finally {
         await browser.close();
         harness.close();

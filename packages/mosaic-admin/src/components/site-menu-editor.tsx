@@ -10,8 +10,9 @@ import { PublicTextInput } from "@/components/content-reference-field";
 
 type Row = SiteMenuItem & { id: number };
 
-export function SiteMenuEditor({ initial, revision, canWrite, locale, languages, entries }: {
+export function SiteMenuEditor({ initial, revision, canWrite, locale, languages, entries, namedEntries = [] }: {
     entries: { key: string; pathPattern: string }[];
+    namedEntries?: { key: string; id: number; name: string }[];
     initial: SiteMenuItem[];
     revision: number;
     canWrite: boolean;
@@ -95,18 +96,31 @@ export function SiteMenuEditor({ initial, revision, canWrite, locale, languages,
                     <div className="min-w-0 space-y-2">
                         <Label htmlFor={linkId}>{zh ? "链接" : "Link"}</Label>
                         <select aria-label={zh ? "链接目标" : "Link target"} className="w-full rounded-md border bg-background p-2 text-sm"
-                            value={row.zoneKey ?? ""} disabled={disabled}
+                            value={row.entry ? "entry:" + row.entry.id : row.zoneKey ?? ""} disabled={disabled}
                             onChange={event => {
-                                const zoneKey = event.currentTarget.value || undefined;
+                                const target = event.currentTarget.value;
+                                if (target.startsWith("entry:")) {
+                                    const page = namedEntries.find(entry => String(entry.id) === target.slice(6));
+                                    if (page) patch(row.id, { zoneKey: undefined, entry: { zoneKey: page.key, id: page.id }, href: "/" });
+                                    return;
+                                }
+                                const zoneKey = target || undefined;
                                 const root = entries.find(entry => entry.key === zoneKey)?.pathPattern.replace(/\/\*$/, "");
-                                patch(row.id, { zoneKey, href: row.href || root || "" });
+                                patch(row.id, { zoneKey, entry: undefined, href: root || (row.entry ? "" : row.href) });
                             }}>
                             <option value="">{zh ? "原样打开" : "Literal URL"}</option>
-                            {row.zoneKey && !entries.some(entry => entry.key === row.zoneKey) &&
-                                <option disabled value={row.zoneKey}>{row.zoneKey} · {zh ? "已停用" : "Unavailable"}</option>}
-                            {entries.filter(entry => entry.pathPattern !== "/*").map(entry =>
+                            {row.zoneKey && (!entries.some(entry => entry.key === row.zoneKey) ||
+                                namedEntries.some(entry => entry.key === row.zoneKey)) &&
+                                <option value={row.zoneKey}>{row.zoneKey} · {zh ? "原有绑定" : "Existing binding"}</option>}
+                            {row.entry && !namedEntries.some(item => item.id === row.entry?.id) &&
+                                <option disabled value={"entry:" + row.entry.id}>{row.entry.zoneKey} · {zh ? "已停用" : "Unavailable"}</option>}
+                            {namedEntries.map(entry => <option key={entry.id} value={"entry:" + entry.id}>mosaic://{entry.name}</option>)}
+                            {entries.filter(entry => entry.pathPattern !== "/*" && !namedEntries.some(item => item.key === entry.key)).map(entry =>
                                 <option key={entry.key} value={entry.key}>{zh ? "全站入口" : "Preferred entry"} · {entry.pathPattern}</option>)}
                         </select>
+                        {row.entry && <p className="text-xs text-muted-foreground">
+                            {zh ? "填写从应用根开始的路径，例如 /orders。" : "Enter an application-relative path, such as /orders."}
+                        </p>}
                         {row.zoneKey && <p className="text-xs text-muted-foreground">{zh ?
                             "填写应用的逻辑路径。发布后按首选入口生成链接，仅映射域应用不会开放主站路径。" : "Enter the logical path. Preferred links do not expose mapped-only pages on the primary site."}</p>}
                         <Input id={linkId} value={row.href} maxLength={SITE_MENU_LINK_LIMIT} placeholder="/marketing"

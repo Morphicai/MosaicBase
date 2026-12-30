@@ -1,13 +1,21 @@
 export type DeclarationState = "active" | "pending" | "waiting" | "unverified" | "stopped" | "failed";
-type Entry = { id: string; type: string; pathPattern?: string; scope?: string; basePath?: string; embedPath?: string; esmApp?: true };
+type Entry = { id: string; type: string; pathPattern?: string; entryName?: string; scope?: string; basePath?: string; embedPath?: string; esmApp?: true };
 type AppDescription = { appKey: string; name: string; description?: string; entries: Entry[] };
 type Capability = { id: string; major: number; description: string };
 type Preview = { packages: { producer: string; version: string; capabilities: (Capability & { targets: string[] })[] }[]; unavailable: number };
+
+export type PageEntryApproval = {
+    id: string; name: string; portalVisibility: "primary" | "mapped-only"; pathMode: "declared" | "internal";
+};
 
 export type ApplicationDeclaration = {
     key: string; serviceId: number; serviceRevision: number; sourceRevision: number; deploymentAttempt: string | null;
     state: DeclarationState; error: string | null; origin: string; checkedAt: string | null; publicEnabled: boolean; publicPath: string;
     canApproveEsmApp?: boolean; activeEsmAppEntries?: string[]; hasEsmAppApproval?: boolean;
+    activePageEntries?: Array<{
+        entryId: string; key: string; id: number; pageEntryName: string | null;
+        pathPattern: string | null; portalVisibility: PageEntryApproval["portalVisibility"];
+    }>;
     activeFingerprint: string | null; activeGrants: string[]; activeDeclaration: AppDescription | null;
     candidate: { integrationFingerprint: string; mfPreview?: Preview;
         declaration: AppDescription & { requests?: { code: string; reason: string }[]; mfReleases?: string[] };

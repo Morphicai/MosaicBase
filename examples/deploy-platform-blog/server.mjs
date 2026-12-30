@@ -5,6 +5,7 @@ import { verifyGatewayContext, MosaicServerSdk } from '@mosaic-base/server-sdk';
 import { matches } from '@mosaic-base/permission';
 import { bindRegistryPair, fallbackLocale, readRequestLocale, startShell } from '@mosaic-base/shell/bootstrap';
 import { createNodeModuleLoader } from '@mosaic-base/shell/node';
+import { createPublicNavigationV2 } from '@mosaic-base/shell/navigation';
 import sanitizeHtml from 'sanitize-html';
 import { CommentError, openComments } from './comments-store.mjs';
 import { contentLanguage, isArticleId, legacyScope, neutralScope, parseBlogPage, resolveNeutralArticle } from './blog-routing.mjs';
@@ -38,6 +39,7 @@ const pageScope = (gate, scope) => gate?.plane === 'page' &&
   (gate.scope === scope || gate.scope === (scope === neutralScope ? 'blog' : 'zone'));
 const platform = new MosaicServerSdk({ baseUrl: apiBaseUrl, serviceKey, serviceIdentitySecret: identity, cacheTtlMs: 0 });
 const comments = openComments(BLOG_COMMENT_DB);
+const siteNavigation = createPublicNavigationV2(apiBaseUrl);
 const adminAssets = new Map([
   ['/manage/comments/admin-embed.js', readFileSync(createRequire(import.meta.url).resolve('@mosaic-base/admin-embed'))],
   ['/manage/comments/assets/comments-admin.js', readFileSync(new URL('./comments-admin.js', import.meta.url))],
@@ -233,7 +235,8 @@ function languagePicker({ preference, copy: t, canSetLocale }) {
     <div class="blog-language-options">${options.join('')}<span role="status"></span></div></details></div>`;
 }
 function headerBody(view) {
-  return `<span class="label">${escape(view.copy.label)}</span><a href="/">${escape(view.copy.home)}</a>${languagePicker(view)}`;
+  const home = view.homeHref ? `<a href="${escape(view.homeHref)}">${escape(view.copy.home)}</a>` : '';
+  return `<span class="label">${escape(view.copy.label)}</span>${home}${languagePicker(view)}`;
 }
 function layout(language, route, title, header, body, enhanced, runtime) {
   return `<!doctype html><html lang="${escape(language)}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
@@ -383,7 +386,7 @@ createServer({requestTimeout:15000}, async (req, res) => {
   const runtime = await getBootstrap().then(pair => pair.browser, () => null);
   const view = await readPresentation(req, route.language), t = view.copy;
   const fragment = route.neutral && req.headers.accept === viewType;
-  const header = headerBody(view);
+  const header = headerBody({ ...view, homeHref: await siteNavigation.href('mosaic://').catch(() => null) });
   const render = (code, title, main, detail = false) => respond(res, code, {
     locale: view.preference.locale, language: view.language, title: title + ' · ' + t.title, header, main,
   }, { route, head, fragment, runtime, enhanced: detail || view.canSetLocale });

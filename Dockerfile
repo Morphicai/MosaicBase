@@ -56,6 +56,7 @@ RUN --mount=type=cache,id=pnpm-store,target=/pnpm/store \
 
 # ── 构建层：编译各包（common 必须先构建，workspace 链接指向其产物） ──
 FROM dependencies AS builder
+ARG MOSAIC_NAVIGATION_CONTRACT_MAJOR=1
 ENV NODE_ENV=production NEXT_TELEMETRY_DISABLED=1 GENERATE_SOURCEMAP=false
 COPY . .
 RUN pnpm --filter @mosaic-base/common run build \

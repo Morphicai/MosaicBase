@@ -69,8 +69,10 @@ export class ApplicationDeliveryApprovalService {
         const verified = available && candidate && (await applicationRuntimeEvidence(manager, service, source, false, true)).verified;
         const paths = candidate?.declaration.entries.flatMap(entry =>
             entry.type === "page" && portalPath(entry.pathPattern) ? [entry.pathPattern] : []).sort() ?? [];
-        const routes = candidate?.declaration.entries.flatMap<{ type: string; path: string; scope?: string; permission?: string }>(entry => {
-            if (entry.type === "page") return portalPath(entry.pathPattern) ? [{ type: entry.type, path: entry.pathPattern }] : [];
+        const routes = candidate?.declaration.entries.flatMap<{ type: string; path: string; scope?: string; permission?: string; entryId?: string; entryName?: string }>(entry => {
+            if (entry.type === "page" || entry.type === "asset")
+                return portalPath(entry.pathPattern) ? [{ type: entry.type, path: entry.pathPattern, entryId: entry.id,
+                    ...(entry.type === "page" && entry.entryName && { entryName: entry.entryName }) }] : [];
             const path = entry.type === "admin" ? entry.embedPath : entry.basePath;
             if (!portalPath(path)) return [];
             return [{ type: entry.type, path, ...(entry.scope ? { scope: entry.scope } : {}),
@@ -99,6 +101,7 @@ export class ApplicationDeliveryApprovalService {
 
     async approveApplication(actor: AppActor, input: ApprovalRelease & {
         serviceId: string; expectedServiceRevision: number; expectedSourceRevision: number; expectedFingerprint: string; grants: string[];
+        pageEntries?: Parameters<ApplicationDiscoveryService["approve"]>[1]["pageEntries"];
     }) {
         await this.authorize(actor, input, "platform:service:write");
         const gate = await this.integration.find(input.appId, input.envName);
@@ -109,7 +112,7 @@ export class ApplicationDeliveryApprovalService {
         await this.discovery.approve(service.key, {
             expectedServiceId: service.id, expectedRevision: input.expectedServiceRevision,
             expectedSourceRevision: input.expectedSourceRevision, expectedDeploymentAttempt: input.deploymentId,
-            expectedFingerprint: input.expectedFingerprint, grants: input.grants,
+            expectedFingerprint: input.expectedFingerprint, grants: input.grants, pageEntries: input.pageEntries,
         }, actor.id, { authorize: async (manager, currentService, source) => {
             await this.authorize(actor, input, "platform:service:write", manager);
             const currentGate = await manager.getRepository(DeployIntegrationEntity).findOne({

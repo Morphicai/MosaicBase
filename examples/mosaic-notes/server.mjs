@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { resolve } from "node:path";
 import { MosaicServerSdk, verifyGatewayContext } from "@mosaic-base/server-sdk";
+import { createPublicNavigationV2, MOSAIC_PAGE_MOUNT_HEADER, parseMosaicPageMount } from "@mosaic-base/shell/navigation";
 import { matches } from "@mosaic-base/permission";
 import { createDiscoveryHandler } from "@mosaic-base/app-runtime/server";
 import { InputError, openNotesStore } from "./store.mjs";
@@ -34,6 +35,17 @@ const sdk = new MosaicServerSdk({
 });
 const realmKey = process.env.MOSAIC_NOTES_AUTH_REALM || "default-client";
 const host = createNotesHost({ sdk, appId: serviceKey, apiBaseUrl, realmKey });
+const requestMount = req => parseMosaicPageMount(req.headers[MOSAIC_PAGE_MOUNT_HEADER]);
+const publicPagePrefix = mount => mount?.kind === "mount" ? mount.prefix.replace(/\/$/, "") : `/${scope}`;
+async function pageNavigation(mount) {
+    const navigation = createPublicNavigationV2(apiBaseUrl, mount);
+    const fallback = mount ? [null, null, null] : ["/", `/${scope}`, `/${scope}/mine`];
+    const [home, root, mine, docs] = await navigation.hrefs(["mosaic://", "/", "/mine", "mosaic://docs/"])
+        .then(links => links.map((link, index) => link ?? fallback[index]))
+        .catch(() => fallback);
+    const docsHref = docs ?? (home && (home === "/" ? "/docs" : new URL("/docs", home).href));
+    return { home, root, mine, docs: docsHref, mount };
+}
 const databasePath = resolve(process.env.MOSAIC_NOTES_DATABASE_PATH || "./data/notes.sqlite");
 const store = openNotesStore(databasePath);
 
@@ -157,19 +169,22 @@ const server = createServer(async (req, res) => {
         const personalPage = /^\/mine(?:\/([1-9]\d*))?\/?$/.exec(path);
         if (!managing && personalPage && context.plane === "page" && req.method === "GET") {
             const locale = url.searchParams.get("locale") === "zh-CN" ? "zh-CN" : "en-US";
+            const mount = requestMount(req);
+            const prefix = publicPagePrefix(mount);
             const { shell, browser } = await host.open(String(req.headers.cookie || ""));
             try {
                 const result = await (await shell.getSdk("auth.client")).getUser();
                 if (result.error) throw new Error("Identity unavailable");
                 if (!result.data.user) {
-                    res.writeHead(303, { Location: `/auth?redirect=${encodeURIComponent(`/${scope}${path}${url.search}`)}`, "Cache-Control": "private, no-store" });
+                    res.writeHead(303, { Location: `/auth?redirect=${encodeURIComponent(prefix + path + url.search)}`, "Cache-Control": "private, no-store" });
                     return res.end();
                 }
                 const owned = store.forUser({ realmKey, userId: result.data.user.userId });
                 const item = personalPage[1] ? owned.get(personalPage[1]) : null;
                 if (personalPage[1] && !item) return json(res, 404, { error: "Note not found." });
+                const navigation = await pageNavigation(mount);
                 res.writeHead(200, { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "private, no-store", "Content-Security-Policy": browserPolicy() });
-                return res.end(renderPersonal({ locale, scope, realmKey, bootstrap: browser, rows: item ? [item] : owned.list(), detailId: item?.id || null }));
+                return res.end(renderPersonal({ locale, scope, realmKey, bootstrap: browser, navigation, pagePrefix: prefix, rows: item ? [item] : owned.list(), detailId: item?.id || null }));
             } finally { await shell.dispose(); }
         }
         if (
@@ -189,6 +204,7 @@ const server = createServer(async (req, res) => {
                 ]);
             } catch { /* Public application content remains readable with an explicit settings error. */ }
             finally { await shell?.dispose(); }
+            const navigation = await pageNavigation(requestMount(req));
             res.writeHead(200, {
                 "Content-Type": "text/html; charset=utf-8",
                 "Cache-Control": "no-store",
@@ -198,7 +214,7 @@ const server = createServer(async (req, res) => {
             return res.end(
                 renderPublic({
                     locale,
-                    scope,
+                    navigation,
                     rows: store.list(true),
                     site: site?.status === "fulfilled" ? site.value : null,
                     labels: text?.status === "fulfilled" ? text.value : {},

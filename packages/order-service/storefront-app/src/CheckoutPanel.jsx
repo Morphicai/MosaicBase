@@ -14,6 +14,7 @@ export function checkoutErrorMessages(t) {
     unavailable: t("This payment option is currently unavailable.", "当前支付方式暂不可用。"),
     channel_unavailable: t("This payment option is currently unavailable.", "当前支付方式暂不可用。"),
     service_unavailable: t("Checkout service is temporarily unavailable. Refresh to try again.", "支付服务暂时不可用，请稍后刷新重试。"),
+    registry_refresh: t("Refresh the page to load your checkout.", "请刷新页面加载当前收银台。"),
     checkout_unavailable: t("Checkout could not open right now. Refresh status to check your original order.", "收银台暂时无法打开，请刷新状态核对原订单。"),
     conflict: t("The purchase changed. Refresh status before continuing.", "购买状态已变化，请先刷新状态。"),
     invalid_request: t("Check the billing details and try again.", "请检查账单信息后重试。"),
@@ -416,7 +417,7 @@ export function CheckoutPanel({
       )}
 
       {!flow && errorCode && onRetryInit && !["sign_in", "forbidden", "invalid_session"].includes(errorCode) && (
-        <Button type="button" disabled={busy} onClick={onRetryInit}>{t("Try again", "重试")}</Button>
+        <Button type="button" disabled={busy} onClick={onRetryInit}>{errorCode === "registry_refresh" ? t("Refresh page", "刷新页面") : t("Try again", "重试")}</Button>
       )}
 
       {snapshot && !order && activeQuote && !editingBilling && !expired && errorCode !== "quote_changed" && errorCode !== "revision_conflict" && allowed.includes("confirm") && (

@@ -189,4 +189,33 @@ describe("scoped embed identities", () => {
   const req=mkReq();req.serviceIdentity={key:"attacker-service"};
   expect((await controller().internalIntrospect({token:"fixture",audience:"demo-service"},req)).data).toEqual({active:false});
  });
+ it("supports four single-section Commerce permissions via permCodes and rejects unauthorized/unrelated namespaces",async()=>{
+  const entry={
+   scope:"commerce",
+   enabled:true,
+   entryType:"embed",
+   permCode:"order-service:order:read",
+   permCodes:[
+    "order-service:order:read",
+    "order-service:product:read",
+    "order-service:provider:read",
+    "order-service:application:write",
+   ],
+  };
+  const check=async(perms:string[])=>{
+   const c=mkController({
+    verifyToken:()=>({id:"1",exp:Math.floor(Date.now()/1000)+60,mosaicEmbed:{ownerKey:"order-service",scope:"commerce",serviceKey:"order-service"}}),
+    validateUser:async()=>({id:"1",type:1,account:"ops",perms}),
+    getRaw:async()=>entry,
+    getTarget:async()=>({serviceKey:"order-service"}),
+   });
+   return (await c.introspect({token:"fixture",type:"admin",audience:"order-service"},mkReq())).data.active;
+  };
+  for (const single of entry.permCodes) {
+   expect(await check([single])).toBe(true);
+  }
+  expect(await check([])).toBe(false);
+  expect(await check(["platform:article:read"])).toBe(false);
+  expect(await check(["other-service:order:read"])).toBe(false);
+ });
 });

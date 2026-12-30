@@ -2,9 +2,8 @@ import "server-only";
 import { createHash } from "node:crypto";
 import { cache } from "react";
 import { headers } from "next/headers";
-import { matches } from "@mosaic-base/permission";
 import { dictionary } from "./dictionary";
-import { commerceSections } from "./commerce-sections";
+import { allowedCommerceSections, commerceSections, hasCommerceSectionPermission } from "./commerce-sections";
 import { embedEntries } from "./embed";
 import { orderWorkspaceEnabled, prepareOrderWorkspace, orderWorkspacePath } from "./order-workspace";
 import { requireAdmin, sessionToken } from "./session";
@@ -28,10 +27,13 @@ export const commerceRoute = cache(async () => {
             return { kind: "forbidden", locale } as const;
         }
         if (landing) {
-            const first = commerceSections.find(entry => user.perms.some(held => matches(held, `order-service:${entry.permission}`)));
+            const first = allowedCommerceSections(user)[0];
             return first ? {
                 kind: "redirect", location: orderWorkspacePath + "/" + first.key + address.slice(path.length), locale,
             } as const : { kind: "forbidden", locale } as const;
+        }
+        if (!hasCommerceSectionPermission(user, section)) {
+            return { kind: "forbidden", locale } as const;
         }
         const result = await prepareOrderWorkspace(token, locale);
         if (result.kind === "not-found") return { kind: "not-found", locale } as const;
@@ -43,9 +45,9 @@ export const commerceRoute = cache(async () => {
             perms: string[];
             commerceSelection?: { app: string | null; order: string | null };
         };
-        if (!snapshot?.perms?.some(held =>
-            matches(held, permission) || matches(held, `order-service:${permission}`) || held.endsWith(`:${permission}`)
-        )) return { kind: "forbidden", locale } as const;
+        if (!hasCommerceSectionPermission({ type: user.type, perms: snapshot?.perms ?? [] }, section)) {
+            return { kind: "forbidden", locale } as const;
+        }
         // Order is read from the committed URL. All other activation data must agree.
         const activationData = {
             ...snapshot,

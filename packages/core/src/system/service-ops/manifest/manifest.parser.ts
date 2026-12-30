@@ -9,7 +9,7 @@
  * 协议定稿见 `openspec/changes/subapp-manifest-registration/design.md`「协议 v1」。
  */
 import { createHash } from "crypto";
-import { belongsTo } from "@mosaic-base/permission";
+import { belongsTo, validate as validatePermissionCode } from "@mosaic-base/permission";
 
 /**
  * 平台声明支持哪些协议版本。**只承诺保留上一个版本**：加 v2 时这里变
@@ -51,6 +51,7 @@ export const SELF_DECLARED_FIELDS = [
     "menuTitle",
     "menuIcon",
     "permCode",
+    "permCodes",
     "pathPattern",
     "permissions",
     "install", // Install_Declaration:{ required: boolean, version?: number }
@@ -158,6 +159,24 @@ function parseV1(obj: Record<string, unknown>): ParseResult {
         if (err) return { ok: false, reason: err };
     }
 
+    if (declared.permCode !== undefined && declared.permCode !== null) {
+        if (typeof declared.permCode !== "string" || !validatePermissionCode(declared.permCode)) {
+            return { ok: false, reason: "permCode 需为具体三段权限码(namespace:resource:action)" };
+        }
+    }
+
+    if (declared.permCodes !== undefined && declared.permCodes !== null) {
+        if (!Array.isArray(declared.permCodes) || declared.permCodes.length === 0) {
+            return { ok: false, reason: "permCodes 需为至少包含一个具体权限码的数组" };
+        }
+        const invalid = declared.permCodes.filter(
+            (code) => typeof code !== "string" || !validatePermissionCode(code),
+        );
+        if (invalid.length) {
+            return { ok: false, reason: `permCodes 包含非法权限码: ${invalid.join(", ")}` };
+        }
+    }
+
     if (declared.install !== undefined) {
         const err = shapeOfInstall(declared.install);
         if (err) return { ok: false, reason: err };
@@ -243,13 +262,23 @@ function shapeOfInstall(v: unknown): string | null {
 export function validateOwnership(
     serviceKey: string,
     permissions: ManifestPermissions | undefined,
+    entryPerms?: { permCode?: unknown; permCodes?: unknown },
 ): { ok: true } | { ok: false; reason: string; offending: string[] } {
-    if (!permissions) return { ok: true };
     const offending: string[] = [];
-    for (const [res, body] of Object.entries(permissions)) {
-        for (const action of Object.keys(body.actions || {})) {
-            const code = `${serviceKey}:${res}:${action}`;
-            if (!belongsTo(code, serviceKey)) offending.push(code);
+    if (permissions) {
+        for (const [res, body] of Object.entries(permissions)) {
+            for (const action of Object.keys(body.actions || {})) {
+                const code = `${serviceKey}:${res}:${action}`;
+                if (!belongsTo(code, serviceKey)) offending.push(code);
+            }
+        }
+    }
+    if (typeof entryPerms?.permCode === "string" && entryPerms.permCode && !belongsTo(entryPerms.permCode, serviceKey)) {
+        offending.push(entryPerms.permCode);
+    }
+    if (Array.isArray(entryPerms?.permCodes)) {
+        for (const code of entryPerms.permCodes) {
+            if (typeof code === "string" && code && !belongsTo(code, serviceKey)) offending.push(code);
         }
     }
     // 这里 code 是用 serviceKey 拼出来的，理论上必然属于它。真正会越界的是

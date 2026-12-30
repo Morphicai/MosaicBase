@@ -1,4 +1,4 @@
-import { Body, Controller, Get, Header, NotFoundException, Post, Req, UseGuards } from "@nestjs/common";
+import { BadRequestException, Body, Controller, Get, Header, NotFoundException, Post, Query, Req, UseGuards } from "@nestjs/common";
 import { AnonymousAuth, ServiceAuth } from "../../shared/decorators/auth-mode.decorator";
 import { Perm } from "../../shared/decorators/perm.decorator";
 import { RequireGrant } from "../../shared/decorators/require-grant.decorator";
@@ -58,7 +58,10 @@ export class BrowserCapabilityRegistryController {
 
     @Get("registry")
     @Header("Cache-Control", "no-store")
-    async view() { return ResultData.ok((await this.registry.projections(true)).browser); }
+    async view(@Query("format") format?: string) {
+        if (format !== undefined && format !== "2") throw new BadRequestException("MF_UNKNOWN_BROWSER_FORMAT");
+        return ResultData.ok(await this.registry.browserProjection(format === "2"));
+    }
 }
 
 @Controller("internal/mf")

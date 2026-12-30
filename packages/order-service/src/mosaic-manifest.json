@@ -4,7 +4,7 @@
     "平台裁决字段(key/baseUrl/enabled/trustLevel/grants/scope/target/parentKey/sortOrder)不在此声明。"
   ],
   "manifestVersion": 1,
-  "revision": 7,
+  "revision": 8,
   "name": "Commerce",
   "healthPath": "/health",
   "metricsPath": "/metrics-lite",
@@ -13,6 +13,12 @@
   "menuTitle": "Commerce",
   "menuIcon": "ShoppingCartOutlined",
   "permCode": "order-service:order:read",
+  "permCodes": [
+    "order-service:order:read",
+    "order-service:product:read",
+    "order-service:provider:read",
+    "order-service:application:write"
+  ],
   "permissions": {
     "order": {
       "purpose": "Order queries, creation and payment status",

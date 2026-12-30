@@ -2,6 +2,8 @@
 
 [Project README](../README.md) · [简体中文](../zh-CN/README.md) · [Developer journey](DEVELOPER_JOURNEY.md)
 
+[Planned application entries, navigation and MF migration](public-build/MOSAIC_APPLICATION_ENTRIES.md) (Chinese) · [Current SDK contracts](SDK.md)
+
 ## Start here
 
 | I want to | Read |

@@ -690,3 +690,58 @@ describe("fetchAll() 与 reconciler 的协作调用", () => {
         expect(history.insert).toHaveBeenCalledTimes(2);
     });
 });
+
+describe("approvePending 入口校验与 permCodes 同步", () => {
+    it("拒绝保留根与主域渲染器保留资源的 pathPattern,并同步 permCodes/permCode", async () => {
+        const badRow = mkRow({
+            id: 10,
+            configurationRevision: 1,
+            entryType: "zone",
+            portalVisibility: "primary",
+            manifestPending: { pathPattern: "/_next/static/*" },
+            manifestPendingFingerprint: "a".repeat(64),
+        });
+        const mkApproveHistory = () => ({ ...mkHistory(), update: jest.fn() });
+        await expect(
+            svc(mkRepo([badRow]), mkApproveHistory()).approvePending("partner-service", {
+                expectedServiceId: badRow.id,
+                expectedRevision: badRow.configurationRevision,
+                expectedFingerprint: badRow.manifestPendingFingerprint,
+            }),
+        ).rejects.toThrow(/mapped-only/);
+
+        const reservedRow = mkRow({
+            id: 11,
+            configurationRevision: 1,
+            entryType: "zone",
+            portalVisibility: "primary",
+            manifestPending: { pathPattern: "/api/*" },
+            manifestPendingFingerprint: "b".repeat(64),
+        });
+        await expect(
+            svc(mkRepo([reservedRow]), mkApproveHistory()).approvePending("partner-service", {
+                expectedServiceId: reservedRow.id,
+                expectedRevision: reservedRow.configurationRevision,
+                expectedFingerprint: reservedRow.manifestPendingFingerprint,
+            }),
+        ).rejects.toThrow(/壳保留路由/);
+
+        const permRow = mkRow({
+            id: 12,
+            configurationRevision: 1,
+            manifestPending: { permCodes: ["partner-service:partner:read", "partner-service:partner:write"] },
+            manifestPendingFingerprint: "c".repeat(64),
+        });
+        const repo = mkRepo([permRow]);
+        const result = await svc(repo, mkApproveHistory()).approvePending("partner-service", {
+            expectedServiceId: permRow.id,
+            expectedRevision: permRow.configurationRevision,
+            expectedFingerprint: permRow.manifestPendingFingerprint,
+        });
+        expect(result.approved).toBe(true);
+        expect(repo.update.mock.calls[0][1]).toEqual(expect.objectContaining({
+            permCode: "partner-service:partner:read",
+            permCodes: ["partner-service:partner:read", "partner-service:partner:write"],
+        }));
+    });
+});

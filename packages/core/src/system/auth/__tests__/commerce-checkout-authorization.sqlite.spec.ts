@@ -1,3 +1,4 @@
+import { commerceReservationKey } from "@mosaic-base/common/dist/utils/commerce-reservation";
 import "reflect-metadata";
 import { randomUUID } from "node:crypto";
 import { Connection, createConnection } from "typeorm";
@@ -287,5 +288,63 @@ describe("Commerce checkout authorization", () => {
             ...v2Base, site: { origin: v2Origin, prefix: v2Prefix, clientId: regV2.clientId, version: regV2.version },
             sourceOperation: "v2_create", checkoutKind: "product",
         }, caller)).data.authorized).toBe(true);
+    });
+
+    it("allows commerceAppBinding on unshadowed disabled reservations while keeping live checkout blocked", async () => {
+        const records = db.getRepository(ServiceRegistryEntity);
+        const reservedKey = commerceReservationKey("demo", false);
+        const payKey = commerceReservationKey("demo", true);
+        await records.insert([
+            {
+                key: reservedKey, name: "Reserved Shop", baseUrl: "http://order.test", enabled: false,
+                entryType: "zone", pathPattern: "/reserve-shop/*", trustLevel: "first-party",
+                gatewayTargets: { page: { serviceKey: "order-service", basePath: "/storefront" } },
+            },
+            {
+                key: payKey, name: "Reserved Pay", baseUrl: "http://order.test", enabled: false,
+                entryType: "zone", pathPattern: "/reserve-pay/*", trustLevel: "first-party",
+                gatewayTargets: { page: { serviceKey: "order-service", basePath: "/checkout" } },
+            },
+        ]);
+        try {
+            const binding = {
+                ...identity, appKey: "demo", publicOrigin: portal, serviceKeys: [],
+                shopPath: "/reserve-shop", shopScope: "reserve-shop", checkoutPath: "/reserve-pay",
+            };
+            expect((await controller.commerceAppBinding({ ...binding, appKey: "other" }, caller)).data)
+                .toEqual({ authorized: false });
+            expect((await controller.commerceAppBinding(binding, caller)).data).toEqual({ authorized: true });
+            const reservation = (await records.findOne({ key: reservedKey }))!;
+            expect(reservation.commerceBindingStarted).toBe(true);
+            await expect(registry.remove(reservedKey, "admin", {
+                expectedRevision: reservation.configurationRevision, expectedServiceId: reservation.id,
+            })).rejects.toThrow("COMMERCE_BINDING_STARTED");
+            expect((await controller.commerceCheckoutAuthorization({
+                ...binding, appKey: "demo", sessionId: randomUUID(), requireHostedPage: true,
+            }, caller)).data.authorized).toBe(false);
+
+            // Manually disabled non-reservation zone must still be rejected.
+            await records.update({ key: "shop-zone" }, { enabled: false });
+            expect((await controller.commerceAppBinding({
+                ...identity, publicOrigin: portal, serviceKeys: [], shopPath: "/shop", shopScope: "shop",
+            }, caller)).data.authorized).toBe(false);
+            await records.update({ key: "shop-zone" }, { enabled: true });
+
+            // Shadowed reserved zone must be rejected.
+            await records.insert({
+                key: "reserve-shadow", name: "Shadow", baseUrl: "http://other.test", enabled: true,
+                entryType: "zone", pathPattern: "/reserve-pay/" + "00000000-0000-4000-8000-000000000000",
+            });
+            try {
+                expect((await controller.commerceAppBinding(binding, caller)).data.authorized).toBe(false);
+                await records.update({ key: "reserve-shadow" }, { pathPattern: "/reserve-shop/orders/00000000-0000-4000-8000-000000000000" });
+                expect((await controller.commerceAppBinding(binding, caller)).data.authorized).toBe(false);
+            } finally {
+                await records.delete({ key: "reserve-shadow" });
+            }
+        } finally {
+            await records.delete({ key: reservedKey });
+            await records.delete({ key: payKey });
+        }
     });
 });

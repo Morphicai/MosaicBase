@@ -111,14 +111,14 @@ function ShopSkeleton({ label, kind }) {
 
 // Only attach the storefront selection after resolving the public page.
 function LocalShopLink({ to, query = shopQuery(), ...props }) {
-  const href = usePortalHref(to, true);
+  const href = usePortalHref(to);
   if (!href) return typeof props.children === "string" ? <span>{props.children}</span> : null;
   const target = new URL(href, location.origin);
   return target.origin === location.origin ? <a {...props} href={target.pathname + query} /> : null;
 }
 
-function ShopLink({ href, ...props }) {
-  return <a href={href === shopPath ? href + shopQuery() : href} {...props} />;
+function ShopLink(props) {
+  return <a {...props} />;
 }
 
 function StorefrontLayout({ children, runtime, t, locale, session, chrome, copy, onSignIn }) {
@@ -197,10 +197,11 @@ function App() {
       acquired = value;
       if (keep) setRuntime(value);
       else void value.shell.dispose();
-    }, () => { if (keep) setFailed(true); });
+    }, error => { if (keep) setFailed(error?.code || "unavailable"); });
     return () => { keep = false; if (acquired) void acquired.shell.dispose(); };
   }, [generation]);
-  return <Storefront runtime={runtime} failed={failed} retry={() => retry(value => value + 1)} />;
+  const retryStartup = () => failed === "registry_refresh" ? location.reload() : retry(value => value + 1);
+  return <Storefront runtime={runtime} failed={failed} retry={retryStartup} />;
 }
 
 function StorefrontLoading({ failed, retry, t }) {
@@ -210,14 +211,15 @@ function StorefrontLoading({ failed, retry, t }) {
     { subscriptions: t("My subscriptions", "我的订阅"), order: t("Order details", "订单详情"), catalog: t("Shop", "商店") }[kind];
   return <main id="shop-main" tabIndex={-1} className="site-container shop-content">
     <div className="shop-title"><h1>{title}</h1></div>
-    {failed ? <Notice error action={retry} label={t("Try again", "重试")}>
-      {t("The shop is temporarily unavailable.", "店铺暂时不可用。")}
+    {failed ? <Notice error action={retry} label={failed === "registry_refresh" ? t("Refresh page", "刷新页面") : t("Try again", "重试")}>
+      {failed === "registry_refresh" ? t("Refresh the page to load the shop.", "请刷新页面加载店铺。") :
+        t("The shop is temporarily unavailable.", "店铺暂时不可用。")}
     </Notice> : <ShopSkeleton kind={kind} label={t("Loading the shop", "正在加载店铺")} />}
   </main>;
 }
 
 function Storefront({ runtime, failed, retry }) {
-  const loadNavigation = useMemo(() => runtime ? () => runtime.shell.getSdk("platform.navigation") : null, [runtime]);
+  const loadNavigation = useMemo(() => runtime ? async () => ({ href: runtime.localHref }) : null, [runtime]);
   const auth = runtime?.auth;
   const locale = useSyncExternalStore(shopLocale.subscribe, shopLocale.getLocale);
   const t = (en, zh) => locale.startsWith("zh") ? zh : en;
@@ -298,8 +300,7 @@ function Buyer({ runtime, userId, t, locale, onSignIn }) {
     setOrderNo(id);
     const signal = lifetime.current?.signal;
     const before = location.href;
-    void runtime.shell.getSdk("platform.navigation")
-      .then(nav => nav.href("/orders/" + encodeURIComponent(id), { local: true }))
+    void runtime.localHref("/orders/" + encodeURIComponent(id))
       .then(href => {
         if (!href || signal?.aborted || activeOrder.current !== id || location.href !== before) return;
         const url = new URL(href, location.origin);

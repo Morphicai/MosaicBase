@@ -1,8 +1,9 @@
 import 'server-only';
 import { cache } from 'react';
 import { headers } from 'next/headers';
-import { getNavigation, readSiteLocale, readPortalMount, getChromeSite, fetchZoneNav, fetchSiteHome, fetchSiteMenu, getDefaultLanguage, getSite, publicSiteText, withPublicSdk } from '@mosaic-base/site-kit/server';
+import { getNavigation, getNavigationV2, readMosaicPageMount, readSiteLocale, readPortalMount, getChromeSite, fetchZoneNav, fetchSiteHome, fetchSiteMenu, getDefaultLanguage, getSite, publicSiteText, withPublicSdk } from '@mosaic-base/site-kit/server';
 import { uiText } from '@mosaic-base/site-kit';
+import { rebasePortalPath } from '@mosaic-base/common';
 import { localizedCategory } from '@mosaic-base/site-contract';
 import type { Article } from '@mosaic-base/client-sdk';
 import { numericId, type ContentRoot } from './content-path';
@@ -106,9 +107,15 @@ export const readBlog = cache(async (entry?: string, keyword = '', page = 1, fix
   // An explicit submount or alias can take ownership below the current list.
   // Check concrete links together before rendering or sending the homepage projection.
   async function reachable<T>(rows: T[], path: (row: T) => string): Promise<T[]> {
-    if (!mount || !rows.length) return rows;
-    const navigation = await getNavigation();
-    const targets = await navigation.hrefs(rows.map(row => mount.localPath(path(row)) ?? ''), { local: true });
+    if (!rows.length) return rows;
+    const context = readMosaicPageMount(await headers());
+    if (context?.kind !== 'mount' && !mount) return rows;
+    const targets = context?.kind === 'mount'
+      ? await (await getNavigationV2()).hrefs(rows.map(row => {
+        const logicalRoot = mount?.original ?? context.prefix;
+        return rebasePortalPath(path(row), logicalRoot, '/') ?? '';
+      }))
+      : await (await getNavigation()).hrefs(rows.map(row => mount?.localPath(path(row)) ?? ''), { local: true });
     return rows.filter((_, index) => targets[index]);
   }
   const data = resource.kind === 'detail' ? { ...resource, article: localizeArticle(resource.article) }

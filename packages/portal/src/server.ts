@@ -2,9 +2,9 @@ import { createServer, request as httpRequest, type IncomingMessage, type Outgoi
 import { request as httpsRequest } from 'node:https';
 import { pipeline, type Duplex } from 'node:stream';
 import {
-  findBestRouteMatch, isPrivateApplicationDiscoveryPath, matchShellReservedRoute, normalizePortalOrigin,
+  findBestRouteMatch, isInternalAppPath, isPrivateApplicationDiscoveryPath, matchPrimaryRendererAsset, matchShellReservedRoute, normalizePortalOrigin,
   parseRoutePattern, PORTAL_MOUNT_HEADER, PORTAL_ORIGIN_HEADER, PORTAL_ROUTING_SECRET_HEADER,
-  PORTAL_ZONE_HEADER, type RouteEntryLike,
+  PORTAL_ZONE_HEADER, MOSAIC_PAGE_MOUNT_HEADER, type MosaicPageMount, type RouteEntryLike,
 } from '@mosaic-base/common';
 
 type Handler = (req: IncomingMessage, res: ServerResponse) => void | Promise<void>;
@@ -24,7 +24,7 @@ export interface PortalOptions {
   upgrade?: (req: IncomingMessage, socket: Duplex, head: Buffer) => void;
 }
 const HOP_HEADERS = ['connection', 'keep-alive', 'proxy-authenticate', 'proxy-authorization', 'te', 'trailer', 'transfer-encoding', 'upgrade'];
-const ROUTING_HEADERS = [PORTAL_ROUTING_SECRET_HEADER, PORTAL_ORIGIN_HEADER, PORTAL_MOUNT_HEADER, PORTAL_ZONE_HEADER];
+const ROUTING_HEADERS = [PORTAL_ROUTING_SECRET_HEADER, PORTAL_ORIGIN_HEADER, PORTAL_MOUNT_HEADER, PORTAL_ZONE_HEADER, MOSAIC_PAGE_MOUNT_HEADER];
 const CACHEABLE_STATUSES = new Set([200, 301, 304, 308]);
 const CACHE_DIRECTIVE_TOKEN = /^[!#$%&'*+\-.^_`|~0-9a-z]+$/;
 type TrustedRouting = { origin: string; secret: string };
@@ -123,7 +123,7 @@ function localNavigationAlias(publicUrl?: string) {
 
 /** Opaque streaming: binary, compression, SSE, status and multiple Set-Cookie stay intact. */
 export function proxyHttp(req: IncomingMessage, res: ServerResponse, origin: string, upstreamPath?: string, credentials = true, options: {
-  timeoutMs?: number; routing?: TrustedRouting;
+  timeoutMs?: number; routing?: TrustedRouting; pageMount?: MosaicPageMount;
 } = {}) {
   const path = new URL(req.url || '/', 'http://portal.local');
   const target = new URL(origin);
@@ -131,6 +131,7 @@ export function proxyHttp(req: IncomingMessage, res: ServerResponse, origin: str
   const blocked = new Set([...HOP_HEADERS, ...String(req.headers.connection || '').split(',').map(value => value.trim().toLowerCase())]);
   if (!credentials) { blocked.add('authorization'); blocked.add('cookie'); }
   const headers = proxyHeaders(req, target, options.routing, blocked);
+  if (options.pageMount) headers[MOSAIC_PAGE_MOUNT_HEADER] = JSON.stringify(options.pageMount);
   const trustedForwarded = process.env.MOSAIC_PORTAL_TRUST_PROXY === 'true'
     ? String(req.headers['x-forwarded-for'] || '').split(',')[0].trim() : '';
   // Always overwrite the application-level source header. Core only consumes it when
@@ -271,7 +272,7 @@ export function createPortal(options: PortalOptions) {
         if (!match || !['GET', 'HEAD'].includes(req.method || '')) { res.writeHead(404, { 'Cache-Control': 'no-store' }).end(); return; }
         proxyHttp(req, res, api.origin, `/api/public/apps/${match[1]}`, false); return;
       }
-      if (isPrivateApplicationDiscoveryPath(path)) { res.writeHead(404, { 'Cache-Control': 'no-store' }).end(); return; }
+      if (isInternalAppPath(path) || isPrivateApplicationDiscoveryPath(path)) { res.writeHead(404, { 'Cache-Control': 'no-store' }).end(); return; }
       if (path === '/_mosaic' || path.startsWith('/_mosaic/') || path === '/api/internal/mf' || path.startsWith('/api/internal/mf/')) {
         res.writeHead(404, { 'Cache-Control': 'no-store' }).end(); return;
       }
@@ -290,7 +291,7 @@ export function createPortal(options: PortalOptions) {
           || path === '/.well-known/oauth-protected-resource/mcp' || path === '/oauth' || path.startsWith('/oauth/')) {
         proxyHttp(req, res, api.origin); return;
       }
-      const asset = path.startsWith('/_next/') || path === '/favicon.ico';
+      const asset = Boolean(matchPrimaryRendererAsset(path));
       const destination = req.headers['sec-fetch-dest'];
       const documentRequest = !destination || destination === 'document' || destination === 'iframe';
       if (localAlias && !asset && (!destination || destination === 'document')
@@ -311,8 +312,15 @@ export function createPortal(options: PortalOptions) {
       if (!asset && findBestRouteMatch(path, await routes())) {
         proxyHttp(req, res, api.origin); return;
       }
-      if (options.siteUrl) { proxyHttp(req, res, options.siteUrl); return; }
-      if (options.render) { await options.render(req, res); return; }
+      const pageMount = primaryOrigin && !asset
+        ? { kind: 'site' as const, origin: primaryOrigin } : undefined;
+      if (options.siteUrl) { proxyHttp(req, res, options.siteUrl, undefined, true, { pageMount }); return; }
+      if (options.render) {
+        delete req.headers[MOSAIC_PAGE_MOUNT_HEADER];
+        if (pageMount) req.headers[MOSAIC_PAGE_MOUNT_HEADER] = JSON.stringify(pageMount);
+        await options.render(req, res);
+        return;
+      }
       res.writeHead(404); res.end('No page application selected');
     } catch { if (!res.headersSent) { res.writeHead(503, { 'Content-Type': 'text/plain', 'Cache-Control': 'no-store' }); res.end('Application temporarily unavailable'); } else res.destroy(); }
   });
@@ -332,11 +340,11 @@ export function createPortal(options: PortalOptions) {
         if (routing.kind !== 'legacy') { socket.end('HTTP/1.1 400 Bad Request\r\nConnection: close\r\n\r\n'); return; }
         const path = new URL(req.url || '/', 'http://portal.local').pathname;
         if (path === '/.well-known/mosaic/apps' || path.startsWith('/.well-known/mosaic/apps/') ||
-            isPrivateApplicationDiscoveryPath(path)) { socket.destroy(); return; }
+            isInternalAppPath(path) || isPrivateApplicationDiscoveryPath(path)) { socket.destroy(); return; }
         if (path === '/mf' || path.startsWith('/mf/') || path === '/_mosaic' || path.startsWith('/_mosaic/') ||
             path === '/api/internal/mf' || path.startsWith('/api/internal/mf/')) { socket.destroy(); return; }
         const isApi = path === '/api' || path.startsWith('/api/');
-        const asset = path.startsWith('/_next/') || path === '/favicon.ico';
+        const asset = Boolean(matchPrimaryRendererAsset(path));
         const hit = !matchShellReservedRoute(path) && !asset && findBestRouteMatch(path, await routes());
         const origin = isApi || hit ? api.origin : options.siteUrl;
         console.log(JSON.stringify({ event: 'portal_upgrade', path, isApi, asset, hit: !!hit, origin: origin || null }));
