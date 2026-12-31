@@ -3,6 +3,7 @@ import { randomUUID } from "node:crypto";
 import { EntityManager, In } from "typeorm";
 import { isMoney } from "@mosaic-base/commerce-contract";
 import type { RefundEvidence, RefundRequest, RefundStatus, RefundView } from "@mosaic-base/commerce-contract";
+import { OrderEventService } from "../order/services/order-event.service";
 import { PaymentProviderRegistry } from "../order/services/payment-provider-registry.service";
 import { requireConnection } from "./commerce-channels.service";
 import { CommerceDatabase } from "./commerce.database";
@@ -16,7 +17,8 @@ type OriginalPayment = {
     connection: CommerceProviderConnection;
 };
 
-const reservedStatuses: RefundStatus[] = ["approved", "pending_approval", "unknown", "requested"];
+export const pendingRefundStatuses: RefundStatus[] = ["pending_approval", "unknown", "requested"];
+const reservedStatuses: RefundStatus[] = ["approved", ...pendingRefundStatuses];
 
 export function refundView(refund: CommerceRefund): RefundView {
     const { refundId, orderNo, status, externalRefundId, amountMinor, currency } = refund;
@@ -25,7 +27,8 @@ export function refundView(refund: CommerceRefund): RefundView {
 
 @Injectable()
 export class CommerceRefundsService {
-    constructor(private readonly db: CommerceDatabase, private readonly registry: PaymentProviderRegistry) {}
+    constructor(private readonly db: CommerceDatabase, private readonly registry: PaymentProviderRegistry,
+        private readonly events: OrderEventService) {}
 
     async request(appKey: string, orderNo: string, requestedBy: string, input: CreateRefundDto, serviceKey?: string): Promise<RefundView> {
         const reserve = await this.db.transaction(async manager => {
@@ -54,6 +57,8 @@ export class CommerceRefundsService {
             const refund: CommerceRefund = { ...money, orderNo, refundId: randomUUID(), requestId, requestedBy, reason,
                 connectionId: connection.connectionId, paymentMode: payment.mode, externalRefundId: null, status: "requested" };
             await manager.insert(CommerceRefund, refund);
+            await this.events.record({ orderNo, refundId: refund.refundId, actorId: requestedBy,
+                eventType: "refund_requested", success: true }, manager);
             return { refund, request: this.refundRequest(original, refund), provider };
         });
         if (!reserve.request) return refundView(reserve.refund);
@@ -61,25 +66,41 @@ export class CommerceRefundsService {
     }
 
     async recover(appKey: string, orderNo: string, refundId: string, serviceKey?: string) {
+        return (await this.checkApplication(appKey, orderNo, refundId, true, serviceKey)).refund;
+    }
+
+    async checkApplication(appKey: string, orderNo: string, refundId: string, resumeSubmission = false, serviceKey?: string) {
         const work = await this.db.transaction(async manager => {
             const original = await this.originalPayment(manager, appKey, orderNo);
             if (serviceKey && original.order.product.fulfillmentServiceKey !== serviceKey && original.order.businessServiceKey !== serviceKey) {
                 throw new NotFoundException("Order not found");
             }
             const refund = await manager.findOne(CommerceRefund, { refundId, orderNo, connectionId: original.connection.connectionId });
-            if (!refund || !refund.requestId) throw new NotFoundException("Refund application not found");
+            if (!refund || (!refund.requestId && (resumeSubmission || !refund.externalRefundId))) {
+                throw new NotFoundException("Refund application not found");
+            }
             const provider = (await this.registry.forConnection(original.connection)).refunds;
-            return { refund, provider, request: this.refundRequest(original, refund) };
+            return { refund, provider, original };
         });
-        const { refund, provider, request } = work;
-        if (!["requested", "unknown", "pending_approval"].includes(refund.status)) return refundView(refund);
+        const { refund, provider, original } = work;
+        if (!pendingRefundStatuses.includes(refund.status)) return { refund: refundView(refund), matched: true };
         if (!provider) throw new ConflictException("Refund lookup is unavailable");
-        const evidence = await provider.query(request);
-        if (evidence) return this.recordVerified(appKey, refund.connectionId, orderNo, evidence, refundId);
-        if (!provider.idempotentRequest || refund.externalRefundId || refund.status === "pending_approval") {
-            return refundView(refund);
+        if (!refund.requestId) {
+            if (!provider.list) throw new ServiceUnavailableException("Provider refund listing is unavailable");
+            const evidence = (await provider.list(original.connection, original.payment.externalRef!))
+                .find(item => item.externalRefundId === refund.externalRefundId);
+            return evidence
+                ? { refund: await this.recordVerified(appKey, refund.connectionId, orderNo, evidence, refundId), matched: true }
+                : { refund: refundView(refund), matched: false };
         }
-        return this.submit(appKey, refund, provider, request);
+        const request = this.refundRequest(original, refund);
+        const evidence = await provider.query(request);
+        if (evidence) return { refund: await this.recordVerified(appKey, refund.connectionId, orderNo, evidence, refundId), matched: true };
+        if (!resumeSubmission || !provider.idempotentRequest || refund.externalRefundId || refund.status === "pending_approval") {
+            return { refund: refundView(refund), matched: false };
+        }
+        const resumed = await this.submit(appKey, refund, provider, request);
+        return { refund: resumed, matched: resumed.status !== "unknown" };
     }
 
     private async submit(appKey: string, refund: CommerceRefund, provider: { request(request: RefundRequest): Promise<RefundEvidence> },

@@ -134,7 +134,7 @@ export class CommerceCheckoutService {
                     orderNo: located.legacyOrder.orderNo,
                 };
                 try {
-                    await this.db.transaction(manager => manager.insert(CommerceCheckout, attached));
+                    await this.db.storefrontWrite(manager => manager.insert(CommerceCheckout, attached));
                     return attached;
                 } catch (error) {
                     if (!isUniqueViolation(error)) throw error;
@@ -149,7 +149,7 @@ export class CommerceCheckoutService {
                 throw new CommerceBuyerError("checkout_unavailable", "Legacy one-time checkout is disabled for this application");
             }
             try {
-                await this.db.transaction(async manager => {
+                await this.db.storefrontWrite(async manager => {
                     await manager.insert(CommerceCheckout, session);
                     if (source.kind !== "draft" || !quoteId) return;
                     // Serialize against direct draft confirmation. Only one entry owns a quote.
@@ -203,7 +203,7 @@ export class CommerceCheckoutService {
             const authorized = await this.authorize(candidate);
             const finalHandoff = authorized.grant.resourceKeys
                 ? { ...nextHandoff, delegatedConnections: [...authorized.grant.resourceKeys] } : nextHandoff;
-            await this.db.transaction(manager => manager.update(CommerceCheckout,
+            await this.db.storefrontWrite(manager => manager.update(CommerceCheckout,
                 { sessionId: existing!.sessionId, revision: existing!.revision ?? 1 },
                 { handoff: finalHandoff, source: nextSource, revision: (existing!.revision ?? 1) + 1 }));
             existing = await this.db.read(manager => manager.findOne(CommerceCheckout, { sessionId: existing!.sessionId })) ?? existing;
@@ -238,19 +238,21 @@ export class CommerceCheckoutService {
         const buyer = await this.access.buyer(appKey, request);
         const app = await this.access.application(appKey);
         const site = request.siteContext;
+        const order = await this.orders.get(appKey, orderNo, buyer);
+        if (order.status === "paid") return order;
+        const direct = () => this.payments.pay(appKey, orderNo, buyer, retryOf, site, undefined,
+            site ? undefined : () => this.access.assertPaddlePrimaryShop(app, orderNo));
         if (!app.checkoutPath) {
             const previous = await this.db.read(manager => manager.findOne(CommerceCheckout, { appKey, orderNo,
                 realmKey: buyer.realmKey, userId: buyer.userId }));
             if (previous && hasHostedBinding(previous)) throw new ConflictException("Checkout was disabled");
-            return this.payments.pay(appKey, orderNo, buyer, retryOf, site);
+            return direct();
         }
-        const order = await this.orders.get(appKey, orderNo, buyer);
-        if (order.status === "paid") return order;
-        if (order.kind !== "one_time") return this.payments.pay(appKey, orderNo, buyer, retryOf, site);
+        if (order.kind !== "one_time") return direct();
         const pending = order.payment?.status === "pending" && await this.db.read(manager =>
             manager.findOne(CommercePayment, { appKey, orderNo, paymentId: order.payment!.paymentId }));
         // An attempt released before this checkout was enabled must keep its original provider entry.
-        if (pending && !pending.checkoutEntry?.checkoutUrl) return this.payments.pay(appKey, orderNo, buyer, retryOf, site);
+        if (pending && !pending.checkoutEntry?.checkoutUrl) return direct();
         const prior = await this.db.read(manager => manager.findOne(CommerceCheckout, { appKey, orderNo }));
         let session = prior ?? await this.create(app, buyer, this.source(app, "order", site), orderNo,
             order.product.productCode, order.quote?.quoteId, orderNo, site);
@@ -380,7 +382,7 @@ export class CommerceCheckoutService {
         const { buyer, session, grant } = await this.resolve(id, request);
         if (session.source.kind !== "product" || session.orderNo) throw new ConflictException("Checkout terms already fixed");
         const quote = await this.channels.createQuote(session.appKey, session.productCode, buyer, input, grant.resourceKeys, id);
-        const selected = await this.db.transaction(manager => manager.update(CommerceCheckout,
+        const selected = await this.db.storefrontWrite(manager => manager.update(CommerceCheckout,
             { sessionId: id, orderNo: IsNull(), quoteId: session.quoteId ?? IsNull() },
             { quoteId: quote.quoteId, revision: (session.revision ?? 1) + 1 }));
         if (!selected.affected) throw new ConflictException("Checkout selection changed");

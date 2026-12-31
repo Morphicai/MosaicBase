@@ -230,6 +230,29 @@ export class AuthIntrospectController {
         return this.commercePage(path, "/storefront", scope, "/orders/" + checkoutProbe, appKey);
     }
 
+    private async primaryShopMounted(path: string, scope: string, orderPath: string) {
+        const directory = await this.serviceRegistry.portalDirectory();
+        return !this.mappedShop(directory.byId.values(), scope) &&
+            !!await this.commercePage(path, "/storefront", scope, orderPath, undefined, directory);
+    }
+
+    @Post("internal-commerce-primary-shop")
+    @ServiceAuth()
+    @RequireGrant("auth:introspect")
+    @UseGuards(ServiceGrantGuard)
+    async commercePrimaryShop(
+        @Body() input: Partial<CommerceBinding> & { orderNo?: string },
+        @Req() req: Request & { service?: { key: string } },
+    ): Promise<ResultData> {
+        if (req.service?.key !== "order-service") throw new ForbiddenException("Commerce service required");
+        const { publicOrigin, shopPath, shopScope, orderNo } = input ?? {};
+        const primary = normalizePortalOrigin(process.env.MOSAIC_PORTAL_PUBLIC_URL || process.env.MOSAIC_AUTH_PUBLIC_ORIGIN);
+        if (!primary || primary !== publicOrigin || typeof shopPath !== "string" || !commerceRoot.test(shopPath) ||
+            matchShellReservedRoute(shopPath) || typeof shopScope !== "string" || !namespaceKey.test(shopScope) ||
+            typeof orderNo !== "string" || !uuid.test(orderNo)) return ResultData.ok({ authorized: false });
+        return ResultData.ok({ authorized: await this.primaryShopMounted(shopPath, shopScope, "/orders/" + orderNo) });
+    }
+
     private mappedShop(rows: Iterable<ServiceRegistryEntity>, scope: string | null | undefined) {
         return Boolean(scope && [...rows].some(row =>
             row.entryType === "zone" && row.scope === scope && row.portalVisibility === "mapped-only" &&
@@ -316,18 +339,17 @@ export class AuthIntrospectController {
         const orderPath = "/orders/" + (orderNo ?? checkoutProbe);
         const query = "?app=" + appKey;
         if (site != null) return this.siteCheckoutAuthorization(input, site, orderPath, query);
-        const approved = ResultData.ok({ authorized: true });
+        const shopMounted = shopPath && await this.primaryShopMounted(shopPath, shopScope!, orderPath);
+        const approval = { authorized: true, ...(shopMounted && { shopMounted: true }) };
+        const approved = ResultData.ok(approval);
         if (!orderNo) return approved;
         if (checkoutReturnPath) {
             const binding = await this.primaryReturnBinding(input, checkoutReturnPath, orderNo);
             if (!binding || input.checkoutReturnBinding !== binding) return approved;
-            return ResultData.ok({ authorized: true, returnUrl: publicOrigin + checkoutReturnPath.replace("{orderNo}", orderNo) });
+            return ResultData.ok({ ...approval, returnUrl: publicOrigin + checkoutReturnPath.replace("{orderNo}", orderNo) });
         }
-        if (!shopPath) return approved;
-        const directory = await this.serviceRegistry.portalDirectory();
-        if (this.mappedShop(directory.byId.values(), shopScope) ||
-            !await this.commercePage(shopPath, "/storefront", shopScope!, orderPath, undefined, directory)) return approved;
-        return ResultData.ok({ authorized: true, returnUrl: publicOrigin + shopPath + orderPath + query });
+        if (!shopMounted) return approved;
+        return ResultData.ok({ ...approval, returnUrl: publicOrigin + shopPath + orderPath + query });
     }
 
     private async siteCheckoutAuthorization(input: CommerceCheckout, site: NonNullable<CommerceCheckout["site"]>,

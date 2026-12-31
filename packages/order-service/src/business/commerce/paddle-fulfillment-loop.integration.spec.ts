@@ -1,6 +1,6 @@
 import "reflect-metadata";
 import { createHmac, randomUUID } from "node:crypto";
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Connection, createConnection } from "typeorm";
@@ -34,6 +34,7 @@ import { CommerceNotifications } from "./commerce-notifications";
 import { CommerceOrderService } from "./commerce-order.service";
 import { CommercePaymentService } from "./commerce-payment.service";
 import { CommerceRefundsService } from "./commerce-refunds.service";
+import { CommerceRecoveryService } from "./commerce-recovery.service";
 import { CommerceSubscriptionService } from "./commerce-subscription.service";
 import { CommerceMockProvider } from "./mock-payment.provider";
 import { PaddlePaymentProvider } from "./paddle-payment.provider";
@@ -56,6 +57,14 @@ const SHOP_ORIGIN = "https://shop.example.test";
 const APP_KEY = "demo";
 const CONN_ID = "paddle-sandbox";
 const CONN_ID_ALT = "paddle-sandbox-alt";
+const LIVE_ID = "paddle-live";
+const LIVE_SELLER = "slr_" + "l".repeat(26);
+const LIVE_KEY = "fixture-live-key";
+const LIVE_TOKEN = "live_fixture";
+const LIVE_TOKEN_ID = "ctkn_" + "l".repeat(26);
+const LIVE_NOTIFICATION = "ntfset_" + "l".repeat(26);
+const LIVE_HOOK_URL = `${SHOP_ORIGIN}/api/commerce/v1/webhooks/paddle/${APP_KEY}/${LIVE_ID}`;
+const LIVE_SECRET = "live-fixture-webhook";
 const BUSINESS_SERVICE = "entitlement-svc";
 const BUYER = { realmKey: "default-client", userId: "buyer-paddle-1" };
 const BILLING = { email: "buyer@example.test", countryCode: "US", postalCode: "10001" };
@@ -81,6 +90,7 @@ describe("Paddle one-time checkout, signed webhook, fulfillment handoff and refu
     let fulfillment: CommerceFulfillmentService;
     let delivery: CommerceDeliveryService;
     let refunds: CommerceRefundsService;
+    let recovery: CommerceRecoveryService;
     let notifications: CommerceNotifications;
     let subscriptions: CommerceSubscriptionService;
     let access: CommerceAccess;
@@ -92,10 +102,14 @@ describe("Paddle one-time checkout, signed webhook, fulfillment handoff and refu
     let previewTotal = "762";
     let previewFails = false;
     let failNextTransactionCreateAfterWrite = false;
+    let failNextTransactionBeforeSend = false;
     let failNextAdjustmentCreateAfterWrite = false;
+    let transactionLookupIncomplete = false;
     let duplicateReturnTxnId: string | null = null;
     let transactionCreateCalls = 0;
     let adjustmentCreateCalls = 0;
+    let liveKeyFile: string;
+    let liveSecretFile: string;
     let transactions = new Map<string, any>();
     let adjustments = new Map<string, any>();
     let remoteSubscription: any = null;
@@ -114,24 +128,39 @@ describe("Paddle one-time checkout, signed webhook, fulfillment handoff and refu
             const method = (init?.method ?? "GET").toUpperCase();
             const body = init?.body ? JSON.parse(String(init.body)) : undefined;
 
-            if (url.hostname !== "sandbox-api.paddle.com") {
+            const live = url.hostname === "api.paddle.com";
+            if (!live && url.hostname !== "sandbox-api.paddle.com") {
                 throw new Error(`Unexpected external host: ${url.hostname}`);
             }
-            if ((init?.headers as Record<string, string>)?.Authorization !== `Bearer ${API_KEY}`) {
+            if ((init?.headers as Record<string, string>)?.Authorization !== `Bearer ${live ? LIVE_KEY : API_KEY}`) {
                 return new Response(null, { status: 401 });
             }
             if (url.pathname === "/") {
                 return jsonResponse({
                     data: {
-                        api: { environment: "sandbox" },
+                        api: { environment: live ? "production" : "sandbox" },
                         caller: {
                             auth_type: "api_key",
-                            account: { id: SELLER_ID },
+                            account: { id: live ? LIVE_SELLER : SELLER_ID },
                             permissions: ["transaction.write", "customer.write", "address.write", "payment_method.read", "adjustment.write",
-                                "transaction.read", "subscription.read", "subscription.write"],
+                                "transaction.read", "adjustment.read", "subscription.read", "subscription.write"],
                         },
                     },
                 });
+            }
+            if (live && url.pathname === "/settings/checkout-url") {
+                return jsonResponse({ data: { default_url: SHOP_ORIGIN + "/shop" } });
+            }
+            if (live && url.pathname === "/client-tokens/" + LIVE_TOKEN_ID) {
+                return jsonResponse({ data: { status: "active", token: LIVE_TOKEN } });
+            }
+            if (live && url.pathname === "/notification-settings/" + LIVE_NOTIFICATION) {
+                return jsonResponse({ data: { destination: LIVE_HOOK_URL, active: true, type: "url", api_version: 1,
+                    traffic_source: "platform", endpoint_secret_key: LIVE_SECRET,
+                    subscribed_events: [{ name: "transaction.completed" }, { name: "adjustment.updated" }] } });
+            }
+            if (live && url.pathname === "/checkout-domains") {
+                return jsonResponse({ data: [{ domain: new URL(SHOP_ORIGIN).hostname, status: "approved" }] });
             }
             if (url.pathname === "/settings/checkout-features") {
                 return jsonResponse({ data: { saved_payment_methods_enabled: false } });
@@ -272,7 +301,7 @@ describe("Paddle one-time checkout, signed webhook, fulfillment handoff and refu
                 return jsonResponse({
                     data: [...transactions.values()].filter(row => !url.searchParams.has("subscription_id") ||
                         row.subscription_id === url.searchParams.get("subscription_id") && row.origin === "subscription_recurring"),
-                    meta: { pagination: { has_more: false } },
+                    meta: { pagination: { has_more: transactionLookupIncomplete } },
                 });
             }
             if (url.pathname.startsWith("/transactions/") && method === "GET") {
@@ -318,7 +347,9 @@ describe("Paddle one-time checkout, signed webhook, fulfillment handoff and refu
         previewTotal = "762";
         previewFails = false;
         failNextTransactionCreateAfterWrite = false;
+        failNextTransactionBeforeSend = false;
         failNextAdjustmentCreateAfterWrite = false;
+        transactionLookupIncomplete = false;
         duplicateReturnTxnId = null;
         transactionCreateCalls = 0;
         adjustmentCreateCalls = 0;
@@ -340,6 +371,10 @@ describe("Paddle one-time checkout, signed webhook, fulfillment handoff and refu
             synchronize: false,
         });
         const db = new CommerceDatabase(connection);
+        liveKeyFile = join(dir, "live-api-key");
+        liveSecretFile = join(dir, "live-notification-secret");
+        writeFileSync(liveKeyFile, LIVE_KEY, { mode: 0o600 });
+        writeFileSync(liveSecretFile, LIVE_SECRET, { mode: 0o600 });
         const settings = {
             NODE_ENV: "test",
             GATEWAY_CONTEXT_SECRET: "paddle-loop-cursor-secret",
@@ -360,7 +395,20 @@ describe("Paddle one-time checkout, signed webhook, fulfillment handoff and refu
                 apiKeyEnv: "COMMERCE_PADDLE_SANDBOX_API_KEY",
                 webhookSecretEnv: "COMMERCE_PADDLE_SANDBOX_WEBHOOK_SECRET",
                 clientToken: CLIENT_TOKEN,
+            }, {
+                appKey: APP_KEY,
+                connectionId: LIVE_ID,
+                mode: "live",
+                sellerId: LIVE_SELLER,
+                apiKeyEnv: "COMMERCE_PADDLE_FIXTURE_LIVE_API_KEY",
+                webhookSecretEnv: "COMMERCE_PADDLE_FIXTURE_LIVE_WEBHOOK_SECRET",
+                webhookUrl: LIVE_HOOK_URL,
+                notificationId: LIVE_NOTIFICATION,
+                clientToken: LIVE_TOKEN,
+                clientTokenId: LIVE_TOKEN_ID,
             }]),
+            COMMERCE_PADDLE_FIXTURE_LIVE_API_KEY_FILE: liveKeyFile,
+            COMMERCE_PADDLE_FIXTURE_LIVE_WEBHOOK_SECRET_FILE: liveSecretFile,
             COMMERCE_PADDLE_SANDBOX_API_KEY: API_KEY,
             COMMERCE_PADDLE_SANDBOX_WEBHOOK_SECRET: WEBHOOK_SECRET,
         };
@@ -370,14 +418,22 @@ describe("Paddle one-time checkout, signed webhook, fulfillment handoff and refu
         fulfillment = new CommerceFulfillmentService(db, events);
         const mockProvider = new CommerceMockProvider(config);
         const paddleProvider = new PaddlePaymentProvider(config);
+        const preparePayment = paddleProvider.preparePayment.bind(paddleProvider);
+        jest.spyOn(paddleProvider, "preparePayment").mockImplementation(async (...args) => {
+            const prepared = await preparePayment(...args);
+            if (!failNextTransactionBeforeSend) return prepared;
+            failNextTransactionBeforeSend = false;
+            return { ...prepared, submit: async () => { throw new Error("Process stopped before sending the transaction"); } };
+        });
         const registry = new PaymentProviderRegistry([mockProvider, paddleProvider]);
         registry.onModuleInit();
-        refunds = new CommerceRefundsService(db, registry);
+        refunds = new CommerceRefundsService(db, registry, events);
         channels = new CommerceChannelsService(db, registry);
         access = new CommerceAccess(config, db);
         catalog = new CommerceCatalogService(db, access, channels);
         orders = new CommerceOrderService(db, events, access);
         payments = new CommercePaymentService(db, registry, events, orders, fulfillment, channels);
+        recovery = new CommerceRecoveryService(db, payments, refunds, events);
         subscriptions = new CommerceSubscriptionService(db, registry, events, fulfillment);
         notifications = new CommerceNotifications(db, registry, payments, refunds, subscriptions, events);
 
@@ -419,6 +475,99 @@ describe("Paddle one-time checkout, signed webhook, fulfillment handoff and refu
         globalThis.fetch = originalFetch;
         if (connection?.isConnected) await connection.close();
         rmSync(dir, { recursive: true, force: true });
+    });
+
+    it("uses the configured Live merchant and verifies its original payment and refund after pausing sales", async () => {
+        const previousEnv = process.env.NODE_ENV;
+        process.env.NODE_ENV = "production";
+        try {
+            const live = { providerCode: "paddle", mode: "live" as const, accountLabel: "Live fixture merchant",
+                connectionId: LIVE_ID, checkoutOrigin: SHOP_ORIGIN, salesEnabled: false };
+            await expect(channels.createConnection(APP_KEY, { ...live, salesEnabled: true })).rejects.toThrow(/paused/i);
+            await expect(channels.createConnection(APP_KEY, { ...live, connectionId: "missing-live" })).rejects.toThrow();
+            await expect(channels.createConnection(APP_KEY, live)).resolves.toMatchObject({ accountId: LIVE_SELLER, salesEnabled: false });
+            await expect(channels.connectionDetails(APP_KEY, LIVE_ID)).resolves.toMatchObject({
+                capabilities: { subscriptions: false },
+            });
+            await expect(channels.setSalesEnabled(APP_KEY, CONN_ID, true)).rejects.toThrow(/readiness/i);
+            await channels.setExecutionOrigins(APP_KEY, LIVE_ID, { executionOrigins: [{ origin: "https://unapproved.example.test" }] }, "admin-1");
+            await expect(channels.setSalesEnabled(APP_KEY, LIVE_ID, true)).rejects.toThrow(/readiness/i);
+            await expect(channels.connectionDetails(APP_KEY, LIVE_ID)).resolves.toMatchObject({
+                readyForSales: false,
+                operationReadiness: { catalog: "verified", checkout: "unavailable", query: "verified", refunds: "verified" },
+            });
+            await channels.setExecutionOrigins(APP_KEY, LIVE_ID, { executionOrigins: [{ origin: SHOP_ORIGIN }] }, "admin-1");
+            await expect(channels.setSalesEnabled(APP_KEY, LIVE_ID, true)).resolves.toMatchObject({ salesEnabled: true });
+            await expect(channels.connectionDetails(APP_KEY, LIVE_ID)).resolves.toMatchObject({ readyForSales: true });
+            expect(transactionCreateCalls).toBe(0);
+
+            const code = "pro-live";
+            await catalog.create(APP_KEY, { productCode: code, name: "Live fixture product", fulfillmentServiceKey: BUSINESS_SERVICE });
+            const binding = await channels.saveBinding(APP_KEY, code, { connectionId: LIVE_ID, enabled: true, source: "provider",
+                externalProductId: PRODUCT_ID, externalPriceId: PRICE_EXCL_ID }, "admin-1");
+            await catalog.update(APP_KEY, code, { status: "active" });
+            await expect(channels.createQuote(APP_KEY, code, BUYER, { bindingId: binding.bindingId, demoBilling: true })).rejects.toThrow(/sandbox/i);
+            const quoteInput = { bindingId: binding.bindingId, billing: BILLING };
+            for (const [file, secret] of [[liveKeyFile, LIVE_KEY], [liveSecretFile, LIVE_SECRET]]) {
+                writeFileSync(file, "rotated-fixture-value");
+                await expect(channels.connectionDetails(APP_KEY, LIVE_ID)).resolves.toMatchObject({ readyForSales: false });
+                await expect(catalog.list(APP_KEY, true)).resolves.toEqual([]);
+                await expect(channels.createQuote(APP_KEY, code, BUYER, quoteInput)).rejects.toThrow(/recheck/i);
+                writeFileSync(file, secret);
+            }
+            const quote = await channels.createQuote(APP_KEY, code, BUYER, quoteInput);
+            const order = await orders.create(APP_KEY, BUYER, { quoteId: quote.quoteId, requestId: "live-original-order" });
+            const started = await payments.pay(APP_KEY, order.orderNo, BUYER);
+            const txnId = started.payment!.externalRef!;
+            const paymentId = started.payment!.paymentId;
+            const checkout = await payments.paddleCheckout(APP_KEY, order.orderNo, paymentId, BUYER);
+            expect(checkout).toMatchObject({ mode: "live", clientToken: LIVE_TOKEN, origin: SHOP_ORIGIN });
+            expect(transactionCreateCalls).toBe(1);
+            await channels.setSalesEnabled(APP_KEY, LIVE_ID, false);
+            await expect(channels.createQuote(APP_KEY, code, BUYER, { bindingId: binding.bindingId, billing: BILLING })).rejects.toThrow();
+            transactions.set(txnId, { ...transactions.get(txnId), status: "completed",
+                payments: [{ status: "captured", amount: "762", payment_attempt_id: "pay_fixture_live",
+                    captured_at: new Date(Date.now() + 2000).toISOString() }] });
+            const body = Buffer.from(JSON.stringify({ event_id: "evt_" + "l".repeat(26), event_type: "transaction.completed",
+                data: { id: txnId, custom_data: { mosaic: { appId: APP_KEY, connectionId: LIVE_ID, attemptId: paymentId } } } }));
+            await expect(notifications.receivePaddle(APP_KEY, LIVE_ID, body, signPaddleWebhook(body))).rejects.toThrow(/verified/i);
+            for (let i = 0; i < 2; i++) await notifications.receivePaddle(APP_KEY, LIVE_ID, body, signPaddleWebhook(body, LIVE_SECRET));
+            await notifications.processBatch();
+            await expect(orders.get(APP_KEY, order.orderNo, BUYER)).resolves.toMatchObject({
+                status: "paid", payment: { paymentId, externalRef: txnId, mode: "live" },
+            });
+
+            const refund = await refunds.request(APP_KEY, order.orderNo, "admin-1", {
+                requestId: "651332c9-752c-43fb-b3ae-3d0e54cd017f", reason: "Live fixture refund", amountMinor: 200,
+            });
+            const adjustment = [...adjustments.values()][0];
+            adjustments.set(adjustment.id, { ...adjustment, status: "approved" });
+            const adjustmentBody = Buffer.from(JSON.stringify({
+                event_id: "evt_" + "r".repeat(26), event_type: "adjustment.updated",
+                data: { id: adjustment.id, transaction_id: txnId, action: "refund",
+                    reason: `[Mosaic refund ${refund.refundId}] Live fixture refund` },
+            }));
+            for (let i = 0; i < 2; i++) {
+                await notifications.receivePaddle(APP_KEY, LIVE_ID, adjustmentBody, signPaddleWebhook(adjustmentBody, LIVE_SECRET));
+            }
+            await notifications.processBatch();
+            await refunds.sync(APP_KEY, order.orderNo);
+            expect(adjustmentCreateCalls).toBe(1);
+            await expect(orders.get(APP_KEY, order.orderNo, BUYER)).resolves.toMatchObject({
+                refunds: [expect.objectContaining({ refundId: refund.refundId, status: "approved", amountMinor: 200 })],
+            });
+            const productionDelivery = new CommerceDeliveryService(new CommerceDatabase(connection),
+                new ConfigService({ NODE_ENV: "production", GATEWAY_CONTEXT_SECRET: "paddle-loop-cursor-secret" }));
+            const fulfilled = await productionDelivery.fulfillmentPage(APP_KEY, BUSINESS_SERVICE);
+            expect(fulfilled.items).toEqual([{ orderNo: order.orderNo, mode: "live", periodId: null }]);
+            const changes = await productionDelivery.refundPage(APP_KEY, BUSINESS_SERVICE);
+            expect(changes.items).toEqual([{
+                orderNo: order.orderNo, refundId: refund.refundId, amountMinor: 200, currency: "USD", periodId: null, mode: "live",
+            }]);
+            expect((await productionDelivery.refundPage(APP_KEY, BUSINESS_SERVICE, changes.nextCursor)).items).toEqual([]);
+        } finally {
+            process.env.NODE_ENV = previousEnv;
+        }
     });
 
     it("closes Paddle catalog, price-drift isolation, lost-create recovery, signed webhooks, fulfillment handoff and refund-change cursor end-to-end", async () => {
@@ -515,6 +664,23 @@ describe("Paddle one-time checkout, signed webhook, fulfillment handoff and refu
         previewTax = "62";
         previewTotal = "762";
 
+        const unsubmittedOffer = await channels.createQuote(APP_KEY, "pro-tokens", BUYER, {
+            bindingId: paddleBinding.bindingId, billing: BILLING,
+        });
+        const unsubmitted = await orders.create(APP_KEY, BUYER, {
+            quoteId: unsubmittedOffer.quoteId, requestId: "recovery-before-send",
+        });
+        failNextTransactionBeforeSend = true;
+        await expect(payments.pay(APP_KEY, unsubmitted.orderNo, BUYER)).rejects.toThrow("Process stopped");
+        const beforeSend = (await orders.get(APP_KEY, unsubmitted.orderNo)).payment!;
+        expect(beforeSend.status).toBe("pending");
+        expect(await recovery.checkPayment(APP_KEY, unsubmitted.orderNo, beforeSend.paymentId, "admin-1"))
+            .toEqual({ finding: "no_match" });
+        expect(transactionCreateCalls).toBe(0);
+        expect((await orders.get(APP_KEY, unsubmitted.orderNo)).payment).toMatchObject({
+            paymentId: beforeSend.paymentId, status: "pending",
+        });
+
         // 2.5, 3.1, 3.2, 3.3, 3.4: Real Paddle order -> lost create response -> recovery -> signed webhook -> fulfillment handoff
         const freshQuote = await channels.createQuote(APP_KEY, "pro-tokens", BUYER, {
             bindingId: paddleBinding.bindingId,
@@ -529,6 +695,26 @@ describe("Paddle one-time checkout, signed webhook, fulfillment handoff and refu
         expect(transactionCreateCalls).toBe(1);
         const txnId = [...transactions.keys()][0];
         expect(txnId).toMatch(/^txn_/);
+        const originalPayment = (await orders.get(APP_KEY, created.orderNo)).payment!;
+        const recoveryList = async () => (await recovery.list(APP_KEY, {
+            kind: "payment", connectionId: CONN_ID, mode: "sandbox",
+        })).items.find(item => item.id === originalPayment.paymentId);
+        const start = await recoveryList();
+        expect(start).toMatchObject({ id: originalPayment.paymentId, status: "pending", startedAt: expect.any(String), lastCheckedAt: null });
+        expect((await recovery.list("another-app", { kind: "payment" })).items).toEqual([]);
+        expect((await recovery.list(APP_KEY, { kind: "payment", mode: "live" })).items).toEqual([]);
+        expect((await recovery.list(APP_KEY, { kind: "payment", minAgeMinutes: 60 })).items).toEqual([]);
+        expect(JSON.stringify(start)).not.toContain(BILLING.email);
+        const check = () => recovery.checkPayment(APP_KEY, created.orderNo, originalPayment.paymentId, "admin-1");
+        transactionLookupIncomplete = true;
+        await expect(check()).resolves.toEqual({ finding: "incomplete" });
+        transactionLookupIncomplete = false;
+        const otherId = nextPaddleId("txn", 38);
+        transactions.set(otherId, { ...transactions.get(txnId), id: otherId });
+        await expect(check()).resolves.toEqual({ finding: "conflict" });
+        transactions.delete(otherId);
+        await expect(check()).resolves.toEqual({ finding: "pending" });
+        expect(await recoveryList()).toMatchObject({ startedAt: start.startedAt, lastCheckedAt: expect.any(String) });
 
         // Retry recovers the exact existing Paddle transaction without issuing a second POST /transactions
         const recoveredStart = await payments.pay(APP_KEY, created.orderNo, BUYER);
@@ -598,6 +784,8 @@ describe("Paddle one-time checkout, signed webhook, fulfillment handoff and refu
 
         const paidOrder = await orders.get(APP_KEY, created.orderNo, BUYER);
         expect(paidOrder.status).toBe("paid");
+        expect(paidOrder.payments).toHaveLength(1);
+        expect(await recoveryList()).toBeUndefined();
         expect(paidOrder.paidAt).toBe(capturedAt);
         expect(paidOrder.payment).toMatchObject({
             status: "succeeded",
@@ -664,6 +852,13 @@ describe("Paddle one-time checkout, signed webhook, fulfillment handoff and refu
 
         // Approve adjustment at Paddle and deliver two signed adjustment.updated webhooks
         adjustments.set(adjId1, { ...adjustments.get(adjId1), status: "approved" });
+        await channels.createConnection(APP_KEY, {
+            connectionId: CONN_ID_ALT,
+            providerCode: "paddle",
+            mode: "sandbox",
+            accountLabel: "Same merchant, separate connection",
+            salesEnabled: false,
+        });
         for (const seq of ["2", "3"]) {
             const refundWebhook = Buffer.from(JSON.stringify({
                 event_id: "evt_" + seq.repeat(26),
@@ -675,9 +870,15 @@ describe("Paddle one-time checkout, signed webhook, fulfillment handoff and refu
                     reason: `[Mosaic refund ${unknownRefund.refundId}] Partial refund 1`,
                 },
             }), "utf8");
+            await notifications.receivePaddle(APP_KEY, CONN_ID_ALT, refundWebhook, signPaddleWebhook(refundWebhook));
             await notifications.receivePaddle(APP_KEY, CONN_ID, refundWebhook, signPaddleWebhook(refundWebhook));
         }
         await notifications.processBatch();
+        const otherConnectionEvents = await notifications.diagnostics(APP_KEY, CONN_ID_ALT);
+        expect(otherConnectionEvents).toHaveLength(2);
+        for (const event of otherConnectionEvents) {
+            expect(event).toMatchObject({ outcome: "rejected", reason: "ownership_mismatch", processedAt: expect.any(String) });
+        }
 
         // Business refund-change cursor discovers exactly ONE approved refund; original payment and fulfillment stay intact
         const refundPage1 = await delivery.refundPage(APP_KEY, BUSINESS_SERVICE);
@@ -997,12 +1198,15 @@ describe("Paddle one-time checkout, signed webhook, fulfillment handoff and refu
         await notifications.receivePaddle(APP_KEY, CONN_ID, pendingDashEvt, signPaddleWebhook(pendingDashEvt));
         await notifications.processBatch();
         expect((await delivery.refundPage(APP_KEY, BUSINESS_SERVICE)).items).toEqual([]);
-        expect((await orders.get(APP_KEY, created.orderNo)).refunds).toEqual([
+        const dashboardRefunds = (await orders.get(APP_KEY, created.orderNo)).refunds;
+        expect(dashboardRefunds).toEqual([
             expect.objectContaining({ externalRefundId: dashboardAdjId, status: "pending_approval", amountMinor: 300, currency: "USD" }),
         ]);
 
         // Approve dashboard refund, deliver webhook + manual sync replay -> single refund-changes item and balance deducted
         adjustments.set(dashboardAdjId, { ...adjustments.get(dashboardAdjId), status: "approved" });
+        await expect(recovery.checkRefund(APP_KEY, created.orderNo, dashboardRefunds[0].refundId, "admin-1"))
+            .resolves.toMatchObject({ finding: "confirmed" });
         const approvedDashEvt = Buffer.from(JSON.stringify({
             event_id: "evt_" + "9".repeat(26),
             event_type: "adjustment.updated",

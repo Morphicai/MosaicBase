@@ -108,7 +108,7 @@ describe("Commerce checkout authorization", () => {
             await records.delete({ key: "billing" });
         }
         expect((await controller.commerceCheckoutAuthorization({ ...checkout, ...shop, orderNo }, caller)).data)
-            .toEqual({ authorized: true, returnUrl: portal + "/shop/orders/" + orderNo + "?app=demo" });
+            .toEqual({ authorized: true, shopMounted: true, returnUrl: portal + "/shop/orders/" + orderNo + "?app=demo" });
         for (const invalid of [{ checkoutPath: "/shop" }, { publicOrigin: origin }, { checkoutReturnPath: "//outside/{orderNo}" },
             { checkoutReturnPath: "/pay/{orderNo}" }, { checkoutReturnPath: "/auth/{orderNo}" }, { realmKey: "other" }]) {
             expect((await controller.commerceCheckoutAuthorization({ ...binding, ...invalid }, caller)).data.authorized).toBe(false);
@@ -160,7 +160,12 @@ describe("Commerce checkout authorization", () => {
                 ...checkout, ...enterprise, shopPath: "/enterprise-store", orderNo,
             }, caller)).data).toEqual({ authorized: true });
             expect((await controller.commerceCheckoutAuthorization({ ...checkout, ...shop, orderNo }, caller)).data)
-                .toEqual({ authorized: true, returnUrl: portal + "/shop/orders/" + orderNo + "?app=demo" });
+                .toEqual({ authorized: true, shopMounted: true, returnUrl: portal + "/shop/orders/" + orderNo + "?app=demo" });
+            expect((await controller.commercePrimaryShop({ ...shop, publicOrigin: portal, orderNo }, caller)).data)
+                .toEqual({ authorized: true });
+            expect((await controller.commercePrimaryShop({
+                publicOrigin: portal, shopPath: "/enterprise-store", shopScope: "enterprise-store", orderNo,
+            }, caller)).data).toEqual({ authorized: false });
         } finally {
             await rows.delete({ key: "replacement-enterprise" });
             await rows.delete({ key });

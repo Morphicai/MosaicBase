@@ -132,6 +132,29 @@ test("browser adapter handles Paddle validation, wrong txn filtering, and stale 
     assert.equal(returns, 0);
 });
 
+test("browser adapter opens a configured Live Paddle action without switching to Sandbox", async () => {
+    const snapshot = pendingSnapshot();
+    snapshot.order.payment.mode = "live";
+    const action = {
+        type: "paddle", checkoutId: CHECKOUT_ID, orderNo: "ord-1", paymentId: "pay-1",
+        expiresAt: FUTURE(), origin: "https://shop.example", transactionId: TXN,
+        clientToken: "live_fixture_token", mode: "live",
+    };
+    const calls = [];
+    const paddle = {
+        Environment: { set: value => calls.push(["environment", value]) },
+        Initialize: ({ token }) => calls.push(["initialize", token]),
+        Checkout: { open: ({ transactionId }) => calls.push(["open", transactionId]) },
+    };
+    const adapter = createCheckoutBrowserAdapter({ origin: action.origin, loadPaddle: async () => paddle });
+    const context = { snapshot, signal: new AbortController().signal, onReturn() {} };
+    await assert.rejects(adapter.execute({ ...action, clientToken: "test_fixture_token" }, context), /checkout_unavailable/);
+    assert.deepEqual(calls, []);
+    assert.deepEqual(await adapter.execute(action, context), { awaitingReturn: true });
+    assert.deepEqual(calls, [["initialize", action.clientToken], ["open", TXN]]);
+    adapter.dispose();
+});
+
 test("browser adapter rejects unknown MF contractMajor and releases DOM + focus while blocking stale callbacks", async () => {
     const snap = pendingSnapshot();
     const action = {

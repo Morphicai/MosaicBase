@@ -7,7 +7,7 @@ import { PaddlePaymentProvider } from "./paddle-payment.provider";
 
 describe("Paddle sandbox credential file", () => {
     const sellerId = "slr_" + "a".repeat(26);
-    const connection = { appKey: "demo", connectionId: "paddle-sandbox", providerCode: "paddle", mode: "sandbox" as const };
+    const connection = { appKey: "demo", connectionId: "paddle-sandbox", providerCode: "paddle", mode: "sandbox" as const, accountId: sellerId };
     const apiKeyEnv = "COMMERCE_PADDLE_SANDBOX_API_KEY";
     const originalFetch = globalThis.fetch;
     let directory: string;
@@ -66,5 +66,6 @@ describe("Paddle sandbox credential file", () => {
         expect(provider.readNotification(connection, Buffer.concat([body, Buffer.from(" ")]), header(now))).toBeNull();
         expect(provider.readNotification(connection, body, header(now - 60))).toBeNull();
         expect(provider.readNotification({ ...connection, appKey: "another-app" }, body, header(now))).toBeNull();
+        expect(provider.readNotification({ ...connection, accountId: "slr_" + "b".repeat(26) }, body, header(now))).toBeNull();
     });
 });

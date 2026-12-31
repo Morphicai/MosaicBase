@@ -89,7 +89,7 @@ const routes: Array<[string, string, string]> = [
     ["GET", `application-declarations/${key}`, ""],
     ["DELETE", `application-declarations/${key}`, ""],
     ["POST", "application-declarations", "system/application-declarations"],
-    ["POST", `application-declarations/${key}/(approve|enabled|pages/enabled|publication|source|esmapp/revoke)`, ""],
+    ["POST", `application-declarations/${key}/(approve|commerce-impact|enabled|pages/enabled|publication|source|esmapp/revoke)`, ""],
     ["GET", "services", "system/services"],
     ["GET", "services/status", "system/services/status"],
     ["GET", "services/manifests", "system/services/manifests"],

@@ -1,0 +1,686 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light">
+<title>Mosaic Commerce · 从下单到履约</title>
+<script>document.documentElement.classList.add('deck-enabled');</script>
+<style>
+:root{--paper:#f5f3ed;--surface:#fffdf8;--ink:#172b2a;--sub:#48615e;--muted:#3e5653;--accent:#b64231;--accent-soft:#ffded3;--mint:#dcece5;--line:#c9d4cc;--dark:#122a28;--light:#ebf7eb;--mono:ui-monospace,"SF Mono",Consolas,monospace}
+*{box-sizing:border-box}
+body{margin:0;background:var(--paper);color:var(--ink);font:clamp(15px,1.2vw,18px)/1.57 "PingFang SC","Microsoft YaHei",system-ui,sans-serif}
+a{color:var(--accent);text-underline-offset:.22em}
+:focus-visible{outline:3px solid #a64629;outline-offset:4px}
+button,select{font:inherit}
+button,.button{cursor:pointer;border:1px solid var(--ink);border-radius:.45rem;padding:.46rem .8rem;background:var(--surface);color:var(--ink);font-weight:650;text-decoration:none;white-space:nowrap}
+button:disabled{opacity:.45;cursor:default}
+.button.primary,button.primary{background:var(--ink);color:var(--light)}
+.deckbar{display:none}
+.deck-enabled .deckbar{display:flex;align-items:center;justify-content:space-between;gap:.7rem;padding:.62rem max(1rem,calc((100vw - 1260px)/2));position:sticky;top:0;z-index:5;background:var(--surface);border-bottom:1px solid var(--line)}
+.deckbar strong{white-space:nowrap;font-size:.93rem}
+.deckbar nav{display:flex;align-items:center;gap:.45rem}
+#counter{font:600 .79rem var(--mono);min-width:4.5rem;text-align:center;color:var(--muted)}
+.slide{min-height:calc(100svh - 64px);max-width:1260px;margin:0 auto;padding:clamp(1.2rem,3.5vw,3.4rem) clamp(1rem,3.5vw,3rem) 2rem;scroll-margin-top:4rem}
+.deck-enabled .slide:not(.active){display:none}
+.slide h1,.slide h2,.slide h3{letter-spacing:-.04em;line-height:1.13;margin:0}
+.slide h2{font-size:clamp(2rem,4.2vw,3.5rem);margin:.1em 0 .3em}
+.slide h3{font-size:clamp(1.1rem,1.6vw,1.43rem);margin:0 0 .42rem}
+.kicker{font-weight:750;color:var(--accent);font-size:.8rem;letter-spacing:.12em;margin:0 0 .6rem}
+.lead{font-size:clamp(1rem,1.65vw,1.35rem);color:var(--sub);margin:.4rem 0 1.4rem;max-width:64ch}
+p{margin:.35rem 0 .8rem}
+ul,ol{margin:.4rem 0;padding-left:1.15rem}
+li{padding:.12rem 0}
+code{font-family:var(--mono);font-size:.86em;overflow-wrap:anywhere}
+pre{margin:0;padding:1rem 1.25rem;background:var(--dark);color:var(--light);border-radius:.7rem;overflow:auto;font:clamp(.77rem,1.12vw,.96rem)/1.52 var(--mono);tab-size:2}
+pre code{font:inherit;overflow-wrap:normal}
+.figure,.card{background:var(--surface);border:1px solid var(--line);border-radius:.75rem;padding:clamp(.9rem,2vw,1.45rem);min-width:0}
+.figure{margin:0}
+.card p:last-child,.card ul:last-child{margin-bottom:0}
+.grid{display:grid;gap:.85rem;align-items:stretch}
+.g2{grid-template-columns:repeat(2,minmax(0,1fr))}
+.g3{grid-template-columns:repeat(3,minmax(0,1fr))}
+.split{grid-template-columns:minmax(0,1.32fr) minmax(0,.88fr)}
+.stack{display:grid;gap:.8rem;align-content:start;min-width:0}
+.callout{border-left:4px solid var(--accent);background:var(--accent-soft);padding:.7rem .9rem;border-radius:0 .55rem .55rem 0;margin:1rem 0 0}
+.sources{font-size:.81rem;color:var(--muted);display:flex;flex-wrap:wrap;gap:.28rem .75rem;margin-top:1.25rem;align-items:baseline}
+.sources a{color:var(--muted)}
+small,.small{font-size:.83rem;color:var(--muted)}
+.tag{color:var(--accent);font:700 .76rem var(--mono);margin:0 0 .5rem}
+.cover{display:grid;grid-template-columns:minmax(0,1.08fr) minmax(0,.92fr);gap:clamp(1rem,4.5vw,4rem);align-items:center;padding-top:clamp(2.5rem,9vh,6rem);padding-bottom:clamp(2rem,8vh,5rem)}
+.cover h1{font-size:clamp(3.1rem,7.2vw,6.4rem);margin:.05em 0 .24em;line-height:1.03;letter-spacing:-.075em}
+.cover .lead{max-width:28em}
+.cover .actions{display:flex;gap:.6rem;flex-wrap:wrap;margin-top:1.6rem}
+.receipt{background:var(--dark);color:var(--light);padding:clamp(1.2rem,3vw,2.3rem);border-radius:1rem;box-shadow:0 18px 40px #122a2823}
+.receipt .tag{color:#ffb79e}
+.receipt .price{font:730 clamp(2.65rem,5.4vw,5rem)/1 var(--mono);letter-spacing:-.075em;margin:.2em 0 .28em}
+.receipt dl,.metrics{display:grid;grid-template-columns:1fr auto;gap:0;margin:0}
+.receipt dt,.receipt dd{margin:0;border-top:1px solid #52736a;padding:.7rem 0}
+.receipt dd{font-family:var(--mono);text-align:right}
+.pipe{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1.03fr) auto minmax(0,1.12fr);gap:.6rem;align-items:stretch}
+.pipe .card{padding:1rem}
+.pipe .engine{background:var(--dark);color:var(--light);border-color:var(--dark)}
+.pipe .engine .small{color:#a9c8bd}
+.arrow{align-self:center;text-align:center;font:600 1.4rem var(--mono);color:var(--accent)}
+.edge{display:flex;align-items:baseline;flex-wrap:wrap;gap:.45rem 1rem;background:var(--mint);border-radius:.6rem;padding:.7rem 1rem;margin-top:.65rem}
+.edge strong{min-width:5ch}
+.table-wrap{overflow:auto;border-radius:.7rem;border:1px solid var(--line);background:var(--surface)}
+table{border-collapse:collapse;width:100%;min-width:34rem;text-align:left}
+th,td{vertical-align:top;padding:.65rem .85rem;border-bottom:1px solid var(--line)}
+thead th{background:var(--mint);font-size:.9rem}
+tbody tr:last-child td,tbody tr:last-child th{border-bottom:0}
+.seq{display:grid;grid-template-columns:repeat(4,1fr);gap:.2rem .45rem;position:relative;min-width:35rem;padding:.75rem}
+.seq .actor{padding:.45rem;text-align:center;border-radius:.36rem;font-weight:750;background:var(--mint);z-index:1}
+.seq .lane{grid-row:2/11;border-left:1px dashed var(--line);justify-self:center}
+.seq .msg{z-index:1;position:relative;background:#fffdf8ed;border-bottom:2px solid #819b92;margin:0 .25rem;padding:.14rem .6rem;font-size:.9rem}
+.seq .msg.out::after,.seq .msg.back::before{content:"";position:absolute;bottom:-5px;border-top:4px solid transparent;border-bottom:4px solid transparent}
+.seq .msg.out::after{right:0;border-left:8px solid var(--accent)}
+.seq .msg.back::before{left:0;border-right:8px solid var(--accent)}
+.seq .msg.async{border-bottom-style:dashed;border-color:var(--accent)}
+.seq .tx{grid-column:2/4;z-index:1;text-align:center;background:var(--mint);padding:.25rem;border-radius:.35rem;font-size:.88rem}
+.objects{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:.55rem}
+.objects div{background:var(--mint);border-radius:.55rem;padding:.75rem}
+.objects b{display:block;margin-bottom:.2rem}
+.formula{font:700 clamp(.9rem,1.4vw,1.2rem)/1.5 var(--mono);color:var(--accent);margin:.4rem 0 .6rem;overflow-wrap:anywhere}
+.steps{margin:0;padding:0;list-style:none;counter-reset:step}
+.steps li{display:grid;grid-template-columns:1.85rem 1fr;gap:.55rem;counter-increment:step;padding:.42rem 0;align-items:start}
+.steps li::before{content:counter(step);background:var(--mint);border-radius:50%;width:1.7rem;height:1.7rem;display:grid;place-items:center;font:650 .8rem var(--mono)}
+.demo-controls{display:flex;gap:.55rem;align-items:center;flex-wrap:wrap;margin-bottom:.8rem}
+.demo-controls select{background:var(--surface);color:var(--ink);padding:.35rem .45rem;border:1px solid var(--muted);border-radius:.38rem}
+.demo-ledger{display:grid;grid-template-columns:repeat(3,1fr);gap:.45rem;margin:0 0 .8rem}
+.demo-ledger div{background:var(--mint);border-radius:.48rem;padding:.52rem .7rem}
+.demo-ledger dt{font-size:.78rem;color:var(--muted)}
+.demo-ledger dd{margin:0;font-size:1.05rem;font-weight:750}
+.demo-event{min-height:7rem}
+#demo-log{font-size:.86rem;padding-left:1.15rem;max-height:10.5rem;overflow:auto}
+#demo-log li:last-child{font-weight:700}
+.demo-wrap{align-items:start}
+.refs{list-style:none;margin:0;padding:0}
+.refs li{padding:.5rem 0;border-bottom:1px solid var(--line)}
+.refs li:last-child{border-bottom:0}
+dialog{max-width:min(43rem,94vw);max-height:85dvh;width:100%;padding:1.35rem;border:1px solid var(--line);border-radius:.8rem;color:var(--ink);background:var(--surface)}
+dialog::backdrop{background:#122a2870}
+.dialog-head{display:flex;justify-content:space-between;align-items:center;gap:.5rem}
+.dialog-head h2{margin:0;font-size:1.3rem}
+#toc-items{columns:2;column-gap:1.25rem;font-size:.96rem}
+#toc-items li{break-inside:avoid;padding:.2rem}
+@media(max-width:820px){
+  .cover,.split{grid-template-columns:1fr}
+  .cover{align-items:start;min-height:0}
+  .g3{grid-template-columns:1fr}
+  .slide{min-height:0}
+}
+@media(max-width:580px){
+  .deck-enabled .deckbar{padding:.5rem .65rem;gap:.3rem}
+  .deckbar strong{font-size:.75rem;max-width:7ch;white-space:normal;line-height:1.05}
+  .deckbar nav{gap:.25rem}
+  button,.button{padding:.4rem .6rem}
+  #counter{min-width:3.3rem;font-size:.68rem}
+  .g2,.pipe{grid-template-columns:1fr}
+  .pipe .arrow{rotate:90deg;line-height:1.1}
+  .objects{grid-template-columns:repeat(2,minmax(0,1fr))}
+  #toc-items{columns:1}
+  pre{white-space:pre-wrap;overflow-wrap:anywhere}
+}
+@media print{
+  .deck-enabled .deckbar,dialog,.cover .actions,.demo-controls,.deck-controls{display:none!important}
+  .deck-enabled .slide{display:block!important;min-height:auto;max-width:none;padding:1.1rem 1rem;break-after:page}
+  .cover{display:grid!important}
+  .slide h2{font-size:2.3rem}
+  .table-wrap,pre{overflow:visible}
+  body{background:#fff;font-size:12pt}
+  pre{white-space:pre-wrap}
+  .figure,.card,.receipt,tr{break-inside:avoid}
+  *{print-color-adjust:exact}
+}
+</style>
+</head>
+<body>
+<header class="deckbar">
+  <strong>Mosaic Commerce</strong>
+  <nav aria-label="讲稿导航">
+    <button id="toc" type="button">目录</button>
+    <button id="previous" type="button" aria-label="上一页">←</button>
+    <span id="counter" aria-live="polite"></span>
+    <button id="next" type="button" aria-label="下一页">→</button>
+  </nav>
+</header>
+<dialog id="contents" aria-labelledby="toc-title">
+  <div class="dialog-head"><h2 id="toc-title">分享目录</h2><button id="close-toc" type="button">关闭</button></div>
+  <ol id="toc-items"></ol>
+</dialog>
+<main>
+<section id="intro" class="slide cover active" aria-labelledby="intro-title">
+  <div>
+    <p class="kicker">MOSAIC BASE / 技术分享</p>
+    <h1 id="intro-title" tabindex="-1">从下单<br>到履约</h1>
+    <p class="lead">一笔服务卡交易，串起报价、付款查证、交付和售后。看清交易事实由谁保存，子应用怎样接入，又在何处拥有自己的体验和规则。</p>
+    <div class="actions">
+      <a class="button primary" href="#architecture">开始讲解</a>
+      <a class="button" href="#replay">直接看演示</a>
+    </div>
+    <p class="small">约 30 分钟 · ← / → 翻页 · 可离线打开</p>
+  </div>
+  <div class="receipt" aria-label="贯穿演示的服务卡订单">
+    <p class="tag">示例订单 · USD</p>
+    <div class="price">$7.62</div>
+    <h3>一次性服务卡</h3>
+    <dl><dt>商品金额</dt><dd>$7.00</dd><dt>税额</dt><dd>$0.62</dd><dt>买家关闭收银台后</dt><dd>继续核对原单</dd></dl>
+  </div>
+</section>
+
+<section id="architecture" class="slide" aria-labelledby="architecture-title">
+  <p class="kicker">架构与边界</p>
+  <h2 id="architecture-title" tabindex="-1">交易由谁负责</h2>
+  <p class="lead">Core 管身份、路由和授权。Order Service 维护交易记录。子应用掌握业务权益，商户通过自己的支付供应商收款。</p>
+  <figure class="figure" aria-label="Commerce 系统边界图">
+    <div class="pipe">
+      <div class="card"><h3>买家页面</h3><p>业务页、自建收银台、官方 Shop 或托管收银台</p><code>/api/commerce/…</code></div>
+      <span class="arrow" aria-hidden="true">→</span>
+      <div class="card"><h3>Portal / Gateway</h3><p>匹配域名、入口和作用域，校验会话与授权</p><span class="small">Core 管服务登记和 MF 发行</span></div>
+      <span class="arrow" aria-hidden="true">→</span>
+      <div class="card engine"><h3>Order Service</h3><p>报价、订单、付款尝试、退款、账期、履约交接</p><span class="small">可选独立服务与持久库</span></div>
+    </div>
+    <div class="edge"><strong>供应商</strong><span>Order Service ⇄ 原商户连接。创建、查证、退款，接收交易变化通知。</span></div>
+    <div class="edge"><strong>业务后端</strong><span>业务 ⇄ <code>/internal/commerce/…</code>。按业务身份核单、发权益、处理退款变化。</span></div>
+    <div class="edge"><strong>Commerce Admin</strong><span>运营 ⇄ <code>/admin/commerce/…</code>。按 App 和岗位权限管理连接、渠道与原单。</span></div>
+    <figcaption class="small">Commerce App 划分交易范围，绑定的 Mosaic App 和 Realm 提供买家登录上下文。页面挂载与 API scope 分开审批，只开 SDK 交易时可省去官方页面。</figcaption>
+  </figure>
+  <footer class="sources">依据 <a href="../../packages/order-service/README.md#run-commerce-with-mosaic">Commerce 部署与路由</a><a href="MOSAIC_APPLICATION_ENTRIES.md">应用入口与域名</a></footer>
+</section>
+
+<section id="app-isolation" class="slide" aria-labelledby="app-isolation-title">
+  <p class="kicker">多 App 隔离</p>
+  <h2 id="app-isolation-title" tabindex="-1">两家店共用 Commerce 时，各自拥有什么</h2>
+  <p class="lead">Commerce App 的 <code>appKey</code> 划分交易数据和经营设置。域名决定访问入口，Mosaic App 和 Realm 决定买家身份。两个域可以服务同一个 Commerce App，两家店也可以共用一条托管收银台路径。</p>
+  <div class="table-wrap" tabindex="0" aria-label="Commerce App 隔离范围">
+    <table>
+      <thead><tr><th scope="col">范围</th><th scope="col">实际隔离</th></tr></thead>
+      <tbody>
+        <tr><th scope="row">商品与交易</th><td>商品、价格渠道、报价、结账、订单、账期和退款按 App 归属。A 与 B 可使用同一个商品编码，各自改价、上架和停售。</td></tr>
+        <tr><th scope="row">买家与站点</th><td>买家查订单按 App、Realm 和买家校验。独立域的站点身份还绑定 App、动作和允许的支付连接，同一账号登录两个站点也各按获准范围访问。</td></tr>
+        <tr><th scope="row">支付连接</th><td>连接归属一个 App，绑定商户、环境和执行域。即使两家店接入同一家供应商，也各自配置连接。付款核验和退款回到原连接。</td></tr>
+        <tr><th scope="row">运营与业务服务</th><td>日常运营需要 App 成员资格和对应操作权限。业务服务需要 App 绑定和服务 grants。履约与退款变化按 App、服务、环境和流划分游标。</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <div class="grid g2" style="margin-top:.85rem">
+    <div class="card"><h3>共用的部署资源</h3><p>标准部署共用 Order Service 进程、数据库、通知处理及 Core。管理员也可显式共用 Realm、商户账户或托管入口。</p></div>
+    <div class="card"><h3>平台配置权限</h3><p><code>order-service:application:write</code> 可管理跨 App 的开通与绑定。普通店铺运营角色只授予对应的订单、商品或支付连接权限。</p></div>
+  </div>
+  <footer class="sources">依据 <a href="../../openspec/specs/commerce-app-management/spec.md">App 管理与隔离规范</a><a href="../../packages/order-service/src/business/commerce/commerce.access.ts">身份与 App 授权</a><a href="../../packages/order-service/src/business/commerce/commerce-delivery.service.ts">交接游标范围</a></footer>
+</section>
+
+<section id="sequence" class="slide" aria-labelledby="sequence-title">
+  <p class="kicker">付款时序</p>
+  <h2 id="sequence-title" tabindex="-1">一次购买怎样确认实收</h2>
+  <p class="lead">买家回页会刷新同一订单。通知或补查可以在浏览器关闭后继续核验。</p>
+  <figure class="figure">
+    <div class="table-wrap" tabindex="0" aria-label="付款时序图，可横向滚动">
+      <div class="seq" role="img" aria-label="买家向 Commerce 创建结账并报价。Commerce 记录订单与付款 ID，按原连接发起。收银台交互后买家刷新。供应商通知到达后，Commerce 查询原交易，入账并将履约任务交给业务服务。">
+        <div class="actor" style="grid-column:1;grid-row:1">买家页面</div><div class="actor" style="grid-column:2;grid-row:1">Commerce</div><div class="actor" style="grid-column:3;grid-row:1">支付供应商</div><div class="actor" style="grid-column:4;grid-row:1">业务后端</div>
+        <div class="lane" style="grid-column:1"></div><div class="lane" style="grid-column:2"></div><div class="lane" style="grid-column:3"></div><div class="lane" style="grid-column:4"></div>
+        <div class="msg out" style="grid-column:1/3;grid-row:2">创建 Checkout，选渠道、取得报价并确认</div>
+        <div class="msg out" style="grid-column:2/4;grid-row:3">原单持久化付款 ID，按连接创建或找回供应商交易</div>
+        <div class="msg back" style="grid-column:1/3;grid-row:4">待付状态与可执行动作</div>
+        <div class="msg out" style="grid-column:1/4;grid-row:5">买家打开获准的供应商收银台，完成交互后回页</div>
+        <div class="msg out async" style="grid-column:1/3;grid-row:6">刷新同一个订单，可能仍显示核对中</div>
+        <div class="msg back async" style="grid-column:2/4;grid-row:7">通知到达，鉴别来源、去重并落库</div>
+        <div class="msg out" style="grid-column:2/4;grid-row:8">按原连接查证交易归属、实收金额与币种</div>
+        <div class="tx" style="grid-row:9">核实成功时，同事务确认付款、订单及适用的履约交接</div>
+        <div class="msg back" style="grid-column:2/5;grid-row:10">业务按游标取任务，核单后发权益并报告回执</div>
+      </div>
+    </div>
+    <figcaption class="small" style="margin-top:.65rem">虚线是异步触发。回页与通知可以交换顺序。同步返回的有效资金证据也可进入同一核验路径。</figcaption>
+  </figure>
+  <footer class="sources">依据 <a href="../../openspec/specs/commerce-checkout/spec.md">结账契约</a><a href="../../openspec/specs/commerce-provider-integration/spec.md">供应商核验</a><a href="../../openspec/specs/order-fulfillment/spec.md">履约交接</a></footer>
+</section>
+
+<section id="model" class="slide" aria-labelledby="model-title">
+  <p class="kicker">记录与约束</p>
+  <h2 id="model-title" tabindex="-1">这几条编号不能混用</h2>
+  <p class="lead">购买界面可以更换。原订单、已确认的条款和付款连接留在交易记录里。</p>
+  <div class="objects" aria-label="结账、报价、订单与付款记录">
+    <div><b><code>checkoutId</code></b> 页面继续同一次购买，托管交接沿用。</div>
+    <div><b><code>quoteId</code></b> 渠道、金额、币种与有效期。买家确认其中一份。</div>
+    <div><b><code>orderNo</code></b> 固定购买与履约快照。查单和售后以它关联。</div>
+    <div><b><code>paymentId</code></b> 一次付款尝试，绑定原连接与供应商交易。</div>
+  </div>
+  <div class="grid g3" style="margin-top:.85rem">
+    <div class="card"><h3>钱按最小单位计算</h3><p class="formula">700 + 62 = 762</p><p>本例应付 762 分 USD。渠道可用 Mosaic 定价或供应商定价，买家确认时使用服务端报价。</p></div>
+    <div class="card"><h3>原请求可重放</h3><p class="formula">入账成功数 ≤ 1 / 订单</p><p>同一购买意图保留 <code>requestId</code>。付款未知时查原 <code>paymentId</code>。原尝试确认失败且无法继续收款后才可重试。</p></div>
+    <div class="card"><h3>退款先占额</h3><p class="formula">762 − 200 = 562</p><p>可新退额度等于实收减已批和仍占额的申请。200 分退款结果未知时，最多再申请 562 分。</p></div>
+  </div>
+  <div class="callout">一次性结账会话初始有效期 15 分钟，报价 5 分钟。过期后仍可按原订单查证，发起新付款需要有效报价。</div>
+  <footer class="sources">依据 <a href="../../packages/order-service/README.md#unified-checkout-records-idempotency-and-rollback">幂等键与回退</a><a href="../../openspec/specs/order-refunds/spec.md">退款占额</a><a href="../../openspec/specs/commerce-subscriptions/spec.md">订阅与账期</a></footer>
+</section>
+
+<section id="evolution" class="slide" aria-labelledby="evolution-title">
+  <p class="kicker">设计演进</p>
+  <h2 id="evolution-title" tabindex="-1">为什么把界面与交易流程拆开</h2>
+  <div class="grid g3">
+    <div class="card"><h3>原来 · Shop 直购</h3><p>V1 调用按报价、建单、付款分别编排。业务页要复制恢复、渠道切换和支付动作处理。</p></div>
+    <div class="card"><h3>现在 · 一次性统一结账</h3><p>V2 用一个 Checkout 关联报价、原单、动作与修订。Shop、自己的页面和托管页都可继续同一次购买。</p></div>
+    <div class="card"><h3>变更 · 按 App 切换</h3><p>通过 <code>legacyOneTimeEnabled</code> 控制旧版新购。保留原订单、在途恢复、已有路径与账期。订阅沿现有流程，续费由供应商扣款，Commerce 核对并关联每期订单。</p></div>
+  </div>
+  <div class="callout">演示时把「主站托管」换成「业务页面」。入口和支付展示可以变，原来已确认的报价与订单仍沿原连接处理。</div>
+  <footer class="sources">依据 <a href="../../packages/order-service/README.md#unified-checkout-records-idempotency-and-rollback">统一结账迁移</a><a href="../../packages/commerce-web-sdk/README.md#subscriptions-and-legacy-v1-endpoints">订阅与兼容入口</a></footer>
+</section>
+
+<section id="replay" class="slide" aria-labelledby="replay-title">
+  <p class="kicker">场景演示</p>
+  <h2 id="replay-title" tabindex="-1">重放同一张订单</h2>
+  <p class="lead">本页模拟状态变化。建议先停在「回包丢失」，请听众判断下一步应该查单还是再次提交。</p>
+  <div class="grid split demo-wrap">
+    <div class="card">
+      <div class="demo-controls">
+        <label for="scenario">选择场景</label>
+        <select id="scenario"><option value="normal">正常购买</option><option value="lost">创建回包丢失</option><option value="refund">全退先于履约</option></select>
+        <button id="reset-demo" type="button">重置</button>
+        <button id="advance-demo" type="button" class="primary">下一步</button>
+      </div>
+      <p class="small"><code>orderNo</code> O-DEMO · <code>paymentId</code> P-01 · <code>currency</code> USD</p>
+      <dl class="demo-ledger" aria-label="当前交易状态">
+        <div><dt>订单</dt><dd id="demo-order">待确认</dd></div>
+        <div><dt>付款</dt><dd id="demo-payment">尚未发起</dd></div>
+        <div><dt>服务卡</dt><dd id="demo-card">未发放</dd></div>
+      </dl>
+      <div class="demo-event" aria-live="polite" aria-atomic="true"><h3 id="demo-heading">确认报价</h3><p id="demo-detail">应付 762 分。保存同一次购买意图。</p></div>
+    </div>
+    <div class="card">
+      <h3>事件记录</h3>
+      <ol id="demo-log" aria-label="该订单的事件"></ol>
+      <p class="small">服务卡采用示例业务规则。全额退款时，未使用的卡失效，已知全退时阻止发卡。</p>
+    </div>
+  </div>
+  <footer class="sources">可运行证据 <a href="../../examples/commerce-business-demo/README.md#standalone-handoff-consumer">权益消费者</a><a href="../../openspec/changes/archive/2026-12-31-harden-commerce-transaction-recovery/verification.md">模拟付款与退款回归</a></footer>
+</section>
+
+<section id="choose" class="slide" aria-labelledby="choose-title">
+  <p class="kicker">子应用开发</p>
+  <h2 id="choose-title" tabindex="-1">选择你的接入层</h2>
+  <p class="lead">先确定商品和购买界面由谁拥有。支付供应商扩展是另一层。</p>
+  <div class="table-wrap" tabindex="0" aria-label="子应用接入方式比较">
+    <table>
+      <thead><tr><th scope="col">需求</th><th scope="col">Mosaic 提供</th><th scope="col">子应用负责</th></tr></thead>
+      <tbody>
+        <tr><th scope="row">先卖起来</th><td>官方 Shop 或主站托管收银台</td><td>注册 App、买家 Realm、商品渠道，接入购买按钮与订单查看。</td></tr>
+        <tr><th scope="row">购买留在自己页面</th><td>Buyer SDK、<code>CheckoutFlow</code>、浏览器执行适配器</td><td>自建选渠道、账单、总价、确认、收银与回单界面。批准同页执行域和恢复路径。</td></tr>
+        <tr><th scope="row">保留自有目录与业务价格</th><td>Server SDK 预建交易，Buyer SDK 或托管页继续</td><td>后端按已登录买家计算价格，保存购买意图。核单后发放会员、卡券或用量。</td></tr>
+        <tr><th scope="row">接入新的支付供应商</th><td>支付契约、MF 注册表、连接校验和交易账本</td><td>实现供应商服务、Node 适配和可选 Browser 组件，管理商户凭据与原交易证据。</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <div class="callout">独立域可只取得发起与交接权限。主站托管页只能执行批准的动作与渠道交集，来源站点仅收到授权范围内的收据或动作。</div>
+  <footer class="sources">依据 <a href="../../packages/order-service/README.md#administrator-setup-examples-sdk-only-primary-app-and-handoff-only-site">SDK-only 与 handoff-only 配置</a><a href="../../packages/commerce-web-sdk/README.md">Buyer SDK</a></footer>
+</section>
+
+<section id="checkout-domains" class="slide" aria-labelledby="checkout-domains-title">
+  <p class="kicker">多域名与结账</p>
+  <h2 id="checkout-domains-title" tabindex="-1">什么时候要跳转收银台</h2>
+  <p class="lead">同一个子域可以承载自建收银台。Order Service 根据站点身份、获准动作与渠道、支付连接配置和当前订单状态决定付款怎么执行。</p>
+  <div class="table-wrap" tabindex="0" aria-label="当前站点的结账去向">
+    <table>
+      <thead><tr><th scope="col">服务端核对结果</th><th scope="col">买家去哪付</th></tr></thead>
+      <tbody>
+        <tr><th scope="row">本站获准报价、确认和付款，选定连接支持在此执行</th><td>留在本站界面。以 Paddle 为例，连接要批准精确的 HTTPS Origin，能解析同源恢复地址，商户侧也要批准执行域。</td></tr>
+        <tr><th scope="row">本站只获准发起和交接，或连接只能在主站执行</th><td>主站托管页与委托渠道均获准时，使用 <code>handoff</code> 前往 <code>/checkout/{checkoutId}</code>，原结账 ID 不变。托管可用同标签页或独立窗口。</td></tr>
+        <tr><th scope="row">供应商要求独立付款页面</th><td>执行服务端校验过的 <code>redirect</code>，去供应商的获准地址。</td></tr>
+        <tr><th scope="row">无可用路径，或原付款已绑定执行位置</th><td>无可用路径则停止新付款。待核付款从原地址恢复或按原单查证。</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <div class="grid g2" style="margin-top:.85rem">
+    <div class="card"><h3>页面怎么判断</h3><p>按 <code>allowedOperations</code> 显示按钮，按渠道的 <code>executionModes</code> 提示去向。发起后由浏览器适配器执行服务端返回的 <code>action</code>。新付款默认依次选自动、同页、供应商跳转、主站托管。</p></div>
+    <div class="card"><h3>付款后回哪</h3><p>核实付款后，使用 Core 复核过的 <code>returnUrl</code> 返回原站订单或回单。回单路由失效时，托管页保留支付结果。为建立站点会话而发生的登录跳转单独判断。</p></div>
+  </div>
+  <footer class="sources">依据 <a href="../../packages/order-service/README.md#administrator-setup-examples-sdk-only-primary-app-and-handoff-only-site">同页与委托配置</a><a href="../../packages/order-service/src/business/commerce/commerce-v2-checkout.service.ts">执行方式与恢复</a><a href="../../packages/order-service/scripts/verify-unified-v2-acceptance.mjs">多域隔离验收</a></footer>
+</section>
+
+<section id="checkout-admin" class="slide" aria-labelledby="checkout-admin-title">
+  <p class="kicker">配置 / 站点授权与支付域</p>
+  <h2 id="checkout-admin-title" tabindex="-1">后台在哪配置结账权限</h2>
+  <p class="lead"><code>allowedOperations</code> 是服务端按当前结账计算的结果。后台配置站点有哪些许可、它能用哪些连接，以及这些连接能在哪些域执行。</p>
+  <div class="grid g3">
+    <div class="card"><h3>服务管理 → 域名映射</h3><p>超级管理员在已发布 HTTPS 域的「站点身份登记」填写业务接口授权 JSON。<code>allow</code> 列来源站点的接口，<code>resourceKeys</code> 列连接 ID，<code>checkoutDelegation</code> 限定主站托管可执行的动作和连接。</p></div>
+    <div class="card"><h3>Commerce → 支付连接</h3><p>有该 App 的连接写权限时，在「查看连接 → 获准执行域与恢复路径」编辑 <code>executionOrigins</code>。每行一个精确 HTTPS Origin，可带同源恢复模板。商户和环境随连接分别配置。</p></div>
+    <div class="card"><h3>支付供应商后台</h3><p>例如 Paddle 的商户域名由部署方在自己的 Paddle 账户里批准。Mosaic 管理连接的本地执行域，内置 Paddle Live 核验会读取供应商批准结果。</p></div>
+  </div>
+  <div class="callout">即便站点获准 <code>pay</code>，确认报价前也不会出现可执行的付款动作。站点权限和连接的执行域均满足后，才有机会同页付款。</div>
+  <p class="small" style="margin-top:.85rem">已登记身份在当前后台可查看或撤销。更换授权时，重新登记会换发身份版本，旧站点会话和原结账授权需要重新核对。</p>
+  <footer class="sources">配置示例 <a href="../../packages/order-service/README.md#administrator-setup-examples-sdk-only-primary-app-and-handoff-only-site">仅托管站点授权 JSON</a><a href="../../packages/mosaic-admin/src/components/portal-domains-manager.tsx">站点身份后台</a><a href="../../packages/order-service/admin-app/src/channels.jsx">连接执行域后台</a></footer>
+</section>
+
+<section id="hosted" class="slide" aria-labelledby="hosted-title">
+  <p class="kicker">接入示例 / 托管</p>
+  <h2 id="hosted-title" tabindex="-1">购买按钮接入托管收银台</h2>
+  <p class="lead">商品发布、买家登录后，来源应用启动结账，由主站托管页完成报价和付款。</p>
+  <div class="grid split">
+    <pre><code>import { createCheckoutBrowserAdapter }
+  from "@mosaic-base/commerce-web-sdk/browser"
+
+// shell 已绑定 App、买家会话和 SDK 能力
+const buyer = await shell.getSdk("mosaic.commerce.buyer")
+const flow = await buyer.checkout({
+  kind: "product",
+  productCode: "service-card",
+  requestId: storedPurchaseRequestId,
+})
+const host = createCheckoutBrowserAdapter({
+  origin: location.origin,
+  handoffMode: "same_tab",
+})
+await flow.handoff({ host })</code></pre>
+    <div class="stack">
+      <div class="card"><h3>平台准备</h3><p>启用主站托管入口。独立域配置站点身份、对应 App、<code>product</code>、创建与交接 API、被批准的委托动作及连接。</p></div>
+      <div class="card"><h3>宿主准备</h3><p>Browser 能力 <code>mosaic.commerce.buyer</code> 使用契约 major 1、<code>capabilityOptions</code> 的 <code>appKey</code> 与同源凭据策略。保留购买请求 ID 以便重放。</p></div>
+    </div>
+  </div>
+  <footer class="sources">代码入口 <a href="../../packages/commerce-web-sdk/README.md#hosted-checkout">托管接入</a><a href="../../packages/commerce-web-sdk/src/checkout-flow.ts">交接及恢复实现</a></footer>
+</section>
+
+<section id="custom" class="slide" aria-labelledby="custom-title">
+  <p class="kicker">接入示例 / 自建界面</p>
+  <h2 id="custom-title" tabindex="-1">自己实现一张收银台页面</h2>
+  <p class="lead">把 CheckoutFlow 当作无 UI 的交易流程。界面响应服务端 <code>allowedOperations</code>、当前状态和 <code>busy</code>。</p>
+  <div class="grid split">
+    <pre><code>// flow 来自 buyer.checkout(…)
+const unlisten = flow.subscribe(render)
+const host = createCheckoutBrowserAdapter({
+  origin: location.origin,
+  container: paymentRegion,
+  bootstrap, loader, // Browser MF 时需要
+})
+
+const quote = await flow.quote({
+  bindingId, currency: "USD", // 需要时补 billing
+})
+showTotal(quote)
+
+confirmButton.onclick = async () => {
+  await flow.confirm(quote.quoteId)
+  await flow.pay({ host, preference: "auto" })
+}
+
+// 刷新或回页后恢复
+const resumed = await buyer.resumeCheckout(checkoutId)
+await resumed.refresh()</code></pre>
+    <div class="stack">
+      <div class="card"><h3>界面掌控</h3><p>布局、语言、商品方案、账单、用户确认和回单展示。对 popup 被拦截可用当前标签页继续同一交接。</p></div>
+      <div class="card"><h3>服务端掌控</h3><p>金额与币种、幂等建单、连接授权、允许的 Origin、付款核验。Paddle 同页需要已批准的 HTTPS 与有效的恢复路径。</p></div>
+      <div class="card"><h3>生命周期</h3><p>仅按 App、Realm、买家保存恢复 ID。切换账户时取消订阅、销毁流程及浏览器适配器。</p></div>
+    </div>
+  </div>
+  <footer class="sources">完整样例 <a href="../../packages/commerce-web-sdk/examples/custom-checkout-page.ts">纯 TypeScript 自建收银台</a><a href="../../packages/commerce-web-sdk/README.md#unified-checkoutflow-v2-recommended-for-one-time-purchases">CheckoutFlow 说明</a></footer>
+</section>
+
+<section id="business" class="slide" aria-labelledby="business-title">
+  <p class="kicker">接入示例 / 业务后端</p>
+  <h2 id="business-title" tabindex="-1">业务掌握价格与权益</h2>
+  <p class="lead">适用于合同价、动态套餐或自己的目录。后端用已登录的买家身份准备交易，买家用统一结账确认。</p>
+  <div class="grid split">
+    <pre><code>// 业务后端，commerce 是该 App 的 Server SDK
+const draft = await commerce.prepareTransaction({
+  requestId: purchaseIntentId,
+  userId: authenticatedBuyer.userId,
+  connectionId: "mock-card",
+  productCode: "service-card",
+  name: "Service card",
+  pricing: { source: "mosaic",
+             amountMinor: 700, currency: "USD" },
+  handoff: true,
+})
+
+// 浏览器收到 quoteId 后，进入自建 V2 页面
+const flow = await buyer.checkout({
+  kind: "draft", quoteId: draft.quoteId,
+})
+
+// 直接展示 flow 的报价，等待买家确认
+// 若选托管，入口改用业务后端的
+// commerce.createCheckout(draft.quoteId)</code></pre>
+    <div class="stack">
+      <div class="card"><h3>授权</h3><p>业务服务绑定到 Commerce App。预建和自定价分别需要 <code>commerce:transaction:prepare</code> 与 <code>commerce:transaction:price</code>。</p></div>
+      <div class="card"><h3>交付</h3><p><code>order:verify</code> 读原单与两条交接流。发卡按 <code>orderNo</code>、退款按 <code>refundId</code> 去重。用 <code>commerce:fulfillment:report</code> 补报同一持久回执。</p></div>
+    </div>
+  </div>
+  <div class="callout">业务草稿的 <code>handoff: true</code> 指定业务服务接收履约与退款变化。两条流独立推进，可先收到退款。把业务结果、待回报回执与本次消费进度持久化，重放时沿用同一回执。</div>
+  <footer class="sources">代码入口 <a href="../../packages/commerce-server-sdk/README.md">Server SDK 与 grants</a><a href="../../examples/commerce-business-demo/README.md#standalone-handoff-consumer">SQLite 消费者</a></footer>
+</section>
+
+<section id="paywall" class="slide" aria-labelledby="paywall-title">
+  <p class="kicker">子应用示例 / 付费内容</p>
+  <h2 id="paywall-title" tabindex="-1">用 Commerce 做自己的付费墙</h2>
+  <p class="lead">以「解锁一篇文章」为例。Commerce 处理结账、实收核验和退款。内容应用维护谁可以读哪篇文章、有效到何时，以及退款后如何处理。</p>
+  <div class="grid g3">
+    <div class="card"><h3>预览与购买</h3><p>公开页返回摘要和购买入口。用 App 的商品绑定文章，或由业务后端生成一份绑定买家的交易草稿。用托管或自建收银台完成结账。</p></div>
+    <div class="card"><h3>核单与解锁</h3><p>商品或草稿指定业务交付服务。后端读履约交接，用 <code>getOrder(orderNo)</code> 核对 App、买家、商品与已核实付款，再按订单号幂等写入阅读权益。页面查权益并刷新。</p></div>
+    <div class="card"><h3>读取全文</h3><p>后端每次按当前会话校验文章权益，再返回全文。正文和下载文件使用受控接口或私有对象存储。公开页与公共缓存只放预览。</p></div>
+  </div>
+  <div class="grid g2" style="margin-top:.85rem">
+    <div class="card"><h3>一次性解锁</h3><p>按业务规则决定永久或限时访问。全退获批可以撤回该笔订单授予的权益，保留同一买家从其他订单获得的权限。</p></div>
+    <div class="card"><h3>订阅内容库</h3><p>接入支持该环境订阅的供应商，用已核实账期更新访问截止。期末取消保留已付期。内置 Paddle 的 Live 候选目前支持一次性购买，月付覆盖 Sandbox。</p></div>
+  </div>
+  <footer class="sources">依据 <a href="../../packages/commerce-server-sdk/README.md">核单与交接 SDK</a><a href="../../examples/commerce-business-demo/README.md#standalone-handoff-consumer">可重放权益消费者</a><a href="../../openspec/specs/commerce-subscriptions/spec.md">核实账期与取消</a></footer>
+</section>
+
+<section id="provider" class="slide" aria-labelledby="provider-title">
+  <p class="kicker">扩展 / 支付供应商</p>
+  <h2 id="provider-title" tabindex="-1">新的支付渠道怎样接进来</h2>
+  <p class="lead">从独立 Mock 的已验收实现起步。它单独部署、持有供应商记录，通过 MF 契约接到 Commerce 的付款和查证。</p>
+  <div class="grid g3">
+    <div class="card"><p class="tag">NODE</p><h3>付款与原单查询</h3><p>实现 <code>pay</code>、<code>query</code> 和连接核验。目录、报价、退款、订阅按实际能力实现。以原连接、付款 ID 和已确认条款执行业务。</p></div>
+    <div class="card"><p class="tag">BROWSER</p><h3>可选付款界面</h3><p>需要交互时返回 Browser MF 动作或批准的 HTTPS 跳转。组件使用短期结账上下文，原订单由页面刷新。</p></div>
+    <div class="card"><p class="tag">SERVICE</p><h3>交易证据</h3><p>供应商服务保管凭据和外部引用，验证上游通知，再以受权身份发送稳定事件 ID。Commerce 去重后经原连接查证。</p></div>
+  </div>
+  <ol class="steps" style="margin-top:1rem">
+    <li><div><strong>登记并审批</strong> · 声明双端目标与所需服务 grants，分别核对公开制品和私有 Node 消费凭据。</div></li>
+    <li><div><strong>配置连接</strong> · 绑定能力、契约主版本、商户、环境和执行域。核验选定发行、付款、查证和通知，再启售并绑商品。</div></li>
+  </ol>
+  <footer class="sources">可运行参考 <a href="../../packages/commerce-provider-mock/README.md">独立 Mock 供应商</a><a href="../../packages/commerce-contract/src/index.ts">支付契约</a><a href="../MF_REGISTRY.md">MF 发行与授权</a></footer>
+</section>
+
+<section id="operations" class="slide" aria-labelledby="operations-title">
+  <p class="kicker">平台运维</p>
+  <h2 id="operations-title" tabindex="-1">怎样启售、盯盘和回退</h2>
+  <div class="grid g3">
+    <div class="card"><h3>启售之前</h3><ul><li>订单库迁移、持久卷和备份恢复可用。</li><li>核对 Core 目录、App/Realm 绑定、Gateway、结账与回单地址。</li><li>逐项核对商户、环境、API 权限、执行域和通知目标。动态供应商对照选定与实载发行。</li></ul></div>
+    <div class="card"><h3>交易运行中</h3><ul><li>按 App、连接、环境看查证失败、重试次数、最老待核时间与积压。</li><li>对照供应商查询延迟、通知排空和数据库等待。</li><li>同时观察履约和退款流进度，以及待回报的回执。</li></ul></div>
+    <div class="card"><h3>变更或故障时</h3><ul><li>先暂停受影响连接的新购，保留原连接核验和退款。</li><li>凭据、域名或发行变化后重新核验。</li><li>回退保留交易数据和原回跳。旧路径有在途依赖时延后移交。</li></ul></div>
+  </div>
+  <div class="callout">本地容量回放中，40 条突发约 4.59 秒排空。与其他测试并行时 SQLite 等待 p95 达 45.4 ms，超过 25 ms 的测试目标。用部署的实际流量核对容量。</div>
+  <footer class="sources">依据 <a href="../../packages/order-service/README.md#merchant-configured-paddle-live">部署方 Paddle 配置</a><a href="../../openspec/changes/archive/2026-12-31-harden-commerce-transaction-recovery/notification-replay.md">通知容量与限制</a><a href="MOSAIC_APPLICATION_ENTRIES.md">路径变更手册</a></footer>
+</section>
+
+<section id="operators" class="slide" aria-labelledby="operators-title">
+  <p class="kicker">运营 / 售后</p>
+  <h2 id="operators-title" tabindex="-1">一笔异常交易该怎么处理</h2>
+  <p class="lead">启售前核对商品上架、渠道绑定与可用连接。售后先选 App、环境和连接，再用订单号、付款 ID 或退款 ID 找原记录。</p>
+  <div class="table-wrap" tabindex="0" aria-label="异常交易处置表">
+    <table>
+      <thead><tr><th scope="col">看到什么</th><th scope="col">怎么处理</th><th scope="col">何时算闭环</th></tr></thead>
+      <tbody>
+        <tr><th scope="row">买家说已付，原单仍待核</th><td>看原付款、首次待核时间与最近证据。按权限点「查证原记录」。空结果和范围不完整继续待核。</td><td>原连接核实实收与原单一致，或明确确认原尝试已失败、无法收款。</td></tr>
+        <tr><th scope="row">已付，但没发权益</th><td>查看履约状态与分配的业务服务，检查消费者和回执。业务按原单幂等补报。</td><td>业务权益只发一次，Commerce 记录对应回执。</td></tr>
+        <tr><th scope="row">申请退款后回包未知</th><td>查看原退款 ID、金额、占额与已提交证据。按权限补查该笔申请。</td><td>核实批准后交接一次。明确拒绝或确认未创建后释放占额。</td></tr>
+        <tr><th scope="row">订阅或续费争议</th><td>按期定位续费订单，核对原交易、实付币种、付费截止和已确认取消安排。</td><td>逐期核对权益与取消生效时间。</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <div class="callout">待核工作台提供记录账龄、最近结果和权限内动作。人工查证留有操作者与结果，资金状态由核验证据推进。</div>
+  <footer class="sources">依据 <a href="../../packages/order-service/README.md#investigate-pending-payments-and-refunds">待核工作台</a><a href="../../openspec/specs/order-refunds/spec.md">退款规则</a><a href="../../openspec/specs/commerce-subscriptions/spec.md">订阅账期</a></footer>
+</section>
+
+<section id="showtime" class="slide" aria-labelledby="showtime-title">
+  <p class="kicker">现场演示清单</p>
+  <h2 id="showtime-title" tabindex="-1">从购买按钮跟到业务权益</h2>
+  <p class="lead">准备一个隔离 Mock App、买家、已上架服务卡、可售连接和有授权的业务消费者。现场用同一个 <code>orderNo</code> 串联各端。</p>
+  <div class="grid split">
+    <div class="card">
+      <ol class="steps">
+        <li><div><strong>买家端</strong> · 从业务页打开托管结账，确认报价并模拟付款。刷新时记录原 <code>checkoutId</code> 与订单号。</div></li>
+        <li><div><strong>自建页面</strong> · 打开 SDK 样例，展示同一套可用渠道、服务端报价和支付执行接口。比较「自建布局」与「平台托管」的边界。</div></li>
+        <li><div><strong>Commerce Admin</strong> · 查原单付款、交接状态，发起原单部分退款。讲解核验和占额。</div></li>
+        <li><div><strong>业务后端</strong> · 用 Server SDK 消费履约与退款变化，复读并观察权益和回执不会重复。</div></li>
+      </ol>
+    </div>
+    <div class="stack">
+      <div class="card"><h3>无环境时</h3><p>先用 <a href="#replay">离线重放</a> 讲恢复机制；在仓库根目录重跑消费者测试。</p></div>
+      <pre><code>node --test \
+  examples/commerce-business-demo/handoff-consumer.test.mjs</code></pre>
+      <div class="card"><h3>复核整条链路</h3><p>构建本地服务和 SDK 并准备 Playwright 与 Edge 后，HTTPS 夹具覆盖纯 SDK、官方页面、跨域交接、动态供应商、业务草稿与兼容回退。</p></div>
+      <pre><code>node packages/order-service/scripts/verify-unified-v2-acceptance.mjs</code></pre>
+    </div>
+  </div>
+  <footer class="sources">演示材料 <a href="../../examples/commerce-business-demo/README.md">隔离业务示例</a><a href="../../openspec/changes/archive/2026-12-31-harden-commerce-transaction-recovery/verification.md">运行证据与环境</a></footer>
+</section>
+
+<section id="boundaries" class="slide" aria-labelledby="boundaries-title">
+  <p class="kicker">设计取舍</p>
+  <h2 id="boundaries-title" tabindex="-1">当前能力适用到哪里</h2>
+  <div class="grid g2">
+    <div class="card"><h3>商户接入</h3><p>Mosaic 提供 Paddle 适配。部署方持有商户、凭据、域名与通知配置，并决定何时启售。内置 Live 当前覆盖一次性购买，Paddle 固定月付已有 Sandbox 回归。本地候选的 Live 流程通过合成夹具验证，真实收退款由商户按需验收。</p></div>
+    <div class="card"><h3>结果可能暂时未知</h3><p>外部交易已创建时，进程仍可能丢失回包。保留原尝试、按原连接查证，才能保护买家免于重复收款。确定不了时，运营需要等通知或取得更完整的证据。</p></div>
+    <div class="card"><h3>退款与权益分开推进</h3><p>跨系统的两个交接流可能交错，业务按事实重放并自行定义已使用权益的处理规则。每期订阅保存自己的原订单，退款调整关联该期。</p></div>
+    <div class="card"><h3>店铺可以迁到独立域</h3><p>先清点旧地址依赖，再通过管理 API 迁域。Core 保存改绑回执，Order 可在响应丢失或重启后继续核对。重新批准目的域身份并确认后，恢复新交易。共享 Dev 保留原店铺路径。</p></div>
+  </div>
+  <footer class="sources">依据 <a href="../../openspec/changes/archive/2026-12-31-harden-commerce-transaction-recovery/tasks.md">交易治理实施范围</a><a href="../../openspec/changes/archive/2026-12-31-harden-commerce-transaction-recovery/verification.md">本地验收边界</a></footer>
+</section>
+
+<section id="sources" class="slide" aria-labelledby="sources-title">
+  <p class="kicker">从这里开始复用</p>
+  <h2 id="sources-title" tabindex="-1">接入手册与代码</h2>
+  <div class="grid g2">
+    <div class="card">
+      <h3>子应用与供应商开发</h3>
+      <ul class="refs">
+        <li><a href="../../packages/commerce-web-sdk/README.md">Buyer SDK</a> · 登录、CheckoutFlow、托管交接</li>
+        <li><a href="../../packages/commerce-web-sdk/examples/custom-checkout-page.ts">自建收银台</a> · 无框架 TypeScript 实现</li>
+        <li><a href="../../packages/commerce-server-sdk/README.md">Server SDK</a> · 业务定价、核单与交接</li>
+        <li><a href="../../packages/commerce-provider-mock/README.md">独立供应商 Mock</a> · Node 与 Browser 能力</li>
+      </ul>
+    </div>
+    <div class="card">
+      <h3>运维与运营</h3>
+      <ul class="refs">
+        <li><a href="../../packages/order-service/README.md">Order Service 指南</a> · 部署、连接、回退与售后</li>
+        <li><a href="MOSAIC_APPLICATION_ENTRIES.md">应用入口手册</a> · 域名、身份与迁移</li>
+        <li><a href="../../openspec/changes/archive/2026-12-31-harden-commerce-transaction-recovery/verification.md">验收记录</a> · 实测范围与复测命令</li>
+      </ul>
+    </div>
+  </div>
+  <p class="small" style="margin-top:1rem">源码链接按 Mosaic Base 仓库的相对路径定位。讲稿与场景重放可随 HTML 离线打开。</p>
+</section>
+</main>
+<script>
+(() => {
+  const slides = [...document.querySelectorAll('.slide')];
+  const previous = document.querySelector('#previous');
+  const next = document.querySelector('#next');
+  const counter = document.querySelector('#counter');
+  const contents = document.querySelector('#contents');
+  const tocButton = document.querySelector('#toc');
+  let position = 0;
+
+  for (const slide of slides) {
+    const link = document.createElement('a');
+    link.href = '#' + slide.id;
+    link.textContent = slide.querySelector('h1, h2').innerText.trim().replace(/\s+/g, ' ');
+    link.addEventListener('click', event => {
+      event.preventDefault();
+      contents.close();
+      change(slides.indexOf(slide), true);
+    });
+    const item = document.createElement('li');
+    item.append(link);
+    document.querySelector('#toc-items').append(item);
+  }
+
+  function show(moveFocus = false) {
+    const hash = location.hash.slice(1);
+    position = Math.max(0, slides.findIndex(slide => slide.id === hash));
+    slides.forEach((slide, index) => slide.classList.toggle('active', index === position));
+    previous.disabled = position === 0;
+    next.disabled = position === slides.length - 1;
+    counter.textContent = (position + 1) + ' / ' + slides.length;
+    if (moveFocus) {
+      const heading = slides[position].querySelector('h1, h2');
+      heading.focus({ preventScroll: true });
+    }
+    window.scrollTo(0, 0);
+  }
+
+  function change(index, moveFocus = false) {
+    if (index < 0 || index >= slides.length) return;
+    if (index !== position) history.pushState(null, '', '#' + slides[index].id);
+    show(moveFocus);
+  }
+
+  previous.addEventListener('click', () => change(position - 1, true));
+  next.addEventListener('click', () => change(position + 1, true));
+  tocButton.addEventListener('click', () => contents.showModal());
+  document.querySelector('#close-toc').addEventListener('click', () => contents.close());
+  window.addEventListener('hashchange', () => show(true));
+  document.addEventListener('keydown', event => {
+    if (contents.open || event.altKey || event.ctrlKey || event.metaKey ||
+        event.target.closest?.('select, input, textarea, button, [tabindex="0"]')) return;
+    if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') {
+      event.preventDefault();
+      change(position + (event.key === 'ArrowRight' ? 1 : -1), true);
+    }
+  });
+  show();
+
+  const before = ['确认报价', '一次性服务卡，应付 762 分。保存此次购买意图和报价。', '待确认', '尚未发起', '未发放'];
+  const reserve = ['认领付款', '建原订单 O-DEMO，持久化付款尝试 P-01。向供应商发起付款。', '待付款', '待核验', '未发放'];
+  const verify = ['确认实收', '按原连接查询原交易，核对 762 分 USD 与付款归属。同事务确认原单及履约交接。', '已支付', '确认成功', '未发放'];
+  const issue = ['交付并回报', '业务先核单，按 O-DEMO 幂等发卡并保存回执。重复领取任务时复用回执。', '已支付', '确认成功', '已发放'];
+  const scenarios = {
+    normal: [before, reserve,
+      ['收银台返回', '页面刷新原单。浏览器的完成回调只是刷新触发点，通知可随后到达。', '待付款', '核对中', '未发放'],
+      verify, issue],
+    lost: [before, reserve,
+      ['响应中断', '供应商可能已建交易，但 O-DEMO 没拿到外部编号。保留 P-01，继续补查。', '待付款', '结果未知', '未发放'],
+      ['查询未找到', '当前查询没有完整证据。付款继续待核，新扣款仍受限。', '待付款', '继续待核', '未发放'],
+      ['通知到达', '迟到的通知关联 P-01。按原连接再次查证，重复通知沿同一个原付款处理。', '待付款', '核对中', '未发放'],
+      verify, issue],
+    refund: [before, reserve, verify,
+      ['全额退款先到', '762 分全额退款获批准。业务先读到退款流，保存 refundId 和原订单的退款事实。', '已支付 · 全退', '确认成功', '已阻止发放'],
+      ['重放履约流', '迟到的履约任务再次到达，原单仍保留已付和全退事实。按服务卡规则跳过发卡。', '已支付 · 全退', '确认成功', '保持未发放']],
+  };
+  const selector = document.querySelector('#scenario');
+  const advance = document.querySelector('#advance-demo');
+  const eventLog = document.querySelector('#demo-log');
+  let step = 0;
+
+  function renderReplay() {
+    const scenario = scenarios[selector.value];
+    const fields = ['heading', 'detail', 'order', 'payment', 'card'];
+    for (const [index, field] of fields.entries()) {
+      document.querySelector('#demo-' + field).textContent = scenario[step][index];
+    }
+    eventLog.replaceChildren(...scenario.slice(0, step + 1).map(([title]) => {
+      const event = document.createElement('li');
+      event.textContent = title;
+      return event;
+    }));
+    eventLog.scrollTop = eventLog.scrollHeight;
+    advance.disabled = step === scenario.length - 1;
+  }
+
+  function resetReplay() {
+    step = 0;
+    renderReplay();
+  }
+
+  selector.addEventListener('change', resetReplay);
+  document.querySelector('#reset-demo').addEventListener('click', resetReplay);
+  advance.addEventListener('click', () => {
+    if (step + 1 < scenarios[selector.value].length) step += 1;
+    renderReplay();
+  });
+  renderReplay();
+})();
+</script>
+</body>
+</html>

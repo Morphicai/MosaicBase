@@ -13,7 +13,8 @@ import {
     PortalCapability, PortalDomainConfiguration, PortalMappingInput, PortalMount, PortalProtocolDelegation,
     PortalProtocolDelegationInput, PortalRequestPath,
 } from "./portal-domain-routing";
-import { inspectSiteIdentity, siteApi } from "./portal-site-identity";
+import { allowedSiteApi, inspectSiteIdentity, siteApi } from "./portal-site-identity";
+import type { StorefrontHandoffDestination } from "./commerce-storefront-handoff.entity";
 import { serviceRegistrationTransaction } from "./service-registration";
 import { ServiceRegistryService } from "./service-registry.service";
 
@@ -507,6 +508,33 @@ export class PortalDomainService {
         return active;
     }
 
+    async serviceIdentityImpact(service: ServiceRegistryEntity, manager: EntityManager) {
+        const { zones } = await this.registry.portalDirectory(manager);
+        const dependsOnService = (key: string) => {
+            const zone = zones.get(key);
+            return zone?.row.key === service.key || zone?.target.key === service.key;
+        };
+        const result: Array<{ origin: string; version: number; state: "active" | "stale" }> = [];
+        for (const { configuration, version } of await this.latest(manager)) {
+            const identity = configuration.identity;
+            if (!configuration.enabled || !identity) continue;
+            const scopes = new Set([
+                identity.api?.scope, ...configuration.publicReads.map(path => path.split("/")[2]),
+                ...(configuration.publicApis ?? []).map(rule => rule.scope),
+            ]);
+            const routes = await Promise.all([...scopes].flatMap(scope =>
+                scope ? [this.registry.resolveGatewayTarget(scope, "publicApi", manager)] : []));
+            const pageDependency = [configuration.defaultApp, ...configuration.mounts]
+                .some(mount => mount && mount.enabled !== false && dependsOnService(mount.zoneKey));
+            const protocolDependency = configuration.protocolDelegations?.some(item => dependsOnService(item.zoneKey));
+            if (!pageDependency && !protocolDependency && !scopes.has(service.scope ?? undefined) &&
+                !routes.some(route => route?.serviceKey === service.key)) continue;
+            const current = await inspectSiteIdentity(configuration, identity, this.registry, manager);
+            result.push({ origin: configuration.origin, version, state: current?.binding === identity.binding ? "active" : "stale" });
+        }
+        return result;
+    }
+
     async assertSiteIdentityContinuity(configurations: PortalDomainConfiguration[], manager: EntityManager) {
         for (const config of configurations) {
             const identity = config.identity!;
@@ -516,8 +544,85 @@ export class PortalDomainService {
         }
     }
 
+    async storefrontHandoffSnapshot(zone: NonNullable<Awaited<ReturnType<ServiceRegistryService["portalZone"]>>>,
+        manager: EntityManager) {
+        const revisions = await this.latest(manager);
+        const affected: { host: string; version: number }[] = [];
+        const destinations: StorefrontHandoffDestination[] = [];
+        const assetsToAdd = new Map<string, PortalMappingInput[]>();
+        const blockers: string[] = [];
+        const rebindBlockers: string[] = [];
+        const root = routeStaticRoot(zone.pattern);
+        for (const { host, version, configuration } of revisions) {
+            const mounts = [configuration.defaultApp, ...configuration.mounts].filter((mount): mount is PortalMount => !!mount);
+            const matching = mounts.filter(mount => mount.zoneKey === zone.row.key);
+            const delegation = configuration.protocolDelegations?.some(item => item.zoneKey === zone.row.key);
+            if (!matching.length && !delegation) continue;
+            affected.push({ host, version });
+            if (configuration.identity || delegation)
+                rebindBlockers.push("PORTAL_MIGRATION_REQUIRES_EXPLICIT_APPROVAL: " + configuration.origin);
+            if (matching.some(mount => mount.contract !== zone.contract ||
+                (!mount.preservePath && portalPathSuffix(mount.targetPrefix ?? mount.path, root) === null)))
+                blockers.push("COMMERCE_HANDOFF_MOUNT_CHANGED: " + configuration.origin);
+            if (matching.some(mount => mount.companion))
+                rebindBlockers.push("COMMERCE_HANDOFF_EXPLICIT_ASSET_REQUIRED: " + configuration.origin);
+            if (!configuration.enabled) continue;
+            for (const mount of matching) {
+                if (mount.enabled === false || mount.kind !== "page" || mount.exact || portalOriginalPath(mount, mount.path) !== root)
+                    continue;
+                const base = mount.path === "/" ? "" : mount.path;
+                const paths = [mount.path, ...["orders", "subscriptions", "config.json"].map(path => base + "/" + path),
+                    base + "/orders/*", base + "/subscriptions/*"];
+                const aliases = configuration.aliases.map(alias => alias.exact ? alias.path : portalPrefixPattern(alias.path));
+                const assetPath = base + "/assets";
+                const assetPattern = portalPrefixPattern(assetPath);
+                const overlaps = (candidate: string, patterns: string[]) => patterns.some(pattern => routePatternsOverlap(candidate, pattern));
+                // Default fallback does not shadow an explicit mount. Other explicit destinations
+                // can take a concrete order deep link even when the collection URL still resolves.
+                if (aliases.some(alias => overlaps(alias, [...paths, assetPattern])) ||
+                    configuration.mounts.some(other => other !== mount && overlaps(other.pattern, paths))) {
+                    blockers.push("COMMERCE_HANDOFF_DOMAIN_PATH_OWNED: " + configuration.origin + mount.path);
+                    continue;
+                }
+                const assetMounts = configuration.mounts.filter(other => other !== mount && routePatternsOverlap(other.pattern, assetPattern));
+                if (!assetMounts.length) {
+                    const additions = assetsToAdd.get(host) ?? [];
+                    additions.push({ kind: "asset", path: assetPath, zoneKey: "commerce-assets-" + zone.row.id });
+                    assetsToAdd.set(host, additions);
+                } else {
+                    const asset = assetMounts.length === 1 && assetMounts[0];
+                    const target = asset && await this.registry.portalZone(asset.zoneKey, manager);
+                    if (!asset || !target || asset.path !== assetPath || asset.exact || asset.enabled === false ||
+                        asset.kind !== "asset" || asset.contract !== target.contract || !target.row.portalAsset ||
+                        target.target.id !== zone.target.id || target.basePath !== "/storefront/assets" ||
+                        portalOriginalPath(asset, assetPath) !== routeStaticRoot(target.pattern)) {
+                        blockers.push("COMMERCE_HANDOFF_DOMAIN_ASSET_OWNED: " + configuration.origin + assetPath);
+                        continue;
+                    }
+                }
+                const registration = configuration.identity;
+                const identity = registration?.api?.zoneKey === zone.row.key && registration.api.prefix === mount.path &&
+                    (await inspectSiteIdentity(configuration, registration, this.registry, manager))?.binding === registration.binding
+                    ? registration : undefined;
+                const api = identity?.api;
+                const apiTarget = api && await this.registry.resolveGatewayTarget(api.scope, "publicApi", manager);
+                const orderAccess = api?.scope === "commerce" && apiTarget?.serviceKey === zone.target.key && apiTarget.basePath === "/public" &&
+                    allowedSiteApi(api, "GET", `/api/${api.scope}/v1/apps/${api.appKey}/orders/receipt`);
+                const subscriptionAccess = api && allowedSiteApi(api, "GET", `/api/${api.scope}/v1/apps/${api.appKey}/subscriptions/receipt`);
+                destinations.push({ origin: configuration.origin, prefix: mount.path, version,
+                    ...(identity && api && orderAccess && subscriptionAccess && { identity: {
+                        appKey: api.appKey, applicationKey: identity.applicationKey,
+                        realmKey: identity.realmKey, binding: identity.binding,
+                    } }) });
+            }
+        }
+        return { affected, destinations, assetsToAdd, blockers, rebindBlockers,
+            revisions: revisions.map(({ host, version }) => ({ host, version })) };
+    }
+
     /** Recompile approved mounts in the same transaction as an in-place directory migration. */
-    async rebindEntryMounts(previous: ReadonlyMap<string, { contract: string; root: string }>, actor: string, manager: EntityManager) {
+    async rebindEntryMounts(previous: ReadonlyMap<string, { contract: string; root: string }>, actor: string, manager: EntityManager,
+        additions?: ReadonlyMap<string, PortalMappingInput[]>) {
         const changed = new Map<string, { previous: { contract: string; root: string }; root: string; disabledId?: number }>();
         for (const [key, old] of previous) {
             const zone = await this.registry.portalZone(key, manager, true);
@@ -551,7 +656,7 @@ export class PortalDomainService {
             });
             if (disabled.length) await rows.update(disabled, { enabled: true });
             const updated = await this.configuration({ ...config, defaultApp: config.defaultApp && rebase(config.defaultApp),
-                mounts: config.mounts.map(rebase) }, manager);
+                mounts: [...config.mounts.map(rebase), ...(additions?.get(revision.host) ?? [])] }, manager);
             if (disabled.length) await rows.update(disabled, { enabled: false });
             await this.append(updated, revision, actor, "publish", manager);
         }

@@ -40,6 +40,15 @@ Mosaic Base supports multiple approved hostnames on one Portal, with a default a
 and configurable path mounts per host. The shared Header opens the preferred Blog and Shop entry points and links the brand to the main site. A signed-in buyer completed a Paddle Sandbox purchase on the Shop subdomain in shared Dev.
 [Multi-domain acceptance](openspec/changes/archive/2026-12-26-add-portal-domain-mappings/tasks.md) · [Navigation and site login acceptance](openspec/changes/archive/2026-12-27-implement-portal-site-navigation/tasks.md).
 
+The [Commerce recovery acceptance](openspec/changes/archive/2026-12-31-harden-commerce-transaction-recovery/verification.md)
+covers payment and refund recovery, business delivery and storefront migration. Mosaic supplies the
+adapter. Each deployment owns its Paddle merchant configuration and decides when to enable sales.
+Live readiness depends on the operations supported by the configured connection.
+
+The [platform follow-up queue](TASKS.md#platform-follow-ups) tracks host cleanup, unified subapplication
+MCP access, image size, Admin design, Header stability and the Morphix Web provider and login component.
+Schedule these after the current milestone.
+
 Rehearse the Morphix AI cutover separately. It has existing users and its own applications, so map
 identities and sessions, test data and route migration, and rehearse rollback before cutover.
 

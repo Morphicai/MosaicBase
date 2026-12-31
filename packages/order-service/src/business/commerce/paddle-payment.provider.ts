@@ -14,6 +14,9 @@ interface PaddleDeploymentConnection {
     apiKeyEnv: string;
     webhookSecretEnv?: string;
     clientToken?: string;
+    clientTokenId?: string;
+    notificationId?: string;
+    webhookUrl?: string;
 }
 
 @Injectable()
@@ -71,19 +74,69 @@ export class PaddlePaymentProvider implements SubscriptionPaymentProvider {
         return this.call(() => this.paddle.previewPrice(request));
     }
 
-    async validateSales(connection: ProviderConnection): Promise<void> {
+    private checkoutSettings(connection: ProviderConnection) {
         const entry = this.accounts.get(this.connectionKey(connection));
-        const origins = effectiveConnectionOrigins(connection);
-        if (!entry || connection.mode !== "sandbox" || !origins.length ||
-            origins.some(item => !item.origin.startsWith("https://")) ||
-            !entry.clientToken?.startsWith("test_") || !entry.webhookSecretEnv) {
-            throw new ConflictException("Paddle sandbox checkout and notifications must be configured");
+        const origins = effectiveConnectionOrigins(connection).map(item => item.origin);
+        const mode = connection.mode;
+        const apiKey = entry && this.readApiKey(this.config, entry);
+        if (!entry || (mode !== "sandbox" && mode !== "live") || !origins.length ||
+            origins.some(origin => !origin.startsWith("https://")) ||
+            !entry.clientToken?.startsWith(mode === "sandbox" ? "test_" : "live_") || !entry.webhookSecretEnv ||
+            !apiKey || connection.accountId !== entry.sellerId) {
+            throw new PaddleProviderError("configuration", "Paddle checkout and notifications must be configured for this merchant and environment");
         }
-        await this.call(async () => {
-            if (!this.readCredential(this.config, entry.webhookSecretEnv!)) {
-                throw new PaddleProviderError("configuration", "Paddle sandbox webhook secret is unavailable");
+        const webhookSecret = this.readCredential(this.config, entry.webhookSecretEnv);
+        if (!webhookSecret) throw new PaddleProviderError("configuration", "Paddle webhook secret is unavailable");
+        if (mode === "live") {
+            let url: URL | null = null;
+            try { if (entry.webhookUrl) url = new URL(entry.webhookUrl); }
+            catch { throw new PaddleProviderError("configuration", "Invalid Paddle Live notification URL"); }
+            const path = `/api/commerce/v1/webhooks/paddle/${encodeURIComponent(entry.appKey)}/${encodeURIComponent(entry.connectionId)}`;
+            if (!entry.clientTokenId || !entry.notificationId || !url || url.protocol !== "https:" ||
+                url.pathname !== path || url.username || url.password || url.search || url.hash) {
+                throw new PaddleProviderError("configuration", "Paddle Live client token ID and notification destination are required");
             }
-            await this.paddle.validateSandboxCheckout(connection);
+        }
+        return { entry, origins, apiKey, webhookSecret };
+    }
+
+    salesConfiguration(connection: ProviderConnection): string | null {
+        try {
+            const { entry, apiKey, webhookSecret } = this.checkoutSettings(connection);
+            return createHmac("sha256", apiKey).update(JSON.stringify([
+                2, entry.appKey, entry.connectionId, entry.sellerId, entry.mode, entry.apiKeyEnv, entry.webhookSecretEnv,
+                entry.clientToken, entry.clientTokenId, entry.notificationId, entry.webhookUrl, webhookSecret,
+                connection.checkoutOrigin, effectiveConnectionOrigins(connection),
+            ])).digest("hex");
+        } catch {
+            return null;
+        }
+    }
+
+    operationConfiguration(connection: ConnectionRef) {
+        const entry = this.accounts.get(this.connectionKey(connection));
+        if (!entry || entry.sellerId !== connection.accountId) return { api: false, notification: false };
+        const exists = (name?: string) => {
+            try { return !!name && !!this.readCredential(this.config, name); }
+            catch { return false; }
+        };
+        return { api: exists(entry.apiKeyEnv), notification: exists(entry.webhookSecretEnv) };
+    }
+
+    recoveryPermissions(connection: ConnectionRef) {
+        return this.call(() => this.paddle.recoveryPermissions(connection));
+    }
+
+    async validateSales(connection: ProviderConnection): Promise<void> {
+        await this.call(async () => {
+            const { entry, origins, webhookSecret } = this.checkoutSettings(connection);
+            await this.paddle.validateCheckout(connection);
+            if (entry.mode === "live") {
+                await this.paddle.validateLiveCheckout(connection, origins, {
+                    clientTokenId: entry.clientTokenId!, clientToken: entry.clientToken!,
+                    notificationId: entry.notificationId!, webhookUrl: entry.webhookUrl!, webhookSecret,
+                });
+            }
         });
     }
 
@@ -99,7 +152,9 @@ export class PaddlePaymentProvider implements SubscriptionPaymentProvider {
     checkoutAction(connection: ProviderConnection, result: PaymentResult): Extract<CheckoutAction, { type: "paddle" }> | undefined {
         const clientToken = this.accounts.get(this.connectionKey(connection))?.clientToken;
         const origins = effectiveConnectionOrigins(connection);
-        if (connection.mode !== "sandbox" || !clientToken?.startsWith("test_") || !origins.length ||
+        const mode = connection.mode;
+        if ((mode !== "sandbox" && mode !== "live") || !clientToken?.startsWith(mode === "sandbox" ? "test_" : "live_") ||
+            result.mode !== mode || (mode === "live" && result.billingInterval) || !origins.length ||
             !result.externalRef || result.verification === "review" || result.status !== "pending" ||
             result.evidence?.state !== "pending" || result.evidence.providerStatus !== "billed") return;
         let resolvedOrigin = connection.checkoutOrigin ?? origins[0].origin;
@@ -117,7 +172,7 @@ export class PaddlePaymentProvider implements SubscriptionPaymentProvider {
             type: "paddle",
             transactionId: result.externalRef,
             clientToken,
-            mode: "sandbox",
+            mode,
             origin: resolvedOrigin,
             paymentId: result.paymentId,
             orderNo: result.orderNo,
@@ -143,7 +198,8 @@ export class PaddlePaymentProvider implements SubscriptionPaymentProvider {
 
     readNotification(connection: ConnectionRef, body: Buffer, signature: string) {
         const entry = this.accounts.get(this.connectionKey(connection));
-        const secret = entry?.webhookSecretEnv && this.readCredential(this.config, entry.webhookSecretEnv);
+        const secret = entry?.sellerId === connection.accountId && entry?.webhookSecretEnv &&
+            this.readCredential(this.config, entry.webhookSecretEnv);
         const fields = signature.split(";").map(part => part.trim());
         const timestamps = fields.filter(part => /^ts=\d+$/.test(part));
         const timestamp = timestamps[0]?.slice(3);
@@ -188,7 +244,7 @@ export class PaddlePaymentProvider implements SubscriptionPaymentProvider {
             if (error.kind === "invalid") throw new BadRequestException(error.message);
             if (error.kind === "missing") throw new NotFoundException(error.message);
             if (error.kind === "configuration") throw new ConflictException(error.message);
-            throw new ServiceUnavailableException(error.message);
+            throw new ServiceUnavailableException({ message: error.message, lookupIssue: error.lookupIssue });
         }
     }
 }

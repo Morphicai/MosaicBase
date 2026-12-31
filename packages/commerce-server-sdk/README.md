@@ -41,6 +41,8 @@ The business service must be bound to the app in Commerce. Grant only the operat
 
 Read `listFulfillments` and `listRefundChanges` with independent cursors. Use the order number for once-only fulfillment deduplication and the refund ID for refund handling. Save a page's cursor after applying its tasks. Keep the service identity on the backend.
 
+The runnable consumer uses SQLite to persist independent cursors, order and refund facts, and receipts that still need reporting. It includes replay and refund-before-fulfillment tests. [Standalone handoff example](../../examples/commerce-business-demo/README.md#standalone-handoff-consumer)
+
 Use `writeProductExtension(productCode, serviceKey, extension)` for managed catalog writes. The server validates that the namespace matches the authenticated service. Product fields in other namespaces are retained.
 
 When a refund remains requested or unknown, call `recoverRefund(orderNo, refundId)` with the original refund ID. Commerce queries the original connection before any supported idempotent resubmission.

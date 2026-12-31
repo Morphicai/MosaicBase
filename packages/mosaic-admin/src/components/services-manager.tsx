@@ -4,6 +4,7 @@ import { ApplicationDeclarationDetails } from './application-declarations-manage
 import { ApplicationRuntime, ServiceMounts } from './application-runtime';
 import { useInterfaceText } from "@/components/providers";
 import { useEffect, useRef, useState } from "react";
+import type { ReactNode } from "react";
 import { Blocks, ChevronDown, Ellipsis, Plus, Route, Search, Server } from "lucide-react";
 import { Collapsible } from "radix-ui";
 import { Button } from "@/components/ui/button";
@@ -188,6 +189,8 @@ export function ServicesManager({
         impactKey?: string;
         description?: string;
         removing?: boolean;
+        details?: ReactNode;
+        blocked?: boolean;
     } | null>(null);
     const [impact, setImpact] = useState<
         | { state: "loading" }
@@ -743,14 +746,59 @@ export function ServicesManager({
                             onApply={(grants, esmAppEntries, pageEntries) => void run(async () => {
                                 const candidate = selectedDeclaration.candidate;
                                 if (!candidate) return;
-                                await request(`application-declarations/${selected.key}/approve`, "POST", {
+                                const approval = {
                                     expectedServiceId: selectedDeclaration.serviceId, expectedRevision: selectedDeclaration.serviceRevision,
                                     expectedSourceRevision: selectedDeclaration.sourceRevision,
                                     expectedDeploymentAttempt: selectedDeclaration.deploymentAttempt,
                                     expectedFingerprint: candidate.integrationFingerprint, grants, esmAppEntries, pageEntries,
                                     ...(esmAppEntries?.length && { trustEsmAppCode: true }),
-                                });
-                                setEditingDeclaration(false);
+                                };
+                                const path = `application-declarations/${selected.key}`;
+                                const approve = async (expectedCommerceImpact?: string) => {
+                                    await request(`${path}/approve`, "POST", { ...approval, expectedCommerceImpact });
+                                    setEditingDeclaration(false);
+                                };
+                                if (selected.key === "order-service") {
+                                    const impact = await request<{
+                                        fingerprint: string; blockers: string[]; revisionChanges: boolean;
+                                        adminPermissions: { added: string[]; removed: string[] };
+                                        grants: { added: string[]; removed: string[] };
+                                        identities: Array<{ origin: string; version: number; state: "active" | "stale" }>;
+                                    }>(`${path}/commerce-impact`, "POST", approval);
+                                    setConfirmation({
+                                        title: zh ? "复核 Commerce 声明变更" : "Review Commerce declaration changes",
+                                        description: impact.revisionChanges
+                                            ? (zh ? "审批将更新当前服务修订。" : "Approval will update the current service revision.")
+                                            : (zh ? "本次审批等价于当前运行配置。" : "This approval matches the current runtime configuration."),
+                                        blocked: impact.blockers.length > 0,
+                                        action: () => approve(impact.fingerprint),
+                                        details: <div className="space-y-2 break-words text-sm">
+                                            {[
+                                                { title: zh ? "新增可见入口的权限" : "Permissions gaining Admin entry visibility", codes: impact.adminPermissions.added },
+                                                { title: zh ? "移除入口可见性的权限" : "Permissions losing Admin entry visibility", codes: impact.adminPermissions.removed },
+                                                { title: zh ? "新增服务授权" : "Service grants added", codes: impact.grants.added },
+                                                { title: zh ? "移除服务授权" : "Service grants removed", codes: impact.grants.removed },
+                                            ].filter(item => item.codes.length).map(item => <div key={item.title}>
+                                                <p className="font-medium">{item.title}</p>
+                                                <p>{item.codes.join(" · ")}</p>
+                                            </div>)}
+                                            {impact.identities.length > 0 && <div>
+                                                <p className="font-medium">{zh ? "关联的站点身份" : "Related site identities"}</p>
+                                                <ul>{impact.identities.map(site => <li key={site.origin}>
+                                                    {site.origin} · v{site.version} · {site.state === "active"
+                                                        ? (zh ? "有效" : "Active") : (zh ? "需复核" : "Needs review")}
+                                                </li>)}</ul>
+                                            </div>}
+                                            {impact.blockers.length > 0 && <p role="alert" className="text-destructive">
+                                                {impact.blockers.includes("PORTAL_MIGRATION_REQUIRES_EXPLICIT_APPROVAL")
+                                                    ? (zh ? "请先按站点审批流程处理受影响的有效身份。" : "Review the affected active identities through site approval first.")
+                                                    : (zh ? "无法完成影响检查，请重新预览。" : "Impact check is incomplete. Preview again.")}
+                                            </p>}
+                                        </div>,
+                                    });
+                                    return;
+                                }
+                                await approve();
                                 await refresh();
                             })}
                             onRevokeEsmApp={() => void run(async () => {
@@ -1420,6 +1468,7 @@ export function ServicesManager({
                         </DialogDescription>
                     </DialogHeader>
                     {error && <p role="alert">{error}</p>}
+                    {confirmation?.details}
                     {confirmation?.impactKey && (
                         <section aria-label={t.impactTitle} className="space-y-2 rounded-md border p-3 text-sm">
                             <h3 className="font-medium">{t.impactTitle}</h3>
@@ -1483,7 +1532,7 @@ export function ServicesManager({
                             {t.cancel}
                         </Button>
                         <Button
-                            disabled={busy}
+                            disabled={busy || confirmation?.blocked}
                             onClick={() =>
                                 run(async () => {
                                     const result = await confirmation?.action();

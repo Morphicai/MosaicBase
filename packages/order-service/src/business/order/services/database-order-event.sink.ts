@@ -25,6 +25,7 @@ export class DatabaseOrderEventSink implements IOrderEventSink {
             orderNo: event.orderNo,
             actorId: event.actorId ?? null,
             paymentId: event.paymentId ?? null,
+            refundId: event.refundId ?? null,
             type: event.eventType,
             reason: event.reason ?? null,
             createdAt: new Date().toISOString(),

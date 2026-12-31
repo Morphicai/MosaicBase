@@ -28,6 +28,7 @@ import { CommerceFulfillmentService } from "./commerce-fulfillment.service";
 import { CommerceOrderService } from "./commerce-order.service";
 import { CommercePaymentService } from "./commerce-payment.service";
 import { CommerceRefundsService } from "./commerce-refunds.service";
+import { CommerceRecoveryService } from "./commerce-recovery.service";
 import { CommerceNotifications } from "./commerce-notifications";
 import { CommerceMockProvider, MockProviderFixture } from "./mock-payment.provider";
 import { CommerceSubscriptionService } from "./commerce-subscription.service";
@@ -90,7 +91,7 @@ describe("Commerce with a brand-new SQLite database", () => {
         paddle = new PaddlePaymentProvider(new ConfigService(settings));
         const registry = new PaymentProviderRegistry([provider, supplier, paddle]);
         registry.onModuleInit();
-        refunds = new CommerceRefundsService(db, registry);
+        refunds = new CommerceRefundsService(db, registry, events);
         channels = new CommerceChannelsService(db, registry);
         const access = new CommerceAccess(new ConfigService());
         jest.spyOn(access, "requireDeliveryService").mockResolvedValue();
@@ -1129,11 +1130,15 @@ describe("Commerce with a brand-new SQLite database", () => {
         let eventsReady = true;
         let transactionLookupReady = false;
         let selected = "1.0.0";
+        const usdPrice = { ...externalPrice, currency: "USD" };
         const runtime: PaymentProvider = { ...supplier, mode: "mock",
+            catalog: { ...supplier.catalog!, getPrice: async () => usdPrice },
+            quote: async () => ({ amountMinor: 816, subtotalMinor: 800, taxMinor: 16, currency: "USD" }),
             inspectConnection: async () => ({ accountId: "sandbox-shop", checkoutReady, eventsReady, transactionLookupReady }) };
-        jest.spyOn(registry, "forConnection").mockReturnValue(runtime);
+        jest.spyOn(registry, "forConnection").mockImplementation(connection => connection.capability ? runtime : provider);
         jest.spyOn(registry, "release").mockReturnValue({ selected, loaded: "1.0.0" });
         const workspace = new CommerceChannelsService(database, registry);
+        const workspaceCatalog = new CommerceCatalogService(database, new CommerceAccess(new ConfigService()), workspace);
         const connectionId = "check-shop";
         await workspace.createConnection(app, { connectionId, providerCode: "commerce-mock", mode: "mock",
             accountId: "sandbox-shop", accountLabel: "Readiness test", salesEnabled: false,
@@ -1161,7 +1166,7 @@ describe("Commerce with a brand-new SQLite database", () => {
             return orders.create(app, buyer, { quoteId: offer.quoteId, requestId });
         };
         const original = await buyFromRemainingChannel("before-other-channel-pause");
-        expect((await catalog.list(app, true))[0].channels).toHaveLength(2);
+        expect((await workspaceCatalog.list(app, true))[0].channels).toHaveLength(2);
         selected = "1.0.1";
         jest.spyOn(registry, "release").mockReturnValue({ selected, loaded: "1.0.0" });
         await expect(workspace.assertSalesRelease(enabled)).rejects.toThrow("approved release");
@@ -1169,7 +1174,7 @@ describe("Commerce with a brand-new SQLite database", () => {
         expect((await workspace.connectionDetails(app, connectionId)).salesEnabled).toBe(false);
         await expect(workspace.createQuote(app, product.productCode, buyer, { bindingId: supplierChannel.bindingId }))
             .rejects.toThrow("not available for new purchases");
-        expect((await catalog.list(app, true))[0].channels).toHaveLength(1);
+        expect((await workspaceCatalog.list(app, true))[0].channels).toHaveLength(1);
         expect((await buyFromRemainingChannel("after-other-channel-pause")).amountMinor).toBe(original.amountMinor);
         expect((await orders.adminDetail(app, original.orderNo)).quote).toEqual(original.quote);
     });
@@ -1641,6 +1646,45 @@ describe("Commerce with a brand-new SQLite database", () => {
         await expect(submit({ ...partial, requestId: randomUUID(), amountMinor: 1 })).rejects.toThrow("remaining captured payment");
     });
 
+    it.each(["approved", "rejected"] as const)("checks an unlinked refund without resubmitting, then applies %s evidence", async status => {
+        await createProduct(app, product, 100);
+        const order = await makeOrder(app, product.productCode, "refund-recovery");
+        const paid = await payments.pay(app, order.orderNo, buyer);
+        const send = jest.spyOn(provider.refunds, "request").mockRejectedValueOnce(new Error("Upstream may have received the refund"));
+        const read = jest.spyOn(provider.refunds, "query").mockResolvedValue(undefined);
+        const unknown = await refunds.request(app, order.orderNo, "test-operator", {
+            requestId: randomUUID(), amountMinor: 60, reason: "Refund recovery fixture",
+        });
+        const recovery = new CommerceRecoveryService(database, payments, refunds, events);
+        const list = () => recovery.list(app, { kind: "refund", mode: "mock", connectionId: "mock:demo" });
+        const before = (await list()).items[0];
+        expect(before).toMatchObject({ id: unknown.refundId, status: "unknown", amountMinor: 60, startedAt: expect.any(String) });
+        expect(before).not.toHaveProperty("requestedBy");
+        const recover = () => recovery.checkRefund(app, order.orderNo, unknown.refundId, "reviewer");
+        await expect(recover()).resolves.toMatchObject({ finding: "no_match" });
+        await expect(recover()).resolves.toMatchObject({ finding: "no_match" });
+        expect((await list()).items[0]).toMatchObject({ startedAt: before.startedAt, lastFinding: "no_match", lastCheckedAt: expect.any(String) });
+        expect(send).toHaveBeenCalledTimes(1);
+        await expect(refunds.request(app, order.orderNo, "test-operator", {
+            requestId: randomUUID(), amountMinor: 41, reason: "Should exceed reserved balance",
+        })).rejects.toThrow("remaining captured payment");
+        await connection.manager.delete(CommerceEvent, { refundId: unknown.refundId, type: "refund_requested" });
+        expect((await list()).items[0]).toMatchObject({ startedAt: null, startSource: null });
+        expect((await recovery.list(app, { kind: "refund", minAgeMinutes: 0 })).items).toEqual([]);
+        read.mockResolvedValue({ externalTransactionId: paid.payment.externalRef, externalRefundId: "external-adjustment",
+            amountMinor: 60, currency: "USD", status });
+        await expect(recover()).resolves.toMatchObject({ finding: status === "approved" ? "confirmed" : "failed" });
+        await expect(recover()).resolves.toMatchObject({ refund: { refundId: unknown.refundId, status } });
+        expect((await list()).items).toEqual([]);
+        expect(send).toHaveBeenCalledTimes(1);
+        expect((await orders.audit(app, order.orderNo)).filter(event => event.type === "refund_manual_check")).toEqual(
+            expect.arrayContaining([expect.objectContaining({ refundId: unknown.refundId, actorId: "reviewer", reason: "no_match" })]));
+        read.mockRestore();
+        await expect(refunds.request(app, order.orderNo, "test-operator", {
+            requestId: randomUUID(), amountMinor: status === "approved" ? 40 : 100, reason: "Remaining balance",
+        })).resolves.toMatchObject({ status: "approved" });
+    });
+
     it("keeps an unknown supplier payment on its original attempt even after the channel is paused", async () => {
         await createProduct(app, product);
         const connectionId = "paddle:unknown";
@@ -1689,6 +1733,7 @@ describe("Commerce with a brand-new SQLite database", () => {
             COMMERCE_PADDLE_CONNECTIONS: JSON.stringify([{ appKey: app, connectionId, mode: "sandbox", sellerId: merchant,
                 apiKeyEnv: "COMMERCE_PADDLE_SANDBOX_API_KEY", webhookSecretEnv: "COMMERCE_PADDLE_SANDBOX_WEBHOOK_SECRET",
                 clientToken: "test_fixture" }]),
+            COMMERCE_PADDLE_SANDBOX_API_KEY: "fixture-key",
             COMMERCE_PADDLE_SANDBOX_WEBHOOK_SECRET: secret,
         });
         Object.assign(paddle.catalog, supplier.catalog);
@@ -1888,6 +1933,9 @@ describe("Commerce with a brand-new SQLite database", () => {
         expect(a).toMatchObject({ status: "paid", payment: { status: "succeeded", mode: "mock" }, fulfillment: { status: "succeeded" } });
         expect(await connection.getRepository(CommercePayment).count({ orderNo: order.orderNo })).toBe(2);
         expect(await payments.getPayment("demo", order.orderNo, retryOf)).toMatchObject({ status: "failed" });
+        const report = jest.fn();
+        await payments.reconcile("demo", order.orderNo, { connectionId: "mock:demo", paymentId: retryOf }, report);
+        expect(report).toHaveBeenCalledWith("failed");
         const env = process.env.NODE_ENV;
         try {
             process.env.NODE_ENV = "production";

@@ -55,7 +55,7 @@ describe("Commerce admin single-section permissions", () => {
         }) as unknown as CommerceAccess;
 
     it("CommerceAdminController.applications allows each of the 4 permissions and rejects unauthorized or unrelated namespaces", async () => {
-        const controller = new CommerceAdminController(mkAccess(["demo"]), {} as never, {} as never, {} as never, {} as never, {} as never, {} as never, {} as never, {} as never);
+        const controller = new CommerceAdminController(mkAccess(["demo"]), {} as never, {} as never, {} as never, {} as never, {} as never, {} as never, {} as never, {} as never, {} as never);
         for (const perm of [
             "order-service:order:read",
             "order-service:product:read",
@@ -69,6 +69,23 @@ describe("Commerce admin single-section permissions", () => {
             await expect(controller.applications({ user: { id: "u1", perms } } as never))
                 .rejects.toThrow(ForbiddenException);
         }
+    });
+
+    it("requires app access and read permission for recovery, then the appropriate write permission for checks", async () => {
+        const recovery = { list: jest.fn(), checkRefund: jest.fn(), checkPayment: jest.fn() };
+        const controller = new CommerceAdminController(mkAccess(["demo"]), {} as never, {} as never, {} as never,
+            {} as never, {} as never, {} as never, {} as never, {} as never, recovery as never);
+        const read = { user: { id: "admin", perms: ["order-service:order:read"] } } as never;
+        await expect(controller.pendingRecovery("another-app", { kind: "payment" }, read)).rejects.toThrow(ForbiddenException);
+        await expect(controller.pendingRecovery("demo", { kind: "payment" }, { user: { perms: [] } } as never))
+            .rejects.toThrow(ForbiddenException);
+        expect(recovery.list).not.toHaveBeenCalled();
+        await controller.pendingRecovery("demo", { kind: "payment" }, read);
+        expect(recovery.list).toHaveBeenCalledWith("demo", { kind: "payment" });
+        await expect(controller.checkPayment("demo", "order", "attempt", read)).rejects.toThrow(ForbiddenException);
+        await expect(controller.checkRefund("demo", "order", "refund", read)).rejects.toThrow(ForbiddenException);
+        expect(recovery.checkPayment).not.toHaveBeenCalled();
+        expect(recovery.checkRefund).not.toHaveBeenCalled();
     });
 
     it("CommerceAdminWorkspaceController.fragment enforces per-section permission and app.adminIds", async () => {

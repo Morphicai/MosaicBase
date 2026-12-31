@@ -84,15 +84,15 @@ await nav.go("/orders") // 仅浏览器执行跳转
 
 ### 把主站 /shop 交接给另一应用
 
-以下顺序适用于已登记店铺 A 迁往独立域、再由 B 接管主站 `/shop`。5.3 使用隔离夹具调用现有目录事务；部署时应通过受控目录迁移和现有域名审批执行，常规开店表单不提供旧路径强制移交。
+以下流程适用于已登记店铺 A 迁往独立域，再由 B 接管主站 `/shop`。先在目标部署的副本演练。生产管理 API 位于 `/admin/commerce/v1/storefront-handoff`。请求使用 Commerce 管理会话作为 `Authorization`，并通过 `X-Mosaic-Core-Authorization` 提交同一操作者的 Core 超管 Bearer。操作者需要该 Order Service 上全部 Commerce App 的管理范围。凭据只交给受控管理客户端。
 
-1. **保存基线。** 记录 A 的页面记录 ID、签名 scope、目录和域配置修订、菜单 revision、站点身份和 API 授权。备份 Core 与 Commerce 数据，以及当前可回滚的镜像和静态资源。确认原路径、子域和收银台在切换前可用。
-2. **清点回跳依赖。** 暂停依赖旧路径的新交易。检查 Commerce 回单模板、支付连接的恢复地址和已发给供应商的在途会话。用原地址结清或按供应商流程处理未完成付款，再撤下旧模板并核对保留的托管收银台地址。任一必要返回仍依赖 `/shop` 时延后交接。
-3. **移动 A。** 仅设置 `mapped-only` 会保留旧逻辑路径的占用。把 A 的页面改到获批的 `/_apps/{appKey}/{entryKey}`，保留记录 ID 和签名 scope。显式批准静态资源，发布独立域映射和首选地址。目录迁移遇到既有身份或受影响的协议委派会返回 409。按原审批权限显式撤销或调整旧配置，再按新挂载重新审批所需授权。
-4. **验证后移交。** 通过 A 的域名实测资源、登录回原页、已付订单、订阅，以及从 A 发起、经托管收银台完成的新回跳。核对菜单和具名链接仍指向 A，直访隐藏路径返回 404。确认 `/shop` 的回退演练成功后，再允许 B 接管。
-5. **按当前所有者回滚。** B 接管前，确认旧根和深链仍可恢复，使用当前目录与域名修订协调恢复。B 接管后，A 的回退必须拒绝覆盖 B 的主路由或更具体的深链。恢复 A 时优先使用其独立域、已保存的挂载和兼容制品，必要时按新配置重新审批身份。A 停用、被遮蔽或无法确认目的地时，具名链接显示不可用。
+1. **保存基线。** 备份 Core 与 Order 数据，保留旧镜像和静态资源。记录 A 的 Page Zone key、现有域配置、站点身份及 API 授权。准备指向 A 的独立域页面挂载和静态资源。撤销需要重新审批的域身份或协议委派前，保存原授权配置。
+2. **预检并排空旧地址交易。** 对 `/preview` 发 POST，请求体包含 `action: "move"`、`zoneKey`、主站 `origin` 和原路径 `path`。查看 `inventory` 中的回单模板、连接恢复地址、在途 Checkout 和待付尝试，以及 `core` 中的目录、域和路由阻塞项。沿原地址处理在途交易，调整仍引用旧路径的模板和连接设置。两边阻塞项清空后，对 `/prepare` 发 POST，附上最新的 `inventory.inventoryFingerprint` 和 `core.coreFingerprint`，字段名为 `inventoryFingerprint` 和 `coreFingerprint`。从响应保存 `operationId`。
+3. **执行改绑。** 对 `/execute` 发 POST，携带 `operationId`。Core 保留页面记录 ID 和签名 scope，将 A 改到 `/_apps/order-service/{entryKey}` 下并重编挂载。持久化写入限制覆盖该 Order Service 的新报价、结账、订单、付款创建和相关配置。原单查询、通知核对和退款继续运行。
+4. **重新批准并核对目的地。** 通过已有域名审批重新登记 A 的 Realm、应用和站点 API 授权，包括原订单和订阅深链。若 `coreReceipt.current` 为 `false`，重复 `/execute` 读取最新结果。结合独立域实际路由核对 `destinations` 后，把新的 `verificationFingerprint` 和 `operationId` 提交到 `/confirm`。看到 `completed: "committed"` 后，复验资源、登录回原页、订单、订阅与新付款回跳，再允许 B 接管。
+5. **恢复和回滚。** 响应丢失或进程退出时，先用 GET `/operation` 取回同一操作，再重试。Core 未提交时可对 `/cancel` 发 POST，收到 `completed: "cancelled"` 后限制解除。Core 已提交时，继续核对目的地并完成该操作。若随后要恢复主站路径，重新预检并走同一流程，使用 `action: "restore"` 和原迁出操作的 `restoreOperationId`。B 已占用原路径或更具体的深链时，平台拒绝恢复到该路径。
 
-隔离验收使用实际 Core、Portal、Order Service、Edge 与 Mock 支付。共享 Dev 上的店铺移交和真实支付供应商恢复流程需要在对应环境另行复验。 [Commerce 隔离验收](../../openspec/changes/archive/2026-12-31-unify-mosaic-application-entries/tasks.md#phase-53-commerce-主站路径移交隔离验收)
+独立域验证覆盖真实 Core、Portal、Order Service、HTTPS 入口和 Mock 支付。共享 Dev 的店铺仍使用其现有路径。 [此前的隔离验收](../../openspec/changes/archive/2026-12-31-unify-mosaic-application-entries/tasks.md#phase-53-commerce-主站路径移交隔离验收)
 
 ## 基座怎样分发
 

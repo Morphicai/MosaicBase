@@ -216,6 +216,14 @@ export class AdminOrdersQueryDto extends OrdersPageQueryDto {
     @IsOptional() @Matches(/^[a-z0-9][a-z0-9:-]{0,79}$/) connectionId?: string;
 }
 
+export class AdminRecoveryQueryDto {
+    @IsIn(["payment", "refund"]) kind: "payment" | "refund";
+    @IsOptional() @IsIn(["mock", "sandbox", "live"]) mode?: PaymentMode;
+    @IsOptional() @Matches(/^[a-z0-9][a-z0-9:-]{0,79}$/) connectionId?: string;
+    @IsOptional() @Type(() => Number) @IsInt() @Min(0) @Max(5256000) minAgeMinutes?: number;
+    @IsOptional() @Type(() => Number) @IsInt() @Min(1) @Max(100000) page?: number;
+}
+
 export class AdminCancelSubscriptionDto {
     @IsString() @Length(1, 160) @Matches(/\S/) reason: string;
 }

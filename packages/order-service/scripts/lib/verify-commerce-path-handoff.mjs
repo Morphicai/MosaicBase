@@ -5,6 +5,7 @@ import { setTimeout as delay } from "node:timers/promises";
 export async function verifyCommercePathHandoff({
     primary, edgePort, callCore, orderAdmin, saveDemoSettings, context, page, pageApi,
     demoBindOne, assertSinglePaidOrder, demoServiceSdk, orders, writeEntry, startSite,
+    handoffAdmin, restartOrder, renewOrderAdmin, dropNextHandoffReceipt, handoffReceiptDropped,
 }) {
     const store = `https://store.gamma.test:${edgePort}`;
     const orderApi = "/api/commerce/v1/apps/demo";
@@ -13,7 +14,7 @@ export async function verifyCommercePathHandoff({
     const oldReturn = "/shop/orders/{orderNo}";
     const namedRoot = "/_apps/order-service/shop";
     const mount = { kind: "page", path: "/", zoneKey: "shop-page", preferred: true };
-    const asset = { kind: "asset", path: "/assets", zoneKey: "shop-page-assets" };
+    let asset;
     const capabilities = ["site", "assets", "locale"];
     const identity = {
         applicationKey: "client-app", realmKey: "default-client",
@@ -35,24 +36,45 @@ export async function verifyCommercePathHandoff({
     const dm = "system/portal-domains/";
     const initial = (await callCore("system/services")).find(item => item.key === "shop-page");
     let entry = await writeEntry("name", { expectedRevision: initial.configurationRevision, expectedServiceId: initial.id });
-    await writeEntry("asset");
     await saveDemoSettings({ checkoutReturnPath: oldReturn });
     let domain = await callCore(dm + "publish", {
-        expectedVersion: 0, configuration: { origin: store, capabilities, defaultApp: mount, mounts: [asset] },
+        expectedVersion: 0, configuration: { origin: store, capabilities, defaultApp: mount, mounts: [] },
     });
     const setIdentity = approval => callCore(dm + "identity", {
         origin: store, expectedVersion: domain.version, identity: approval,
     });
     domain = await setIdentity(identity);
 
-    async function updatePath(operation) {
-        if (operation === "move") preflight();
-        const updated = await writeEntry(operation, {
-            expectedRevision: entry.configurationRevision, expectedServiceId: entry.id,
-        });
+    const movePlan = { action: "move", zoneKey: "shop-page", origin: primary, path: "/shop" };
+    const restorePlan = restoreOperationId => ({ ...movePlan, action: "restore", restoreOperationId });
+    const preview = plan => handoffAdmin("preview", "POST", plan);
+    const preparation = (plan, result) => ({
+        ...plan, inventoryFingerprint: result.inventory.inventoryFingerprint, coreFingerprint: result.core.coreFingerprint,
+    });
+    const prepare = (plan, result) => handoffAdmin("prepare", "POST", preparation(plan, result));
+    const execute = ({ operationId }) => handoffAdmin("execute", "POST", { operationId });
+    const cancel = ({ operationId }) => handoffAdmin("cancel", "POST", { operationId });
+    const confirm = ({ operationId }, verificationFingerprint) =>
+        handoffAdmin("confirm", "POST", { operationId, verificationFingerprint });
+    const activeOperation = () => handoffAdmin("operation", "GET").then(({ operation }) => operation?.completed ? null : operation);
+    async function readEntry() {
+        const updated = (await callCore("system/services")).find(item => item.key === "shop-page");
         assert.equal(updated.id, initial.id);
         assert.equal(updated.scope, "shop");
         return updated;
+    }
+    async function updateFixtureEntry(operation) {
+        entry = await writeEntry(operation, {
+            expectedRevision: entry.configurationRevision, expectedServiceId: entry.id,
+        });
+        return entry;
+    }
+    async function prepareReady(plan) {
+        const view = await preview(plan);
+        assert.equal(view.inventory.complete, true);
+        assert.deepEqual(view.inventory.blockers, []);
+        assert.deepEqual(view.core.blockers, []);
+        return prepare(plan, view);
     }
     async function latestDomain() {
         return (await callCore(dm + "history?" + new URLSearchParams({ origin: store })))[0];
@@ -96,43 +118,19 @@ export async function verifyCommercePathHandoff({
     const oldDeepLink = "/shop/orders/" + old.orderNo;
     const settings = () => orderAdmin("app-settings").then(({ items }) => items.find(item => item.appKey === "demo"));
     const legacyRecovery = path => path === "/shop" || path?.startsWith("/shop/");
-    function blockers() {
-        // This is a read-only inventory of the fixture database. All changes go through authenticated APIs.
-        const app = orders.prepare("SELECT checkoutReturnPath FROM op_biz_commerce_app WHERE app_key = ?").get("demo");
-        const providerRows = orders.prepare(
-            "SELECT connection_id, execution_origins FROM op_biz_provider_connection WHERE app_key = ?",
-        ).all("demo");
-        const pendingSessions = orders.prepare(`
-            SELECT c.source, c.handoff FROM op_biz_checkout c
-            LEFT JOIN op_biz_order o ON o.order_no = c.orderNo
-            WHERE c.appKey = ? AND c.expiresAt > ? AND (o.order_no IS NULL OR o.status = 'pending')
-        `).all("demo", new Date().toISOString());
-        const pendingPayments = orders.prepare(
-            "SELECT checkout_entry FROM op_biz_payment WHERE app_key = ? AND status = 'pending'",
-        ).all("demo");
-        const pendingReturn = pendingSessions.some(({ source, handoff }) => [source, handoff].some(raw => {
-            const stored = JSON.parse(raw);
-            return stored?.publicOrigin === primary && legacyRecovery(stored.checkoutReturnPath);
-        })) || pendingPayments.some(({ checkout_entry }) => {
-            const value = JSON.parse(checkout_entry)?.recoveryUrl;
-            if (!value) return false;
-            const url = new URL(value);
-            return url.origin === primary && legacyRecovery(url.pathname);
-        });
-        return [
-            ...(legacyRecovery(app.checkoutReturnPath) ? ["app-return-template"] : []),
-            ...providerRows.filter(row => JSON.parse(row.execution_origins)?.some(item =>
-                item.origin === primary && legacyRecovery(item.recoveryPath))).map(row => row.connection_id),
-            ...(pendingReturn ? ["pending-hosted-payment"] : []),
-        ];
-    }
-    function preflight() {
-        const found = blockers();
-        if (found.length) throw Error("CHECKOUT_DEPENDENCIES: " + found.join(", "));
-    }
-    await assert.rejects(updatePath("move"), /app-return-template.*pending-hosted-payment/);
-    const blockedBy = blockers();
-    assert.ok(blockedBy.includes("dynamic-manual") && blockedBy.includes("mock-two"));
+    const inventory = () => orderAdmin("storefront-handoff?" + new URLSearchParams({ origin: primary, path: "/shop" }));
+    const blockedBy = await inventory();
+    assert.equal(blockedBy.complete, true);
+    assert.ok(blockedBy.counts.connectionRecoveryPaths >= 2);
+    assert.ok(blockedBy.blockers.includes("returnTemplates") && blockedBy.blockers.includes("pendingCheckouts"));
+    const approvedAdminIds = (await settings()).adminIds;
+    await saveDemoSettings({ adminIds: ["0"] });
+    const incomplete = {
+        origin: primary, path: "/shop", complete: false, blockers: ["COMMERCE_HANDOFF_INVENTORY_INCOMPLETE"],
+    };
+    assert.deepEqual(await inventory(), incomplete);
+    assert.deepEqual(await preview(movePlan), { inventory: incomplete, core: null });
+    await saveDemoSettings({ adminIds: approvedAdminIds });
     const before = await callCore("system/services");
     assert.equal(before.find(item => item.key === "shop-page").pathPattern, "/shop/*");
     assert.equal(await link("/orders/" + old.orderNo), store + "/orders/" + old.orderNo);
@@ -168,26 +166,113 @@ export async function verifyCommercePathHandoff({
         });
         await orderAdmin(connections + "/" + connectionId + "/execution-origins", "PUT", { executionOrigins });
     }
-    await assert.rejects(updatePath("move"), /PORTAL_MIGRATION_REQUIRES_EXPLICIT_APPROVAL/);
+    const identityBlocked = await preview(movePlan);
+    assert.match(JSON.stringify(identityBlocked.core.blockers), /PORTAL_MIGRATION_REQUIRES_EXPLICIT_APPROVAL/);
     assert.equal((await latestDomain()).version, domain.version);
     domain = await setIdentity(null);
-    entry = await updatePath("move");
-    assert.equal(entry.pathPattern, namedRoot + "/*");
+
+    // Leave the existing introspection quota in place. This isolated deployment
+    // shares a single loopback bucket across the operator and buyer requests.
+    await delay(60_000);
+    await renewOrderAdmin();
+    const staleInventory = await preview(movePlan);
+    assert.deepEqual(staleInventory.inventory.blockers, []);
+    await page.goto(primary + "/shop");
+    const late = await beginHosted(page, "pack", demoBindOne.bindingId);
+    assert.ok(orders.prepare("SELECT payment_id FROM op_biz_payment WHERE order_no = ? AND status = 'pending'")
+        .get(late.orderNo)?.payment_id, "a payment was reserved after preview");
+    await assert.rejects(prepare(movePlan, staleInventory), /409/);
+    assert.equal(await activeOperation(), null);
+    await late.pay.click();
+    await page.waitForURL(url => url.origin === primary && url.pathname === "/shop/orders/" + late.orderNo);
+    await assertSinglePaidOrder(demoServiceSdk, late.orderNo, 300);
+    assert.equal((await readEntry()).pathPattern, "/shop/*");
+
+    const staleDomain = await prepareReady(movePlan);
+    domain = await callCore(dm + "publish", {
+        expectedVersion: domain.version,
+        configuration: {
+            origin: store, capabilities, defaultApp: mount, mounts: [
+                { kind: "page", path: "/orders/" + old.orderNo, zoneKey: "biz", targetPrefix: "/biz" },
+            ],
+        },
+    });
+    await assert.rejects(execute(staleDomain), /409/);
+    assert.equal((await activeOperation()).operationId, staleDomain.operationId);
+    await cancel(staleDomain);
+    assert.equal(await activeOperation(), null);
+    assert.equal((await execute(staleDomain)).completed, "cancelled");
+    assert.equal((await readEntry()).pathPattern, "/shop/*");
+    const destinationShadow = await preview(movePlan);
+    assert.match(JSON.stringify(destinationShadow.core.blockers), /COMMERCE_HANDOFF_DOMAIN_PATH_OWNED/);
+    domain = await callCore(dm + "publish", {
+        expectedVersion: domain.version, configuration: { origin: store, capabilities, defaultApp: mount, mounts: [] },
+    });
+
+    const firstMovePreview = await preview(movePlan);
+    assert.deepEqual(firstMovePreview.core.assetMountsToAdd.map(item => item.path), ["/assets"]);
+    const firstMove = await prepare(movePlan, firstMovePreview);
+    await assert.rejects(callCore("system/commerce-storefront-handoff/execute", {
+        ...movePlan, operationId: firstMove.operationId, coreFingerprint: firstMovePreview.core.coreFingerprint,
+    }), /401|403/, "a Core administrator alone cannot execute the write");
+    dropNextHandoffReceipt();
+    await assert.rejects(execute(firstMove), /503/);
+    assert.equal(handoffReceiptDropped(), true);
+    entry = await readEntry();
+    assert.equal(entry.pathPattern, namedRoot + "/*", "Core committed before its reply was lost");
     domain = await latestDomain();
     assert.equal(domain.configuration.defaultApp.targetPrefix, namedRoot);
-    entry = await updatePath("restore");
+    const assetMount = domain.configuration.mounts.find(item => item.kind === "asset" && item.path === "/assets");
+    assert.ok(assetMount, "the production migration bound the explicit asset mount");
+    asset = { kind: "asset", path: assetMount.path, zoneKey: assetMount.zoneKey };
+    assert.equal((await activeOperation()).operationId, firstMove.operationId);
+
+    await restartOrder();
+    assert.equal((await activeOperation()).operationId, firstMove.operationId);
+    await assert.rejects(saveDemoSettings({ checkoutReturnPath: null }), /COMMERCE_STOREFRONT_HANDOFF_ACTIVE/);
+    assert.equal((await assertSinglePaidOrder(demoServiceSdk, old.orderNo, 300)).paymentId, oldPaid.paymentId);
+    const blockedReceipt = (await execute(firstMove)).coreReceipt;
+    assert.equal(blockedReceipt.status, "committed");
+    assert.equal(blockedReceipt.current, false, "withdrawing site identity keeps purchasing fenced");
+    assert.equal((await activeOperation()).operationId, firstMove.operationId);
+    assert.equal((await readEntry()).configurationRevision, entry.configurationRevision, "receipt replay must not repeat the route mutation");
+
+    domain = await setIdentity(identity);
+    const approvedReceipt = (await execute(firstMove)).coreReceipt;
+    assert.match(approvedReceipt.verificationFingerprint, /^[a-f0-9]{64}$/);
+    await assert.rejects(confirm(firstMove, "0".repeat(64)), /409/);
+    assert.equal((await activeOperation()).operationId, firstMove.operationId);
+    await confirm(firstMove, approvedReceipt.verificationFingerprint);
+    assert.equal(await activeOperation(), null);
+    console.log("PASS 4.2 write fence survives a lost Core response and an Order Service restart");
+
+    domain = await setIdentity(null);
+    const restore = await prepareReady(restorePlan(firstMove.operationId));
+    await execute(restore);
+    assert.equal(await activeOperation(), null);
+    entry = await readEntry();
     domain = await latestDomain();
     assert.equal(domain.configuration.defaultApp.targetPrefix, "/shop");
     await delay(1200);
     assert.equal((await page.goto(primary + "/shop/config.json")).status(), 200);
 
-    entry = await updatePath("move");
-    await assert.rejects(
-        writeEntry("restore", { expectedRevision: entry.configurationRevision - 1, expectedServiceId: entry.id }),
-        /SERVICE_CONFIGURATION_CONFLICT/,
-    );
+    // Start a fresh bucket for the final transfer and browser verification.
+    await delay(60_000);
+    await renewOrderAdmin();
+    const finalMove = await prepareReady(movePlan);
+    const finalReceipt = (await execute(finalMove)).coreReceipt;
+    assert.equal(finalReceipt.status, "committed");
+    assert.equal((await activeOperation()).operationId, finalMove.operationId);
+    entry = await readEntry();
     domain = await latestDomain();
     domain = await setIdentity(identity);
+    const finalApproval = (await execute(finalMove)).coreReceipt;
+    await confirm(finalMove, finalApproval.verificationFingerprint);
+    assert.equal(await activeOperation(), null);
+
+    domain = await setIdentity(null);
+    const beforeOwnerChange = await preview(restorePlan(finalMove.operationId));
+    assert.deepEqual(beforeOwnerChange.core.blockers, []);
 
     const ownerPort = await startSite((req, res) => {
         res.writeHead(200, { "content-type": "text/plain; charset=utf-8" });
@@ -198,9 +283,17 @@ export async function verifyCommercePathHandoff({
         trustLevel: "first-party", entryType: "zone", pathPattern, grants: [],
     });
     await registerB("replacement-shop-orders", oldDeepLink);
-    await assert.rejects(updatePath("restore"), /PRIMARY_PATH_ALREADY_OWNED: replacement-shop-orders/);
+    const rollback = restorePlan(finalMove.operationId);
+    await assert.rejects(prepare(rollback, beforeOwnerChange), /409/);
+    assert.equal(await activeOperation(), null);
+    const shadowed = await preview(rollback);
+    assert.match(JSON.stringify(shadowed.core.blockers), /PRIMARY_PATH_ALREADY_OWNED.*replacement-shop-orders/);
     await registerB("replacement-shop", "/shop/*");
-    await assert.rejects(updatePath("restore"), /PRIMARY_PATH_ALREADY_OWNED: replacement-shop(?:-orders)?$/);
+    const reassigned = await preview(rollback);
+    assert.match(JSON.stringify(reassigned.core.blockers), /PRIMARY_PATH_ALREADY_OWNED.*replacement-shop/);
+    await assert.rejects(prepare(rollback, reassigned), /409/);
+    assert.equal(await activeOperation(), null);
+    domain = await setIdentity(identity);
     await assert.rejects(saveDemoSettings({ checkoutReturnPath: oldReturn }), /binding|绑定/i);
     assert.equal((await settings()).checkoutReturnPath, null);
     await saveDemoSettings();
@@ -272,13 +365,13 @@ export async function verifyCommercePathHandoff({
     assert.equal((await buyerApi(page, "GET", orderApi + mappedReturn)).orderNo, newPayment.orderNo);
 
     domain = await setIdentity(null);
-    entry = await updatePath("disable");
+    entry = await updateFixtureEntry("disable");
     assert.equal(await link(orderPath), null);
     assert.deepEqual(await readMenu(), []);
     await delay(1200);
     assert.equal((await pageApi(shop, "GET", orderPath)).status, 503);
     assert.match(await (await page.goto(primary + "/shop")).text(), /^Application B /);
-    entry = await updatePath("enable");
+    entry = await updateFixtureEntry("enable");
     domain = await callCore(dm + "publish", {
         expectedVersion: domain.version, configuration: {
             origin: store, capabilities, defaultApp: mount, mounts: [
@@ -296,6 +389,9 @@ export async function verifyCommercePathHandoff({
         blockedBy, entryId: entry.id, signingScope: entry.scope, logicalRoot: namedRoot,
         oldPaid, subscriptionId: subscription.subscriptionId, newPaid, paymentReturn: store + mappedReturn,
         assetResponses: [...assets].filter(([, result]) => result.status === 200).length,
+        interruptedCoreReplyRecovered: true, orderRestartedWhileFenced: true,
+        staleInventoryRejected: true, staleDomainRejected: true, cancelledPlanRejected: true,
+        destinationShadowRejected: true, explicitAssetAdded: true,
         rolledBackBeforeTransfer: true, rejectedAfterTransfer: true, hiddenPathStatus: 404,
         disabledLink: null, shadowedLink: null,
     };

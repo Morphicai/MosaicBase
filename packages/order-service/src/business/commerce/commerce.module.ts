@@ -22,6 +22,7 @@ import { CommerceMockProvider } from "./mock-payment.provider";
 import { CommerceSubscriptionService } from "./commerce-subscription.service";
 import { PaddlePaymentProvider } from "./paddle-payment.provider";
 import { CommerceRefundsService } from "./commerce-refunds.service";
+import { CommerceRecoveryService } from "./commerce-recovery.service";
 import { CommerceNotifications, CommerceNotificationsController, CommerceProviderEventsController } from "./commerce-notifications";
 
 @Module({
@@ -29,7 +30,7 @@ import { CommerceNotifications, CommerceNotificationsController, CommerceProvide
     controllers: [CommerceV2CheckoutController, CommerceCheckoutController, CommerceAdminWorkspaceController, CommerceBuyerController, CommerceAdminController, CommerceVerificationController, CommerceNotificationsController, CommerceProviderEventsController],
     exports: [CommerceDatabase],
     providers: [CommerceV2CheckoutService, CommerceCheckoutService, CommerceAccess, CommerceDatabase, CommerceCatalogService, CommerceChannelsService, CommerceOrderService, CommercePaymentService, CommerceSubscriptionService,
-        CommerceFulfillmentService, CommerceDeliveryService, CommerceRefundsService, OrderEventService, DatabaseOrderEventSink,
+        CommerceFulfillmentService, CommerceDeliveryService, CommerceRefundsService, CommerceRecoveryService, OrderEventService, DatabaseOrderEventSink,
         CommerceMockProvider, PaddlePaymentProvider, PaymentProviderRegistry, CommerceFederatedProviders, CommerceNotifications,
         { provide: PAYMENT_PROVIDERS, useFactory: (mock: CommerceMockProvider, paddle: PaddlePaymentProvider) => [mock, paddle],
             inject: [CommerceMockProvider, PaddlePaymentProvider] },

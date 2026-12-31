@@ -1,7 +1,7 @@
 {
   "counts": {
-    "total": 699,
-    "admin": 363,
+    "total": 716,
+    "admin": 375,
     "codes": 72
   },
   "endpoints": [
@@ -778,7 +778,15 @@
       "code": "platform:service:write"
     },
     {
+      "endpoint": "mosaic-core POST /system/application-declarations/:key/commerce-impact",
+      "code": "platform:service:write"
+    },
+    {
       "endpoint": "mosaic-core POST /system/application-declarations/:key/enabled",
+      "code": "platform:service:write"
+    },
+    {
+      "endpoint": "mosaic-core POST /system/application-declarations/:key/pages/enabled",
       "code": "platform:service:write"
     },
     {
@@ -1290,6 +1298,10 @@
       "code": "order-service:provider:read"
     },
     {
+      "endpoint": "order-service GET /admin/v1/apps/:appKey/recovery",
+      "code": "order-service:order:read"
+    },
+    {
       "endpoint": "order-service GET /admin/v1/apps/:appKey/shared-metadata-candidates",
       "code": "order-service:product:write"
     },
@@ -1302,6 +1314,14 @@
       "code": "order-service:order:read"
     },
     {
+      "endpoint": "order-service GET /admin/v1/storefront-handoff/operation",
+      "code": "order-service:application:write"
+    },
+    {
+      "endpoint": "order-service GET /admin/v1/storefront-handoff",
+      "code": "order-service:application:write"
+    },
+    {
       "endpoint": "order-service PATCH /admin/v1/apps/:appKey/products/:code",
       "code": "order-service:product:write"
     },
@@ -1312,6 +1332,14 @@
     {
       "endpoint": "order-service POST /admin/v1/apps/:appKey/orders/:orderNo/fulfillment/retry",
       "code": "order-service:order:write"
+    },
+    {
+      "endpoint": "order-service POST /admin/v1/apps/:appKey/orders/:orderNo/payments/:paymentId/check",
+      "code": "order-service:order:write"
+    },
+    {
+      "endpoint": "order-service POST /admin/v1/apps/:appKey/orders/:orderNo/refunds/:refundId/check",
+      "code": "order-service:refund:write"
     },
     {
       "endpoint": "order-service POST /admin/v1/apps/:appKey/orders/:orderNo/refunds/:refundId/recover",
@@ -1352,6 +1380,26 @@
     {
       "endpoint": "order-service POST /admin/v1/apps/:appKey/subscriptions/:subscriptionId/sync",
       "code": "order-service:order:write"
+    },
+    {
+      "endpoint": "order-service POST /admin/v1/storefront-handoff/cancel",
+      "code": "order-service:application:write"
+    },
+    {
+      "endpoint": "order-service POST /admin/v1/storefront-handoff/confirm",
+      "code": "order-service:application:write"
+    },
+    {
+      "endpoint": "order-service POST /admin/v1/storefront-handoff/execute",
+      "code": "order-service:application:write"
+    },
+    {
+      "endpoint": "order-service POST /admin/v1/storefront-handoff/prepare",
+      "code": "order-service:application:write"
+    },
+    {
+      "endpoint": "order-service POST /admin/v1/storefront-handoff/preview",
+      "code": "order-service:application:write"
     },
     {
       "endpoint": "order-service PUT /admin/v1/app-settings/:appKey",
@@ -1624,7 +1672,9 @@
       "mosaic-core POST /site/language-impact/preview",
       "mosaic-core POST /system/application-declarations",
       "mosaic-core POST /system/application-declarations/:key/approve",
+      "mosaic-core POST /system/application-declarations/:key/commerce-impact",
       "mosaic-core POST /system/application-declarations/:key/enabled",
+      "mosaic-core POST /system/application-declarations/:key/pages/enabled",
       "mosaic-core POST /system/application-declarations/:key/publication",
       "mosaic-core POST /system/application-declarations/:key/source",
       "mosaic-core POST /system/deploy/application-secret-enrollments/:ticket",
@@ -2301,6 +2351,7 @@
       "mosaic-core POST /auth/internal-commerce-app-binding",
       "mosaic-core POST /auth/internal-commerce-checkout-authorization",
       "mosaic-core POST /auth/internal-commerce-draft-authorization",
+      "mosaic-core POST /auth/internal-commerce-primary-shop",
       "mosaic-core POST /auth/internal-introspect",
       "mosaic-core POST /auth/internal-oidc-actor",
       "mosaic-core POST /manage/content/self/models/:modelKey/declarations",
@@ -2391,6 +2442,10 @@
       "mosaic-core POST /auth/trials/realms/:realmKey/begin",
       "mosaic-core POST /oauth/clients/:clientId/revoke",
       "mosaic-core POST /system/application-declarations/:key/esmapp/revoke",
+      "mosaic-core POST /system/commerce-storefront-handoff/cancel",
+      "mosaic-core POST /system/commerce-storefront-handoff/confirm",
+      "mosaic-core POST /system/commerce-storefront-handoff/execute",
+      "mosaic-core POST /system/commerce-storefront-handoff/preview",
       "mosaic-core POST /system/deploy/onboarding/enrollments/:ticket",
       "mosaic-core POST /system/deploy/repositories/connections",
       "mosaic-core POST /system/deploy/repositories/github/flows",

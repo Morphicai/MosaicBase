@@ -8,7 +8,7 @@ import { PaymentProviderRegistry } from "../order/services/payment-provider-regi
 import { OrderEventService } from "../order/services/order-event.service";
 import { requireConnection } from "./commerce-channels.service";
 import { CommerceDatabase, isUniqueViolation } from "./commerce.database";
-import { CommercePayment, CommerceProviderNotification, CommerceRefund, CommerceSubscription } from "./commerce.entity";
+import { CommerceOrder, CommercePayment, CommerceProviderNotification, CommerceRefund, CommerceSubscription } from "./commerce.entity";
 import type { CommerceRequest } from "./commerce.access";
 import { CommercePaymentService } from "./commerce-payment.service";
 import { CommerceRefundsService } from "./commerce-refunds.service";
@@ -42,7 +42,8 @@ export class CommerceNotifications implements OnModuleInit, OnModuleDestroy {
 
     async receivePaddle(appKey: string, connectionId: string, body?: Buffer, signature?: string) {
         const connection = await this.db.read(manager => requireConnection(manager, appKey, connectionId));
-        if (connection.mode !== "sandbox" || connection.providerCode !== "paddle" || connection.capability || !connection.accountId) {
+        if ((connection.mode !== "sandbox" && connection.mode !== "live") ||
+            connection.providerCode !== "paddle" || connection.capability || !connection.accountId) {
             throw new NotFoundException("Paddle notification target not found");
         }
         const provider = this.registry.getProvider("paddle");
@@ -55,6 +56,7 @@ export class CommerceNotifications implements OnModuleInit, OnModuleDestroy {
         const subscriptionEvent = ["subscription.created", "subscription.updated", "subscription.past_due", "subscription.canceled"].includes(event.event_type ?? "");
         const renewalEvent = event.data?.origin === "subscription_recurring";
         if (subscriptionEvent || renewalEvent) {
+            if (connection.mode !== "sandbox") return;
             const externalRef = subscriptionEvent ? event.data?.id : event.data?.subscription_id;
             const transactionId = renewalEvent ? event.data?.id : undefined;
             const completed = event.event_type === "transaction.completed";
@@ -71,7 +73,9 @@ export class CommerceNotifications implements OnModuleInit, OnModuleDestroy {
         if (event.event_type && transactionEvents.includes(event.event_type)) {
             const binding = event.data?.custom_data?.mosaic;
             const externalRef = event.data?.id;
-            if (binding?.appId !== appKey || !binding.attemptId || !eventId.test(binding.attemptId) ||
+            if (binding?.appId !== appKey ||
+                ((connection.mode === "live" || binding.connectionId) && binding.connectionId !== connectionId) ||
+                !binding.attemptId || !eventId.test(binding.attemptId) ||
                 !externalRef || !/^txn_[a-z0-9]{26}$/.test(externalRef)) return;
             await this.record(appKey, connectionId, { eventId: event.event_id, connection: source,
                 kind: "payment", paymentId: binding.attemptId, externalRef });
@@ -89,9 +93,12 @@ export class CommerceNotifications implements OnModuleInit, OnModuleDestroy {
             }
             const externalTxnId = event.data.transaction_id;
             if (!externalTxnId || !/^txn_[a-z0-9]{26}$/.test(externalTxnId)) return;
-            const payment = await this.db.read(manager => manager.findOne(CommercePayment, {
-                appKey, externalRef: externalTxnId, status: "succeeded",
-            }));
+            const payment = await this.db.read(manager => manager.createQueryBuilder(CommercePayment, "payment")
+                .innerJoin(CommerceOrder, "original", "original.orderNo = payment.orderNo AND original.appKey = payment.appKey")
+                .where("payment.appKey = :appKey AND payment.providerCode = :providerCode AND payment.mode = :mode", source)
+                .andWhere("original.connectionId = :connectionId", { connectionId })
+                .andWhere("payment.externalRef = :externalTxnId AND payment.status = 'succeeded'", { externalTxnId })
+                .getOne());
             if (!payment) return;
             await this.record(appKey, connectionId, {
                 eventId: event.event_id, orderNo: payment.orderNo, kind: "refund", paymentId: payment.paymentId, externalRef,
@@ -144,8 +151,9 @@ export class CommerceNotifications implements OnModuleInit, OnModuleDestroy {
                 { connectionId, paymentId: event.paymentId, externalRef: event.externalRef });
             return { orderNo: payment.orderNo, outcome };
         } else if (event.kind === "refund") {
-            const refund = await this.db.read(manager => manager.findOne(CommerceRefund, { connectionId, refundId: event.refundId }));
+            const refund = await this.db.read(manager => manager.findOne(CommerceRefund, { refundId: event.refundId }));
             if (!refund) throw new NotFoundException("Provider refund not linked");
+            if (refund.connectionId !== connectionId) return { outcome: "rejected" };
             if (refund.externalRefundId && refund.externalRefundId !== event.externalRef) {
                 return { orderNo: refund.orderNo, outcome: "rejected" };
             }

@@ -82,6 +82,22 @@ test('declaration removal requires a same-origin service writer and forwards the
     assert.deepEqual(lastBody, input);
 });
 
+test('Commerce adoption impact is available only to same-origin service writers', async () => {
+    const origin = 'http://admin.example', path = 'application-declarations/order-service/commerce-impact';
+    const input = { expectedServiceId: 23, expectedRevision: 6, expectedSourceRevision: 1,
+        expectedFingerprint: 'a'.repeat(64), grants: ['auth:introspect'] };
+    const post = (from = origin) => new Request(origin + '/api/' + path, { method: 'POST',
+        headers: { Origin: from, 'Content-Type': 'application/json' }, body: JSON.stringify(input) });
+    const before = forwards;
+    const writer = { perms: ['platform:service:write'] };
+    await assert.rejects(serviceManagement(post(), path, { perms: ['platform:service:read'] }, 'test', origin), { status: 403 });
+    await assert.rejects(serviceManagement(post('http://other.example'), path, writer, 'test', origin), { status: 403 });
+    assert.equal(forwards, before);
+    const response = await serviceManagement(post(), path, writer, 'test', origin);
+    assert.deepEqual(await response.json(), { route: '/api/system/' + path });
+    assert.deepEqual(lastBody, input);
+});
+
 test('application operations is a no-store read with an exact route and service-read permission', async () => {
     const origin = 'http://admin.example', route = 'service-applications/related-app/operations';
     const request = new Request(origin + '/api/' + route);

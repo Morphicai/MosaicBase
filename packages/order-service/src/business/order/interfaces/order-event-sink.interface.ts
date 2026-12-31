@@ -4,6 +4,7 @@ export interface OrderEventRecord {
     orderNo: string;
     actorId?: string;
     paymentId?: string;
+    refundId?: string;
     providerCode?: string | null;
     eventType: string;
     statusBefore?: string | null;

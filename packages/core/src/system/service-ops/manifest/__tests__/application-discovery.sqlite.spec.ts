@@ -16,6 +16,7 @@ import { ApplicationDiscoveryService, DEPLOYMENT_IDENTITY_HEADER, digestDeployme
 import { ServiceRegistryEntity } from "../../service-registry.entity";
 import { ServiceRegistryService } from "../../service-registry.service";
 import { ServiceEventEntity } from "../../entities/service-event.entity";
+import type { PortalDomainService } from "../../portal-domain.service";
 
 describe("application declaration discovery over HTTP", () => {
     let db: Connection, server: Server, origin: string;
@@ -49,7 +50,11 @@ describe("application declaration discovery over HTTP", () => {
         });
         db = await createConnection({ ...config, name: randomUUID(), type: "better-sqlite3", database: ":memory:" });
         registry = new ServiceRegistryService(db.getRepository(ServiceRegistryEntity), {} as any);
-        read = new ApplicationDiscoveryService(db.getRepository(ApplicationDeclarationEntity), registry);
+        const domains = {
+            serviceIdentityImpact: async () => [],
+            activeSiteIdentityConfigurations: async () => [],
+        } as unknown as PortalDomainService;
+        read = new ApplicationDiscoveryService(db.getRepository(ApplicationDeclarationEntity), registry, domains);
     });
 
     afterEach(async () => {
@@ -137,6 +142,47 @@ describe("application declaration discovery over HTTP", () => {
         await expect(registry.upsertManual("unrelated", {
             name: "Other", baseUrl: origin,
         }, "admin", { expectedRevision: 0 })).rejects.toThrow("APPLICATION_ORIGIN_ALREADY_REGISTERED");
+    });
+
+    it("previews Commerce permissions and site identity changes without writing approval or revisions", async () => {
+        manifest = JSON.parse(readFileSync(resolve(__dirname, "../../../../../../order-service/src/mosaic-manifest.json"), "utf8"));
+        const owner = await registry.upsertManual("order-service", {
+            name: "Commerce", baseUrl: origin, scope: "commerce", trustLevel: "first-party", entryType: "embed",
+            permCodes: ["order-service:order:read", "order-service:product:read"], grants: ["auth:introspect"],
+            gatewayTargets: { admin: { serviceKey: "order-service", basePath: "/admin" },
+                publicApi: { serviceKey: "order-service", basePath: "/public" }, internal: { serviceKey: "order-service" } },
+        }, "admin", { expectedRevision: 0 });
+        const candidate = await read.register(origin, "admin", "order-service");
+        const domains = { serviceIdentityImpact: jest.fn().mockResolvedValue([
+            { origin: "https://shop.example.test", version: 7, state: "active" },
+        ]), activeSiteIdentityConfigurations: jest.fn().mockResolvedValue([]) };
+        const discovery = new ApplicationDiscoveryService(db.getRepository(ApplicationDeclarationEntity), registry,
+            domains as unknown as PortalDomainService);
+        const approval = {
+            expectedRevision: candidate.serviceRevision, expectedServiceId: owner.id,
+            expectedSourceRevision: candidate.sourceRevision, expectedDeploymentAttempt: null,
+            expectedFingerprint: candidate.candidate!.integrationFingerprint, grants: ["auth:introspect", "shell-config:read"],
+        };
+        const before = await discovery.status("order-service");
+        const impact = await discovery.previewCommerceApproval("order-service", approval);
+        expect(impact).toMatchObject({
+            adminPermissions: { added: ["order-service:application:write", "order-service:provider:read"], removed: [] },
+            grants: { added: ["shell-config:read"], removed: [] },
+            identities: [{ origin: "https://shop.example.test", version: 7, state: "active" }],
+            blockers: ["PORTAL_MIGRATION_REQUIRES_EXPLICIT_APPROVAL"],
+        });
+        expect(await discovery.status("order-service")).toEqual(before);
+        await expect(discovery.approve("order-service", { ...approval, expectedCommerceImpact: impact.fingerprint }, "admin"))
+            .rejects.toThrow("PORTAL_MIGRATION_REQUIRES_EXPLICIT_APPROVAL");
+        await expect(discovery.approve("order-service", approval, "admin"))
+            .rejects.toThrow("PORTAL_MIGRATION_REQUIRES_EXPLICIT_APPROVAL");
+        domains.serviceIdentityImpact.mockResolvedValue([]);
+        await expect(discovery.approve("order-service", { ...approval, expectedCommerceImpact: impact.fingerprint }, "admin"))
+            .rejects.toThrow("APPLICATION_COMMERCE_PREVIEW_CHANGED");
+        expect(await discovery.status("order-service")).toEqual(before);
+        const fresh = await discovery.previewCommerceApproval("order-service", approval);
+        await expect(discovery.approve("order-service", { ...approval, expectedCommerceImpact: fresh.fingerprint }, "admin"))
+            .resolves.toMatchObject({ state: "active", serviceId: owner.id, serviceRevision: owner.configurationRevision + 1 });
     });
 
     it("reopens the same source without creating a second registration and refuses an identity change", async () => {

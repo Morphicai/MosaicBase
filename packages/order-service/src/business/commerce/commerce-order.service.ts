@@ -63,7 +63,7 @@ export class CommerceOrderService {
             ? checkoutRequestKey(appKey, buyer, "product", input.requestId) : undefined;
         let order: CommerceOrder;
         try {
-            order = await this.db.transaction(async manager => {
+            order = await this.db.storefrontWrite(async manager => {
                 const existing = await manager.findOne<CommerceOrder>(CommerceOrder, { where: key });
                 const currentCheckout = checkout
                     ? await manager.findOne(CommerceCheckout, { sessionId: checkout.sessionId },

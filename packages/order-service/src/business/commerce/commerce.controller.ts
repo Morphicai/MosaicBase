@@ -4,12 +4,13 @@ import type { Response } from "express";
 import { join } from "node:path";
 import { AllowAnonymous, AllowNoPerm, ClientUserAuth, Perm, RequireGrant, ServiceAuth } from "../../shared/decorators/auth.decorators";
 import { ResultData } from "../../shared/utils/result";
+import type { StorefrontHandoffPlan } from "./commerce.entity";
 import { CommerceAccess, CommerceRequest, siteConnections } from "./commerce.access";
 import { CommerceCheckoutService } from "./commerce-checkout.service";
 import { CheckoutPaymentDto, DraftCheckoutDto, ProductCheckoutDto } from "./commerce.dto";
 import { CommerceCatalogService } from "./commerce-catalog.service";
 import { CommerceChannelsService } from "./commerce-channels.service";
-import { AdminCancelSubscriptionDto, AdminOrdersQueryDto, BusinessSubscriptionsQueryDto, ChannelBindingDto, CreateConnectionDto, CreateOrderDto, CreateProductDto, CreateQuoteDto, CreateRefundDto, PayOrderDto,
+import { AdminCancelSubscriptionDto, AdminOrdersQueryDto, AdminRecoveryQueryDto, BusinessSubscriptionsQueryDto, ChannelBindingDto, CreateConnectionDto, CreateOrderDto, CreateProductDto, CreateQuoteDto, CreateRefundDto, PayOrderDto,
     OrdersPageQueryDto, PrepareTransactionDto, SaveCommerceAppDto, SaveProductCategoryDto, SaveProductTypeDto, SaveSubscriptionGroupDto, ProductExtensionsDto, ReportFulfillmentDto, SubscriptionActionDto, AdminProductsQueryDto, BuyerProductsQueryDto, SubscriptionGroupQueryDto, UpdateConnectionDto, UpdateConnectionExecutionOriginsDto, UpdateProductDto } from "./commerce.dto";
 import { CommerceFulfillmentService } from "./commerce-fulfillment.service";
 import { CommerceDeliveryService } from "./commerce-delivery.service";
@@ -17,7 +18,18 @@ import { CommerceNotifications } from "./commerce-notifications";
 import { CommerceOrderService } from "./commerce-order.service";
 import { CommercePaymentService } from "./commerce-payment.service";
 import { CommerceRefundsService } from "./commerce-refunds.service";
+import { CommerceRecoveryService } from "./commerce-recovery.service";
 import { CommerceSubscriptionService } from "./commerce-subscription.service";
+
+type ConnectionSalesCheck = Awaited<ReturnType<CommerceChannelsService["checkConnection"]>>;
+
+function salesCheckView({ checkedAt, passed, version, checks }: ConnectionSalesCheck) {
+    return { checkedAt, passed, version, checks };
+}
+
+function providerConnectionView<T extends { salesCheck?: ConnectionSalesCheck | null }>(connection: T) {
+    return { ...connection, salesCheck: connection.salesCheck && salesCheckView(connection.salesCheck) };
+}
 
 @Controller("public/v1/apps/:appKey")
 export class CommerceBuyerController {
@@ -135,7 +147,10 @@ export class CommerceBuyerController {
     @Header("Cache-Control", "private, no-store")
     async paddleCheckout(@Param("appKey") appKey: string, @Param("orderNo") orderNo: string, @Param("paymentId") paymentId: string,
         @Req() request: CommerceRequest) {
-        return ResultData.ok(await this.payments.paddleCheckout(appKey, orderNo, paymentId, await this.access.buyer(appKey, request), request.siteContext));
+        const buyer = await this.access.buyer(appKey, request);
+        const app = await this.access.application(appKey);
+        return ResultData.ok(await this.payments.paddleCheckout(appKey, orderNo, paymentId, buyer, request.siteContext,
+            request.siteContext ? undefined : () => this.access.assertPaddlePrimaryShop(app, orderNo)));
     }
 
     @Post("orders/:orderNo/payments/:paymentId/checkout/cancel")
@@ -177,7 +192,8 @@ export class CommerceAdminController {
         private readonly orders: CommerceOrderService, private readonly fulfillment: CommerceFulfillmentService,
         private readonly subscriptions: CommerceSubscriptionService, private readonly channels: CommerceChannelsService,
         private readonly refunds: CommerceRefundsService,
-        private readonly payments: CommercePaymentService, private readonly notifications: CommerceNotifications) {}
+        private readonly payments: CommercePaymentService, private readonly notifications: CommerceNotifications,
+        private readonly recovery: CommerceRecoveryService) {}
 
     @Get("apps")
     @AllowNoPerm()
@@ -194,6 +210,61 @@ export class CommerceAdminController {
     @Perm("order-service:application:write")
     async settings() {
         return ResultData.ok({ items: await this.access.configurations() });
+    }
+
+    @Get("storefront-handoff")
+    @Header("Cache-Control", "no-store")
+    @Perm("order-service:application:write")
+    async storefrontHandoff(@Query("origin") origin: string, @Query("path") path: string, @Req() request: CommerceRequest) {
+        return ResultData.ok(await this.access.previewStorefrontHandoff(origin, path, request));
+    }
+
+    @Post("storefront-handoff/preview")
+    @HttpCode(200)
+    @Header("Cache-Control", "no-store")
+    @Perm("order-service:application:write")
+    async previewHandoff(@Body() input: Partial<StorefrontHandoffPlan>, @Req() request: CommerceRequest) {
+        return ResultData.ok(await this.access.planStorefrontHandoff(input, request, false));
+    }
+
+    @Post("storefront-handoff/prepare")
+    @HttpCode(200)
+    @Header("Cache-Control", "no-store")
+    @Perm("order-service:application:write")
+    async prepareHandoff(@Body() input: Partial<StorefrontHandoffPlan> & { inventoryFingerprint?: string }, @Req() request: CommerceRequest) {
+        return ResultData.ok(await this.access.planStorefrontHandoff(input, request, true));
+    }
+
+    @Get("storefront-handoff/operation")
+    @Header("Cache-Control", "no-store")
+    @Perm("order-service:application:write")
+    async handoffOperation(@Req() request: CommerceRequest) {
+        return ResultData.ok({ operation: await this.access.storefrontHandoffOperation(request) });
+    }
+
+    @Post("storefront-handoff/execute")
+    @HttpCode(200)
+    @Header("Cache-Control", "no-store")
+    @Perm("order-service:application:write")
+    async executeHandoff(@Body("operationId") operationId: string, @Req() request: CommerceRequest) {
+        return ResultData.ok(await this.access.finishStorefrontHandoff(operationId, "execute", request));
+    }
+
+    @Post("storefront-handoff/cancel")
+    @HttpCode(200)
+    @Header("Cache-Control", "no-store")
+    @Perm("order-service:application:write")
+    async cancelHandoff(@Body("operationId") operationId: string, @Req() request: CommerceRequest) {
+        return ResultData.ok(await this.access.finishStorefrontHandoff(operationId, "cancel", request));
+    }
+
+    @Post("storefront-handoff/confirm")
+    @HttpCode(200)
+    @Header("Cache-Control", "no-store")
+    @Perm("order-service:application:write")
+    async confirmHandoff(@Body("operationId") operationId: string, @Body("verificationFingerprint") fingerprint: string,
+        @Req() request: CommerceRequest) {
+        return ResultData.ok(await this.access.finishStorefrontHandoff(operationId, "confirm", request, fingerprint));
     }
 
     @Put("app-settings/:appKey")
@@ -324,7 +395,7 @@ export class CommerceAdminController {
         const operator = has("provider");
         if (!operator && !has("product")) throw new ForbiddenException("Product or provider read permission required");
         const items = await this.channels.connections(appKey);
-        return ResultData.ok({ items: operator ? items : items.map(({ connectionId, accountLabel, providerCode, mode, salesEnabled }) =>
+        return ResultData.ok({ items: operator ? items.map(providerConnectionView) : items.map(({ connectionId, accountLabel, providerCode, mode, salesEnabled }) =>
             ({ connectionId, accountLabel, providerCode, mode, salesEnabled })),
             capabilities: await this.channels.capabilities(items), ...(operator ? { federated: await this.channels.candidates() } : {}) });
     }
@@ -333,7 +404,7 @@ export class CommerceAdminController {
     @Perm("order-service:provider:write")
     async createConnection(@Param("appKey") appKey: string, @Body() input: CreateConnectionDto, @Req() request: CommerceRequest) {
         await this.access.admin(appKey, request);
-        return ResultData.ok(await this.channels.createConnection(appKey, input, String(request.user!.id)));
+        return ResultData.ok(providerConnectionView(await this.channels.createConnection(appKey, input, String(request.user!.id))));
     }
 
     @Patch("apps/:appKey/provider-connections/:connectionId")
@@ -341,7 +412,7 @@ export class CommerceAdminController {
     async updateConnection(@Param("appKey") appKey: string, @Param("connectionId") id: string,
         @Body() input: UpdateConnectionDto, @Req() request: CommerceRequest) {
         await this.access.admin(appKey, request);
-        return ResultData.ok(await this.channels.setSalesEnabled(appKey, id, input.salesEnabled, String(request.user!.id)));
+        return ResultData.ok(providerConnectionView(await this.channels.setSalesEnabled(appKey, id, input.salesEnabled, String(request.user!.id))));
     }
 
     @Put("apps/:appKey/provider-connections/:connectionId/execution-origins")
@@ -349,14 +420,14 @@ export class CommerceAdminController {
     async updateConnectionExecutionOrigins(@Param("appKey") appKey: string, @Param("connectionId") id: string,
         @Body() input: UpdateConnectionExecutionOriginsDto, @Req() request: CommerceRequest) {
         await this.access.admin(appKey, request);
-        return ResultData.ok(await this.channels.setExecutionOrigins(appKey, id, input, String(request.user!.id)));
+        return ResultData.ok(providerConnectionView(await this.channels.setExecutionOrigins(appKey, id, input, String(request.user!.id))));
     }
 
     @Get("apps/:appKey/provider-connections/:connectionId")
     @Perm("order-service:provider:read")
     async connection(@Param("appKey") appKey: string, @Param("connectionId") id: string, @Req() request: CommerceRequest) {
         await this.access.admin(appKey, request);
-        return ResultData.ok(await this.channels.connectionDetails(appKey, id));
+        return ResultData.ok(providerConnectionView(await this.channels.connectionDetails(appKey, id)));
     }
 
     @Post("apps/:appKey/provider-connections/:connectionId/check")
@@ -364,7 +435,7 @@ export class CommerceAdminController {
     @Perm("order-service:provider:write")
     async checkConnection(@Param("appKey") appKey: string, @Param("connectionId") id: string, @Req() request: CommerceRequest) {
         await this.access.admin(appKey, request);
-        return ResultData.ok(await this.channels.checkConnection(appKey, id));
+        return ResultData.ok(salesCheckView(await this.channels.checkConnection(appKey, id)));
     }
 
     @Get("apps/:appKey/provider-connections/:connectionId/events")
@@ -430,6 +501,35 @@ export class CommerceAdminController {
         return ResultData.ok(await this.orders.list(appKey, query));
     }
 
+    @Get("apps/:appKey/recovery")
+    @Perm("order-service:order:read")
+    @Header("Cache-Control", "private, no-store")
+    async pendingRecovery(@Param("appKey") appKey: string, @Query() query: AdminRecoveryQueryDto, @Req() request: CommerceRequest) {
+        await this.requireOrderReader(appKey, request);
+        return ResultData.ok(await this.recovery.list(appKey, query));
+    }
+
+    @Post("apps/:appKey/orders/:orderNo/payments/:paymentId/check")
+    @Perm("order-service:order:write")
+    @HttpCode(200)
+    async checkPayment(@Param("appKey") appKey: string, @Param("orderNo") orderNo: string,
+        @Param("paymentId") paymentId: string, @Req() request: CommerceRequest) {
+        await this.requireOrderReader(appKey, request);
+        this.requireAdminPermission(request, "order-service:order:write");
+        return ResultData.ok(await this.recovery.checkPayment(appKey, orderNo, paymentId, String(request.user!.id)));
+    }
+
+    @Post("apps/:appKey/orders/:orderNo/refunds/:refundId/check")
+    @Perm("order-service:refund:write")
+    @HttpCode(200)
+    async checkRefund(@Param("appKey") appKey: string, @Param("orderNo") orderNo: string,
+        @Param("refundId") refundId: string, @Req() request: CommerceRequest) {
+        await this.requireOrderReader(appKey, request);
+        this.requireAdminPermission(request, "order-service:refund:write");
+        const { finding } = await this.recovery.checkRefund(appKey, orderNo, refundId, String(request.user!.id));
+        return ResultData.ok({ finding });
+    }
+
     @Get("apps/:appKey/orders/:orderNo")
     @Perm("order-service:order:read")
     async order(@Param("appKey") appKey: string, @Param("orderNo") orderNo: string, @Req() request: CommerceRequest) {
@@ -459,13 +559,19 @@ export class CommerceAdminController {
     async recoverRefund(@Param("appKey") appKey: string, @Param("orderNo") orderNo: string,
         @Param("refundId") refundId: string, @Req() request: CommerceRequest) {
         await this.requireOrderReader(appKey, request);
-        return ResultData.ok(await this.refunds.recover(appKey, orderNo, refundId));
+        this.requireAdminPermission(request, "order-service:refund:write");
+        const { refund } = await this.recovery.checkRefund(appKey, orderNo, refundId, String(request.user!.id), true);
+        return ResultData.ok(refund);
     }
 
     private async requireOrderReader(appKey: string, request: CommerceRequest) {
         await this.access.admin(appKey, request);
-        if (!request.user?.perms?.some(code => matches(code, "order-service:order:read"))) {
-            throw new ForbiddenException("Order read permission required");
+        this.requireAdminPermission(request, "order-service:order:read");
+    }
+
+    private requireAdminPermission(request: CommerceRequest, permission: string) {
+        if (!request.user?.perms?.some(code => matches(code, permission))) {
+            throw new ForbiddenException("Commerce order permission required");
         }
     }
 

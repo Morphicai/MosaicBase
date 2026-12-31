@@ -46,6 +46,104 @@ export function OrderFulfillment({ order, t, children }) {
 
 const filterKeys = ["orderNo", "from", "through", "currency", "connectionId", "mode", "status"];
 
+const recoveryFindings = {
+  confirmed: ["已核实成功", "Confirmed"],
+  failed: ["已核实失败或拒绝", "Verified failure or rejection"],
+  pending: ["已关联，仍待完成", "Linked, still pending"],
+  no_match: ["本次查无匹配，继续待核", "No match found. Review stays open"],
+  incomplete: ["本次查询范围不完整", "Lookup coverage incomplete"],
+  conflict: ["证据冲突", "Evidence conflicts"],
+  unavailable: ["暂时无法查证", "Lookup unavailable"],
+};
+
+function PendingRecovery({ api, can, i18n, money, selectOrder }) {
+  const { t, displayTime } = i18n;
+  const [filter, setFilter] = useState("kind=payment");
+  const [number, setNumber] = useState(1);
+  const [result, setResult] = useState(null);
+  const [error, setError] = useState("");
+  const [checking, setChecking] = useState(false);
+  const [notice, setNotice] = useState("");
+  const [refresh, setRefresh] = useState(0);
+  useEffect(() => {
+    let active = true;
+    setResult(null);
+    setError("");
+    api("recovery?" + filter + "&page=" + number).then(data => {
+      if (active) setResult(data);
+    }, failure => { if (active) setError(failure.message); });
+    return () => { active = false; };
+  }, [api, filter, number, refresh]);
+
+  async function check(row) {
+    if (checking) return;
+    setChecking(true);
+    setError("");
+    setNotice("");
+    try {
+      const resource = row.kind === "refund" ? "refunds" : "payments";
+      const { finding } = await api(`orders/${encode(row.orderNo)}/${resource}/${encode(row.id)}/check`, "POST");
+      setNotice(t(...recoveryFindings[finding]));
+      setRefresh(value => value + 1);
+    } catch (failure) {
+      setError(failure.message);
+    } finally {
+      setChecking(false);
+    }
+  }
+
+  return <section className={panel}>
+    <h2 className={heading}>{t("待核交易", "Payments and refunds to check")}</h2>
+    <form className="flex flex-wrap items-end gap-3" onSubmit={event => {
+      event.preventDefault();
+      const filters = new URLSearchParams([...new FormData(event.currentTarget)].filter(([, value]) => value && value !== "all"));
+      setNumber(1);
+      setFilter(filters.toString());
+      setRefresh(value => value + 1);
+    }}>
+      <Field label={t("类型", "Kind")}><Choice name="kind" defaultValue="payment" options={[
+        { value: "payment", label: t("付款", "Payment") }, { value: "refund", label: t("退款", "Refund") },
+      ]} /></Field>
+      <Field label={t("环境", "Environment")}><Choice name="mode" defaultValue="all" options={[
+        { value: "all", label: t("全部", "All") },
+        ...Object.entries(envs).map(([value, label]) => ({ value, label: t(...label) })),
+      ]} /></Field>
+      <Field label={t("连接 ID", "Connection ID")}><Input name="connectionId" maxLength={80} /></Field>
+      <Field label={t("最少等待分钟", "Minimum wait in minutes")}>
+        <Input name="minAgeMinutes" type="number" min={0} max={5256000} />
+      </Field>
+      <Button type="submit" disabled={checking}>{t("查询", "Search")}</Button>
+    </form>
+    <Failure error={error} retry={() => setRefresh(value => value + 1)} t={t} />
+    {notice && <p role="status">{notice}</p>}
+    {!result && !error && <LoadingRows label={t("正在读取待核交易", "Loading records")} />}
+    {result && (result.items.length > 0 ? <Records title={t("待核清单", "Records awaiting review")}
+      labels={[t("订单与记录", "Order and record"), t("等待起点", "Waiting since"), t("金额与连接", "Amount and connection"),
+        t("最近补查", "Last check"), t("操作", "Action")]}>
+      {result.items.map(row => <TableRow key={row.id}>
+        <TableCell>
+          <Button variant="link" onClick={() => selectOrder(row.orderNo)}>{row.orderNo}</Button>
+          <div className="break-all">{row.id} · {t(...states[row.verification === "review" ? "review" : row.status])}</div>
+        </TableCell>
+        <TableCell>{row.startedAt ? displayTime(row.startedAt) : t("历史记录未保存起点", "Start time unavailable")}
+          {row.startSource && <div>{row.startSource === "creation" ? t("创建认领", "Creation claim") : t("原申请记录", "Request record")}</div>}
+        </TableCell>
+        <TableCell>{money(row)} · {row.connectionId} · {t(...envs[row.mode])}</TableCell>
+        <TableCell>{row.lastCheckedAt ? displayTime(row.lastCheckedAt) : "—"}
+          {recoveryFindings[row.lastFinding] && <div>{t(...recoveryFindings[row.lastFinding])}</div>}
+        </TableCell>
+        <TableCell>{row.checkable && can(row.kind === "refund" ? "refund:write" : "order:write") &&
+          <Button variant="outline" disabled={checking} onClick={() => check(row)}>{t("仅补查原记录", "Check original record")}</Button>}
+        </TableCell>
+      </TableRow>)}
+    </Records> : <p>{t("没有符合条件的待核交易", "No matching records")}</p>)}
+    {result && (number > 1 || result.hasNext) && <nav className="mt-3 flex gap-2" aria-label={t("待核清单分页", "Recovery pagination")}>
+      <Button variant="outline" disabled={checking || number === 1} onClick={() => setNumber(value => value - 1)}>{t("上一页", "Previous")}</Button>
+      <Button variant="outline" disabled={checking || !result.hasNext} onClick={() => setNumber(value => value + 1)}>{t("下一页", "Next")}</Button>
+    </nav>}
+  </section>;
+}
+
 export function Orders({ api, can, i18n, orderNo, selectOrder, money, initialList, initialDetail, route, overlayRoot }) {
   const { t, displayTime } = i18n;
   const [localFilters, setLocalFilters] = useState({});
@@ -64,6 +162,7 @@ export function Orders({ api, can, i18n, orderNo, selectOrder, money, initialLis
   const [missingOrder, setMissingOrder] = useState(false);
   const opener = useRef(null);
   const [changedOrder, setChangedOrder] = useState(null);
+  const [showRecovery, setShowRecovery] = useState(false);
   const revalidateOrder = useRef(null);
 
   function changePage(nextCursor, nextTrail) {
@@ -100,6 +199,10 @@ export function Orders({ api, can, i18n, orderNo, selectOrder, money, initialLis
     initialDetail={initialDetail?.order.orderNo === orderNo ? initialDetail : undefined} />;
   return <>
     <div className={orderNo && !route ? "hidden" : "app grid min-w-0 grid-cols-[minmax(0,1fr)] gap-4"}>
+      <div><Button variant="outline" aria-expanded={showRecovery} onClick={() => setShowRecovery(value => !value)}>
+        {showRecovery ? t("收起待核交易", "Hide recovery list") : t("查看待核交易", "View recovery list")}
+      </Button></div>
+      {showRecovery && <PendingRecovery {...{ api, can, i18n, money, selectOrder }} />}
       <form key={filterKey} className="flex flex-wrap items-end gap-3" onSubmit={event => {
         event.preventDefault();
         const data = new FormData(event.currentTarget);
@@ -294,8 +397,10 @@ function OrderDetail({ api, can, i18n, orderNo, selectOrder, money, initialDetai
         </Records>}
         <div className="mt-2 flex gap-2">
           {can("refund:write") && order.payment?.status === "succeeded" && remaining > 0 &&
-            (order.mode === "mock" || order.mode === "sandbox" && order.payment.providerCode === "paddle") &&
-            <Button disabled={busy} onClick={() => setModal("refund")}>{order.mode === "mock" ? t("发起模拟退款", "Request Mock refund") : t("发起沙箱退款", "Request sandbox refund")}</Button>}
+            (order.mode === "mock" || order.payment.providerCode === "paddle") &&
+            <Button disabled={busy} onClick={() => setModal("refund")}>{order.mode === "live" ?
+              t("申请正式退款", "Request Live refund") : order.mode === "mock" ?
+                t("发起模拟退款", "Request Mock refund") : t("发起沙箱退款", "Request sandbox refund")}</Button>}
           {can("order:write") && pendingRefunds.length > 0 && <Button variant="outline" disabled={busy}
             onClick={() => act(() => api(path + "/refunds/sync", "POST", {}).then(() => ""))}>{t("核对退款", "Check refunds")}</Button>}
         </div>
@@ -325,17 +430,23 @@ function OrderDetail({ api, can, i18n, orderNo, selectOrder, money, initialDetai
       </section>}
       <section className={panel}>
         <h2 className={heading}>{t("审计时间线", "Audit timeline")}</h2>
-        <Records title={t("审计时间线", "Audit timeline")} labels={[t("时间", "Time"), t("事件", "Event"), t("操作者", "Actor"), t("原因或关联编号", "Reason or reference")]}>
+        <Records title={t("审计时间线", "Audit timeline")} labels={[t("时间", "Time"), t("事件", "Event"), t("操作者", "Actor"), t("结果与关联编号", "Outcome and reference")]}>
           {events.map(event => <TableRow key={event.id}><TableCell>{displayTime(event.createdAt)}</TableCell>
-            <TableCell>{event.type}</TableCell><TableCell>{event.actorId || "—"}</TableCell><TableCell>{event.reason || event.paymentId || "—"}</TableCell></TableRow>)}
+            <TableCell>{event.type}</TableCell><TableCell>{event.actorId || "—"}</TableCell>
+            <TableCell>{recoveryFindings[event.reason] ? t(...recoveryFindings[event.reason]) : event.reason}
+              {(event.refundId || event.paymentId) && <div className="break-all">{event.refundId || event.paymentId}</div>}
+              {!event.reason && !event.refundId && !event.paymentId && "—"}
+            </TableCell></TableRow>)}
         </Records>
       </section>
     </>}
     {modal && <Confirm {...{ error, busy, t, money }} close={() => { setModal(null); setError(""); }}
       title={modal === "refund" ? (order.mode === "mock" ? t("发起模拟退款", "Request Mock refund") :
-        t("发起沙箱退款", "Request sandbox refund")) : t("申请期末取消", "Schedule cancellation")}
+        order.mode === "live" ? t("申请正式退款", "Request Live refund") :
+          t("发起沙箱退款", "Request sandbox refund")) : t("申请期末取消", "Schedule cancellation")}
       confirmLabel={modal === "refund" ? (order.mode === "mock" ? t("确认模拟退款", "Confirm Mock refund") :
-        t("确认沙箱退款", "Confirm sandbox refund")) : t("确认期末取消", "Confirm cancellation")}
+        order.mode === "live" ? t("确认退回实收款项", "Confirm refund of collected funds") :
+          t("确认沙箱退款", "Confirm sandbox refund")) : t("确认期末取消", "Confirm cancellation")}
       amount={modal === "refund" ? { amountMinor: remaining, currency: order.payment.currency } : null}
       description={modal === "refund" ? orderNo :
         `${subscription.subscriptionId} · ${subscription.connectionId} · ${t("已付有效期", "Paid through")} ${displayTime(subscription.paidThrough)}`}

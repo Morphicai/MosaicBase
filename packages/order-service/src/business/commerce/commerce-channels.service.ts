@@ -12,6 +12,7 @@ import { CommerceBuyerError } from "./commerce-buyer-error";
 import type { ChannelBindingDto, CreateConnectionDto, CreateQuoteDto, PrepareTransactionDto, UpdateConnectionExecutionOriginsDto } from "./commerce.dto";
 import { CommerceAppAudit, CommerceAppRecord, CommerceChannelBinding, CommerceProduct, CommerceProviderConnection, CommerceQuote } from "./commerce.entity";
 import { effectiveConnectionOrigins } from "./commerce-checkout-claim";
+import { PaddlePaymentProvider } from "./paddle-payment.provider";
 
 export async function requireConnection(manager: EntityManager, appKey: string, connectionId: string) {
     const connection = await manager.findOne(CommerceProviderConnection, { appKey, connectionId });
@@ -48,6 +49,14 @@ type OptionCheck = { status: "verified" | "mismatch" | "unavailable"; remote: Aw
 
 type SaleChannel = { option: ChannelOption; binding: CommerceChannelBinding; connection: CommerceProviderConnection };
 const demoAddress = { countryCode: "US", postalCode: "10001" } as const;
+
+function isBuiltinPaddle(connection: CommerceProviderConnection) {
+    return connection.providerCode === "paddle" && !connection.capability;
+}
+
+function supportsPurchaseType(connection: CommerceProviderConnection, purchaseType: ProductTerms["purchaseType"]) {
+    return purchaseType !== "subscription" || !isBuiltinPaddle(connection) || connection.mode === "sandbox";
+}
 
 function supportsDemoBilling(product: Pick<ProductTerms, "purchaseType">, connection: CommerceProviderConnection,
     billingInterval: ProductTerms["billingInterval"]) {
@@ -158,6 +167,9 @@ export class CommerceChannelsService {
             new URL(connection.checkoutOrigin).origin !== connection.checkoutOrigin))) {
             throw new BadRequestException("Connection needs an account label and an exact HTTPS checkout origin");
         }
+        if (isBuiltinPaddle(connection) && connection.mode === "live" && connection.salesEnabled) {
+            throw new BadRequestException("Create the Paddle Live connection paused, then verify and enable it");
+        }
         if (connection.capability && (!connection.accountId || !canSellInEnvironment(connection.mode) || connection.salesEnabled)) {
             throw new BadRequestException("A dynamic connection must start paused with a merchant in this environment");
         }
@@ -171,9 +183,9 @@ export class CommerceChannelsService {
             if (connection.capability && result.accountId !== connection.accountId) throw new ConflictException("Provider merchant does not match");
             connection.accountId = result.accountId;
         }
-        if (connection.salesEnabled) await this.validateSales(connection);
+        if (connection.salesEnabled) connection.salesCheck = await this.validateSales(connection);
         try {
-            await this.db.transaction(async manager => {
+            await this.db.storefrontWrite(async manager => {
                 await manager.insert(CommerceProviderConnection, connection);
                 await manager.insert(CommerceAppAudit, {
                     id: randomUUID(),
@@ -202,7 +214,7 @@ export class CommerceChannelsService {
 
     async setSalesEnabled(appKey: string, connectionId: string, salesEnabled: boolean, actor = "system") {
         const key = { appKey, connectionId };
-        const connection = await this.db.transaction(async manager => {
+        const connection = await this.db.storefrontWrite(async manager => {
             await manager.update(CommerceProviderConnection, key, {
                 salesRevision: () => "sales_revision + 1",
                 ...(!salesEnabled ? { salesEnabled: false } : {}),
@@ -230,7 +242,7 @@ export class CommerceChannelsService {
 
         const salesCheck = await this.checkSales(connection);
         const salesRevision = connection.salesRevision + 1;
-        const update = await this.db.transaction(async manager => {
+        const update = await this.db.storefrontWrite(async manager => {
             const res = await manager.update(CommerceProviderConnection,
                 { ...key, salesRevision: connection.salesRevision }, { salesRevision, salesCheck, salesEnabled: salesCheck.passed });
             if (res.affected) {
@@ -269,15 +281,16 @@ export class CommerceChannelsService {
             ...connection,
             executionOrigins: normalized,
             checkoutOrigin,
+            salesCheck: null,
         };
         if (connection.salesEnabled) {
-            await this.validateSales(candidate);
+            candidate.salesCheck = await this.validateSales(candidate);
         }
         const nextRevision = connection.salesRevision + 1;
-        await this.db.transaction(async manager => {
+        await this.db.storefrontWrite(async manager => {
             const updated = await manager.update(CommerceProviderConnection,
                 { appKey, connectionId, salesRevision: connection.salesRevision },
-                { executionOrigins: normalized, checkoutOrigin, salesRevision: nextRevision });
+                { executionOrigins: normalized, checkoutOrigin, salesCheck: candidate.salesCheck, salesRevision: nextRevision });
             if (!updated.affected) throw new ConflictException("Connection settings changed. Refresh and retry");
             await manager.insert(CommerceAppAudit, {
                 id: randomUUID(),
@@ -298,9 +311,12 @@ export class CommerceChannelsService {
     }
 
     async checkConnection(appKey: string, connectionId: string) {
-        const connection = await this.db.read(manager => requireConnection(manager, appKey, connectionId));
+        const connection = await this.db.storefrontWrite(async manager => {
+            await manager.update(CommerceProviderConnection, { appKey, connectionId }, { salesRevision: () => "sales_revision + 1" });
+            return requireConnection(manager, appKey, connectionId);
+        });
         const salesCheck = await this.checkSales(connection);
-        const update = await this.db.transaction(manager => manager.update(CommerceProviderConnection,
+        const update = await this.db.storefrontWrite(manager => manager.update(CommerceProviderConnection,
             { appKey, connectionId, salesRevision: connection.salesRevision }, { salesCheck }));
         if (!update.affected) throw new ConflictException("Sales changed during this check. Refresh and retry");
         return salesCheck;
@@ -310,19 +326,63 @@ export class CommerceChannelsService {
         const connection = await this.db.read(manager => requireConnection(manager, appKey, connectionId));
         const provider = await Promise.resolve().then(() => this.providerFor(connection)).catch(() => null);
         const release = await Promise.resolve().then(() => this.providers.release(connection)).catch(() => ({ selected: null, loaded: null }));
-        return { ...connection, effectiveExecutionOrigins: effectiveConnectionOrigins(connection), release,
-            capabilities: provider ? { catalog: !!provider.catalog, checkout: typeof provider.pay === "function",
-                query: typeof provider.query === "function", refunds: !!provider.refunds, subscriptions: supportsSubscriptions(provider),
-                priceSources: provider.priceSources ?? [] } : null };
+        const paddle = provider instanceof PaddlePaymentProvider ? provider : null;
+        const capabilities = provider ? {
+            catalog: !!provider.catalog,
+            quote: Boolean(provider.quote || provider.priceSources?.includes("mosaic")),
+            checkout: typeof provider.pay === "function",
+            query: typeof provider.query === "function",
+            notifications: !!paddle || !!provider.verifyNotification || !!connection.capability,
+            refunds: !!provider.refunds,
+            subscriptions: supportsPurchaseType(connection, "subscription") && supportsSubscriptions(provider),
+            priceSources: provider.priceSources ?? [],
+        } : null;
+        const readyForSales = await this.assertSalesRelease(connection).then(() => true, () => false);
+        const checked = connection.salesCheck;
+        const approvedConfiguration = paddle?.salesConfiguration(connection);
+        const currentCheck = checked &&
+            (!connection.capability || (checked.version === release.selected && checked.version === release.loaded)) &&
+            (!paddle || (!!approvedConfiguration && checked.configuration === approvedConfiguration)) ? checked : null;
+        const local = paddle?.operationConfiguration(connection);
+        const observed = (supported: boolean, configured: boolean, key?: string) => {
+            if (!provider) return "unavailable";
+            if (!supported) return "unsupported";
+            if (!configured) return "unavailable";
+            const check = currentCheck?.checks.find(item => item.key === key);
+            return check ? (check.passed ? "verified" : "unavailable") : "unchecked";
+        };
+        const forSale = (supported: boolean) => {
+            if (!provider) return "unavailable";
+            if (!supported) return "unsupported";
+            if (!readyForSales) return "unavailable";
+            return connection.salesEnabled ? "ready" : "paused";
+        };
+        const liveNotificationsVerified = paddle && connection.mode === "live" &&
+            currentCheck?.checks.some(check => check.key === "provider_configuration" && check.passed);
+        const operationReadiness = {
+            catalog: observed(!!capabilities?.catalog, local?.api ?? true, "catalog"),
+            quote: forSale(!!capabilities?.quote),
+            checkout: forSale(!!capabilities?.checkout),
+            query: observed(!!capabilities?.query, local?.api ?? true, paddle && connection.mode !== "live" ? undefined : "transaction_lookup"),
+            notifications: observed(!!capabilities?.notifications, local?.notification ?? true,
+                !paddle ? "events" : liveNotificationsVerified ? "provider_configuration" : undefined),
+            refunds: observed(!!capabilities?.refunds, local?.api ?? true, "refund"),
+            subscriptions: forSale(!!capabilities?.subscriptions),
+        };
+        return { ...connection, effectiveExecutionOrigins: effectiveConnectionOrigins(connection), release, capabilities,
+            readyForSales, operationReadiness };
     }
 
     private async validateSales(connection: CommerceProviderConnection) {
-        if (!(await this.checkSales(connection)).passed) throw new ConflictException("Connection readiness checks failed");
+        const check = await this.checkSales(connection);
+        if (!check.passed) throw new ConflictException("Connection readiness checks failed");
+        return check;
     }
 
     private async checkSales(connection: CommerceProviderConnection): Promise<NonNullable<CommerceProviderConnection["salesCheck"]>> {
         const checks: { key: string; passed: boolean }[] = [{ key: "environment", passed: canSellInEnvironment(connection.mode) }];
         let version: string | null = null;
+        let configuration: string | undefined;
         const run = async (key: string, check: () => Promise<boolean>) => {
             checks.push({ key, passed: await check().catch(() => false) });
         };
@@ -330,6 +390,15 @@ export class CommerceChannelsService {
         checks.push({ key: "available", passed: !!provider });
         if (provider) {
             let transactionLookupReady = typeof provider.query === "function";
+            if (provider instanceof PaddlePaymentProvider) {
+                configuration = provider.salesConfiguration(connection) ?? undefined;
+                checks.push({ key: "checkout", passed: !!configuration });
+                if (connection.mode === "live") {
+                    const permissions = await provider.recoveryPermissions(connection).catch(() => null);
+                    transactionLookupReady = permissions?.query === true;
+                    checks.push({ key: "refund", passed: permissions?.refund === true });
+                }
+            }
             if (connection.capability) {
                 await run("approved_release", async () => {
                     const release = await this.providers.release(connection);
@@ -345,18 +414,37 @@ export class CommerceChannelsService {
             checks.push({ key: "transaction_lookup", passed: transactionLookupReady });
             if (provider.validateSales) await run("provider_configuration", async () => { await provider.validateSales!(connection); return true; });
             if (provider.catalog) await run("catalog", async () => { await provider.catalog!.listProducts(connection); return true; });
+            if (provider instanceof PaddlePaymentProvider && configuration !== (provider.salesConfiguration(connection) ?? undefined)) {
+                checks.push({ key: "configuration_changed", passed: false });
+            }
         }
-        return { checkedAt: new Date().toISOString(), passed: checks.every(item => item.passed), version, checks };
+        return { checkedAt: new Date().toISOString(), passed: checks.every(item => item.passed), version, checks,
+            ...(configuration && { configuration }) };
     }
 
     async assertSalesRelease(connection: CommerceProviderConnection) {
-        if (!connection.capability) return;
-        await this.providerFor(connection);
-        const release = await this.providers.release(connection);
-        if (!release.loaded || release.loaded !== release.selected || !connection.salesCheck?.passed ||
-            release.loaded !== connection.salesCheck.version) {
-            throw new ServiceUnavailableException("Recheck and enable the currently approved release before selling");
+        await this.salesProvider(connection);
+    }
+
+    async salesProvider(connection: CommerceProviderConnection) {
+        if (!canSellInEnvironment(connection.mode)) throw new ServiceUnavailableException("Connection is unavailable in this environment");
+        const provider = await this.providerFor(connection);
+        if (provider instanceof PaddlePaymentProvider) {
+            const configuration = provider.salesConfiguration(connection);
+            const checked = connection.salesCheck;
+            const requiresCheck = connection.mode === "live" || Boolean(checked?.configuration);
+            if (!configuration || checked?.passed === false || (requiresCheck && checked?.configuration !== configuration)) {
+                throw new ServiceUnavailableException("Recheck the Paddle connection before selling");
+            }
         }
+        if (connection.capability) {
+            const release = await this.providers.release(connection);
+            if (!release.loaded || release.loaded !== release.selected || !connection.salesCheck?.passed ||
+                release.loaded !== connection.salesCheck.version) {
+                throw new ServiceUnavailableException("Recheck and enable the currently approved release before selling");
+            }
+        }
+        return provider;
     }
 
     async reviewBinding(appKey: string, productCode: string, connectionId: string) {
@@ -447,7 +535,8 @@ export class CommerceChannelsService {
             const price = this.bindingPrice(item);
             let billingInterval = item.billingInterval ?? product.billingInterval ?? null;
             if (!provider.priceSources?.includes(price.source) ||
-                (product.purchaseType === "subscription" && !supportsSubscriptions(provider))) {
+                (!supportsPurchaseType(connection, product.purchaseType) ||
+                    (product.purchaseType === "subscription" && !supportsSubscriptions(provider)))) {
                 throw new ConflictException("Provider does not support the selected price source or billing interval");
             }
             if (price.source === "mosaic" && !currencyAllowed(app, price.currency)) {
@@ -556,6 +645,8 @@ export class CommerceChannelsService {
 
     async displayOption(product: CommerceProduct, { option, binding, connection }: SaleChannel,
         app?: Pick<CommerceAppRecord, "currencies">): Promise<ChannelOption | undefined> {
+        if (!supportsPurchaseType(connection, product.purchaseType) ||
+            !(await this.assertSalesRelease(connection).then(() => true, () => false))) return undefined;
         const { pricing } = binding;
         const bindingId = [binding.bindingId, option.priceOptionId].join(":");
         const plan = { pricing, billingInterval: option.billingInterval ?? product.billingInterval };
@@ -605,6 +696,7 @@ export class CommerceChannelsService {
         const channels: { option: ChannelOption; binding: CommerceChannelBinding; connection: CommerceProviderConnection }[] = [];
         for (const channel of saleChannels) {
             const { option, binding, connection } = channel;
+            if (!supportsPurchaseType(connection, product.purchaseType)) continue;
             const { pricing } = binding;
             const plan = { pricing, billingInterval: option.billingInterval ?? product.billingInterval };
             if (pricing.source === "mosaic") {
@@ -701,7 +793,7 @@ export class CommerceChannelsService {
         const { connectionId, providerCode, mode, accountId, capability } = connection;
         const quote = { ...amounts, billingInterval, quoteId, expiresAt, bindingId: binding.bindingId, productCode: product.productCode, providerCode, mode,
             ...(option && { priceOptionId: option.priceOptionId }), display: { ...display, ...(content && { contentRevision: content.revision }) } };
-        await this.db.transaction(manager => manager.insert(CommerceQuote, { quoteId, appKey, realmKey: buyer.realmKey, userId: buyer.userId, checkoutSessionId,
+        await this.db.storefrontWrite(manager => manager.insert(CommerceQuote, { quoteId, appKey, realmKey: buyer.realmKey, userId: buyer.userId, checkoutSessionId,
             productVersion: product.version, billing: pricing.source === "provider" ? billing ?? null : null,
             snapshot: { ...quote, productTerms: quotedProductTerms(product), connection: { appKey, connectionId, providerCode, mode, accountId: accountId ?? undefined,
                 ...(capability ? { capability } : {}) }, bindingVersion: binding.version, pricing } }));
@@ -769,7 +861,7 @@ export class CommerceChannelsService {
             },
         };
         try {
-            await this.db.transaction(manager => manager.insert(CommerceQuote, quote));
+            await this.db.storefrontWrite(manager => manager.insert(CommerceQuote, quote));
         } catch (error) {
             if (!isUniqueViolation(error)) throw error;
             const winner = await this.db.read(manager => manager.findOne(CommerceQuote, { appKey, externalRequestKey }));
@@ -782,8 +874,8 @@ export class CommerceChannelsService {
     private async quoteAmounts(product: ProductTerms, connection: CommerceProviderConnection,
         pricing: ChannelPricing, billing?: BillingContact, requestedCurrency?: string) {
         const { appKey } = product;
-        const provider = await this.providerFor(connection);
-        await this.assertSalesRelease(connection);
+        const provider = await this.salesProvider(connection);
+        if (!supportsPurchaseType(connection, product.purchaseType)) throw new ConflictException("Unsupported provider purchase type");
         if (!provider.priceSources?.includes(pricing.source)) throw new ConflictException("Unsupported provider price source");
         let amounts;
         if (pricing.source === "mosaic") {

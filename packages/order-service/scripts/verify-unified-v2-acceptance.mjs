@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { execFileSync, fork, spawn } from "node:child_process";
 import { randomBytes, randomUUID } from "node:crypto";
 import { once } from "node:events";
-import { mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { createServer, request as httpRequest } from "node:http";
 import { createServer as createHttpsServer } from "node:https";
 import { createRequire } from "node:module";
@@ -144,6 +144,9 @@ try {
     adminBearer = loginData.accessToken.startsWith("Bearer ") ? loginData.accessToken : `Bearer ${loginData.accessToken}`;
     const adminProfile = await callCore("auth/user/me").catch(() => null);
     const adminUserId = String(adminProfile?.id ?? loginData.user?.id ?? "1");
+    const beforeCommerce = await callCore("system/services");
+    assert.equal(beforeCommerce.some(item => item.key === "order-service"), false);
+    evidence.scenarios.platform_without_commerce = { adminSession: Boolean(adminBearer), commerceInstalled: false };
 
     const conn = await callCore("auth/control/connections", {
         connectionKey: "site-password",
@@ -328,41 +331,76 @@ try {
     ];
     const orderDbPath = join(root, "orders.sqlite");
     symlinkSync(join(orderRoot, "dist"), join(root, "dist"), "dir");
-    orderProc = spawn(process.execPath, [join(orderRoot, "dist/src/main.js")], {
-        cwd: root,
-        env: {
-            ...clean,
-            NODE_ENV: "test",
-            DATABASE_PROVIDER: "sqlite",
-            SQLITE_DATABASE_PATH: orderDbPath,
-            APP_PORT: String(orderPort),
-            GATEWAY_CONTEXT_SECRET: orderSecret,
-            SERVICE_IDENTITY_SECRET: orderSecret,
-            MOSAIC_API_URL: api,
-            MOSAIC_SERVICE_KEY: "order-service",
-            COMMERCE_APPS: JSON.stringify(commerceApps),
-            COMMERCE_MOCK_ENABLED: "true",
-            COMMERCE_MOCK_FIXTURE_DIR: join(root, "mock"),
-            COMMERCE_MOCK_CHECKOUT: "manual",
-            COMMERCE_MF_CREDENTIAL_FILE: mfCredFile,
-            COMMERCE_CHECKOUT_PRUNE_INTERVAL_MS: "400",
-        },
-        stdio: ["ignore", "pipe", "pipe"],
-    });
-    for (const s of [orderProc.stdout, orderProc.stderr]) s.on("data", c => { orderLog = (orderLog + c).slice(-24000); });
-    const readyDeadline = Date.now() + 45_000;
-    while (!(await fetch(`${orderBaseUrl}/_ready`).then(r => r.ok, () => false))) {
-        assert(orderProc.exitCode === null && Date.now() < readyDeadline, `order-service failed to start: ${orderLog.slice(-800)}`);
-        await delay(200);
+    const handoffFault = join(root, "handoff-receipt-fault.cjs");
+    const armedFault = join(root, "handoff-receipt-armed");
+    const observedFault = join(root, "handoff-receipt-observed");
+    if (pathHandoff) {
+        // Fail the Order process's receipt read after the real Core HTTP commit.
+        // Keep the production Core URL for all auth and federated asset requests.
+        writeFileSync(handoffFault, `
+const fs = require("node:fs");
+const fetchCore = global.fetch;
+global.fetch = async function(input, init) {
+    const response = await fetchCore(input, init);
+    if (input !== ${JSON.stringify(api + "/system/commerce-storefront-handoff/execute")} ||
+        init?.method !== "POST" || !response.ok || !fs.existsSync(${JSON.stringify(armedFault)})) return response;
+    fs.unlinkSync(${JSON.stringify(armedFault)});
+    await response.arrayBuffer();
+    fs.writeFileSync(${JSON.stringify(observedFault)}, "");
+    throw Error("Isolated fault: Core committed but Order did not read the response");
+};
+`, { mode: 0o600 });
     }
 
-    const embedToken = (await callCore("auth/embed/order-service/session", {})).token;
-    async function orderAdmin(path, method = "GET", body) {
+    async function startOrder() {
+        const preload = pathHandoff ? ["--require", handoffFault] : [];
+        orderProc = spawn(process.execPath, [...preload, join(orderRoot, "dist/src/main.js")], {
+            cwd: root,
+            env: {
+                ...clean,
+                NODE_ENV: "test",
+                DATABASE_PROVIDER: "sqlite",
+                SQLITE_DATABASE_PATH: orderDbPath,
+                APP_PORT: String(orderPort),
+                GATEWAY_CONTEXT_SECRET: orderSecret,
+                SERVICE_IDENTITY_SECRET: orderSecret,
+                MOSAIC_API_URL: api,
+                MOSAIC_SERVICE_KEY: "order-service",
+                COMMERCE_APPS: JSON.stringify(commerceApps),
+                COMMERCE_MOCK_ENABLED: "true",
+                COMMERCE_MOCK_FIXTURE_DIR: join(root, "mock"),
+                COMMERCE_MOCK_CHECKOUT: "manual",
+                COMMERCE_MF_CREDENTIAL_FILE: mfCredFile,
+                COMMERCE_CHECKOUT_PRUNE_INTERVAL_MS: "400",
+            },
+            stdio: ["ignore", "pipe", "pipe"],
+        });
+        for (const s of [orderProc.stdout, orderProc.stderr]) s.on("data", c => { orderLog = (orderLog + c).slice(-24000); });
+        const readyDeadline = Date.now() + 45_000;
+        while (!(await fetch(`${orderBaseUrl}/_ready`).then(r => r.ok, () => false))) {
+            assert(orderProc.exitCode === null && Date.now() < readyDeadline, `order-service failed to start: ${orderLog.slice(-800)}`);
+            await delay(200);
+        }
+    }
+    async function restartOrder() {
+        orderProc.kill("SIGTERM");
+        await once(orderProc, "exit");
+        await startOrder();
+    }
+    await startOrder();
+
+    let embedToken;
+    async function renewOrderAdmin() {
+        embedToken = (await callCore("auth/embed/order-service/session", {})).token;
+    }
+    await renewOrderAdmin();
+    async function orderAdmin(path, method = "GET", body, extraHeaders = {}) {
         const res = await fetch(`http://127.0.0.1:${corePort}/admin/commerce/v1/${path}`, {
             method,
             headers: {
                 "content-type": "application/json",
                 authorization: `Bearer ${embedToken}`,
+                ...extraHeaders,
             },
             body: body ? JSON.stringify(body) : undefined,
         });
@@ -397,6 +435,10 @@ try {
         });
     }
     await saveDemoSettings({ legacyOneTimeEnabled: true });
+    const withoutPaddle = await orderAdmin("apps/demo/provider-connections");
+    assert.equal(withoutPaddle.items.some(item => item.providerCode === "paddle"), false);
+    assert.equal(withoutPaddle.capabilities.some(item => item.providerCode === "paddle"), false);
+    evidence.scenarios.commerce_without_paddle = { paddleConnections: 0, paddleAvailable: false };
 
     await orderAdmin("apps/headless/provider-connections", "POST", {
         connectionId: "mock-headless", providerCode: "mock", mode: "mock", accountLabel: "Headless Mock", salesEnabled: true,
@@ -616,6 +658,12 @@ try {
                 demoBindOne, assertSinglePaidOrder, demoServiceSdk, orders,
                 writeEntry: (operation, options) => ipcCall(core, { action: "commerce-path-acceptance", operation, ...options }),
                 startSite: handler => serve(createServer(handler)),
+                handoffAdmin: (path, method, body) => orderAdmin(`storefront-handoff/${path}`, method, body, {
+                    "x-mosaic-core-authorization": adminBearer,
+                }),
+                restartOrder, renewOrderAdmin,
+                dropNextHandoffReceipt: () => writeFileSync(armedFault, "", { mode: 0o600, flag: "wx" }),
+                handoffReceiptDropped: () => existsSync(observedFault),
             });
         } finally {
             orders.close();

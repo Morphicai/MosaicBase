@@ -78,6 +78,18 @@ const checkLabels = {
   checkout: ["结账配置", "Checkout configuration"], events: ["事件通路", "Event delivery"],
   transaction_lookup: ["原交易查询", "Original transaction lookup"], catalog: ["供应商目录", "Provider catalog"],
   provider_configuration: ["供应商配置", "Provider configuration"],
+  configuration_changed: ["核验期间配置变化", "Configuration changed during verification"],
+  refund: ["退款权限", "Refund permissions"],
+};
+const operationLabels = {
+  catalog: ["目录", "Catalog"], quote: ["报价", "Quote"], checkout: ["新付款", "New payment"],
+  query: ["原交易查证", "Original transaction lookup"], notifications: ["通知", "Notifications"],
+  refunds: ["退款", "Refunds"], subscriptions: ["订阅", "Subscriptions"],
+};
+const readinessLabels = {
+  ready: ["可用", "Ready"], paused: ["停购", "Paused"], verified: ["已核验", "Verified"],
+  unchecked: ["待核验", "Not verified"], unavailable: ["暂不可用", "Unavailable"],
+  unsupported: ["未支持", "Unsupported"],
 };
 const eventLabels = {
   received: ["已接收", "Received"], unlinked: ["待关联", "Awaiting linkage"], lookup_failed: ["回查失败", "Lookup failed"],
@@ -163,10 +175,15 @@ export function Connections({ api, canWrite, t, workspace }) {
       <p>{t("商户账号", "Merchant account")} · {detail.accountId ?? "—"}</p>
       <p>{t("环境", "Environment")} · {t(...modes[detail.mode])}</p>
       <p>{t("已选发行", "Selected release")} {detail.release.selected || "—"} · {t("实载发行", "Loaded release")} {detail.release.loaded || "—"}</p>
-      <p>{t("供应商能力", "Provider capabilities")} · {detail.capabilities ? [
-        ...Object.entries(detail.capabilities).filter(([, enabled]) => enabled === true).map(([name]) => name),
-        ...detail.capabilities.priceSources.map(source => t(...sources[source])),
-      ].join(", ") : t("当前不可用", "Unavailable")}</p>
+      <ul className="grid gap-1 sm:grid-cols-2" aria-label={t("交易操作能力", "Transaction operations")}>
+        {Object.entries(operationLabels).map(([key, label]) => <li key={key}>
+          {t(...label)} · {t(...readinessLabels[detail.operationReadiness?.[key] ?? "unchecked"])}
+        </li>)}
+      </ul>
+      <p>{t("新购状态", "New sales")} · {
+        !detail.salesEnabled ? t("停购", "Paused") :
+          detail.readyForSales ? t("已启售", "Ready") : t("需重新核验", "Verification required")
+      }</p>
       <p>{t("最近核验", "Last readiness check")} · {detail.salesCheck?.checkedAt ?? t("待核验", "Not checked")}</p>
       {detail.salesCheck && <ul className="list-disc pl-5">{detail.salesCheck.checks.map(check =>
         <li key={check.key}>{t(...checkLabels[check.key])} · {check.passed ? t("通过", "Passed") : t("未通过", "Failed")}</li>)}</ul>}

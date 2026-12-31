@@ -135,6 +135,31 @@ For one-time Sandbox checkout, configure the Commerce shop origin and a sandbox 
 
 Approve the exact hostname that serves Paddle Checkout in **Settings → Website approval**. With unified checkout enabled, set the Paddle connection’s `checkoutOrigin` to the primary HTTPS Portal origin. The originating application sends the buyer to that page. Direct Shop checkout still requires approval on its own host. Keep the existing default payment link. Check the configured domain in the correct Paddle environment before acceptance. [Paddle checkout domains](https://developer.paddle.com/api-reference/checkout-domains/)
 
+### Merchant-configured Paddle Live
+
+Use your own Paddle Live merchant and approved HTTPS checkout domains. Configure the default payment link in that Live account. Add a separate deployment connection to `COMMERCE_PADDLE_CONNECTIONS` with:
+
+```json
+{
+  "appKey": "demo",
+  "connectionId": "paddle-live",
+  "mode": "live",
+  "sellerId": "slr_00000000000000000000000000",
+  "apiKeyEnv": "COMMERCE_PADDLE_LIVE_API_KEY",
+  "clientToken": "live_REPLACE_WITH_CLIENT_SIDE_TOKEN",
+  "clientTokenId": "ctkn_00000000000000000000000000",
+  "notificationId": "ntfset_00000000000000000000000000",
+  "webhookSecretEnv": "COMMERCE_PADDLE_LIVE_WEBHOOK_SECRET",
+  "webhookUrl": "https://cms.example.com/api/commerce/v1/webhooks/paddle/demo/paddle-live"
+}
+```
+
+Keep the API key and notification secret in their server-side environment variables or mount them using the corresponding `_FILE` values. Use separate credentials in Sandbox and Live. On the Live merchant, configure an active platform webhook for `transaction.completed` and `adjustment.updated`. The read-only readiness check uses `checkout_settings.read`, `checkout_domain.read`, `client_token.read` and `notification_setting.read` in addition to the account, catalog, transaction, customer, address, payment method and adjustment permissions used by the adapter. Leave saved payment methods disabled for this integration. After rotating a key or notification secret, rerun the readiness check on that connection. The previous check stops authorizing new sales when the effective credentials or recovery settings change.
+
+Create the Live connection paused in the production deployment. In **Payment connections**, run the readiness check and review the result before enabling sales. Bind an active one-time Paddle Price in **Channels**. Live subscriptions and sandbox demo billing cannot be selected. The integration fixtures exercise the Live contract with simulated Paddle responses and preserve the separate Sandbox regression cases. [Paddle Live configuration](https://developer.paddle.com/build/go-live-checklist/) · [Paddle notification destinations](https://developer.paddle.com/api-reference/notification-settings/get-notification-setting/)
+
+Pause new purchases to stop issuing quotes and payment actions while the original connection continues to verify callbacks and recover payments and refunds. Preserve its merchant, credentials and approved callbacks until the original records are settled. A rollback with existing Live transactions needs a release that can still verify them.
+
 ### Business delivery and refunds
 
 For any confirmed paid order (Mock in isolated development or Paddle Sandbox/Live), open the order in Commerce Admin to request a full or partial refund in the original payment currency's minor units. The Admin API is `POST /admin/commerce/v1/apps/{appKey}/orders/{orderNo}/refunds` and requires app access and `order-service:refund:write`.
@@ -147,11 +172,17 @@ For any confirmed paid order (Mock in isolated development or Paddle Sandbox/Liv
 }
 ```
 
-Retry an interrupted request with the original `requestId`, amount and reason, or call `POST /admin/commerce/v1/apps/{appKey}/orders/{orderNo}/refunds/{refundId}/recover` (`order-service:refund:write`) to link an unknown response back to the existing provider adjustment without resubmitting. Use `POST /admin/commerce/v1/apps/{appKey}/orders/{orderNo}/sync` (`order-service:order:write`) to reconcile an order from its original provider connection, `POST /admin/commerce/v1/apps/{appKey}/orders/{orderNo}/refunds/sync` (`order-service:order:write`) to refresh pending refunds and discover refunds initiated directly in Paddle Dashboard, and `GET /admin/commerce/v1/apps/{appKey}/provider-connections/{connectionId}/events` (`order-service:provider:read`) / `POST .../events/{eventId}/retry` (`order-service:provider:write`) to inspect or retry durable webhook deliveries. Mock approves immediately by default (`MOSAIC_COMMERCE_MOCK_REFUND_DELAY_MS` exercises pending approval). The order retains its original payment, and the buyer, Admin and authorized business service can query the refund on that order.
+Retry an interrupted request with the original `requestId`, amount and reason. `POST /admin/commerce/v1/apps/{appKey}/orders/{orderNo}/refunds/{refundId}/recover` (`order-service:refund:write`) first looks for the original adjustment and can resume the same application on a provider with idempotent requests. To query only, use the original-record check below. Use `POST /admin/commerce/v1/apps/{appKey}/orders/{orderNo}/sync` (`order-service:order:write`) to reconcile an order from its original provider connection, `POST /admin/commerce/v1/apps/{appKey}/orders/{orderNo}/refunds/sync` (`order-service:order:write`) to refresh pending refunds and discover refunds initiated directly in Paddle Dashboard, and `GET /admin/commerce/v1/apps/{appKey}/provider-connections/{connectionId}/events` (`order-service:provider:read`) / `POST .../events/{eventId}/retry` (`order-service:provider:write`) to inspect or retry durable webhook deliveries. Mock approves immediately by default (`MOSAIC_COMMERCE_MOCK_REFUND_DELAY_MS` exercises pending approval). The order retains its original payment, and the buyer, Admin and authorized business service can query the refund on that order.
 
 The service identity with `order:verify` and the configured app binding can call `GET /internal/commerce/v1/apps/{appKey}/fulfillments` and `GET /internal/commerce/v1/apps/{appKey}/refund-changes`. Each response returns `items` and `nextCursor`. In the next request, send the cursor as `?cursor=…`. Save each endpoint's cursor after applying the page. Empty pages can be polled from the same position.
 
 Use the app and order number to deduplicate delivery. Use the app and refund ID to deduplicate approved refund changes. A refund may arrive after delivery has already been processed. The original order retains its payment and delivery history. The business service decides which entitlements to grant or recover.
+
+#### Investigate pending payments and refunds
+
+In **Commerce → Orders → View recovery list**, select **Payment** or **Refund**, then filter by connection, environment and minimum waiting time. The API is `GET /admin/commerce/v1/apps/{appKey}/recovery?kind=payment`. Filter parameters are `mode`, `connectionId`, `minAgeMinutes` and `page`. The current App and order read permission control access. Records without a stored start time appear only when the age filter is empty.
+
+Use **Check original record** to query the original attempt or application. Payment checks also require `order-service:order:write`, and refund checks require `order-service:refund:write`. The check records the operator, timestamp, record ID and outcome on the order timeline. A match can settle the original payment or update the original refund based on provider evidence. An incomplete search, conflicting evidence, unavailable lookup or no matching record leaves the transaction awaiting review. An unknown refund retains its reserved amount. The existing **Recover original refund** action may resume submission only when the original provider guarantees idempotency and the original application can be reused. For renewal attempts, open the order to sync the subscription.
 
 #### Delivery status and recovery
 

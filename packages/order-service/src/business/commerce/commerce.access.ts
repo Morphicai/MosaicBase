@@ -1,12 +1,15 @@
 import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException, ServiceUnavailableException, UnauthorizedException } from "@nestjs/common";
 import { ConfigService } from "@nestjs/config";
+import { normalizePortalOrigin, portalPathSuffix } from "@mosaic-base/common";
 import { MosaicServerSdk } from "@mosaic-base/server-sdk";
+import { matches } from "@mosaic-base/permission";
 import type { EntityManager } from "typeorm";
 import type { SiteRequestContext } from "@mosaic-base/server-sdk";
 import type { Buyer, CheckoutKind, CheckoutOperation } from "@mosaic-base/commerce-contract";
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { CommerceDatabase, isUniqueViolation } from "./commerce.database";
-import { CommerceAppAudit, CommerceAppRecord, CommerceCheckout } from "./commerce.entity";
+import { CommerceAppAudit, CommerceAppRecord, CommerceCheckout, CommerceOrder, CommercePayment, CommerceProviderConnection, CommerceStorefrontHandoff } from "./commerce.entity";
+import type { StorefrontHandoffPlan } from "./commerce.entity";
 import { effectiveCheckoutApplicationKey, effectiveCheckoutPath, effectiveCheckoutPublicOrigin } from "./commerce-checkout-claim";
 import type { SaveCommerceAppDto } from "./commerce.dto";
 import type { Request } from "express";
@@ -22,7 +25,7 @@ export interface CommerceApplication {
 }
 
 export interface CommerceRequest extends Request {
-    user?: { id?: string | number; perms?: string[] };
+    user?: { id?: string | number; type?: number; perms?: string[] };
     clientUser?: Buyer;
     siteContext?: SiteRequestContext;
     serviceIdentity?: { key: string; grants?: string[] };
@@ -79,7 +82,11 @@ export class CommerceAccess {
     async onApplicationBootstrap() {
         if (!this.db) return;
         const fallbackShop = this.config.get<string>("COMMERCE_SHOP_APP_KEY");
+        if (!this.apps.size) return;
         await this.db.transaction(async manager => {
+            const handoff = await this.db!.lockStorefrontHandoff(manager, false);
+            // An interrupted handoff must survive restarts. Allow the service to start so old orders remain readable.
+            if (handoff.operation && !handoff.operation.completed) return;
             for (const app of this.apps.values()) {
                 if (await manager.findOne(CommerceAppRecord, { appKey: app.appKey })) continue;
                 await manager.insert(CommerceAppRecord, { ...app, salesEnabled: true, revision: 1,
@@ -159,6 +166,248 @@ export class CommerceAccess {
         return apps.map(({ checkoutReturnBinding: _binding, ...configuration }) => configuration);
     }
 
+    async previewStorefrontHandoff(origin: unknown, path: unknown, request: CommerceRequest) {
+        const address = this.storefrontHandoffAddress(origin, path);
+        const actor = String(request.user?.id ?? "");
+        try {
+            return await this.db!.snapshot(manager => this.storefrontHandoffInventory(manager, address, actor));
+        } catch (error) {
+            if (error instanceof NotFoundException) throw error;
+            return { ...address, complete: false as const, blockers: ["COMMERCE_HANDOFF_INVENTORY_INCOMPLETE"] };
+        }
+    }
+
+    async prepareStorefrontHandoff(origin: unknown, path: unknown, inventoryFingerprint: string, request: CommerceRequest, core?: StorefrontHandoffPlan, destinationCount = 0) {
+        const address = this.storefrontHandoffAddress(origin, path);
+        const actor = this.storefrontOperator(request);
+        return this.db!.transaction(async manager => {
+            const handoff = await this.db!.lockStorefrontHandoff(manager, true);
+            if (handoff.operation && !handoff.operation.completed) throw new ConflictException("COMMERCE_STOREFRONT_HANDOFF_ACTIVE");
+            const preview = await this.storefrontHandoffInventory(manager, address, actor, core?.scope);
+            if (!preview.complete || preview.blockers.length || preview.inventoryFingerprint !== inventoryFingerprint ||
+                (core?.action === "move" && (preview.ownersMissingIdentity > 0 || preview.ownerCount > destinationCount))) {
+                throw new ConflictException("COMMERCE_STOREFRONT_HANDOFF_REQUIRES_NEW_PREVIEW");
+            }
+            const operation = { ...address, inventoryFingerprint, actor, operationId: randomUUID(), preparedAt: new Date().toISOString(), ...(core && { core }) };
+            await manager.update(CommerceStorefrontHandoff, { id: handoff.id }, { revision: handoff.revision + 1, operation });
+            return operation;
+        });
+    }
+
+    async planStorefrontHandoff(input: Partial<StorefrontHandoffPlan> & { inventoryFingerprint?: string }, request: CommerceRequest, prepare: boolean) {
+        const { origin, path } = this.storefrontHandoffAddress(input?.origin, input?.path);
+        const { action, zoneKey, restoreOperationId } = input;
+        if ((action !== "move" && action !== "restore") || typeof zoneKey !== "string" || !/^[a-z][a-z0-9-]{0,79}$/.test(zoneKey) ||
+            (action === "move" ? restoreOperationId !== undefined : !this.validHandoffId(restoreOperationId))) {
+            throw new BadRequestException("COMMERCE_HANDOFF_PLAN_INVALID");
+        }
+        const actor = this.storefrontOperator(request);
+        const plan = { action, origin, path, zoneKey, ...(restoreOperationId && { restoreOperationId }) };
+        const inventory = await this.previewStorefrontHandoff(origin, path, request);
+        // Do not expose the directory preview to a caller missing any affected Commerce App.
+        if (!inventory.complete) {
+            if (prepare) throw new ConflictException("COMMERCE_STOREFRONT_HANDOFF_REQUIRES_NEW_PREVIEW");
+            return { inventory, core: null };
+        }
+        const core = await this.requestCoreHandoff("preview", plan, actor, request);
+        if (!Array.isArray(core.destinations) || !Array.isArray(core.blockers) || !core.blockers.every(value => typeof value === "string") ||
+            typeof core.coreFingerprint !== "string" || !/^[a-f0-9]{64}$/.test(core.coreFingerprint) ||
+            typeof core.scope !== "string") {
+            throw new ServiceUnavailableException("COMMERCE_HANDOFF_CORE_REPLY_INVALID");
+        }
+        if (action === "move" && (inventory.ownersMissingIdentity > 0 || inventory.ownerCount > core.destinations.length)) {
+            core.blockers = [...core.blockers, "COMMERCE_HANDOFF_DESTINATION_IDENTITY_REQUIRED"];
+        }
+        if (!prepare) return { inventory, core };
+        if ((core.blockers as string[]).length || input.coreFingerprint !== core.coreFingerprint ||
+            input.inventoryFingerprint !== inventory.inventoryFingerprint) {
+            throw new ConflictException("COMMERCE_STOREFRONT_HANDOFF_REQUIRES_NEW_PREVIEW");
+        }
+        return this.prepareStorefrontHandoff(origin, path, inventory.inventoryFingerprint, request, {
+            ...plan, coreFingerprint: core.coreFingerprint, scope: core.scope,
+        }, core.destinations.length);
+    }
+
+    async storefrontHandoffOperation(request: CommerceRequest) {
+        const actor = this.storefrontOperator(request);
+        return this.db!.snapshot(async manager => {
+            await this.assertStorefrontOperator(manager, actor);
+            const handoff = await manager.findOne(CommerceStorefrontHandoff, { id: 1 });
+            if (!handoff) throw new ServiceUnavailableException("COMMERCE_STOREFRONT_HANDOFF_UNAVAILABLE");
+            return handoff.operation;
+        });
+    }
+
+    async finishStorefrontHandoff(operationId: string, action: "execute" | "cancel" | "confirm", request: CommerceRequest, verificationFingerprint?: string) {
+        if (!this.validHandoffId(operationId)) throw new BadRequestException("COMMERCE_HANDOFF_OPERATION_INVALID");
+        const actor = this.storefrontOperator(request);
+        const operation = await this.storefrontHandoffOperation(request);
+        if (operation?.operationId !== operationId || !operation.core) {
+            throw new NotFoundException("COMMERCE_HANDOFF_OPERATION_NOT_FOUND");
+        }
+        if (operation.completed) return operation;
+        if (action === "confirm" && (typeof verificationFingerprint !== "string" || !/^[a-f0-9]{64}$/.test(verificationFingerprint))) {
+            throw new BadRequestException("COMMERCE_HANDOFF_VERIFICATION_INVALID");
+        }
+        const { scope, ...plan } = operation.core;
+        const address = { origin: operation.origin, path: operation.path };
+        if (action !== "cancel") {
+            await this.db!.snapshot(async manager => this.verifyPreparedStorefront(manager, address, actor, scope, operation.inventoryFingerprint));
+        }
+        const receipt = await this.requestCoreHandoff(action, {
+            ...plan, operationId, ...(action === "confirm" && { verificationFingerprint }),
+        }, actor, request);
+        if (receipt.operationId !== operationId || receipt.coreFingerprint !== plan.coreFingerprint ||
+            (receipt.status !== "committed" && receipt.status !== "cancelled")) {
+            throw new ServiceUnavailableException("COMMERCE_HANDOFF_CORE_REPLY_INVALID");
+        }
+        if (receipt.status === "committed" && receipt.current !== true) {
+            return { ...operation, coreReceipt: receipt };
+        }
+        return this.db!.transaction(async manager => {
+            const handoff = await this.db!.lockStorefrontHandoff(manager, true);
+            const active = handoff.operation;
+            await this.assertStorefrontOperator(manager, actor);
+            if (active?.operationId !== operationId) throw new ConflictException("COMMERCE_HANDOFF_OPERATION_CHANGED");
+            if (active.completed) return active;
+            if (receipt.status === "committed") {
+                await this.verifyPreparedStorefront(manager, address, actor, scope, operation.inventoryFingerprint);
+                if (plan.action === "move") {
+                    const apps = await manager.find(CommerceAppRecord, {
+                        where: { publicOrigin: address.origin, shopPath: address.path, shopScope: scope },
+                        select: ["appKey", "realmKey", "applicationKey"],
+                    });
+                    const destinations = receipt.destinations as Array<{ identity?: { appKey?: string; realmKey?: string; applicationKey?: string } }> | undefined;
+                    if (!Array.isArray(destinations) || apps.some(app => !destinations.some(destination =>
+                        destination?.identity?.appKey === app.appKey && destination.identity.realmKey === app.realmKey &&
+                        destination.identity.applicationKey === app.applicationKey))) {
+                        throw new ConflictException("COMMERCE_HANDOFF_DESTINATION_IDENTITY_REQUIRED");
+                    }
+                }
+            }
+            const completed = { ...active, completed: receipt.status as "committed" | "cancelled" };
+            await manager.update(CommerceStorefrontHandoff, { id: handoff.id }, { revision: handoff.revision + 1, operation: completed });
+            return completed;
+        });
+    }
+
+    private async verifyPreparedStorefront(manager: EntityManager, address: { origin: string; path: string }, actor: string,
+        scope: string, fingerprint: string) {
+        const inventory = await this.storefrontHandoffInventory(manager, address, actor, scope);
+        if (!inventory.complete || inventory.blockers.length || inventory.inventoryFingerprint !== fingerprint) {
+            throw new ConflictException("COMMERCE_HANDOFF_INVENTORY_CHANGED");
+        }
+    }
+
+    private validHandoffId(value: unknown): value is string {
+        return typeof value === "string" && /^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/.test(value);
+    }
+
+    private storefrontOperator(request: CommerceRequest) {
+        const actor = String(request.user?.id ?? "");
+        if (!actor || (request.user?.type !== 0 && !request.user?.perms?.some(held => matches(held, "order-service:application:write")))) {
+            throw new ForbiddenException("Commerce application write permission required");
+        }
+        return actor;
+    }
+
+    private async assertStorefrontOperator(manager: EntityManager, actor: string) {
+        const apps = await manager.find(CommerceAppRecord, { select: ["adminIds"], take: 5001 });
+        if (!apps.length || apps.length > 5000 || apps.some(app => !app.adminIds.includes(actor))) {
+            throw new ForbiddenException("COMMERCE_HANDOFF_INVENTORY_INCOMPLETE");
+        }
+    }
+
+    private async requestCoreHandoff(action: "preview" | "execute" | "cancel" | "confirm", body: object, actor: string, request: CommerceRequest) {
+        const authorization = request.get("x-mosaic-core-authorization");
+        if (!authorization?.startsWith("Bearer ")) throw new UnauthorizedException("Platform administrator bearer required");
+        let reply: Response;
+        let payload: { data?: Record<string, unknown>; msg?: unknown; message?: unknown };
+        try {
+            reply = await fetch(`${this.apiUrl()}/system/commerce-storefront-handoff/${action}`, {
+                method: "POST", redirect: "error", signal: AbortSignal.timeout(10_000),
+                headers: {
+                    authorization, "content-type": "application/json",
+                    "x-mosaic-commerce-actor": actor,
+                    "x-mosaic-commerce-service-token": this.serviceSdk().getServiceToken(),
+                },
+                body: JSON.stringify(body),
+            });
+            payload = await reply.json();
+        } catch {
+            throw new ServiceUnavailableException("COMMERCE_HANDOFF_CORE_UNAVAILABLE");
+        }
+        if (reply.status === 401 || reply.status === 403) throw new ForbiddenException("Platform administrator approval required");
+        if (reply.status === 409 || reply.status === 400 || reply.status === 404) {
+            const reason = [payload.msg, payload.message].find(value => typeof value === "string" && /^[A-Z][A-Z0-9_]+(?:: [a-z0-9-]+)?$/.test(value)) as string | undefined;
+            throw new ConflictException(reason || "COMMERCE_HANDOFF_CORE_CONFLICT");
+        }
+        if (!reply.ok || !payload.data || typeof payload.data !== "object") {
+            throw new ServiceUnavailableException("COMMERCE_HANDOFF_CORE_REPLY_INVALID");
+        }
+        return payload.data;
+    }
+
+    private storefrontHandoffAddress(origin: unknown, path: unknown) {
+        if (typeof origin !== "string" || normalizePortalOrigin(origin) !== origin ||
+            typeof path !== "string" || path.length > 64 || !/^\/[a-z][a-z0-9-]*(?:\/[a-z][a-z0-9-]*)*$/.test(path)) {
+            throw new BadRequestException("COMMERCE_HANDOFF_ADDRESS_INVALID");
+        }
+        return { origin, path };
+    }
+
+    private async storefrontHandoffInventory(manager: EntityManager, address: { origin: string; path: string }, actor: string, scope?: string) {
+        const { origin, path } = address;
+        const incomplete = { ...address, complete: false as const, blockers: ["COMMERCE_HANDOFF_INVENTORY_INCOMPLETE"] };
+        const matchesPath = (value?: string | null) => !!value && portalPathSuffix(value.split(/[?#]/, 1)[0], path) !== null;
+        const matchesAddress = (candidateOrigin?: string, candidatePath?: string | null) =>
+            candidateOrigin === origin && matchesPath(candidatePath);
+        const batchLimit = 5_000;
+        // Return no partial counts if the operator cannot account for every app that might use the old site.
+        const apps = await manager.find(CommerceAppRecord, { order: { appKey: "ASC" }, take: batchLimit + 1 });
+        if (apps.length > batchLimit || !actor || apps.some(app => !app.adminIds.includes(actor))) return incomplete;
+        const owners = apps.filter(app => app.publicOrigin === origin && app.shopPath === path);
+        if (!owners.length) throw new NotFoundException("COMMERCE_HANDOFF_STOREFRONT_NOT_FOUND");
+        if (scope && owners.some(app => app.shopScope !== scope)) return incomplete;
+        const connections = await manager.find(CommerceProviderConnection, { order: { connectionId: "ASC" }, take: batchLimit + 1,
+            select: ["appKey", "connectionId", "checkoutOrigin", "executionOrigins", "salesRevision"] });
+        const outstanding = await manager.createQueryBuilder(CommerceCheckout, "checkout")
+            .leftJoin(CommerceOrder, "orders", "orders.orderNo = checkout.orderNo AND orders.appKey = checkout.appKey")
+            .where("checkout.expiresAt > :now", { now: new Date().toISOString() })
+            .andWhere("(checkout.orderNo IS NULL OR orders.status IS NULL OR orders.status = :status)", { status: "pending" })
+            .take(batchLimit + 1).getMany();
+        const attempts = await manager.find(CommercePayment, { where: { status: "pending" }, take: batchLimit + 1,
+            select: ["appKey", "checkoutEntry", "status"] });
+        if ([connections, outstanding, attempts].some(items => items.length > batchLimit)) return incomplete;
+        const counts = {
+            returnTemplates: apps.filter(app => matchesAddress(app.publicOrigin, app.checkoutReturnPath) ||
+                matchesAddress(app.publicOrigin, app.checkoutPath)).length,
+            connectionRecoveryPaths: connections.filter(connection => connection.executionOrigins?.some(item =>
+                matchesAddress(item.origin, item.recoveryPath))).length,
+            pendingCheckouts: outstanding.filter(checkout => [checkout.source, checkout.handoff].some(binding => binding &&
+                (matchesAddress(binding.publicOrigin, binding.checkoutReturnPath) ||
+                    matchesAddress(binding.publicOrigin, binding.checkoutPath))) ||
+                matchesAddress(checkout.source.site?.origin, checkout.source.site?.prefix) ||
+                matchesAddress(checkout.source.origin ?? checkout.source.publicOrigin, checkout.source.shopPath)).length,
+            pendingPayments: attempts.filter(attempt => {
+                const entry = attempt.checkoutEntry;
+                for (const address of [entry?.recoveryUrl, entry?.checkoutUrl]) {
+                    if (!address) continue;
+                    const url = new URL(address);
+                    if (matchesAddress(url.origin, url.pathname)) return true;
+                }
+                return matchesAddress(entry?.origin, entry?.prefix) ||
+                    (!entry?.recoveryUrl && !entry?.checkoutUrl && !entry?.origin && owners.some(app => app.appKey === attempt.appKey));
+            }).length,
+        };
+        const revisions = apps.map(({ appKey, revision }) => ({ appKey, revision }));
+        const connectionRevisions = connections.map(({ appKey, connectionId, salesRevision }) => [appKey, connectionId, salesRevision]);
+        const inventoryFingerprint = createHash("sha256").update(JSON.stringify({ address: { origin, path }, revisions, connectionRevisions, counts })).digest("hex");
+        return { ...address, complete: true as const, counts, revisions, inventoryFingerprint,
+            ownerCount: owners.length, ownersMissingIdentity: owners.filter(app => !app.applicationKey || !app.realmKey).length,
+            blockers: Object.entries(counts).filter(([, count]) => count > 0).map(([kind]) => kind) };
+    }
+
     async saveConfiguration(appKey: string, input: SaveCommerceAppDto, actor: string) {
         const { expectedRevision, ...configuration } = input;
         if (!/^[a-z][a-z0-9-]{0,49}$/.test(appKey) || !configuration.locales.includes(configuration.defaultLocale)) {
@@ -184,14 +433,14 @@ export class CommerceAccess {
         if (current && (current.realmKey !== input.realmKey || (current.applicationKey && current.applicationKey !== input.applicationKey))) {
             throw new ConflictException("App identity binding is fixed");
         }
-        const { authorized, checkoutReturnBinding } = await this.checkAuthorization("internal-commerce-app-binding", { ...configuration, appKey });
-        if (!authorized || (configuration.checkoutReturnPath && !/^[a-f0-9]{64}$/.test(checkoutReturnBinding ?? ""))) {
-            throw new BadRequestException("App, Realm, shop route, or service binding is not approved");
-        }
         const saved = { ...configuration, appKey, revision: expectedRevision + 1 };
-        const record = { ...saved, checkoutReturnBinding: checkoutReturnBinding ?? null };
         try {
-            return await this.db!.transaction(async manager => {
+            return await this.db!.storefrontWrite(async manager => {
+                const { authorized, checkoutReturnBinding } = await this.checkAuthorization("internal-commerce-app-binding", { ...configuration, appKey });
+                if (!authorized || (configuration.checkoutReturnPath && !/^[a-f0-9]{64}$/.test(checkoutReturnBinding ?? ""))) {
+                    throw new BadRequestException("App, Realm, shop route, or service binding is not approved");
+                }
+                const record = { ...saved, checkoutReturnBinding: checkoutReturnBinding ?? null };
                 if (current) {
                     const applied = await manager.update(CommerceAppRecord, { appKey, revision: expectedRevision }, record);
                     if (!applied.affected) throw new ConflictException("Commerce App changed");
@@ -240,6 +489,13 @@ export class CommerceAccess {
             serviceIdentitySecret: this.config.get<string>("SERVICE_IDENTITY_SECRET"),
             serviceTokenSecret: this.config.get<string>("SERVICE_TOKEN_SECRET"),
         });
+    }
+
+    async assertPaddlePrimaryShop(app: CommerceAppRecord, orderNo: string) {
+        const { publicOrigin, shopPath, shopScope } = app;
+        if (!await this.authorization("internal-commerce-primary-shop", { publicOrigin, shopPath, shopScope, orderNo })) {
+            throw new ConflictException("Paddle requires an approved primary shop");
+        }
     }
 
     async authorizeCheckout(app: CommerceAppRecord, session: CommerceCheckout, connectionId?: string) {

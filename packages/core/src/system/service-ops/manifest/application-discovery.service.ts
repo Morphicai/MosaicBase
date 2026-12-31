@@ -34,6 +34,7 @@ type Approval = ServiceConfigurationBaseline & {
     expectedSourceRevision: number;
     expectedDeploymentAttempt: string | null;
     expectedFingerprint: string;
+    expectedCommerceImpact?: string;
     grants: string[];
     esmAppEntries?: string[];
     pageEntries?: Array<{
@@ -68,6 +69,39 @@ function sameCommerceRuntime(service: ServiceRegistryEntity, entry: ServiceEntry
             basePath(previous[plane]?.basePath) === basePath(target.basePath)) &&
         orderedSet(service.permCodes?.length ? service.permCodes : service.permCode ? [service.permCode] : []) ===
             orderedSet(entry.permCodes ?? []) && orderedSet(service.grants ?? []) === orderedSet(grants);
+}
+
+function declaredAdminPermissions(key: string, entry: Extract<ApplicationDeclaration["entries"][number], { type: "admin" }>) {
+    const prefix = `${key}:`;
+    return [...new Set([entry.permission, ...(entry.permCodes ?? [])]
+        .map(code => code.startsWith(prefix) ? code : prefix + code))];
+}
+
+function commerceAdoptionEntry(service: ServiceRegistryEntity, source: ApplicationDeclarationEntity, app: ApplicationDeclaration): ServiceEntry | null {
+    if (service.key !== "order-service" || service.trustLevel !== "first-party" ||
+        source.deploymentAttempt !== null || app.appKey !== service.key) return null;
+    const admin = app.entries.find(entry => entry.type === "admin");
+    const publicApi = app.entries.find(entry => entry.type === "publicApi");
+    const internal = app.entries.find(entry => entry.type === "internalApi");
+    if (rootOrigin(service.baseUrl) !== source.origin || app.entries.length !== 3 ||
+        admin?.type !== "admin" || !admin.esmApp || admin.embedPath !== "/admin" || admin.scope !== "commerce" ||
+        publicApi?.type !== "publicApi" || publicApi.basePath !== "/public" || publicApi.scope !== "commerce" ||
+        internal?.type !== "internalApi" || internal.basePath !== "/" || internal.scope !== "commerce")
+        throw new BadRequestException("APPLICATION_COMMERCE_DECLARATION_INVALID");
+    return { name: app.name, baseUrl: source.origin, entryType: "embed", scope: "commerce", permCodes: declaredAdminPermissions(service.key, admin),
+        gatewayTargets: {
+            admin: { serviceKey: service.key, basePath: admin.embedPath },
+            publicApi: { serviceKey: service.key, basePath: publicApi.basePath },
+            internal: { serviceKey: service.key, basePath: internal.basePath },
+        },
+    };
+}
+
+function approvalGrants(app: ApplicationDeclaration, value: unknown): string[] {
+    const requested = new Set(app.requests?.map(request => request.code));
+    if (!Array.isArray(value) || value.some(code => !requested.has(code)))
+        throw new BadRequestException("APPLICATION_GRANT_NOT_REQUESTED");
+    return [...new Set(value)].sort();
 }
 
 function discoveryError(cause: unknown): string {
@@ -204,6 +238,54 @@ export class ApplicationDiscoveryService {
         const services = await this.sources.manager.getRepository(ServiceRegistryEntity).findByIds(sources.map(source => source.serviceId));
         const owners = new Map(services.map(service => [service.id, service]));
         return Promise.all(sources.flatMap(source => owners.has(source.serviceId) ? [this.describe(owners.get(source.serviceId)!, source)] : []));
+    }
+
+    async previewCommerceApproval(key: string, baseline: Pick<Approval,
+        "expectedRevision" | "expectedServiceId" | "expectedSourceRevision" | "expectedFingerprint" | "grants">) {
+        if (key !== "order-service") throw new NotFoundException("APPLICATION_COMMERCE_PREVIEW_UNAVAILABLE");
+        if (!baseline) throw new BadRequestException("APPLICATION_COMMERCE_PREVIEW_BASELINE_REQUIRED");
+        return databaseTransaction(this.sources.manager, async manager => {
+            const service = await this.registry.getRawByKey(key, manager);
+            assertServiceBaseline(service ?? null, baseline);
+            const source = service && await applicationDeclarationWithProof(manager, service.id);
+            const candidate = source?.candidate;
+            if (!service?.enabled || service.manifestVersion !== 2 || !source || !candidate || source.error ||
+                source.revision !== baseline.expectedSourceRevision || candidate.integrationFingerprint !== baseline.expectedFingerprint ||
+                candidate.serviceRevision !== service.configurationRevision)
+                throw new ConflictException("APPLICATION_CANDIDATE_CHANGED");
+            const proposed = commerceAdoptionEntry(service, source, candidate.declaration);
+            if (!proposed) throw new NotFoundException("APPLICATION_COMMERCE_PREVIEW_UNAVAILABLE");
+            return this.commerceImpact(manager, service, source, proposed, approvalGrants(candidate.declaration, baseline.grants));
+        });
+    }
+
+    private async commerceImpact(manager: EntityManager, service: ServiceRegistryEntity, source: ApplicationDeclarationEntity,
+        proposed: ServiceEntry, grants: string[]) {
+        const currentPermissions = service.entryType === "embed"
+            ? service.permCodes?.length ? service.permCodes : service.permCode ? [service.permCode] : []
+            : [];
+        const change = (current: readonly string[], next: readonly string[]) => ({
+            current: [...new Set(current)].sort(),
+            proposed: [...new Set(next)].sort(),
+            added: next.filter(code => !current.includes(code)).sort(),
+            removed: current.filter(code => !next.includes(code)).sort(),
+        });
+        const revisionChanges = !sameCommerceRuntime(service, proposed, grants);
+        const identities = await this.domains?.serviceIdentityImpact(service, manager);
+        const blockers = [
+            ...(!identities ? ["COMMERCE_IDENTITY_IMPACT_UNAVAILABLE"] : []),
+            ...(revisionChanges && identities?.some(item => item.state === "active")
+                ? ["PORTAL_MIGRATION_REQUIRES_EXPLICIT_APPROVAL"] : []),
+        ];
+        const view = {
+            key: service.key, serviceId: service.id, serviceRevision: service.configurationRevision,
+            sourceRevision: source.revision, candidateFingerprint: source.candidate!.integrationFingerprint,
+            adminPermissions: change(currentPermissions, proposed.permCodes ?? []),
+            grants: change(service.grants ?? [], grants),
+            currentTargets: service.gatewayTargets ?? {}, proposedTargets: proposed.gatewayTargets ?? {},
+            revisionChanges, identities: identities ?? [], blockers,
+        };
+        return { ...view, fingerprint: createHash("sha256").update(JSON.stringify(view)).digest("hex") };
     }
 
     private async describe(service: ServiceRegistryEntity, source: ApplicationDeclarationEntity) {
@@ -364,14 +446,17 @@ export class ApplicationDiscoveryService {
                 throw new ConflictException(policy?.authorize ? "DEPLOYMENT_APPROVAL_RUNTIME_UNVERIFIED" : "APPLICATION_CANDIDATE_CHANGED");
             const app = candidate.declaration;
             // Keep the bundled Commerce identity and existing Admin entry key during in-place approval.
-            const bundledCommerce = service.key === "order-service" && service.trustLevel === "first-party" &&
-                source.deploymentAttempt === null && app.appKey === key;
-            if (bundledCommerce && (rootOrigin(service.baseUrl) !== source.origin || app.entries.length !== 3 ||
-                app.entries.some(entry => !("scope" in entry) || entry.scope !== "commerce" ||
-                    (entry.type === "admin" ? !entry.esmApp || entry.embedPath !== "/admin"
-                        : entry.type === "publicApi" ? entry.basePath !== "/public"
-                        : entry.type !== "internalApi" || entry.basePath !== "/"))))
-                throw new BadRequestException("APPLICATION_COMMERCE_DECLARATION_INVALID");
+            const commercePreview = commerceAdoptionEntry(service, source, app);
+            const bundledCommerce = commercePreview !== null;
+            const grants = approvalGrants(app, approval.grants);
+            if (approval.expectedCommerceImpact !== undefined && !commercePreview)
+                throw new BadRequestException("APPLICATION_COMMERCE_PREVIEW_UNAVAILABLE");
+            if (commercePreview && (approval.expectedCommerceImpact !== undefined || !sameCommerceRuntime(service, commercePreview, grants))) {
+                const impact = await this.commerceImpact(manager, service, source, commercePreview, grants);
+                if (approval.expectedCommerceImpact !== undefined && impact.fingerprint !== approval.expectedCommerceImpact)
+                    throw new ConflictException("APPLICATION_COMMERCE_PREVIEW_CHANGED");
+                if (impact.blockers.length) throw new ConflictException(impact.blockers[0]);
+            }
             if (modes?.some(id => !app.entries.some(entry => entry.id === id && entry.type === "admin" && entry.esmApp)))
                 throw new BadRequestException("APPLICATION_ESMAPP_ENTRIES_INVALID");
             const pages = approval.pageEntries;
@@ -405,10 +490,6 @@ export class ApplicationDiscoveryService {
                 activeDeclaration.entries = app.entries.filter(entry => entry.type !== "page" || selection.has(entry.id));
             }
             await reserveMfNamespace(manager, service.id, app.appKey);
-            const requested = new Set(app.requests?.map(request => request.code));
-            if (!Array.isArray(approval.grants) || approval.grants.some(code => !requested.has(code)))
-                throw new BadRequestException("APPLICATION_GRANT_NOT_REQUESTED");
-            const grants = [...new Set(approval.grants)].sort();
             const permissionSummary = Object.fromEntries(Object.entries(app.permissions ?? {}).map(([resource, entry]) => [
                 resource, Array.isArray(entry)
                     ? { actions: Object.fromEntries(entry.map(action => [action, { source: "explicit" }])) }
@@ -476,13 +557,13 @@ export class ApplicationDiscoveryService {
                     throw new BadRequestException(`APPLICATION_DUPLICATE_PLANE: ${entry.id}`);
                 if (entry.type === "admin") {
                     const prefix = `${key}:`;
-                    const permissions = [entry.permission, ...(entry.permCodes ?? [])].map(code => {
-                        const local = code.startsWith(prefix) ? code.slice(prefix.length) : code;
+                    const permissions = declaredAdminPermissions(key, entry).map(code => {
+                        const local = code.slice(prefix.length);
                         const [resource, action, extra] = local.split(":");
                         if (extra || !Object.hasOwn(permissionSummary, resource) ||
                             !Object.hasOwn(permissionSummary[resource].actions, action))
                             throw new BadRequestException(`APPLICATION_ADMIN_PERMISSION_NOT_DECLARED: ${entry.id}`);
-                        return prefix + local;
+                        return code;
                     });
                     const [permCode] = permissions;
                     const previous = owned.get(partition);

@@ -42,6 +42,13 @@ export class ApplicationDiscoveryController {
         return ResultData.ok(await this.discovery.approve(key, body, String(user?.account ?? ""), { approveEsmApp: user?.type === 0 }));
     }
 
+    @Post(":key/commerce-impact")
+    @Header("Cache-Control", "no-store")
+    @Perm("platform:service:write")
+    async commerceImpact(@Param("key") key: string, @Body() body: Parameters<ApplicationDiscoveryService["previewCommerceApproval"]>[1]) {
+        return ResultData.ok(await this.discovery.previewCommerceApproval(key, body));
+    }
+
     @Post(":key/esmapp/revoke")
     @RequireSuperAdmin()
     async revokeEsmApp(@Param("key") key: string, @Body() body: Parameters<ApplicationDiscoveryService["revokeEsmApp"]>[1], @Req() req: Request) {

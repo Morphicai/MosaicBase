@@ -18,6 +18,8 @@ import { ApplicationDiscoveryController } from "./manifest/application-discovery
 import { PortalDomainController } from "./portal-domain.controller";
 import { PortalDomainRequest, PortalDomainRevision } from "./portal-domain.entity";
 import { PortalDomainService } from "./portal-domain.service";
+import { CommerceStorefrontHandoffReceipt } from "./commerce-storefront-handoff.entity";
+import { CommerceStorefrontHandoffService } from "./commerce-storefront-handoff.service";
 
 /** 服务治理:目录(op_sys_service_registry 专表)是唯一事实源,这里管接入面、探测、事件 */
 @Module({
@@ -27,7 +29,7 @@ import { PortalDomainService } from "./portal-domain.service";
             ServiceRegistryEntity,
             ServiceManifestHistoryEntity,
             ApplicationDeclarationEntity, MfNamespace,
-            PortalDomainRevision, PortalDomainRequest,
+            PortalDomainRevision, PortalDomainRequest, CommerceStorefrontHandoffReceipt,
         ]),
     ],
     controllers: [ServiceOpsController, PublicZoneRoutesController, ApplicationDiscoveryController, PortalDomainController],
@@ -40,6 +42,7 @@ import { PortalDomainService } from "./portal-domain.service";
         ApplicationOperationsService,
         ApplicationDiscoveryService,
         PortalDomainService,
+        CommerceStorefrontHandoffService,
     ],
     // ServiceManifestService 导出给 RoleModule:授权目录汇总接口(9.1)要读
     // 各子应用声明了什么资源,`listStatus().resources` 正是现成的形状,
@@ -49,6 +52,6 @@ import { PortalDomainService } from "./portal-domain.service";
     // fetchOne()+reconcileOne() 这条快路径(与 Discovery_Anchor 复用同一实现)。
     // ServiceProbeService 导出给 WorkbenchModule:异常服务来源复用节拍面板,
     // 不为工作台另起一套探测。
-    exports: [ServiceRegistryService, ServiceManifestService, ServiceInstallReconcilerService, ServiceProbeService, ApplicationDiscoveryService, PortalDomainService],
+    exports: [ServiceRegistryService, ServiceManifestService, ServiceInstallReconcilerService, ServiceProbeService, ApplicationDiscoveryService, PortalDomainService, CommerceStorefrontHandoffService],
 })
 export class ServiceOpsModule {}

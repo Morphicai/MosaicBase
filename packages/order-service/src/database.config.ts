@@ -1,4 +1,6 @@
 import { CommerceSubscriptionRevision1797382800020 } from "./migrations/1797382800020-CommerceSubscriptionRevision";
+import { CommerceRecoveryAudit1797382800021 } from "./migrations/1797382800021-CommerceRecoveryAudit";
+import { CommerceStorefrontHandoff1797382800022 } from "./migrations/1797382800022-CommerceStorefrontHandoff";
 import { CommerceUnifiedCheckout1797382800019 } from "./migrations/1797382800019-CommerceUnifiedCheckout";
 import { CommerceCheckout1797382800018 } from "./migrations/1797382800018-CommerceCheckout";
 import { CommerceCheckoutEntry1797382800017 } from "./migrations/1797382800017-CommerceCheckoutEntry";
@@ -34,6 +36,7 @@ export const commerceMigrations = [
     CommerceContentApp1797382800012, CommerceProductCategories1797382800013, CommerceProductTypes1797382800014,
     CommercePublishedContent1797382800015, CommerceProviderCreation1797382800016, CommerceCheckoutEntry1797382800017,
     CommerceCheckout1797382800018, CommerceUnifiedCheckout1797382800019, CommerceSubscriptionRevision1797382800020,
+    CommerceRecoveryAudit1797382800021, CommerceStorefrontHandoff1797382800022,
 ];
 
 export function commerceDatabaseConfig(): TypeOrmModuleOptions {

@@ -16,7 +16,7 @@ app on a developer host does not satisfy the public demo or release candidate cr
 
 | Change | Genuinely remaining scope |
 | --- | --- |
-| [Application entries and navigation](docs/public-build/MOSAIC_APPLICATION_ENTRIES.md) · [Archived acceptance](openspec/changes/archive/2026-12-31-unify-mosaic-application-entries/tasks.md) | Implementation and acceptance are archived (24/24). Shared Dev acceptance covers navigation, official MF cutover and rollback, and Blog V2. Remaining environment checks cover the Commerce rollout and storefront path handoff in shared Dev, recovery with the real payment provider, and retirement of legacy projections. |
+| [Application entries and navigation](docs/public-build/MOSAIC_APPLICATION_ENTRIES.md) · [Archived acceptance](openspec/changes/archive/2026-12-31-unify-mosaic-application-entries/tasks.md) | Shared Dev now serves the updated Commerce and Admin builds. Review the two-to-four permission change before V2 adoption. Storefront path handoff, original payment recovery on the target deployment and legacy projection retirement still require environment-specific verification. |
 | [Application lifecycle usage acceptance](openspec/changes/archive/2026-12-09-add-application-lifecycle-mcp/ROADMAP.md) | The 14-tool MCP code is complete and archived (21/21). Build the same candidate, then verify Morphix dev, a non-homepage promotional page through MCP + GitHub Provider, lifecycle controls and public blog usage. Full Public Build remains deferred |
 | [Deployment control plane](openspec/changes/deployment-control-plane/tasks.md) | Native GitLab onboarding, private-network fallback guidance and minimum sidecar host sizing remain. GitHub Provider 8.1 is complete: a real organization private repository, read-only Deploy Key, Coolify deployment, matching SHA and healthy service were verified, and the test application/project were deleted and read back as absent. See the [GitHub acceptance](openspec/changes/deployment-control-plane/verification.md#2026-12-09-github-私有仓真实部署). Push auto-deploy and Dokploy are phase two |
 | [Register deployment app from repository](openspec/changes/register-deployment-app-from-repository/tasks.md) | **9/10.** GitLab.com registration API passed; live Gitea + GitLab.com repository registration and Coolify deployment acceptance (4.1) remain blocked on external Gitea/Coolify credentials |
@@ -42,7 +42,20 @@ app on a developer host does not satisfy the public demo or release candidate cr
 
 ## Platform follow-ups
 
-- 子应用 MCP 统一接入待设计。由子应用暴露 MCP，平台统一发现、授权和调用。Commerce 订单可作为后续接入示例。
+These six items are queued for scheduling after the current milestone. The numbers identify work items. Each can be scheduled independently. Link its implementation change and acceptance evidence here when work starts.
+
+| Item | Proposed scope | Completion evidence |
+| --- | --- | --- |
+| 1. Local and deployment host cleanup | Inventory build artifacts, caches, old releases and unused images on both machines. Preview reclaimable space and protect running versions, rollback images, retained assets, data and backups. | Record bytes reclaimed per host and verify a clean rebuild, service health and rollback availability. |
+| 2. Subapplication MCP | Expose approved subapplication MCP tools through one platform endpoint managed in Admin. Design an account-equivalent mode with one connection consent and no per-tool approval. Compare it with [current scope rules](openspec/specs/cms-mcp-server/spec.md). Preserve explicitly restricted clients. | Use Commerce orders to compare tool discovery and execution with the signed-in account across roles and Apps. Verify permission changes, revocation and restricted clients on the next call. |
+| 3. Image size | Compare compressed transfer, unpacked layers and incremental disk cost of single-image and per-service builds. Reuse the [single-image acceptance plan](openspec/changes/add-single-image-deployment/tasks.md). | Record before and after sizes against the same source and architecture, build and cold-start times, smoke checks and rollback results. |
+| 4. Admin visual design | Use Astry to review the management UI, starting with navigation, lists, forms and feedback in Services and Commerce. | Compare representative desktop and narrow-screen views in both languages. Verify keyboard use, focus, permissions and key workflows. |
+| 5. Header stability | Reproduce shifts and flashes during application, domain, locale and login-state changes. Measure layout, first paint and hydration with warm and cold caches. | Compare frame recordings and Header element positions. Verify stable geometry and no blank, duplicate or incorrect account state, including full-page transitions. |
+| 6. Morphix sign-in | Design Morphix Web as a login provider and as the source of a reusable login component for Mosaic. Map existing users, account binding, Realm, sessions and callback ownership. | Review both integration contracts, then verify sign-in, deep-link return, logout, existing-account continuity and rollback in an isolated deployment before cutover. |
+
+### Commerce environment follow-up
+
+- Commerce 交易治理 13/13 已归档。最新生产迁域流程完成隔离验收，目标部署实际迁域和商户 Live 实收随各自上线计划验证。 [验收记录](openspec/changes/archive/2026-12-31-harden-commerce-transaction-recovery/verification.md#42-生产店铺迁域隔离验收)
 - Paddle 月付已归档。Admin 登录后读回、授权业务核单和履约交接随实际接入验收。 [验收记录](openspec/changes/archive/2026-12-30-add-commerce-paddle-subscriptions/tasks.md#共享-dev-sandbox-验收证据)
 
 ## Official site handoff
@@ -56,6 +69,8 @@ before explicitly transferring any existing registrations. See the
 [legacy handoff notes](examples/mosaic-official-docs/README.md) for compatibility boundaries.
 
 ## Explicitly deferred items and their conditions
+
+- **Order lifecycle controls** — order-level timeout, closing, hiding and deletion are deferred. Resume when stale orders create an operational need. Keep original payment and refund evidence available, and verify the provider can no longer collect before treating an attempted payment as closed. [Current checkout and recovery behavior](packages/order-service/README.md)
 
 - **Independent Commerce UI package** — revisit only when another internal application needs to import the default checkout UI across build boundaries. The official Shop and hosted checkout already share `CheckoutPanel` / `CheckoutDialog` in `order-service/storefront-app`. [Checkout implementation record](openspec/changes/archive/2026-12-29-unify-commerce-checkout-api/tasks.md).
 - **Independent Mosaic official site delivery** — resume after the Morphix-facing platform is stable.

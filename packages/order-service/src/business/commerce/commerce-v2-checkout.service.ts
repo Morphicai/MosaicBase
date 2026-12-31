@@ -11,7 +11,7 @@ import {
 } from "@nestjs/common";
 import { randomUUID } from "node:crypto";
 import { IsNull } from "typeorm";
-import { joinPortalPath } from "@mosaic-base/common/dist/utils/portal-origin";
+import { joinPortalPath, portalPathSuffix } from "@mosaic-base/common/dist/utils/portal-origin";
 import type {
     Buyer,
     CheckoutAction,
@@ -144,12 +144,15 @@ function resolveRecoveryUrl(
         const expanded = entry.recoveryPath
             .replace("{orderNo}", encodeURIComponent(orderNo))
             .replace("{checkoutId}", encodeURIComponent(checkoutId));
-        return new URL(expanded, origin).href;
+        const url = new URL(expanded, origin);
+        if (origin === app.publicOrigin && app.shopPath && portalPathSuffix(url.pathname, app.shopPath) !== null &&
+            siteShopMounted !== true) return null;
+        return url.href;
     }
     if (origin === app.publicOrigin && app.checkoutPath) {
         return new URL(app.checkoutPath + "/" + checkoutId, app.publicOrigin).href;
     }
-    if (app.shopPath && (origin === app.publicOrigin || (site?.origin === origin && siteShopMounted === true))) {
+    if (app.shopPath && siteShopMounted === true && (origin === app.publicOrigin || site?.origin === origin)) {
         const prefix = site?.origin === origin ? site.prefix : app.shopPath;
         const url = new URL(joinPortalPath(prefix, "/orders/" + encodeURIComponent(orderNo)), origin);
         url.searchParams.set("app", app.appKey);
@@ -337,7 +340,7 @@ export class CommerceV2CheckoutService implements OnModuleInit, OnModuleDestroy 
                     );
                 } else if (session.source.kind === "product") {
                     const cached = await this.channels.listCheckoutChannelsCached(appKey, session.productCode, effectiveDelegated);
-                    hasDelegatedTarget = Boolean(cached && cached.channels.length > 0);
+                    hasDelegatedTarget = Boolean(cached && await this.hasReadyChannel(cached.channels));
                 }
             }
             const canHandoff = Boolean(
@@ -379,7 +382,7 @@ export class CommerceV2CheckoutService implements OnModuleInit, OnModuleDestroy 
             app.appKey, session.productCode, buyer, quoteInput, context.allowedConnections, session.sessionId,
         );
         const nextRevision = (session.revision ?? 1) + 1;
-        const updated = await this.db.transaction(manager => manager.update(CommerceCheckout, {
+        const updated = await this.db.storefrontWrite(manager => manager.update(CommerceCheckout, {
             sessionId: session.sessionId,
             orderNo: IsNull(),
             revision: expectedRevision,
@@ -1073,7 +1076,7 @@ export class CommerceV2CheckoutService implements OnModuleInit, OnModuleDestroy 
     ): Promise<CommerceCheckout> {
         const { handoff, source } = this.buildHandoffUpdate(app, session, site, grant);
         const nextRevision = expectedRevision + 1;
-        await this.db.transaction(async manager => {
+        await this.db.storefrontWrite(async manager => {
             if (session.orderNo) {
                 const order = await manager.findOne(CommerceOrder, { appKey: app.appKey, orderNo: session.orderNo });
                 if (order?.status === "paid") {
@@ -1169,7 +1172,7 @@ export class CommerceV2CheckoutService implements OnModuleInit, OnModuleDestroy 
                 orderRequestHash, handoff: null,
             };
             try {
-                await this.db.transaction(manager => manager.insert(CommerceCheckout, attached));
+                await this.db.storefrontWrite(manager => manager.insert(CommerceCheckout, attached));
                 return { session: attached, replayed: true };
             } catch (error) {
                 if (!isUniqueViolation(error)) throw error;
@@ -1185,7 +1188,7 @@ export class CommerceV2CheckoutService implements OnModuleInit, OnModuleDestroy 
             throw new CommerceBuyerError("channel_unavailable", "Application sales are paused");
         }
         const cached = await this.channels.listCheckoutChannelsCached(appKey, productCode, grant.resourceKeys);
-        if (!cached || !cached.channels.length) {
+        if (!cached || !await this.hasReadyChannel(cached.channels)) {
             throw new NotFoundException("Checkout product unavailable");
         }
         const now = new Date();
@@ -1199,7 +1202,7 @@ export class CommerceV2CheckoutService implements OnModuleInit, OnModuleDestroy 
             orderRequestHash, handoff: null,
         };
         try {
-            await this.db.transaction(manager => manager.insert(CommerceCheckout, created));
+            await this.db.storefrontWrite(manager => manager.insert(CommerceCheckout, created));
             return { session: created, replayed: false };
         } catch (error) {
             if (!isUniqueViolation(error)) throw error;
@@ -1208,6 +1211,13 @@ export class CommerceV2CheckoutService implements OnModuleInit, OnModuleDestroy 
             this.assertProductReplayMatches(existing, productCode, site);
             return { session: existing, replayed: true };
         }
+    }
+
+    private async hasReadyChannel(channels: { connection: CommerceProviderConnection }[]) {
+        for (const { connection } of channels) {
+            if (await this.channels.assertSalesRelease(connection).then(() => true, () => false)) return true;
+        }
+        return false;
     }
 
     private async createOrRecoverDraft(
@@ -1272,7 +1282,7 @@ export class CommerceV2CheckoutService implements OnModuleInit, OnModuleDestroy 
                 orderRequestHash: null, handoff: null,
             };
             try {
-                await this.db.transaction(manager => manager.insert(CommerceCheckout, attached));
+                await this.db.storefrontWrite(manager => manager.insert(CommerceCheckout, attached));
                 return { session: attached, replayed: true };
             } catch (error) {
                 if (!isUniqueViolation(error)) throw error;
@@ -1296,7 +1306,7 @@ export class CommerceV2CheckoutService implements OnModuleInit, OnModuleDestroy 
             orderRequestHash: null, handoff: null,
         };
         try {
-            await this.db.transaction(async manager => {
+            await this.db.storefrontWrite(async manager => {
                 await manager.insert(CommerceCheckout, session);
                 const claimed = await manager.update(CommerceQuote, {
                     appKey, quoteId, userId: buyer.userId, realmKey: buyer.realmKey, checkoutSessionId: IsNull(),
@@ -1348,7 +1358,7 @@ export class CommerceV2CheckoutService implements OnModuleInit, OnModuleDestroy 
             orderRequestHash: null, handoff: null,
         };
         try {
-            await this.db.transaction(manager => manager.insert(CommerceCheckout, session));
+            await this.db.storefrontWrite(manager => manager.insert(CommerceCheckout, session));
             return { session, replayed: false };
         } catch (error) {
             if (!isUniqueViolation(error)) throw error;
@@ -1843,7 +1853,7 @@ export class CommerceV2CheckoutService implements OnModuleInit, OnModuleDestroy 
         }
         let provider: PaymentProvider;
         try {
-            provider = await this.registry.forConnection(connection);
+            provider = await this.channels.salesProvider(connection);
         } catch {
             return { available: false, executionModes: [], unavailableReason: "environment_disabled" };
         }

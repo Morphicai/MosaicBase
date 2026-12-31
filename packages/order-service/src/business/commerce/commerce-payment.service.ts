@@ -20,6 +20,7 @@ import { settlePayment, SUCCESSFUL_PAYMENT_SLOT } from "./commerce-settlement";
 import { siteConnections } from "./commerce.access";
 import { CommerceBuyerError } from "./commerce-buyer-error";
 import { findApprovedExecutionOrigin, paymentExecutionOrigin } from "./commerce-checkout-claim";
+import type { RecoveryFinding } from "./commerce-recovery-finding";
 
 const FIRST_ATTEMPT = "initial";
 const PENDING_SLOT = 1;
@@ -69,13 +70,13 @@ export class CommercePaymentService {
         private readonly fulfillment: CommerceFulfillmentService, private readonly channels: CommerceChannelsService) {}
 
     async pay(appKey: string, orderNo: string, buyer: Buyer, retryOf?: string, site?: SiteRequestContext,
-        execution?: CheckoutExecution): Promise<CheckoutConfirmation> {
+        execution?: CheckoutExecution, verifyPrimaryShop?: () => Promise<void>): Promise<CheckoutConfirmation> {
         let reservation: Reservation | null;
         try {
-            reservation = await this.reserve(appKey, orderNo, buyer, retryOf, site, execution);
+            reservation = await this.reserve(appKey, orderNo, buyer, retryOf, site, execution, verifyPrimaryShop);
         } catch (error) {
             if (!isUniqueViolation(error)) throw error;
-            reservation = await this.reserve(appKey, orderNo, buyer, retryOf, site, execution);
+            reservation = await this.reserve(appKey, orderNo, buyer, retryOf, site, execution, verifyPrimaryShop);
         }
 
         let checkout: PaymentResult["checkout"];
@@ -142,7 +143,7 @@ export class CommercePaymentService {
         if (!canCheckout || request.externalRef || request.providerCreationStartedAt) return provider.query(request);
         await execution.verify();
         // The redirect only reserved the attempt. One opener may start the remote operation.
-        const claimed = await this.db.transaction(manager => manager.update(CommercePayment, {
+        const claimed = await this.db.storefrontWrite(manager => manager.update(CommercePayment, {
             paymentId: request.paymentId, status: "pending", externalRef: IsNull(), providerCreationStartedAt: IsNull(),
         }, { providerCreationStartedAt: new Date().toISOString() }));
         return claimed.affected ? provider.pay(request) : provider.query(request);
@@ -155,14 +156,14 @@ export class CommercePaymentService {
         await provider.validateSales?.(connection);
         const prepared = await provider.preparePayment!(request, url);
         await execution?.verify();
-        const claimed = await this.db.transaction(async manager => {
+        const claimed = await this.db.storefrontWrite(async manager => {
             const order = await requireOrder(manager, request.appKey, request.orderNo, request.buyer);
             const accepted = await this.originalQuote(manager, order);
             const current = await this.originalConnection(manager, accepted);
             const originValid = execution
                 ? Boolean(findApprovedExecutionOrigin(current, new URL(url).origin))
                 : current.checkoutOrigin === connection.checkoutOrigin;
-            if (order.status !== "pending" || !originValid ||
+            if (order.status !== "pending" || !originValid || current.salesRevision !== connection.salesRevision ||
                 !(await this.quoteAvailable(manager, accepted, current))) return false;
             const result = await manager.update(CommercePayment, { paymentId: request.paymentId, status: "pending",
                 externalRef: IsNull(), providerCreationStartedAt: IsNull() },
@@ -208,7 +209,8 @@ export class CommercePaymentService {
             expiresAt: request.quote.expiresAt, url: url.href };
     }
 
-    async paddleCheckout(appKey: string, orderNo: string, paymentId: string, buyer: Buyer, site?: SiteRequestContext) {
+    async paddleCheckout(appKey: string, orderNo: string, paymentId: string, buyer: Buyer, site?: SiteRequestContext,
+        verifyPrimaryShop?: () => Promise<void>) {
         const { request, connection, entry } = await this.db.snapshot(async manager => {
             const order = await requireOrder(manager, appKey, orderNo, buyer);
             const payment = await manager.findOne(CommercePayment, { appKey, orderNo, paymentId });
@@ -217,7 +219,8 @@ export class CommercePaymentService {
             }
             const accepted = await this.originalQuote(manager, order);
             const connection = await this.originalConnection(manager, accepted);
-            if (connection.mode !== "sandbox" || !(await this.quoteAvailable(manager, accepted, connection))) {
+            if (connection.providerCode !== "paddle" || connection.capability ||
+                !(await this.quoteAvailable(manager, accepted, connection))) {
                 throw new ConflictException("Checkout is no longer available");
             }
             return { request: paymentRequest(order, payment, accepted), connection,
@@ -231,7 +234,7 @@ export class CommercePaymentService {
         const result = await provider.query(request);
         await this.confirm(paymentId, result);
         const action = provider.checkoutAction(connection, result);
-        if (action?.type !== "paddle" || !(await this.checkoutAllowed(appKey, orderNo, buyer, paymentId, entry.origin, action.transactionId))) {
+        if (action?.type !== "paddle" || !(await this.checkoutAllowed(appKey, orderNo, buyer, paymentId, entry.origin, action.transactionId, verifyPrimaryShop))) {
             throw new ConflictException("Checkout is no longer available");
         }
         return { ...action, origin: entry.origin };
@@ -274,7 +277,9 @@ export class CommercePaymentService {
         return this.orderAfterPayment(appKey, orderNo, buyer);
     }
 
-    async reconcile(appKey: string, orderNo: string, scope?: { connectionId: string; paymentId: string; externalRef?: string }): Promise<"verified" | "unlinked" | "rejected" | "pending"> {
+    async reconcile(appKey: string, orderNo: string,
+        scope?: { connectionId: string; paymentId: string; externalRef?: string },
+        report?: (finding: RecoveryFinding) => void): Promise<"verified" | "unlinked" | "rejected" | "pending"> {
         const attempt = await this.db.snapshot(async manager => {
             const order = await requireOrder(manager, appKey, orderNo);
             if (order.kind === "subscription_renewal") return "rejected" as const;
@@ -291,7 +296,10 @@ export class CommercePaymentService {
             }
             return paymentRequest(order, payment, accepted);
         });
-        if (typeof attempt === "string") return attempt;
+        if (typeof attempt === "string") {
+            report?.(attempt === "unlinked" ? "no_match" : "conflict");
+            return attempt;
+        }
         const provider = await this.registry.forConnection(attempt.quote!.connection);
         const candidate = provider.preparePayment && attempt.providerCreationStartedAt &&
             attempt.providerCheckoutIdentity && !attempt.externalRef ? scope?.externalRef : undefined;
@@ -299,6 +307,11 @@ export class CommercePaymentService {
         if (scope?.externalRef && scope.externalRef !== result.externalRef) throw new ServiceUnavailableException("Event transaction is not yet verified");
         await this.confirm(attempt.paymentId, result);
         const order = await this.orderAfterPayment(appKey, orderNo, attempt.buyer);
+        if (report) {
+            const payment = await this.getPayment(appKey, orderNo, attempt.paymentId);
+            report(payment?.status === "succeeded" ? "confirmed" : payment?.status === "failed" ? "failed" :
+                payment?.externalRef || result.evidence ? "pending" : "no_match");
+        }
         if (attempt.billingInterval && order.status !== "paid" && result.evidence?.state === "captured") return "pending";
         return "verified";
     }
@@ -312,7 +325,7 @@ export class CommercePaymentService {
         return order;
     }
 
-    private checkoutAllowed(appKey: string, orderNo: string, buyer: Buyer, paymentId: string, redirectOrigin?: string, releasedRef?: string) {
+    private checkoutAllowed(appKey: string, orderNo: string, buyer: Buyer, paymentId: string, redirectOrigin?: string, releasedRef?: string, verifyPrimaryShop?: () => Promise<void>) {
         const check = async (manager: EntityManager) => {
             const order = await requireOrder(manager, appKey, orderNo, buyer);
             const payment = await manager.findOne(CommercePayment, { orderNo, paymentId, status: "pending" });
@@ -325,6 +338,7 @@ export class CommercePaymentService {
                 !(await this.quoteAvailable(manager, accepted, connection))) return false;
             if (!releasedRef) return true;
             if (payment.externalRef !== releasedRef) return false;
+            await verifyPrimaryShop?.();
             // Retain the first release time so an earlier capture can never be confirmed on a later replay.
             const release = await manager.createQueryBuilder().update(CommercePayment)
                 .set({ providerCheckoutReleasedAt: () => "COALESCE(provider_checkout_released_at, :releasedAt)" })
@@ -335,7 +349,7 @@ export class CommercePaymentService {
                 .setParameter("releasedAt", new Date().toISOString()).execute();
             return !!release.affected;
         };
-        return releasedRef ? this.db.transaction(check) : this.db.snapshot(check);
+        return releasedRef ? this.db.storefrontWrite(check) : this.db.snapshot(check);
     }
 
     private async originalQuote(manager: EntityManager, order: CommerceOrder) {
@@ -381,8 +395,8 @@ export class CommercePaymentService {
     }
 
     private reserve(appKey: string, orderNo: string, buyer: Buyer, retryOf?: string, site?: SiteRequestContext,
-        execution?: CheckoutExecution): Promise<Reservation | null> {
-        return this.db.transaction(async manager => {
+        execution?: CheckoutExecution, verifyPrimaryShop?: () => Promise<void>): Promise<Reservation | null> {
+        return this.db.storefrontWrite(async manager => {
             const order = await requireOrder(manager, appKey, orderNo, buyer);
             if (order.kind === "subscription_renewal") throw new ConflictException("Only the provider can pay a renewal order");
             if (order.status === "paid") return null;
@@ -424,6 +438,7 @@ export class CommercePaymentService {
                     ...(execution.checkoutId ? { checkoutId: execution.checkoutId } : {}),
                 };
             } else if (provider.preparePayment) {
+                await verifyPrimaryShop?.();
                 entry = await this.checkoutEntry(manager, connection, site, latest?.status === "pending" ? latest : undefined);
             }
             if (latest?.status === "pending") {

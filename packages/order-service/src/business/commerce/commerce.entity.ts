@@ -43,6 +43,7 @@ export class CommerceProviderConnection implements ProviderConnection {
     @Column("simple-json", { name: "execution_origins", nullable: true }) executionOrigins?: ConnectionExecutionOrigin[] | null;
     @Column("simple-json", { name: "sales_check", nullable: true }) salesCheck?: {
         checkedAt: string; passed: boolean; version: string | null; checks: { key: string; passed: boolean }[];
+        configuration?: string;
     } | null;
     @Column("boolean", { name: "sales_enabled" }) salesEnabled: boolean;
     @Column("int", { name: "sales_revision", default: 0 }) salesRevision: number;
@@ -217,6 +218,7 @@ export class CommerceEvent {
     @PrimaryColumn("varchar", { length: 36 }) id: string;
     @Column("varchar", { name: "order_no", length: 36 }) orderNo: string;
     @Column("varchar", { name: "payment_id", length: 36, nullable: true }) paymentId: string | null;
+    @Column("varchar", { name: "refund_id", length: 36, nullable: true }) refundId?: string | null;
     @Column("varchar", { length: 40 }) type: string;
     @Column("varchar", { name: "actor_id", length: 128, nullable: true }) actorId?: string | null;
     @Column("varchar", { length: 160, nullable: true }) reason: string | null;
@@ -398,6 +400,34 @@ export class CommerceProductType {
     @Column("varchar", { name: "default_delivery_service", length: 80, nullable: true }) defaultDeliveryService?: string | null;
 }
 
-export const commerceEntities = [CommerceCheckout, CommerceProductType, CommerceProductCategory, CommerceSubscriptionGroup, CommerceAppRecord, CommerceAppAudit, CommerceSubscriptionGroupSlot, CommerceProduct, CommerceProviderConnection, CommerceChannelBinding, CommerceQuote,
+export type StorefrontHandoffPlan = {
+    action: "move" | "restore";
+    origin: string;
+    path: string;
+    zoneKey: string;
+    restoreOperationId?: string;
+    coreFingerprint: string;
+    scope: string;
+};
+
+export type StorefrontHandoffOperation = {
+    operationId: string;
+    origin: string;
+    path: string;
+    inventoryFingerprint: string;
+    actor: string;
+    preparedAt: string;
+    core?: StorefrontHandoffPlan;
+    completed?: "committed" | "cancelled";
+};
+
+@Entity("op_biz_storefront_handoff")
+export class CommerceStorefrontHandoff {
+    @PrimaryColumn("int") id: number;
+    @Column("int") revision: number;
+    @Column("simple-json", { nullable: true }) operation: StorefrontHandoffOperation | null;
+}
+
+export const commerceEntities = [CommerceStorefrontHandoff, CommerceCheckout, CommerceProductType, CommerceProductCategory, CommerceSubscriptionGroup, CommerceAppRecord, CommerceAppAudit, CommerceSubscriptionGroupSlot, CommerceProduct, CommerceProviderConnection, CommerceChannelBinding, CommerceQuote,
     CommerceOrder, CommercePayment, CommerceFulfillment, CommerceEvent, CommerceSubscription, CommerceBillingPeriod,
     CommerceDeliverySequence, CommerceRefund, CommerceProviderTransaction, CommerceProviderNotification];
