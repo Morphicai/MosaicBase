@@ -58,3 +58,16 @@ node packages/order-service/scripts/verify-unified-v2-acceptance.mjs --path-hand
 - 迁出后，新付订单回到 A 的独立域。其原订单、月付订阅、登录和三项静态资源响应通过，内部路径返回 404。B 接管前可回退，接管后其主路径和订单深链受到保护。
 - 普通统一结账 HTTPS 回归另行通过。Order 117 项、Core 定向 32 项、Admin BFF 8 项、Paddle 7 项与参考消费者 5 项通过。Core 新迁移在 SQLite 验证了建表、索引、回执读写与回滚。
 - 本节结果来自隔离环境。共享 Dev 的既有 Sandbox 付款与退款验收见上文，店铺迁域未在共享 Dev 执行。
+
+## 2026-12-31 共享 Dev 最终复验
+
+发布提交 `1ebd8b1a`。Core 和 Order Service 更新为 `main-1ebd8b1a`，Admin、Order 前端与 Paddle 适配器沿用 `txn-1468b3a982b8` 的构建产物。全部共享 Dev 服务健康。
+
+- 发布前校验 PostgreSQL、SQLite 备份和目录快照的 SHA256。候选离线加载通过。独立 PostgreSQL 恢复副本应用迁移 `1799200000000`，新旧 Core 均能读取副本。新旧 Order 在 SQLite 副本上读回同一笔原 Sandbox 付款和批准退款。
+- 发布后确认迁移已登记、回执表为空、索引已建立、Order 移交状态空闲。目录、域名、菜单与应用声明修订前后一致。
+- 浏览器确认主站导航到首选 Shop、订单深链发起登录、Blog 深链、匿名收银台和 Admin 登录跳转。25 个历史静态资源哈希及三个域名的 9 份 MF 投影与基线一致。
+- Core 和 Order 的迁域入口拒绝匿名请求，Core 预检拒绝仅持服务身份的请求。Core 确认原订单的主站店铺归属，并拒绝无关签名 scope。
+- 通过部署后的 Order 服务发出三次 Paddle Sandbox 只读请求，核对原付款已入账、原退款已批准，金额与币种一致。
+- 备份、上一版 Core 和 Order 镜像、回滚配置及发布脚本保留在共享 Dev 发布目录 `/opt/morphix-cms-dev/releases/main-1ebd8b1a`。新旧版本的读取兼容性在备份副本上验证。共享 Dev 未切回旧镜像。
+
+共享 Dev 使用既有 Sandbox 原单，店铺路径保持原状。登录后执行迁域、新购和新退款未在共享 Dev 重跑。实际迁域、中断恢复和回退保护见 [4.2 隔离验收](#42-生产店铺迁域隔离验收)。Paddle Live 实收由部署方在自身商户上线时验证。

@@ -55,7 +55,7 @@ These six items are queued for scheduling after the current milestone. The numbe
 
 ### Commerce environment follow-up
 
-- Commerce 交易治理 13/13 已归档。最新生产迁域流程完成隔离验收，目标部署实际迁域和商户 Live 实收随各自上线计划验证。 [验收记录](openspec/changes/archive/2026-12-31-harden-commerce-transaction-recovery/verification.md#42-生产店铺迁域隔离验收)
+- Commerce 交易治理 13/13 已归档，`1ebd8b1a` 已部署并通过共享 Dev 复验。目标部署实际迁域和商户 Live 实收随各自上线计划验证。 [隔离验收](openspec/changes/archive/2026-12-31-harden-commerce-transaction-recovery/verification.md#42-生产店铺迁域隔离验收) · [共享 Dev 复验](openspec/changes/archive/2026-12-31-harden-commerce-transaction-recovery/verification.md#2026-12-31-共享-dev-最终复验)
 - Paddle 月付已归档。Admin 登录后读回、授权业务核单和履约交接随实际接入验收。 [验收记录](openspec/changes/archive/2026-12-30-add-commerce-paddle-subscriptions/tasks.md#共享-dev-sandbox-验收证据)
 
 ## Official site handoff
