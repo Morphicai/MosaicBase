@@ -245,7 +245,19 @@ function filterRequestCookies(plane: string, value?: string) {
         .filter((part) => part.includes("=") && !privatePlatformCookie(cookieName(part)))
         .join("; ");
 }
+function productRequest(req: IncomingMessage, origin: string, names: string[]) {
+    const cookies = (req.headers.cookie ?? "").split(";").map(part => part.trim())
+        .filter(part => part.includes("=") && names.includes(cookieName(part)));
+    anonymousPortalRequest(req);
+    if (cookies.length) req.headers.cookie = cookies.join("; ");
+    else delete req.headers.cookie;
+    const url = new URL(origin);
+    req.headers["x-forwarded-host"] = url.host;
+    req.headers["x-forwarded-proto"] = url.protocol.slice(0, -1);
+}
+
 type GatewayUpgradeRoute = {
+    productCookies?: string[];
     baseUrl: string;
     localPath: string;
     plane: string;
@@ -301,7 +313,7 @@ function proxyUpgrade(req: IncomingMessage, socket: Duplex, head: Buffer, route:
             if (key === "set-cookie") {
                 if (route.anonymous) continue;
                 for (const cookie of Array.isArray(value) ? value : value ? [value] : []) {
-                    if (allowResponseCookie(route.plane, cookie, Boolean(route.portal))) lines.push(`Set-Cookie: ${cookie}`);
+                    if (allowResponseCookie(route.plane, cookie, Boolean(route.portal)) && (!route.productCookies || route.productCookies.includes(cookieName(cookie)))) lines.push(`Set-Cookie: ${cookie}`);
                 }
             } else if (value !== undefined) {
                 lines.push(`${key}: ${Array.isArray(value) ? value.join(", ") : value}`);
@@ -371,7 +383,8 @@ export function mountGateway(expressApp: Express, gatewayService: GatewayService
                         socket.end("HTTP/1.1 403 Forbidden\r\nConnection: close\r\n\r\n");
                         return;
                     }
-                    if (mapped.anonymous) anonymousPortalRequest(req, mapped.route.allowLocaleCookie !== false);
+                    if (mapped.route.productCookies) productRequest(req, origin, mapped.route.productCookies);
+                    else if (mapped.anonymous) anonymousPortalRequest(req, mapped.route.allowLocaleCookie !== false);
                     proxyUpgrade(req, socket, head, mapped.route);
                     return;
                 }
@@ -435,7 +448,8 @@ export function mountGateway(expressApp: Express, gatewayService: GatewayService
             const hadUpstreamSetCookie = Boolean(cookies && (Array.isArray(cookies) ? cookies.length : true));
             if (cookies) {
                 const allowed = route && !route.anonymous
-                    ? cookies.filter(value => allowResponseCookie(route.plane, value, Boolean(route.portal)))
+                    ? cookies.filter(value => allowResponseCookie(route.plane, value, Boolean(route.portal)) &&
+                        (!route.productCookies || route.productCookies.includes(cookieName(value))))
                     : [];
                 if (allowed.length) proxyRes.headers["set-cookie"] = allowed;
                 else delete proxyRes.headers["set-cookie"];
@@ -573,7 +587,8 @@ export function mountGateway(expressApp: Express, gatewayService: GatewayService
                     return next();
                 }
                 if (!mapped.route.publicCache) res.setHeader("Cache-Control", "private, no-store");
-                if (!mapped.route.protocolDelegation) await sites?.page(req, res, mapped.route, portalOrigin, gatewayService);
+                if (mapped.route.productCookies) productRequest(req, portalOrigin, mapped.route.productCookies);
+                else if (!mapped.route.protocolDelegation) await sites?.page(req, res, mapped.route, portalOrigin, gatewayService);
                 if (mapped.anonymous) anonymousPortalRequest(req, mapped.route.allowLocaleCookie !== false);
                 (req as any).__mosaicGatewayRoute = mapped.route;
                 return gatewayProxy(req, res, next);

@@ -109,6 +109,7 @@ export class PortalDomainService {
                 delete config.identity;
                 return this.append(config, current, actor, "withdraw-identity", manager);
             }
+            if (config.productCookies) throw new ConflictException("PORTAL_PRODUCT_INVALID");
             const selection = portalInput(input.identity);
             if (Object.keys(selection).some(key => key !== "realmKey" && key !== "applicationKey" && key !== "api") ||
                 typeof selection.realmKey !== "string" || typeof selection.applicationKey !== "string")
@@ -258,7 +259,7 @@ export class PortalDomainService {
         }
         if (choice.kind !== "mount") return choice;
         const { mount } = choice;
-        const result = await this.destination(mount, request.path);
+        const result = await this.destination(mount, request.path, Boolean(config.productCookies));
         if (result.kind === "error") return result;
         if (result.kind === "site") return {
             kind: "site" as const, capabilities: config.capabilities, hasIdentity: Boolean(config.identity),
@@ -269,16 +270,21 @@ export class PortalDomainService {
             if (!candidate) return null;
             const next = this.selectRoute(config, candidate, followMethod);
             if (next.kind !== "mount" || next.mount !== mount) return null;
-            const route = this.zoneRoute(mount, result.zone, candidate.path);
+            const route = this.zoneRoute(mount, result.zone, candidate.path, Boolean(config.productCookies));
             return route && { route, search: candidate.search };
         };
         return {
-            ...result, search: request.search, follow,
+            ...result, search: request.search, follow, productCookies: config.productCookies,
             capabilities: config.capabilities, hasIdentity: Boolean(config.identity),
         };
     }
 
     private selectRoute(config: PortalDomainConfiguration, request: PortalRequestPath, method: string) {
+        if (config.productCookies && config.defaultApp) {
+            if (request.reserved && !/^\/(auth|api|profile|_next)(\/|$)/.test(request.path))
+                return { kind: "error" as const, status: 404 };
+            return { kind: "mount" as const, mount: config.defaultApp };
+        }
         if (request.reserved) {
             return portalPlatformRoute(config, request, method) ?? { kind: "error" as const, status: 404 };
         }
@@ -662,19 +668,19 @@ export class PortalDomainService {
         }
     }
 
-    private async destination(mount: PortalMount | null, path: string) {
+    private async destination(mount: PortalMount | null, path: string, product = false) {
         if (!mount) return { kind: "site" as const };
         const zone = await this.liveZone(mount);
         if (!zone) return { kind: "error" as const, status: 503 };
-        const route = this.zoneRoute(mount, zone, path);
+        const route = this.zoneRoute(mount, zone, path, product);
         if (!route) return { kind: "error" as const, status: 404 };
         return { kind: "zone" as const, route, zone, mount, originalPrefix: mount.targetPrefix ?? route.mountRoot };
     }
 
-    private zoneRoute(mount: PortalMount, zone: NonNullable<Awaited<ReturnType<PortalDomainService["liveZone"]>>>, path: string) {
+    private zoneRoute(mount: PortalMount, zone: NonNullable<Awaited<ReturnType<PortalDomainService["liveZone"]>>>, path: string, product = false) {
         const original = portalOriginalPath(mount, path);
         if (zone.row.portalAsset && mount.kind !== "asset") return null;
-        if (!original || !isPortalPathAllowed(decodeURIComponent(original), isInternalAppPath(zone.pattern.raw))) return null;
+        if (!original || !product && !isPortalPathAllowed(decodeURIComponent(original), isInternalAppPath(zone.pattern.raw))) return null;
         return this.registry.resolvePortalZone(zone, original, mount.companion);
     }
 
@@ -759,7 +765,17 @@ export class PortalDomainService {
             }
             protocolDelegations.push(compiled);
         }
+        const productCookies = input.productCookies;
+        if (productCookies !== undefined) {
+            if (!defaultApp || mounts.length || aliases.length || protectedPaths.length || publicReads.length ||
+                publicApis.length || protocolDelegations.length || capabilities.some(item => item !== "upgrade") ||
+                !Array.isArray(productCookies) || productCookies.length > 32 ||
+                !productCookies.every(name => typeof name === "string" && /^[a-zA-Z0-9_-]{1,100}$/.test(name) &&
+                    !/^(?:__Host-mosaic-|_mosaic_site_|mosaic_|clientAccessToken$|clientRefreshToken$|authPendingLink$)/i.test(name)))
+                throw new BadRequestException("PORTAL_PRODUCT_INVALID");
+        }
         const configuration: PortalDomainConfiguration = {
+            ...(Array.isArray(productCookies) && { productCookies }),
             origin,
             enabled,
             capabilities,
@@ -926,7 +942,7 @@ export class PortalDomainService {
             // A management payload or historical revision must never supply its own identity grants.
             delete configuration.identity;
             const registration = current?.configuration.identity;
-            if (registration && configuration.enabled) {
+            if (registration && configuration.enabled && !configuration.productCookies) {
                 const live = await inspectSiteIdentity(configuration, registration, this.registry, manager);
                 if (live?.binding === registration.binding) configuration.identity = registration;
             }

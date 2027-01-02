@@ -25,6 +25,7 @@ export interface GatewayRouteMatch {
     pageMount?: MosaicPageMount;
     mappedPage?: { zoneRoot: string; resolvePath: (url: string, method: string) => string | null };
     anonymous?: boolean;
+    productCookies?: string[];
     allowLocaleCookie?: boolean;
     allowUpgrade?: boolean;
     publicCache?: boolean;
@@ -184,7 +185,8 @@ export class GatewayService {
             const suffix = portalPathSuffix(choice.originalPrefix || "/", choice.route.mountRoot || "/") || "/";
             route.portal = { origin, prefix, originalPrefix: choice.originalPrefix, zoneKey: choice.mount.zoneKey,
                 upstreamPrefix: joinPath(choice.route.basePath, suffix, choice.route.entryType) };
-            route.anonymous = true;
+            route.productCookies = choice.productCookies;
+            route.anonymous = !choice.productCookies;
             route.allowLocaleCookie = choice.capabilities.includes("locale") && choice.mount.kind !== "asset";
             route.allowUpgrade = choice.capabilities.includes("upgrade") && choice.mount.kind !== "asset";
             route.publicCache = choice.capabilities.includes("cache") && readable &&
@@ -200,7 +202,7 @@ export class GatewayService {
                     },
                 };
             }
-            return { kind: "proxy" as const, route, anonymous: true };
+            return { kind: "proxy" as const, route, anonymous: route.anonymous };
         }
         if (choice.kind === "site") {
             const siteUrl = process.env.MOSAIC_SITE_URL;

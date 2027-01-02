@@ -109,6 +109,7 @@ const portalConfigurationSchema = schema({
     enabled: { type: "boolean" },
     capabilities: { type: "array", maxItems: portalCapabilities.length, uniqueItems: true, items: { type: "string", enum: [...portalCapabilities] } },
     sharedSiteAssets: { type: "boolean" },
+    productCookies: { type: "array", maxItems: 32, items: { type: "string" } },
     defaultApp: { oneOf: [{ type: "null" }, portalMountSchema] },
     mounts: { type: "array", maxItems: 50, items: portalMountSchema },
     aliases: { type: "array", maxItems: 50, items: portalAliasSchema },

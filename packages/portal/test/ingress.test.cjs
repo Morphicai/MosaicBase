@@ -485,3 +485,46 @@ test('the default renderer sees its published root on document and RSC requests'
     }
   } finally { await close(portal); await close(app); }
 });
+
+test('Mapped application paths preserve browser credentials only to Core and return Core-approved cookies', async () => {
+  const seen = [];
+  const core = createServer((req, res) => {
+    seen.push({
+      path: req.url,
+      origin: req.headers['x-mosaic-portal-origin'],
+      host: req.headers['x-forwarded-host'],
+      cookie: req.headers.cookie,
+    });
+    res.writeHead(200, {
+      'Set-Cookie': ['app_session=rotated; HttpOnly; Secure; Path=/'],
+      'Cache-Control': 'public, max-age=60',
+    }).end('mapped');
+  });
+  const base = await listen(core);
+  const portal = createPortal({
+    apiBaseUrl: base + '/api',
+    publicUrl: 'https://main.mosaic.test',
+    multiDomain: true,
+    trustProxy: true,
+    routingSecret: 'mapped-test-secret',
+    render: (_req, res) => res.end('primary'),
+  });
+  const origin = await listen(portal);
+  const host = 'workspace.mosaic.test';
+  const cookie = 'app_session=existing';
+  try {
+    for (const path of ['/auth/embed', '/api/profile?next=%2Fchat', '/profile', '/_next/static/app.js']) {
+      const result = await raw(origin + path, { headers: {
+        Host: host, Cookie: cookie, 'X-Forwarded-Proto': 'https',
+        'X-Forwarded-Host': 'untrusted.test', 'X-Mosaic-Portal-Origin': 'https://untrusted.test',
+      } });
+      assert.equal(result.body.toString(), 'mapped');
+      assert.deepEqual(seen.shift(), { path, origin: 'https://' + host, host, cookie });
+      assert.deepEqual(result.headers['set-cookie'], ['app_session=rotated; HttpOnly; Secure; Path=/']);
+      assert.equal(result.headers['cache-control'], 'private, no-store');
+    }
+  } finally {
+    await close(portal);
+    await close(core);
+  }
+});

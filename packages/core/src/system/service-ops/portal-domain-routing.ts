@@ -63,6 +63,7 @@ export type PortalDomainConfiguration = {
     enabled: boolean;
     capabilities: PortalCapability[];
     sharedSiteAssets?: boolean;
+    productCookies?: string[];
     defaultApp: PortalMount | null;
     identity?: SiteIdentityRegistration;
     mounts: PortalMount[];

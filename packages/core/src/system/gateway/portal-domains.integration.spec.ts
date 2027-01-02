@@ -109,6 +109,7 @@ describe("Portal domain dispatch through real HTTP and persisted policy", () => 
             response.end(JSON.stringify({ name, path: request.url, origin: request.headers["x-mosaic-portal-origin"],
                 mount: request.headers["x-mosaic-portal-mount"], secret: request.headers["x-mosaic-portal-routing-secret"],
                 cookie: request.headers.cookie, acceptLanguage: request.headers["accept-language"],
+                ...(request.method === "POST" && { authorization: request.headers.authorization, forwardedHost: request.headers["x-forwarded-host"] }),
                 pageMount: request.headers["x-mosaic-page-mount"] && JSON.parse(String(request.headers["x-mosaic-page-mount"])) }));
         });
         server.on("upgrade", (request, socket) => socket.end(
@@ -243,6 +244,30 @@ describe("Portal domain dispatch through real HTTP and persisted policy", () => 
         await domains.disable({ origin: next, expectedVersion: 1 }, "admin");
         await domains.rollback({ origin, expectedVersion: 2, version: 1 }, "admin");
         await domains.disable({ origin, expectedVersion: 3 }, "admin");
+    });
+
+    it("isolates an independent product domain and forwards only its declared cookies", async () => {
+        const origin = "http://product.beta.test";
+        const configuration = { origin, defaultApp: mount("page", "/", "blog"), productCookies: ["host_only", "tossed"] };
+        for (const invalid of [{ productCookies: ["clientAccessToken"] }, { capabilities: ["cache"] }]) {
+            await expect(domains.publish({ expectedVersion: 0, configuration: { ...configuration, ...invalid } }, "admin"))
+                .rejects.toThrow("PORTAL_PRODUCT_INVALID");
+        }
+        await domains.publish({ expectedVersion: 0, configuration }, "admin");
+        for (const path of ["/auth/embed", "/profile", "/api/chat", "/_next/static/test.js"]) {
+            const response = await through(origin, path).set("Cookie", "host_only=ok; other=no; clientRefreshToken=no")
+                .set("Authorization", "Bearer blocked").expect(200);
+            expect(JSON.parse(response.text)).toMatchObject({ path: "/blog" + path, cookie: "host_only=ok" });
+        }
+        const posted = await require("supertest")(portal).post("/api/chat").set("Host", new URL(origin).host)
+            .set("Origin", origin).set("Authorization", "Bearer blocked").set("Cookie", "host_only=ok; clientAccessToken=no")
+            .send({ message: "hello" }).expect(200);
+        const received = JSON.parse(posted.text);
+        expect(received).toMatchObject({ path: "/blog/api/chat", cookie: "host_only=ok", forwardedHost: new URL(origin).host });
+        expect(received.authorization).toBeUndefined();
+        const response = await through(origin, "/set-cookie-test").expect(200);
+        expect(response.headers["set-cookie"]).toEqual(["host_only=1; Path=/"]);
+        await domains.disable({ origin, expectedVersion: 1 }, "admin");
     });
 
     it("round-trips global and current deep links and never links to a shadowing application", async () => {
