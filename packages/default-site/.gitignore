@@ -68,3 +68,5 @@ pnpm-debug.log*
 /public/mf/
 /artifacts/
 .doc-examples-*/
+
+/.morphix-login-provider.mjs

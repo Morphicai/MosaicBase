@@ -134,6 +134,21 @@ describe("AuthProviderController", () => {
         expect(response.cookie).toHaveBeenCalledTimes(2);
     });
 
+    it("requires the same verified center and access session on explicit confirmation", async () => {
+        const { controller, sessions, response } = setup();
+        const request = { query: { verifyCenter: "1" }, cookies: { clientAccessToken: "signed", "__Host-mosaic-center": "private-id" } };
+        const center = { sid: "sid-1", realm: "default-client", user: { userId: "u1" } };
+        sessions.centerSession = jest.fn();
+        for (const result of [null, { ...center, sid: "other" }, { ...center, realm: "other" }, { ...center, user: { userId: "u2" } }]) {
+            sessions.centerSession.mockResolvedValueOnce(result);
+            expect((await controller.session(request as any, response)).data.authenticated).toBe(false);
+        }
+        sessions.centerSession.mockResolvedValueOnce(center);
+        const verified = await controller.session(request as any, response);
+        expect(verified.data.authenticated).toBe(true);
+        expect(JSON.stringify(verified)).not.toContain("private-id");
+    });
+
     it("returns verified user, explicit anonymous state and a distinct outage error without sharing cache", async () => {
         const { controller, sessions, response } = setup();
         const anonymous = await controller.session({ cookies: {} } as any, response);

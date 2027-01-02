@@ -87,6 +87,12 @@ export class AuthProviderController {
         if (!accessToken) return ResultData.ok({ authenticated: false, user: null, realmKey: null });
         try {
             const session = await this.sessions.verifyAccessToken(accessToken);
+            if (session && request.query?.verifyCenter === "1") {
+                const center = await this.sessions.centerSession(request.cookies?.["__Host-mosaic-center"]);
+                if (!center || center.sid !== session.sid || center.realm !== session.realm || center.user.userId !== session.user.userId) {
+                    return ResultData.ok({ authenticated: false, user: null, realmKey: null });
+                }
+            }
             return ResultData.ok(session
                 ? { authenticated: true, user: await this.sessions.publicProfile(session.user), realmKey: session.realm }
                 : { authenticated: false, user: null, realmKey: null });

@@ -1,3 +1,4 @@
+import { configuredNpmDriverKeys } from './auth-control.constants';
 import type { ProviderExtension } from '@mosaic-base/auth-provider-contract';
 import { AUTH_FEDERATED_EXTENSIONS, loadDeployedAuthProviders } from './providers/auth-mf.loader';
 import { AuthAccountSecurityService } from "./auth-account-security.service";
@@ -136,7 +137,15 @@ import { NotificationModule } from "../messaging/notification.module";
         { provide: SMS_SENDER, useClass: UnconfiguredSmsSender },
         {
             provide: AUTH_FEDERATED_EXTENSIONS,
-            useFactory: () => loadDeployedAuthProviders(),
+            useFactory: async () => {
+                const extensions = await loadDeployedAuthProviders();
+                if (configuredNpmDriverKeys().includes('morphix')) {
+                    // Static deployment artifact. Never resolve a package name from a request or config row.
+                    const { createDevExtension } = require('../../../extensions/morphix-auth.cjs');
+                    extensions.push(createDevExtension(process.env));
+                }
+                return extensions;
+            },
         },
         {
             provide: AuthProviderRegistry,
