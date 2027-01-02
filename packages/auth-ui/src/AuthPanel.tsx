@@ -116,6 +116,7 @@ export function AuthPanel({ className, style, appearance, renderMethodIcon, conn
   // Showing a form is safe during SSR; custom components begin only after explicit selection.
   const selectedMethod = selectedConnectionKey == null ? defaultMethod : contentMethods.find(method => method.connectionKey === selectedConnectionKey);
   const customActive = selectedMethod?.mode === "custom-ui" && selectedConnectionKey === selectedMethod.connectionKey;
+  const singleCustomUi = methods.length === 1 && contentMethods.length === 1 && defaultMethod?.mode === "custom-ui";
   useEffect(() => {
     for (const method of methods) {
       if (method.mode === "custom-ui" && method.ui?.mfCapability) {
@@ -124,10 +125,10 @@ export function AuthPanel({ className, style, appearance, renderMethodIcon, conn
     }
   }, [config]);
   useEffect(() => {
-    if (selectedConnectionKey === undefined && methods.length === 1 && contentMethods.length === 1 && defaultMethod?.mode === "custom-ui") {
+    if (selectedConnectionKey === undefined && singleCustomUi && defaultMethod) {
       setSelectedConnectionKey(defaultMethod.connectionKey);
     }
-  }, [selectedConnectionKey, methods.length, contentMethods.length, defaultMethod?.connectionKey, defaultMethod?.mode]);
+  }, [selectedConnectionKey, singleCustomUi, defaultMethod]);
   const selectedTabId = selectedMethod ? `${formId}-tab-${contentMethods.indexOf(selectedMethod)}` : undefined;
   const selectionMissing = !!config && (typeof selectedConnectionKey === "string" && !selectedMethod || selectedConnectionKey === undefined && !!connectionKey && !defaultMethod);
   useEffect(() => {
@@ -204,7 +205,8 @@ export function AuthPanel({ className, style, appearance, renderMethodIcon, conn
   };
 
   const enforcedSsoRoute = discovery?.mode === "sso" && discovery.enforced === true;
-  const showMethodList = !identifierFirst || (discoveryChecked && !enforcedSsoRoute);
+  const effectiveIdentifierFirst = identifierFirst && !singleCustomUi;
+  const showMethodList = !effectiveIdentifierFirst || (discoveryChecked && !enforcedSsoRoute);
 
   const submitForm = async (event: FormEvent) => {
     event.preventDefault();
@@ -405,17 +407,17 @@ export function AuthPanel({ className, style, appearance, renderMethodIcon, conn
         <p>{t("auth.noMethods", "No sign-in methods are enabled for this project.")}</p>
         <button type="button" onClick={() => { void reloadConfig(); }}>{t("site.retry", "Check again")}</button>
       </div>}
-      {identifierFirst && !discoveryChecked && <form onSubmit={event => { void runDiscovery(event); }} aria-label={t("auth.lookup", "Email sign-in lookup")}>
+      {effectiveIdentifierFirst && !discoveryChecked && <form onSubmit={event => { void runDiscovery(event); }} aria-label={t("auth.lookup", "Email sign-in lookup")}>
         <label htmlFor={`${formId}-lookup`} style={{ ...label, marginTop: 12 }}>{t("auth.email", "Email")}</label>
         <input id={`${formId}-lookup`} type="email" value={identifier} onChange={event => setIdentifier(event.target.value)} autoComplete="email" style={field} required disabled={discovering} />
         <button type="submit" style={primary} disabled={busy || discovering || !client}>{discovering ? t("auth.wait", "Please wait…") : t("auth.continue", "Continue")}</button>
       </form>}
-      {identifierFirst && discoveryChecked && <div style={{ margin: "12px 0" }}>
+      {effectiveIdentifierFirst && discoveryChecked && <div style={{ margin: "12px 0" }}>
         {discovery?.mode === "sso" && <p role="status" style={{ color: "var(--auth-accent-color)", fontSize: 14, margin: "0 0 6px" }}>{t("auth.enterprise", "Enterprise sign-in: {name}", { name: discovery.displayName || "" })}</p>}
         {discovery?.mode === "sso" && !discovery.enforced && <button type="button" style={primary} disabled={busy || !client} onClick={() => { void startRedirect(discovery.connectionKey!, discovery.realmKey); }}>{t("auth.continueWith", "Continue with {name}", { name: discovery.displayName || "" })}</button>}
         <button type="button" style={{ border: 0, background: "transparent", color: "var(--auth-accent-color)", cursor: "pointer", padding: 0, fontSize: 13 }} onClick={resetDiscovery}>{t("auth.useAnotherEmail", "Use a different email")}</button>
       </div>}
-      {!configError && showMethodList && contentMethods.length > 0 && <div ref={methodChoices} role="tablist" aria-label={t("auth.methods", "Sign-in methods")} className="auth-method-tabs" onKeyDown={event => {
+      {!configError && showMethodList && contentMethods.length > 0 && !(singleCustomUi && customActive) && <div ref={methodChoices} role="tablist" aria-label={t("auth.methods", "Sign-in methods")} className="auth-method-tabs" onKeyDown={event => {
         if (!["ArrowLeft", "ArrowRight", "Home", "End"].includes(event.key)) return;
         const tabs = Array.from(event.currentTarget.querySelectorAll<HTMLButtonElement>('[role="tab"]:not(:disabled)'));
         if (!tabs.length) return;
