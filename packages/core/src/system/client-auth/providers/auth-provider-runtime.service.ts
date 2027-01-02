@@ -150,7 +150,11 @@ export class AuthProviderRuntimeService {
         if (result.mode === "custom-ui") {
             assertCustomUiDescriptor(ui);
             if (!driver.invoke) throw new BadRequestException("Custom UI requires a deployed adapter action handler");
-            if (publicMethod?.ui && ui.componentKey !== publicMethod.ui.componentKey) throw new BadRequestException("Driver login component differs from the published method");
+            if (publicMethod?.ui && (
+                ui.componentKey !== publicMethod.ui.componentKey ||
+                ui.mfCapability !== publicMethod.ui.mfCapability ||
+                ui.mfExpose !== publicMethod.ui.mfExpose
+            )) throw new BadRequestException("Driver login component differs from the published method");
         } else {
             if (result.ui) throw new BadRequestException("Login component is only allowed for custom-ui mode");
             if (!driver.complete && !(result.mode === "form" && driver.invoke && (result.form || publicMethod?.form)?.actions)) throw new BadRequestException("Login method requires a completion handler");

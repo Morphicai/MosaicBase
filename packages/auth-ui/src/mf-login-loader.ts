@@ -1,12 +1,8 @@
 import type { AuthCustomUiDescriptor } from '@mosaic-base/auth-sdk';
-import type { ProviderLoginComponent } from './login-ui-registry';
+import type { ProviderLoginComponent, ProviderLoginProps } from './login-ui-registry';
 
 export interface MountableAuthRemote {
-  mount(element: HTMLElement, options: {
-    challenge: string;
-    onReady: () => void;
-    onError: (message: string) => void;
-  }): () => void;
+  mount(element: HTMLElement, props: ProviderLoginProps): () => void;
 }
 
 export type LoadedMfAuthRemote =
@@ -30,6 +26,15 @@ async function readJson(url: string, cache: RequestCache = 'no-store'): Promise<
 }
 
 const cache = new Map<string, Promise<LoadedMfAuthRemote>>();
+const registeredEntries = new Map<string, string>();
+let runtimePromise: Promise<ReturnType<typeof import('@module-federation/runtime').createInstance>> | null = null;
+
+function getRuntime() {
+  runtimePromise ??= import('@module-federation/runtime').then(({ createInstance }) =>
+    createInstance({ name: 'mosaic_auth_ui', remotes: [] }),
+  );
+  return runtimePromise;
+}
 
 async function resolveRemote(mfCapability: string, mfExpose: string): Promise<LoadedMfAuthRemote> {
   if (typeof window === 'undefined') throw new Error('MF login requires a browser');
@@ -41,6 +46,7 @@ async function resolveRemote(mfCapability: string, mfExpose: string): Promise<Lo
     definition?.enabled !== true ||
     definition.key !== mfCapability ||
     typeof definition.producer !== 'string' ||
+    definition.contractMajor !== 1 ||
     definition.target !== 'browser' ||
     definition.expose !== mfExpose ||
     typeof definition.entry !== 'string' ||
@@ -56,11 +62,15 @@ async function resolveRemote(mfCapability: string, mfExpose: string): Promise<Lo
     throw new Error('Unexpected sign-in module');
   }
 
-  const { createInstance } = await import('@module-federation/runtime');
-  const runtime = createInstance({
-    name: 'mosaic_auth_ui',
-    remotes: [{ name: container, entry }],
-  });
+  const runtime = await getRuntime();
+  const previous = registeredEntries.get(container);
+  if (previous && previous !== entry) {
+    throw new Error('MF entry changed; refresh browser to load the updated sign-in module');
+  }
+  if (!previous) {
+    runtime.registerRemotes([{ name: container, entry }]);
+    registeredEntries.set(container, entry);
+  }
   const exposePath = mfExpose.replace(/^\.\//, '');
   const mod = await runtime.loadRemote<any>(`${container}/${exposePath}`);
   if (typeof mod?.mount === 'function') {
@@ -74,8 +84,8 @@ async function resolveRemote(mfCapability: string, mfExpose: string): Promise<Lo
 
 export function loadMfLoginRemote(descriptor: AuthCustomUiDescriptor): Promise<LoadedMfAuthRemote> {
   const capability = descriptor.mfCapability;
-  if (!capability) return Promise.reject(new Error('Missing MF capability'));
-  const expose = descriptor.mfExpose || './AuthDialog';
+  const expose = descriptor.mfExpose;
+  if (!capability || !expose) return Promise.reject(new Error('Missing MF capability or expose'));
   const key = `${capability}::${expose}`;
   let pending = cache.get(key);
   if (!pending) {
@@ -89,7 +99,7 @@ export function loadMfLoginRemote(descriptor: AuthCustomUiDescriptor): Promise<L
 }
 
 export function preloadMfLoginRemote(descriptor?: AuthCustomUiDescriptor): void {
-  if (typeof window === 'undefined' || !descriptor?.mfCapability) return;
+  if (typeof window === 'undefined' || !descriptor?.mfCapability || !descriptor?.mfExpose) return;
   void loadMfLoginRemote(descriptor).catch(() => {
     // Explicit sign-in retries a failed preload.
   });

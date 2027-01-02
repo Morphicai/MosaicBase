@@ -2,17 +2,19 @@ import type { ProviderConfigAdapter, ProviderExtension, ProviderPublicMethod } f
 import { createMorphixLoginDriver } from './server';
 import { createMorphixLoginTransport } from './transport';
 
-const method = {
-  kind: 'morphix', slug: 'morphix', name: 'Morphix', icon: 'custom',
-  mode: 'custom-ui',
-  ui: {
-    componentKey: 'morphix-login',
-    mfCapability: 'app.morphix-login-web-dev.auth-dialog',
-    mfExpose: './AuthDialog',
-  },
-} satisfies ProviderPublicMethod;
+function createPublicMethod(mfCapability?: string, mfExpose?: string): ProviderPublicMethod {
+  return {
+    kind: 'morphix', slug: 'morphix', name: 'Morphix', icon: 'custom',
+    mode: 'custom-ui',
+    ui: {
+      componentKey: 'morphix-login',
+      ...(mfCapability ? { mfCapability, mfExpose: mfExpose || './AuthDialog' } : {}),
+    },
+  };
+}
 
-function createConfigAdapter(connectionKey: string): ProviderConfigAdapter {
+function createConfigAdapter(connectionKey: string, mfCapability?: string, mfExpose?: string): ProviderConfigAdapter {
+  const method = createPublicMethod(mfCapability, mfExpose);
   function normalize(input: Record<string, unknown>) {
     if (Object.keys(input).length) throw new Error('Morphix login settings are deployment controlled');
     return { publicConfig: {} };
@@ -58,16 +60,18 @@ export function createDevExtension(env: NodeJS.ProcessEnv): ProviderExtension {
   const site = 'https://cms.dev.morphix.app';
   const { MORPHIX_MOSAIC_LOGIN_CONNECTION: connectionKey, MORPHIX_MOSAIC_LOGIN_AUDIENCE: audience,
     MORPHIX_MOSAIC_LOGIN_SECRET: serviceSecret, MORPHIX_MOSAIC_LOGIN_ISSUER: issuer,
-    MORPHIX_MOSAIC_LOGIN_API: origin } = env;
+    MORPHIX_MOSAIC_LOGIN_API: origin,
+    MORPHIX_MOSAIC_LOGIN_MF_CAPABILITY: mfCapability,
+    MORPHIX_MOSAIC_LOGIN_MF_EXPOSE: mfExpose } = env;
   if (env.MORPHIX_MOSAIC_LOGIN_ENABLED !== '1' || env.MOSAIC_PORTAL_PUBLIC_URL !== site ||
       env.MORPHIX_MOSAIC_LOGIN_CENTER !== site || !env.MOSAIC_PORTAL_ROUTING_SECRET || env.COOKIE_DOMAIN ||
       !connectionKey || !audience || !serviceSecret || !issuer || !origin) {
     throw new Error('Invalid Morphix Dev login deployment');
   }
   const { redeem, start } = createMorphixLoginTransport({ origin, issuer, serviceSecret });
-  const config = createConfigAdapter(connectionKey);
+  const config = createConfigAdapter(connectionKey, mfCapability, mfExpose);
   const runtime = createMorphixLoginDriver({
-    enabled: true, applicationKey: 'client-app', realmKey: 'default-client', connectionKey, site, audience, issuer,
+    enabled: true, applicationKey: 'client-app', realmKey: 'default-client', connectionKey, site, audience, issuer, mfCapability, mfExpose,
   }, redeem, start);
   return { manifest: config.manifest, config, runtime, conformance: {} };
 }

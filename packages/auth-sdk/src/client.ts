@@ -79,7 +79,12 @@ export class AuthClient {
     });
     if (result.error) return result;
     const config = result.data;
-    if (!config || config.realmKey !== this.options.realmKey || !Array.isArray(config.methods) || config.methods.some(method => !["form", "redirect", "custom-ui"].includes(method.mode) || method.mode === "custom-ui" && (!method.ui || !/^[a-z][a-z0-9._:-]{0,63}$/.test(method.ui.componentKey)))) {
+    if (!config || config.realmKey !== this.options.realmKey || !Array.isArray(config.methods) || config.methods.some(method => !["form", "redirect", "custom-ui"].includes(method.mode) || method.mode === "custom-ui" && (
+      !method.ui ||
+      !/^[a-z][a-z0-9._:-]{0,63}$/.test(method.ui.componentKey) ||
+      (method.ui.mfCapability !== undefined && !/^[a-z][a-z0-9._-]{0,127}$/.test(method.ui.mfCapability)) ||
+      (method.ui.mfExpose !== undefined && !/^\.\/[A-Za-z0-9._/-]{1,63}$/.test(method.ui.mfExpose))
+    ))) {
       return failure(invalidResponse("Auth configuration is invalid"));
     }
     if (config.defaultConnectionKey != null && (typeof config.defaultConnectionKey !== 'string' || !config.methods.some(method => method.connectionKey === config.defaultConnectionKey))) {

@@ -13,6 +13,8 @@ export interface MorphixLoginConfig {
   site: string;
   audience: string;
   issuer: string;
+  mfCapability?: string;
+  mfExpose?: string;
 }
 
 export interface MorphixBinding {
@@ -54,8 +56,7 @@ export function createMorphixLoginDriver(config: MorphixLoginConfig, redeem: Red
         mode: 'custom-ui',
         ui: {
           componentKey: 'morphix-login',
-          mfCapability: 'app.morphix-login-web-dev.auth-dialog',
-          mfExpose: './AuthDialog',
+          ...(config.mfCapability ? { mfCapability: config.mfCapability, mfExpose: config.mfExpose || './AuthDialog' } : {}),
         },
       };
     },
