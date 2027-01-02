@@ -1,3 +1,4 @@
+import { notFound } from 'next/navigation';
 import { publicSiteText } from '@mosaic-base/site-kit/server';
 import { safeReturnPath } from '@mosaic-base/site-kit';
 import { getSitePresentation } from '../../lib/request-locale';
@@ -6,6 +7,7 @@ import { StandaloneLogin } from './LoginForms';
 export default async function AuthPage({ searchParams }: {
   searchParams: Promise<{ redirect?: string; mode?: string; realm?: string; application?: string; auth_link?: string }>;
 }) {
+  if (process.env.MOSAIC_ENABLE_AUTH_PAGE !== '1') notFound();
   const [{ language }, query] = await Promise.all([getSitePresentation(), searchParams]);
   const copy = await publicSiteText(language);
   const returnTo = safeReturnPath(typeof query.redirect === 'string' ? query.redirect : null);
