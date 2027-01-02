@@ -94,8 +94,9 @@ function proxyHeaders(req: IncomingMessage, target: URL, routing?: TrustedRoutin
   for (const key of ROUTING_HEADERS) delete headers[key];
   if (typeof headers.cookie === 'string' && !routing && !req.url?.startsWith('/api/site-oidc/')) {
     const logout = req.method === 'POST' && req.url?.split('?')[0] === '/api/auth/session/logout';
+    const verifyCenter = req.method === 'GET' && req.url === '/api/auth/session?verifyCenter=1';
     const allowed = headers.cookie.split(';').filter(part => !/^(?:__Host-mosaic-|_mosaic_site_)/.test(part.trim()) ||
-      (logout && part.trim().startsWith('__Host-mosaic-center=')));
+      ((logout || verifyCenter) && part.trim().startsWith('__Host-mosaic-center=')));
     if (allowed.length) headers.cookie = allowed.join(';');
     else delete headers.cookie;
   }

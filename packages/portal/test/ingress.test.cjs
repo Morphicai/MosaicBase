@@ -528,3 +528,22 @@ test('Mapped application paths preserve browser credentials only to Core and ret
     await close(core);
   }
 });
+
+test('only explicit center verification forwards the center cookie on session reads', async () => {
+  const upstream = createServer((req, res) => res.end(req.headers.cookie || ''));
+  const base = await listen(upstream);
+  const portal = createPortal({ apiBaseUrl: base + '/api', render: (_req, res) => res.end('site') });
+  const origin = await listen(portal);
+  const headers = { cookie: 'clientAccessToken=access; __Host-mosaic-center=center; _mosaic_site_other=private' };
+  try {
+    const path = origin + '/api/auth/session';
+    assert.equal((await raw(path + '?verifyCenter=1', { headers })).body.toString(),
+      'clientAccessToken=access; __Host-mosaic-center=center');
+    for (const suffix of ['', '?verifyCenter=0', '/other?verifyCenter=1']) {
+      assert.equal((await raw(path + suffix, { headers })).body.toString(), 'clientAccessToken=access');
+    }
+  } finally {
+    await close(portal);
+    await close(upstream);
+  }
+});
