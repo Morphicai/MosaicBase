@@ -1,0 +1,96 @@
+import type { AuthCustomUiDescriptor } from '@mosaic-base/auth-sdk';
+import type { ProviderLoginComponent } from './login-ui-registry';
+
+export interface MountableAuthRemote {
+  mount(element: HTMLElement, options: {
+    challenge: string;
+    onReady: () => void;
+    onError: (message: string) => void;
+  }): () => void;
+}
+
+export type LoadedMfAuthRemote =
+  | { kind: 'mountable'; remote: MountableAuthRemote }
+  | { kind: 'component'; Component: ProviderLoginComponent };
+
+function containerNameFor(producer: string): string {
+  const bytes = new TextEncoder().encode(producer);
+  return 'ext_' + Array.from(bytes, byte => byte.toString(16).padStart(2, '0')).join('') + '_browser';
+}
+
+async function readJson(url: string, cache: RequestCache = 'no-store'): Promise<any> {
+  const response = await fetch(url, {
+    credentials: 'omit',
+    cache,
+    redirect: 'error',
+    signal: AbortSignal.timeout(30000),
+  });
+  if (!response.ok) throw new Error('Sign-in module unavailable');
+  return response.json();
+}
+
+const cache = new Map<string, Promise<LoadedMfAuthRemote>>();
+
+async function resolveRemote(mfCapability: string, mfExpose: string): Promise<LoadedMfAuthRemote> {
+  if (typeof window === 'undefined') throw new Error('MF login requires a browser');
+  const { code, data } = await readJson('/api/public/mf/registry?format=3', 'no-store');
+  const definition = data?.capabilities?.[mfCapability];
+  if (
+    code !== 200 ||
+    data?.target !== 'browser' ||
+    definition?.enabled !== true ||
+    definition.key !== mfCapability ||
+    typeof definition.producer !== 'string' ||
+    definition.target !== 'browser' ||
+    definition.expose !== mfExpose ||
+    typeof definition.entry !== 'string' ||
+    !/^\/mf\/[a-f0-9]{64}\/mf-manifest\.json$/.test(definition.entry)
+  ) {
+    throw new Error('No compatible sign-in module registered');
+  }
+
+  const container = containerNameFor(definition.producer);
+  const entry = new URL(definition.entry, window.location.origin).href;
+  const manifest = await readJson(entry, 'force-cache');
+  if (manifest?.metaData?.globalName !== container) {
+    throw new Error('Unexpected sign-in module');
+  }
+
+  const { createInstance } = await import('@module-federation/runtime');
+  const runtime = createInstance({
+    name: 'mosaic_auth_ui',
+    remotes: [{ name: container, entry }],
+  });
+  const exposePath = mfExpose.replace(/^\.\//, '');
+  const mod = await runtime.loadRemote<any>(`${container}/${exposePath}`);
+  if (typeof mod?.mount === 'function') {
+    return { kind: 'mountable', remote: mod as MountableAuthRemote };
+  }
+  if (typeof mod?.default === 'function') {
+    return { kind: 'component', Component: mod.default as ProviderLoginComponent };
+  }
+  throw new Error('Invalid sign-in module');
+}
+
+export function loadMfLoginRemote(descriptor: AuthCustomUiDescriptor): Promise<LoadedMfAuthRemote> {
+  const capability = descriptor.mfCapability;
+  if (!capability) return Promise.reject(new Error('Missing MF capability'));
+  const expose = descriptor.mfExpose || './AuthDialog';
+  const key = `${capability}::${expose}`;
+  let pending = cache.get(key);
+  if (!pending) {
+    pending = resolveRemote(capability, expose).catch(error => {
+      cache.delete(key);
+      throw error;
+    });
+    cache.set(key, pending);
+  }
+  return pending;
+}
+
+export function preloadMfLoginRemote(descriptor?: AuthCustomUiDescriptor): void {
+  if (typeof window === 'undefined' || !descriptor?.mfCapability) return;
+  void loadMfLoginRemote(descriptor).catch(() => {
+    // Explicit sign-in retries a failed preload.
+  });
+}

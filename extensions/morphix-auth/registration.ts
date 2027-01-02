@@ -4,7 +4,12 @@ import { createMorphixLoginTransport } from './transport';
 
 const method = {
   kind: 'morphix', slug: 'morphix', name: 'Morphix', icon: 'custom',
-  mode: 'custom-ui', ui: { componentKey: 'morphix-login' },
+  mode: 'custom-ui',
+  ui: {
+    componentKey: 'morphix-login',
+    mfCapability: 'app.morphix-login-web-dev.auth-dialog',
+    mfExpose: './AuthDialog',
+  },
 } satisfies ProviderPublicMethod;
 
 function createConfigAdapter(connectionKey: string): ProviderConfigAdapter {

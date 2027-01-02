@@ -18,6 +18,7 @@
     "react": ">=18"
   },
   "dependencies": {
+    "@module-federation/runtime": "2.9.2",
     "@mosaic-base/auth-sdk": "workspace:*",
     "qrcode.react": "4.2.0",
     "simple-icons": "16.34.0"

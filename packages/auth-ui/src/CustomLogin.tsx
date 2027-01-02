@@ -3,6 +3,7 @@ import { Component as ReactComponent, Suspense, useEffect, useRef, useState } fr
 import type { ReactNode } from 'react';
 import type { AuthClient, AuthMethod, AuthResult, AuthUser } from '@mosaic-base/auth-sdk';
 import type { LoginUiRegistry, ProviderLoginProps } from './login-ui-registry';
+import { loadMfLoginRemote, type LoadedMfAuthRemote } from './mf-login-loader';
 
 const cancelled = <T,>(): AuthResult<T> => ({ data: null, error: { code: 'login_cancelled', message: 'This login interaction is no longer active', status: null, retryable: false } });
 /** Owns only a transaction's lifetime and verified handoff, never supplier steps or inputs. */
@@ -26,42 +27,149 @@ class LoginBoundary extends ReactComponent<{ children: ReactNode; onRetry(): voi
 
 export function CustomLogin(props: CustomLoginProps) {
   const [revision, setRevision] = useState(0);
-  if (!props.method.ui || !props.registry?.get(props.method.ui.componentKey)) return <p role="alert">{props.messages?.['auth.customMissing'] || 'This sign-in component is not installed in this application. Choose another method.'}</p>;
+  const hasLocal = !!(props.method.ui && props.registry?.get(props.method.ui.componentKey));
+  const hasMf = !!props.method.ui?.mfCapability;
+  if (!props.method.ui || (!hasLocal && !hasMf)) return <p role="alert">{props.messages?.['auth.customMissing'] || 'This sign-in component is not installed in this application. Choose another method.'}</p>;
   // Unmount the transaction owner on rendering failure so its cleanup cancels the old interaction.
   return <LoginBoundary key={revision} messages={props.messages} onRetry={() => setRevision(value => value + 1)}>
     <Suspense fallback={<Loading messages={props.messages} />}><TransactionLogin {...props} /></Suspense>
   </LoginBoundary>;
 }
 
+function MountableRemoteView({ remote, bridge, onReady, messages }: {
+  remote: Extract<LoadedMfAuthRemote, { kind: 'mountable' }>['remote'];
+  bridge: ProviderLoginProps['bridge'];
+  onReady: ProviderLoginProps['onReady'];
+  messages?: Readonly<Record<string, string>>;
+}) {
+  const host = useRef<HTMLDivElement>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [retryKey, setRetryKey] = useState(0);
+
+  useEffect(() => {
+    const element = host.current;
+    if (!element) return;
+    let active = true;
+    let unmount: (() => void) | undefined;
+    let finishing = false;
+    setError(null);
+    setLoading(true);
+
+    async function start(target: HTMLDivElement) {
+      const prepared = await bridge.invoke('prepare', {});
+      if (!active) return;
+      if (prepared.error) {
+        setError(prepared.error.message);
+        setLoading(false);
+        return;
+      }
+      const payload = prepared.data?.data;
+      if (!payload || typeof payload !== 'object' || !('challengeId' in payload) || typeof payload.challengeId !== 'string') {
+        setError('Sign-in could not be prepared.');
+        setLoading(false);
+        return;
+      }
+      const challenge = payload.challengeId;
+      unmount = remote.mount(target, {
+        challenge,
+        onReady: () => {
+          if (!active || finishing) return;
+          finishing = true;
+          void (async () => {
+            const authResult = await bridge.invoke('authenticate', { challengeId: challenge });
+            if (!active) return;
+            const ticket = authResult.data?.completionTicket;
+            if (authResult.error || !ticket) {
+              finishing = false;
+              setError(authResult.error?.message || 'Sign-in could not be completed.');
+              return;
+            }
+            const completed = await onReady(ticket);
+            if (!active) return;
+            if (completed.error) {
+              finishing = false;
+              setError(completed.error.message);
+            }
+          })().catch(() => {
+            if (active) {
+              finishing = false;
+              setError('Sign-in could not be completed.');
+            }
+          });
+        },
+        onError: message => {
+          if (active) {
+            setError(message || 'Sign-in failed.');
+            setLoading(false);
+          }
+        },
+      });
+      setLoading(false);
+    }
+
+    void start(element).catch(() => {
+      if (active) {
+        setError('Unable to start sign-in. Please try again.');
+        setLoading(false);
+      }
+    });
+
+    return () => {
+      active = false;
+      unmount?.();
+    };
+  }, [remote, bridge, onReady, retryKey]);
+
+  if (error) {
+    return <div role="alert">
+      <p>{messages?.['auth.error'] || error}</p>
+      <button type="button" style={retryStyle} onClick={() => setRetryKey(v => v + 1)}>{messages?.['site.retry'] || 'Try again'}</button>
+    </div>;
+  }
+  return <>
+    {loading && <Loading messages={messages} />}
+    <div ref={host} />
+  </>;
+}
+
 function TransactionLogin({ client, method, registry, messages, onSuccess, onBusy, onCancelled }: CustomLoginProps) {
-  const Component = method.ui ? registry?.get(method.ui.componentKey) : null;
+  const LocalComponent = method.ui ? registry?.get(method.ui.componentKey) : null;
+  const [mfRemote, setMfRemote] = useState<LoadedMfAuthRemote | null>(null);
   const [transactionId, setTransactionId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [revision, setRevision] = useState(0);
   const instance = useRef<{ active: boolean; id: string | null; finishing: boolean }>({ active: false, id: null, finishing: false });
   const callbacks = useRef({ onSuccess, onBusy, onCancelled }); callbacks.current = { onSuccess, onBusy, onCancelled };
   useEffect(() => {
-    if (!client || !Component) return;
+    if (!client || (!LocalComponent && !method.ui?.mfCapability)) return;
     const current = { active: true, id: null as string | null, finishing: false }; instance.current = current;
     setTransactionId(null); setError(null);
-    void client.begin({ connectionKey: method.connectionKey }).then(async result => {
+    const remotePromise = !LocalComponent && method.ui?.mfCapability
+      ? loadMfLoginRemote(method.ui)
+      : Promise.resolve(null);
+    void Promise.all([
+      client.begin({ connectionKey: method.connectionKey }),
+      remotePromise,
+    ]).then(async ([result, loaded]) => {
       if (result.error) { if (current.active) setError(result.error.message); return; }
       current.id = result.data.transactionId;
       if (!current.active) { await client.cancel(current.id); return; }
       if (result.data.mode !== 'custom-ui' || result.data.ui?.componentKey !== method.ui?.componentKey) {
         await client.cancel(current.id); setError('The login component does not match this transaction'); return;
       }
+      if (loaded) setMfRemote(loaded);
       setTransactionId(current.id);
     }).catch(() => { if (current.active) setError('Unable to start this sign-in method. Please try again.'); });
     return () => {
       current.active = false;
       if (current.id && !current.finishing) void client.cancel(current.id);
     };
-  }, [client, method.connectionKey, method.ui?.componentKey, Component, revision]);
+  }, [client, method.connectionKey, method.ui?.componentKey, method.ui?.mfCapability, method.ui?.mfExpose, LocalComponent, revision]);
 
-  if (!Component) return null;
+  if (!LocalComponent && !method.ui?.mfCapability) return null;
   if (error) return <div role="alert"><p>{messages?.['auth.error'] || error}</p><button type="button" style={retryStyle} onClick={() => setRevision(value => value + 1)}>{messages?.['site.retry'] || 'Try again'}</button></div>;
-  if (!client || !transactionId) return <Loading messages={messages} />;
+  if (!client || !transactionId || (!LocalComponent && !mfRemote)) return <Loading messages={messages} />;
   const current = instance.current;
   const props: ProviderLoginProps = {
     method, context: { transactionId, mode: 'custom-ui' },
@@ -89,5 +197,13 @@ function TransactionLogin({ client, method, registry, messages, onSuccess, onBus
       return result;
     },
   };
-  return <Component {...props} />;
+  if (LocalComponent) return <LocalComponent {...props} />;
+  if (mfRemote?.kind === 'component') {
+    const RemoteComponent = mfRemote.Component;
+    return <RemoteComponent {...props} />;
+  }
+  if (mfRemote?.kind === 'mountable') {
+    return <MountableRemoteView remote={mfRemote.remote} bridge={props.bridge} onReady={props.onReady} messages={messages} />;
+  }
+  return null;
 }

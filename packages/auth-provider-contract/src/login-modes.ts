@@ -1,6 +1,10 @@
 /** Login presentation is independent of supplier-specific authentication steps. */
 export type AuthLoginMode = 'form' | 'redirect' | 'custom-ui';
-export interface AuthCustomUiDescriptor { componentKey: string; }
+export interface AuthCustomUiDescriptor {
+  componentKey: string;
+  mfCapability?: string;
+  mfExpose?: string;
+}
 export interface AuthAdapterActionResult {
   /** JSON for the supplier's own component. Never include credentials or user proofs. */
   data?: Record<string, unknown>;
@@ -15,8 +19,17 @@ export function assertAuthLoginMode(value: unknown): asserts value is AuthLoginM
   if (!['form', 'redirect', 'custom-ui'].includes(value as string)) throw new Error('Invalid auth login mode');
 }
 export function assertCustomUiDescriptor(value: unknown): asserts value is AuthCustomUiDescriptor {
-  if (!record(value) || Object.keys(value).some(key => key !== 'componentKey') ||
+  const allowedKeys = new Set(['componentKey', 'mfCapability', 'mfExpose']);
+  if (!record(value) || Object.keys(value).some(key => !allowedKeys.has(key)) ||
       typeof value.componentKey !== 'string' || !/^[a-z][a-z0-9._:-]{0,63}$/.test(value.componentKey)) throw new Error('Invalid auth login component');
+  if (value.mfCapability !== undefined &&
+      (typeof value.mfCapability !== 'string' || !/^[a-z][a-z0-9._-]{0,127}$/.test(value.mfCapability))) {
+    throw new Error('Invalid auth login MF capability');
+  }
+  if (value.mfExpose !== undefined &&
+      (typeof value.mfExpose !== 'string' || !/^\.\/[A-Za-z0-9._/-]{1,63}$/.test(value.mfExpose))) {
+    throw new Error('Invalid auth login MF expose');
+  }
 }
 export function assertAdapterInput(value: unknown): asserts value is Record<string, unknown> {
   if (!record(value)) throw new Error('Invalid adapter input');

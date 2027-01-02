@@ -5,6 +5,7 @@ import type { CSSProperties, FormEvent, ChangeEvent, ReactNode } from "react";
 import type { AuthChallengeSchema, AuthError, AuthFormField, AuthFormSchema, AuthLoginDiscovery, AuthMethod, AuthUser, IdentifierKind } from "@mosaic-base/auth-sdk";
 import { QRCodeSVG } from "qrcode.react";
 import { CustomLogin } from "./CustomLogin";
+import { preloadMfLoginRemote } from "./mf-login-loader";
 import { useAuth } from "./AuthProvider";
 import { AuthMethodIcon, type AuthMethodIconRenderer } from "./AuthMethodIcon";
 import { appearanceStyle, authStyles, type AuthAppearance } from "./appearance";
@@ -115,6 +116,18 @@ export function AuthPanel({ className, style, appearance, renderMethodIcon, conn
   // Showing a form is safe during SSR; custom components begin only after explicit selection.
   const selectedMethod = selectedConnectionKey == null ? defaultMethod : contentMethods.find(method => method.connectionKey === selectedConnectionKey);
   const customActive = selectedMethod?.mode === "custom-ui" && selectedConnectionKey === selectedMethod.connectionKey;
+  useEffect(() => {
+    for (const method of methods) {
+      if (method.mode === "custom-ui" && method.ui?.mfCapability) {
+        preloadMfLoginRemote(method.ui);
+      }
+    }
+  }, [config]);
+  useEffect(() => {
+    if (selectedConnectionKey === undefined && methods.length === 1 && contentMethods.length === 1 && defaultMethod?.mode === "custom-ui") {
+      setSelectedConnectionKey(defaultMethod.connectionKey);
+    }
+  }, [selectedConnectionKey, methods.length, contentMethods.length, defaultMethod?.connectionKey, defaultMethod?.mode]);
   const selectedTabId = selectedMethod ? `${formId}-tab-${contentMethods.indexOf(selectedMethod)}` : undefined;
   const selectionMissing = !!config && (typeof selectedConnectionKey === "string" && !selectedMethod || selectedConnectionKey === undefined && !!connectionKey && !defaultMethod);
   useEffect(() => {

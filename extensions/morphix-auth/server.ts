@@ -50,7 +50,14 @@ export function createMorphixLoginDriver(config: MorphixLoginConfig, redeem: Red
     driverKey: 'morphix',
     async begin(connection, transaction) {
       checkScope(connection, transaction);
-      return { mode: 'custom-ui', ui: { componentKey: 'morphix-login' } };
+      return {
+        mode: 'custom-ui',
+        ui: {
+          componentKey: 'morphix-login',
+          mfCapability: 'app.morphix-login-web-dev.auth-dialog',
+          mfExpose: './AuthDialog',
+        },
+      };
     },
     async invoke(connection, transaction, action, values) {
       checkScope(connection, transaction);

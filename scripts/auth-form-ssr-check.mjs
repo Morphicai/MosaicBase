@@ -16,7 +16,7 @@ try {
     const source = await readFile(new URL(`../packages/auth-ui/src/${name}.tsx`, import.meta.url), 'utf8');
     await writeFile(join(directory, name + '.js'), ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX, target: ts.ScriptTarget.ES2020, esModuleInterop: true } }).outputText);
   }
-  for (const name of ['login-ui-registry', 'appearance']) {
+  for (const name of ['login-ui-registry', 'appearance', 'mf-login-loader']) {
     const source = await readFile(new URL(`../packages/auth-ui/src/${name}.ts`, import.meta.url), 'utf8');
     await writeFile(join(directory, name + '.js'), ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020 } }).outputText);
   }

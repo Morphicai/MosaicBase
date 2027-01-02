@@ -1,5 +1,9 @@
 export type AuthLoginMode = "form" | "redirect" | "custom-ui";
-export interface AuthCustomUiDescriptor { componentKey: string; }
+export interface AuthCustomUiDescriptor {
+  componentKey: string;
+  mfCapability?: string;
+  mfExpose?: string;
+}
 export interface AuthAdapterResponse { data: Record<string, unknown>; form?: AuthFormSchema; challenge?: AuthChallengeSchema; completionTicket?: string; }
 export type AuthStatus = "initializing" | "authenticated" | "anonymous" | "unavailable";
 export type AuthEvent = "INITIALIZED" | "SIGNED_IN" | "SIGNED_OUT" | "USER_UPDATED" | "SESSION_REFRESHED";
